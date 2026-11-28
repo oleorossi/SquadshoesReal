@@ -192,3 +192,21 @@ describe('prévia da distribuição em lote', () => {
     expect(batch.steps[0].plan.skipped).toEqual(['Palmilha · Forração']);
   });
 });
+
+describe('buildBulkMoveBatch — opções por OP (Ateliê)', () => {
+  it('bloqueia só a OP cujo setor está no prestador', () => {
+    const cards = [card('a', 'Corte Palmilha'), card('b', 'Corte Palmilha')];
+    const batch = buildBulkMoveBatch(
+      cards,
+      'Costura',
+      FLOW,
+      undefined,
+      { allowParallelSkip: true },
+      c => (c.q.order_id === 'a' ? { atelierBlocksColumn: true } : undefined),
+    );
+    expect(batch.steps.map(s => s.card.q.order_id)).toEqual(['b']);
+    expect(batch.blocked).toHaveLength(1);
+    expect(batch.blocked[0].orderNumber).toBe('OP-a');
+    expect(batch.blocked[0].reason).toMatch(/prestador/);
+  });
+});

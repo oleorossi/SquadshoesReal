@@ -31,7 +31,7 @@ import {
 } from '@/hooks/useSaleOrderMaterialShortages';
 import { toast } from 'sonner';
 import { KanbanCardData } from './kanbanDerive';
-import { applyPointing } from './pointingPlan';
+import { applyPointing, type PointingPlanOptions } from './pointingPlan';
 import { buildBulkMoveBatch, uniqueCardsByOrder } from './bulkMovePlan';
 
 interface StepResult {
@@ -53,7 +53,7 @@ interface StepResult {
  */
 export function BulkMoveDialog({
   cards, target, flowOrder, levelOf, apontar, onClose, onBack,
-  allowParallelSkip = false, shortageBySaleOrder,
+  allowParallelSkip = false, shortageBySaleOrder, cardOptions,
 }: {
   cards: KanbanCardData[];
   target: string;
@@ -67,6 +67,8 @@ export function BulkMoveDialog({
   onClose: () => void;
   /** Admin no Modo Gestão: pulo (irmão paralelo incluso) entra no lote. */
   allowParallelSkip?: boolean;
+  /** Trava/saldo do Ateliê por OP — mesmo critério do arrasto e do detalhe. */
+  cardOptions?: (card: KanbanCardData) => PointingPlanOptions | undefined;
   /**
    * Falta de material por PV — FALLBACK de quando a RPC por setor não responde
    * (ver `currentShortageWarnings`): aí cada OP do lote volta a pedir um OK.
@@ -90,8 +92,8 @@ export function BulkMoveDialog({
   const [frozen] = useState(() => cards);
 
   const { steps, blocked, duplicateCards } = useMemo(
-    () => buildBulkMoveBatch(frozen, target, flowOrder, levelOf, { allowParallelSkip }),
-    [frozen, target, flowOrder, levelOf, allowParallelSkip],
+    () => buildBulkMoveBatch(frozen, target, flowOrder, levelOf, { allowParallelSkip }, cardOptions),
+    [frozen, target, flowOrder, levelOf, allowParallelSkip, cardOptions],
   );
   const sourceSummary = useMemo(() => {
     const counts = new Map<string, number>();

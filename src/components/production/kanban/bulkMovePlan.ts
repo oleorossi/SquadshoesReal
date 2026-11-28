@@ -96,6 +96,8 @@ export function buildBulkMoveBatch(
   flowOrder: Map<string, number>,
   levelOf?: Map<string, number>,
   options?: PointingPlanOptions,
+  /** Opções por OP (trava/saldo do Ateliê do item), somadas às gerais. */
+  cardOptions?: (card: KanbanCardData) => PointingPlanOptions | undefined,
 ): { steps: BulkMoveStep[]; blocked: BulkMoveBlocked[]; duplicateCards: number } {
   const unique = uniqueCardsByOrder(cards);
   const steps: BulkMoveStep[] = [];
@@ -110,7 +112,8 @@ export function buildBulkMoveBatch(
       continue;
     }
 
-    const plan = buildPointingPlan(card, target, flowOrder, levelOf, options);
+    const planOptions = cardOptions ? { ...options, ...cardOptions(card) } : options;
+    const plan = buildPointingPlan(card, target, flowOrder, levelOf, planOptions);
     const canSkipInBatch = !!options?.allowParallelSkip && plan.skipped.length > 0;
     if (plan.available && plan.pointedStage && (plan.skipped.length === 0 || canSkipInBatch)) {
       steps.push({ card, plan });
