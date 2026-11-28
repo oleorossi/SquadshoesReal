@@ -45,6 +45,12 @@ import {
   type KanbanSortMode,
 } from '@/components/production/kanban/kanbanSort';
 import { buildPointingPlan } from '@/components/production/kanban/pointingPlan';
+import {
+  atelierCapForOwner,
+  atelierRawForCard,
+  buildAtelierKanbanIndex,
+  type AtelierKanbanJobRow,
+} from '@/components/production/kanban/atelierKanbanJobs';
 import { supabase } from '@/integrations/supabase/client';
 import { atelierBlocksKanbanPointing, atelierKanbanBadgeLabel } from '@/lib/atelier';
 import {
@@ -158,67 +164,42 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
   const isAdmin = useIsAdmin();
   const planOptions = useMemo(() => ({ allowParallelSkip: isAdmin }), [isAdmin]);
 
-  /** Jobs Ateliê abertos → badge + trava de apontamento no setor. */
+  /** Jobs Ateliê abertos → badge + trava de apontamento no setor (por item do PV). */
   const { data: atelierJobMap } = useQuery({
     queryKey: ['atelier', 'kanban-jobs'],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('cabedal_prep_jobs' as never)
-        .select('sale_order_id, sector, pipeline_status, pairs, received_pairs')
+        .select('sale_order_id, sale_order_item_id, sector, pipeline_status, pairs, received_pairs')
         .neq('pipeline_status', 'cancelled')
         .limit(2000);
       if (error) throw error;
-      const m = new Map<string, string>();
-      const caps = new Map<string, number>();
-      const rows = (data ?? []) as {
-        sale_order_id: string | null;
-        sector: string | null;
-        pipeline_status: string;
-        pairs: number | null;
-        received_pairs: number | null;
-      }[];
-      for (const row of rows) {
-        const sectorKey =
-          row.sector === 'corte_cabedal' ? 'Corte Cabedal'
-          : row.sector === 'costura_cabedal' ? 'Costura Cabedal'
-          : row.sector === 'aviamento' ? 'Aviamento'
-          : null;
-        if (!sectorKey || !row.sale_order_id) continue;
-        const received = Number(row.received_pairs) || 0;
-        const total = Number(row.pairs) || 0;
-        const label = total > 0 ? `${row.pipeline_status}|${received}/${total}` : row.pipeline_status;
-        m.set(`${row.sale_order_id}|${norm(sectorKey)}`, label);
-        if (row.sector === 'costura_cabedal' || row.sector === 'aviamento') {
-          const prev = caps.get(row.sale_order_id);
-          caps.set(row.sale_order_id, prev == null ? received : Math.min(prev, received));
-        }
-      }
-      return { status: m, caps };
+      return buildAtelierKanbanIndex((data ?? []) as AtelierKanbanJobRow[]);
     },
     staleTime: 30_000,
   });
 
   const atelierStatusForCard = useCallback((card: KanbanCardData): string | null => {
-    const so = card.q.sale_order_id;
-    if (!so || !atelierJobMap) return null;
-    const raw = atelierJobMap.status.get(`${so}|${norm(card.column)}`) ?? null;
-    if (!raw) return null;
-    return raw.split('|')[0];
+    const raw = atelierRawForCard(atelierJobMap, card.q, card.column);
+    return raw ? raw.split('|')[0] : null;
   }, [atelierJobMap]);
 
-  const atelierCapForCard = useCallback((card: KanbanCardData): number | null => {
-    const so = card.q.sale_order_id;
-    if (!so || !atelierJobMap) return null;
-    return atelierJobMap.caps.get(so) ?? null;
-  }, [atelierJobMap]);
+  const atelierCapForCard = useCallback(
+    (card: KanbanCardData): number | null => atelierCapForOwner(atelierJobMap, card.q),
+    [atelierJobMap],
+  );
 
   const atelierProgressForCard = useCallback((card: KanbanCardData): string | null => {
-    const so = card.q.sale_order_id;
-    if (!so || !atelierJobMap) return null;
-    const raw = atelierJobMap.status.get(`${so}|${norm(card.column)}`);
+    const raw = atelierRawForCard(atelierJobMap, card.q, card.column);
     if (!raw || !raw.includes('|')) return null;
     return raw.split('|')[1] ?? null;
   }, [atelierJobMap]);
+
+  /** Mesma trava/saldo do Ateliê no arrasto, no detalhe e no lote. */
+  const atelierPlanOptionsForCard = useCallback((card: KanbanCardData) => ({
+    atelierBlocksColumn: atelierBlocksKanbanPointing(atelierStatusForCard(card)),
+    atelierReceivedCap: atelierCapForCard(card),
+  }), [atelierStatusForCard, atelierCapForCard]);
 
   const [filterAtelierRua, setFilterAtelierRua] = useState(false);
   const [filterAdiantadas, setFilterAdiantadas] = useState(false);
@@ -773,16 +754,14 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
     const resolved = target === PALMILHA_COLUMN
       ? (resolvePalmilhaPointingTarget(card.stages) || target)
       : target;
-    const atelierSt = atelierStatusForCard(card);
     const plan = buildPointingPlan(card, resolved, flowOrder, levelOf, {
       ...planOptions,
-      atelierBlocksColumn: atelierBlocksKanbanPointing(atelierSt),
-      atelierReceivedCap: atelierCapForCard(card),
+      ...atelierPlanOptionsForCard(card),
     });
     if (!plan.available) return { ok: false, kind: 'frente', reason: plan.unavailableReason };
     if (plan.isBackward) return { ok: true, kind: 'estorno' };
     return { ok: true, kind: plan.skipped.length > 0 ? 'pulo' : 'frente' };
-  }, [flowOrder, levelOf, planOptions, atelierStatusForCard, atelierCapForCard]);
+  }, [flowOrder, levelOf, planOptions, atelierPlanOptionsForCard]);
 
   /**
    * Elegibilidade do card EM ARRASTE por setor, calculada uma vez por arraste.
@@ -805,13 +784,13 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
    */
   const bulkDestinations = useMemo(() => columns.map(sector => {
     const resolved = sector === PALMILHA_COLUMN ? 'Palmilha · Fibra' : sector;
-    const batch = buildBulkMoveBatch(selectedCards, resolved, flowOrder, levelOf, planOptions);
+    const batch = buildBulkMoveBatch(selectedCards, resolved, flowOrder, levelOf, planOptions, atelierPlanOptionsForCard);
     return {
       sector,
       eligible: batch.steps.length,
       blocked: batch.blocked.length,
     };
-  }), [columns, selectedCards, flowOrder, levelOf, planOptions]);
+  }), [columns, selectedCards, flowOrder, levelOf, planOptions, atelierPlanOptionsForCard]);
   const selectedDestination = bulkDestinations.find(item => item.sector === bulkTarget) || null;
   const canReviewBulk = selectedCards.length > 0 && !!bulkTarget && !!selectedDestination?.eligible;
 
@@ -2090,6 +2069,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
           onApontado={markLanded}
           onClose={() => setDropTarget(null)}
           atelierReceivedCap={atelierCapForCard(dropTarget.card)}
+          atelierBlocksColumn={atelierBlocksKanbanPointing(atelierStatusForCard(dropTarget.card))}
         />
       )}
       {detailStage && (
@@ -2107,6 +2087,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
           onApontado={markLanded}
           readOnly={!canEdit}
           atelierReceivedCap={atelierCapForCard(detailStage.card)}
+          atelierBlocksColumn={atelierBlocksKanbanPointing(atelierStatusForCard(detailStage.card))}
           onClose={() => setDetailStage(null)}
         />
       )}
@@ -2119,6 +2100,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
           allowParallelSkip={isAdmin}
           apontar={apontar}
           shortageBySaleOrder={shortageBySaleOrder}
+          cardOptions={atelierPlanOptionsForCard}
           onBack={() => setBulkRequest(null)}
           onClose={() => { setBulkRequest(null); exitSelectMode(); }}
         />

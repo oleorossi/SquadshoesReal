@@ -100,6 +100,8 @@ export interface QueueDetailRow {
   queue_position: number;
   /** OP liberada pela Fila de Corte (orders.is_ahead_of_schedule). */
   is_ahead_of_schedule?: boolean | null;
+  /** Item do PV desta OP (orders.sale_order_item_id) — jobs do Ateliê são por item. */
+  sale_order_item_id?: string | null;
 }
 
 export interface OverloadRow {
@@ -302,7 +304,7 @@ export function useProductionQueueDetail() {
         Promise.all(chunked(orderIds).map(async (chunk) => {
           const { data: aheadRows, error: aheadErr } = await supabase
             .from('orders')
-            .select('id, is_ahead_of_schedule')
+            .select('id, is_ahead_of_schedule, sale_order_item_id')
             .in('id', chunk);
           if (aheadErr) throw aheadErr;
           return aheadRows || [];
@@ -318,8 +320,10 @@ export function useProductionQueueDetail() {
       ]);
 
       const aheadById = new Map<string, boolean>();
+      const itemById = new Map<string, string | null>();
       for (const row of aheadChunks.flat()) {
         aheadById.set(row.id, !!row.is_ahead_of_schedule);
+        itemById.set(row.id, (row as { sale_order_item_id?: string | null }).sale_order_item_id ?? null);
       }
       const saleOrderStatus = new Map<string, { status: string | null; deletedAt: string | null }>();
       for (const row of saleChunks.flat()) {
@@ -335,6 +339,7 @@ export function useProductionQueueDetail() {
         .map((r) => ({
           ...r,
           is_ahead_of_schedule: aheadById.get(r.order_id) ?? false,
+          sale_order_item_id: itemById.get(r.order_id) ?? null,
         }));
     },
   });
