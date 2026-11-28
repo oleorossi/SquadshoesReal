@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyFichaCountFill,
   applyProportionalSizeFill,
   clampSizeQuantity,
+  fichaFillLimitMessage,
   formatSizeBreakdown,
+  FICHA_FILL_ANCHOR,
   knifeOverMessage,
   knifeRangePlan,
   knifeRangesForGrade,
   knownSizesFromPointings,
   negateSizeBreakdown,
   pointingSizeBalance,
+  remainingStandardFichas,
   scaleSizesToTotal,
   sectorPointingMode,
   sizeBreakdownFromEntries,
@@ -290,5 +294,67 @@ describe('pré-preenchimento proporcional da grade', () => {
     expect(res.next['27']).toBe(23);
     expect(res.next['28']).toBe(150);
     expect(res.anchor).toBeNull();
+  });
+});
+
+describe('preenchimento por fichas (grade padrão × N)', () => {
+  // OP-2026-06226: 588 pares, 49 fichas de 12.
+  const sizes = ['25', '26', '27', '28', '29', '30', '31', '32', '33', '34'];
+  const fichaGrade = { '25': 1, '26': 1, '27': 1, '28': 1, '29': 2, '30': 2, '31': 1, '32': 1, '33': 1, '34': 1 };
+  const caps = { '25': 49, '26': 49, '27': 49, '28': 49, '29': 98, '30': 98, '31': 49, '32': 49, '33': 49, '34': 49 };
+
+  it('10 fichas preenche a curva padrão dez vezes (120 pares)', () => {
+    const res = applyFichaCountFill({ sizes, fichaGrade, count: 10, caps });
+    expect(res.next).toEqual({
+      '25': 10, '26': 10, '27': 10, '28': 10, '29': 20, '30': 20, '31': 10, '32': 10, '33': 10, '34': 10,
+    });
+    expect(res.appliedPairs).toBe(120);
+    expect(res.limited).toBe(false);
+    expect(fichaFillLimitMessage(res, 49)).toBeNull();
+  });
+
+  it('neste saldo cabem 49 fichas completas', () => {
+    expect(remainingStandardFichas(fichaGrade, caps)).toBe(49);
+  });
+
+  it('pede mais fichas do que o saldo e limita tamanho a tamanho, com aviso', () => {
+    const res = applyFichaCountFill({ sizes, fichaGrade, count: 50, caps });
+    expect(res.next).toEqual(caps);
+    expect(res.limited).toBe(true);
+    expect(res.limitedSizes).toEqual(sizes);
+    expect(res.appliedPairs).toBe(588);
+    expect(res.requestedPairs).toBe(600);
+    const message = fichaFillLimitMessage(res, 49);
+    expect(message).toContain('Pediu 50 fichas (600 pares)');
+    expect(message).toContain('cabem 49 fichas completas');
+    expect(message).toContain('Total lançado: 588 pares');
+  });
+
+  it('limita só o número que não tem saldo, e deixa os outros em N × curva', () => {
+    const tight = { ...caps, '25': 5 };
+    const res = applyFichaCountFill({ sizes, fichaGrade, count: 10, caps: tight });
+    expect(res.next['25']).toBe(5);
+    expect(res.next['29']).toBe(20);
+    expect(res.limited).toBe(true);
+    expect(res.limitedSizes).toEqual(['25']);
+    expect(remainingStandardFichas(fichaGrade, tight)).toBe(5);
+  });
+
+  it('depois do preenchimento, editar um número não recalcula a grade proporcional', () => {
+    const filled = applyFichaCountFill({ sizes, fichaGrade, count: 10, caps });
+    const edited = applyProportionalSizeFill({
+      sizes,
+      current: filled.next,
+      editedSize: '25',
+      editedValue: 12,
+      gradeTotal: caps,
+      caps,
+      pinned: new Set(),
+      enabled: true,
+      anchor: FICHA_FILL_ANCHOR,
+    });
+    expect(edited.next['25']).toBe(12);
+    expect(edited.next['29']).toBe(20);
+    expect(edited.pinned.has('25')).toBe(true);
   });
 });

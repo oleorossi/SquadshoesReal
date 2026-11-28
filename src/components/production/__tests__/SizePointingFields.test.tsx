@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SizePointingFields } from '../SizePointingFields';
-import { clampSizeQuantity, type SizeMap } from '@/lib/production/sizePointing';
+import { applyFichaCountFill, clampSizeQuantity, type SizeMap } from '@/lib/production/sizePointing';
 
 const balance = {
   sizes: ['34', '35'],
@@ -115,5 +115,67 @@ describe('contador ao vivo da numeração', () => {
     }
     render(<ProportionalHarness />);
     expect(screen.getByLabelText('Preencher grade proporcional')).toBeChecked();
+  });
+});
+
+describe('atalho preencher por fichas', () => {
+  const fichaGrade = { '34': 1, '35': 1 };
+  function FichaHarness() {
+    const [value, setValue] = useState<SizeMap>({ '34': 75, '35': 12 });
+    const [limit, setLimit] = useState<string | null>(null);
+    return (
+      <SizePointingFields
+        balance={balance}
+        backward={false}
+        value={value}
+        fichaGrade={fichaGrade}
+        totalStandardFichas={12}
+        fichaLimitMessage={limit}
+        onFillByFichas={count => {
+          const res = applyFichaCountFill({
+            sizes: balance.sizes,
+            fichaGrade,
+            count,
+            caps: balance.pending,
+          });
+          setValue(res.next);
+          setLimit(res.limited
+            ? `Pediu ${res.requested} fichas, mas o saldo limitou alguns números.`
+            : null);
+        }}
+        onChange={(size, next) => {
+          const cap = balance.pending[size] || 0;
+          setValue(prev => ({ ...prev, [size]: clampSizeQuantity(next, cap) }));
+        }}
+      />
+    );
+  }
+
+  it('mostra o campo Fichas e quantas cabem no saldo', () => {
+    render(<FichaHarness />);
+    expect(screen.getByTestId('ficha-fill')).toBeInTheDocument();
+    expect(screen.getByLabelText('Quantidade de fichas')).toBeInTheDocument();
+    expect(screen.getByText(/Neste saldo cabem 12 de 12 fichas/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preencher grade' })).toBeDisabled();
+  });
+
+  it('preenche a grade padrão vezes o número de fichas e deixa o campo editável', () => {
+    render(<FichaHarness />);
+    fireEvent.change(screen.getByLabelText('Quantidade de fichas'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preencher grade' }));
+    expect(screen.getByLabelText('Numeração 34')).toHaveValue('10');
+    expect(screen.getByLabelText('Numeração 35')).toHaveValue('10');
+    fireEvent.change(screen.getByLabelText('Numeração 34'), { target: { value: '12' } });
+    expect(screen.getByLabelText('Numeração 34')).toHaveValue('12');
+    expect(screen.getByLabelText('Numeração 35')).toHaveValue('10');
+  });
+
+  it('avisa quando o saldo limita a grade pedida', () => {
+    render(<FichaHarness />);
+    fireEvent.change(screen.getByLabelText('Quantidade de fichas'), { target: { value: '80' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preencher grade' }));
+    expect(screen.getByLabelText('Numeração 34')).toHaveValue('75');
+    expect(screen.getByLabelText('Numeração 35')).toHaveValue('12');
+    expect(screen.getByRole('alert')).toHaveTextContent('o saldo limitou alguns números');
   });
 });

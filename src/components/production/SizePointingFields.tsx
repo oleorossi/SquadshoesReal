@@ -3,18 +3,26 @@ import { useQuery } from '@tanstack/react-query';
 import { CircleNotch as Loader2 } from '@phosphor-icons/react';
 import { NumberInput } from '@/components/ui/number-input';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { resolveFicha } from '@/components/production/worksheet/fichaSize';
 import { supabase } from '@/integrations/supabase/client';
 import { useOrderPointings } from '@/hooks/useOrderPointings';
 import { useSectorSettings } from '@/hooks/useProductionEngine';
 import { sameStage } from '@/lib/production/stageFlow';
 import {
+  applyFichaCountFill,
   applyProportionalSizeFill,
   clampSizeQuantity,
+  fichaFillLimitMessage,
+  formatSizeBreakdown,
+  FICHA_FILL_ANCHOR,
   KNIFE_RANGE_MISSING,
   knifeOverMessage,
   knifeRangePlan,
   knownSizesFromPointings,
   pointingSizeBalance,
+  remainingStandardFichas,
   sectorPointingMode,
   sizeBreakdownFromEntries,
   sizeLaunchMeter,
@@ -47,6 +55,12 @@ interface FieldsProps {
   /** Pré-preenche a grade na proporção da ficha ao editar um tamanho âncora. */
   proportionalEnabled?: boolean;
   onProportionalEnabledChange?: (enabled: boolean) => void;
+  /** Curva de UMA ficha padrão (12/15/18). Ausente quando a OP não fecha em ficha exata. */
+  fichaGrade?: SizeMap | null;
+  /** Total de fichas padrão da OP (quando a curva existe). */
+  totalStandardFichas?: number;
+  onFillByFichas?: (count: number) => void;
+  fichaLimitMessage?: string | null;
 }
 
 /**
@@ -56,9 +70,11 @@ interface FieldsProps {
 export function SizePointingFields({
   balance, backward, value, readOnly = false, kind = 'size', hints, onChange,
   proportionalEnabled, onProportionalEnabledChange,
+  fichaGrade, totalStandardFichas, onFillByFichas, fichaLimitMessage,
 }: FieldsProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [blocked, setBlocked] = useState<{ label: string; attempted: number } | null>(null);
+  const [fichaCount, setFichaCount] = useState(0);
   const caps = backward ? balance.known : balance.pending;
   const sizes = balance.sizes.filter(size => (backward ? (balance.known[size] || 0) : true));
   const totalCap = sumSizes(caps);
@@ -100,6 +116,57 @@ export function SizePointingFields({
           </p>
         </div>
       </div>
+      {onFillByFichas && kind === 'size' && fichaGrade && sumSizes(fichaGrade) > 0 && !backward && (
+        <div data-testid="ficha-fill" className="space-y-2 rounded-md border border-border bg-muted/30 p-2.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="min-w-0 flex-1 space-y-1">
+              <Label htmlFor="ficha-fill-count" className="text-xs">Fichas</Label>
+              <div
+                onKeyDown={event => {
+                  if (event.key !== 'Enter') return;
+                  event.preventDefault();
+                  const n = Math.max(0, Math.trunc(Number(fichaCount) || 0));
+                  if (n >= 1 && !readOnly) onFillByFichas(n);
+                }}
+              >
+                <NumberInput
+                  id="ficha-fill-count"
+                  aria-label="Quantidade de fichas"
+                  inputMode="numeric"
+                  decimals={0}
+                  min={0}
+                  value={fichaCount}
+                  disabled={readOnly}
+                  onChange={next => setFichaCount(Math.max(0, Math.trunc(Number(next) || 0)))}
+                  className="h-11 w-full px-2 text-center font-mono sm:w-28 md:h-10"
+                />
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={readOnly || Math.trunc(Number(fichaCount) || 0) < 1}
+              onClick={() => {
+                const n = Math.max(0, Math.trunc(Number(fichaCount) || 0));
+                if (n >= 1) onFillByFichas(n);
+              }}
+              className="h-11 w-full sm:w-auto md:h-10"
+            >
+              Preencher grade
+            </Button>
+          </div>
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            1 ficha = {sumSizes(fichaGrade)} pares ({formatSizeBreakdown(fichaGrade)}).
+            Neste saldo cabem {remainingStandardFichas(fichaGrade, caps)}
+            {typeof totalStandardFichas === 'number' ? ` de ${totalStandardFichas}` : ''} fichas.
+          </p>
+          {fichaLimitMessage && (
+            <p role="alert" className="text-xs font-medium text-amber-700 dark:text-amber-300">
+              {fichaLimitMessage}
+            </p>
+          )}
+        </div>
+      )}
       <div
         ref={scrollerRef}
         onKeyDown={onKeyDown}
@@ -287,10 +354,19 @@ export function SizePointingLaunch({
     () => (balance ? (backward ? balance.known : balance.pending) : {}),
     [balance, backward],
   );
+  const standardFicha = useMemo(() => {
+    const resolved = resolveFicha(quantityTotal, (gradeQuery.data?.grade as SizeMap | null) ?? null);
+    if (!resolved.baseCurve || sumSizes(resolved.baseCurve) <= 0) return null;
+    return {
+      grade: resolved.baseCurve,
+      totalFichas: resolved.fichas,
+    };
+  }, [gradeQuery.data, quantityTotal]);
   const [entries, setEntries] = useState<SizeMap>({});
   const [proportionalEnabled, setProportionalEnabled] = useState(true);
   const [proportionalAnchor, setProportionalAnchor] = useState<string | null>(null);
   const [proportionalPinned, setProportionalPinned] = useState<string[]>([]);
+  const [fichaLimitMessage, setFichaLimitMessage] = useState<string | null>(null);
   const dirty = useRef(false);
   const signature = `${orderId}:${stageName}:${backward}:${JSON.stringify(caps)}`;
 
@@ -299,6 +375,7 @@ export function SizePointingLaunch({
     setProportionalAnchor(null);
     setProportionalPinned([]);
     setProportionalEnabled(true);
+    setFichaLimitMessage(null);
   }, [orderId, stageName, backward]);
 
   useEffect(() => {
@@ -392,6 +469,25 @@ export function SizePointingLaunch({
           setProportionalPinned([]);
         }
       }}
+      fichaGrade={detailMode === 'size' ? standardFicha?.grade : null}
+      totalStandardFichas={standardFicha?.totalFichas}
+      fichaLimitMessage={fichaLimitMessage}
+      onFillByFichas={detailMode === 'size' && standardFicha ? (count) => {
+        dirty.current = true;
+        const result = applyFichaCountFill({
+          sizes: balance.sizes,
+          fichaGrade: standardFicha.grade,
+          count,
+          caps,
+        });
+        setEntries(result.next);
+        setProportionalAnchor(FICHA_FILL_ANCHOR);
+        setProportionalPinned([]);
+        setFichaLimitMessage(fichaFillLimitMessage(
+          result,
+          remainingStandardFichas(standardFicha.grade, caps),
+        ));
+      } : undefined}
       onChange={(size, next) => {
         dirty.current = true;
         const result = applyProportionalSizeFill({
@@ -408,6 +504,7 @@ export function SizePointingLaunch({
         setProportionalAnchor(result.anchor);
         setProportionalPinned([...result.pinned]);
         setEntries(result.next);
+        setFichaLimitMessage(null);
       }}
     />
   );

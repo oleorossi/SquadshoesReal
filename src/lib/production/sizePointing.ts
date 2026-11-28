@@ -197,6 +197,75 @@ export function applyProportionalSizeFill(params: {
   return { next, pinned: new Set(params.pinned), anchor: params.editedSize };
 }
 
+/** Âncora especial: depois de preencher por fichas, editar um número não recalcula a grade proporcional. */
+export const FICHA_FILL_ANCHOR = '__fichas__';
+
+/**
+ * Quantas fichas padrão ainda cabem no saldo, pela grade de UMA ficha.
+ * É o mínimo de floor(saldo[tamanho] / pares_da_ficha[tamanho]).
+ */
+export function remainingStandardFichas(fichaGrade: SizeMap, caps: SizeMap): number {
+  const cells = Object.entries(positiveSizes(fichaGrade));
+  if (cells.length === 0) return 0;
+  let max = Number.POSITIVE_INFINITY;
+  for (const [size, qty] of cells) {
+    const cap = Math.max(0, Math.trunc(Number(caps[size]) || 0));
+    max = Math.min(max, Math.floor(cap / qty));
+  }
+  return Number.isFinite(max) ? max : 0;
+}
+
+/**
+ * Preenche a grade com N vezes a curva de UMA ficha padrão.
+ * Cada tamanho é limitado ao saldo pendente; se algum for cortado, `limited` fica true.
+ */
+export function applyFichaCountFill(params: {
+  sizes: string[];
+  fichaGrade: SizeMap;
+  count: number;
+  caps: SizeMap;
+}): {
+  next: SizeMap;
+  requested: number;
+  limited: boolean;
+  limitedSizes: string[];
+  appliedPairs: number;
+  requestedPairs: number;
+} {
+  const requested = Math.max(0, Math.trunc(Number(params.count) || 0));
+  const grade = positiveSizes(params.fichaGrade);
+  const next: SizeMap = {};
+  const limitedSizes: string[] = [];
+  let appliedPairs = 0;
+  let requestedPairs = 0;
+  for (const size of params.sizes) {
+    const perFicha = grade[size] || 0;
+    const raw = perFicha * requested;
+    requestedPairs += raw;
+    const clamped = clampSizeQuantity(raw, params.caps[size] || 0);
+    next[size] = clamped;
+    appliedPairs += clamped;
+    if (clamped < raw) limitedSizes.push(size);
+  }
+  return {
+    next,
+    requested,
+    limited: limitedSizes.length > 0,
+    limitedSizes,
+    appliedPairs,
+    requestedPairs,
+  };
+}
+
+export function fichaFillLimitMessage(
+  result: ReturnType<typeof applyFichaCountFill>,
+  remaining: number,
+): string | null {
+  if (!result.limited) return null;
+  const sizes = result.limitedSizes.join(', ');
+  return `Pediu ${result.requested} fichas (${result.requestedPairs} pares), mas o saldo limitou alguns números (${sizes}). Neste saldo cabem ${remaining} fichas completas. Total lançado: ${result.appliedPairs} pares.`;
+}
+
 /** Grade deste lançamento, só números > 0. No estorno os valores continuam positivos aqui. */
 export function sizeBreakdownFromEntries(entries: SizeMap, caps: SizeMap): SizeMap {
   const out: SizeMap = {};
