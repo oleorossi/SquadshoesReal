@@ -22,6 +22,17 @@ export interface Talao {
   sector: string | null;
   /** feito por setor canônico → por numeração */
   done: Record<string, Grade>;
+  /** Palmilha conferida neste talão (10 fichas). Se omitido, deriva do apontamento. */
+  palmilhaPronto?: boolean;
+  /** Solado separado/conferido neste talão (10 fichas). */
+  soladoPronto?: boolean;
+  /** Cabedal deste talão (mesmo código/QR na ida e na volta do prestador). */
+  cabedal?: {
+    modo: 'interno' | 'prestador';
+    status: 'aguardando' | 'na_rua' | 'pronto';
+    prestador?: string | null;
+    os?: string | null;
+  };
 }
 
 export interface TalaoOp {

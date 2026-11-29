@@ -5,8 +5,9 @@
  */
 import {
   FLUXO_SETORES, canonicalStage, doneFor, simularTaloes, validarLancamento,
-  type Grade, type TalaoOp,
+  type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
+import type { ItemOsTalao, OsTaloes } from '@/lib/taloesOs';
 
 export { validarLancamento };
 
@@ -126,3 +127,132 @@ export function opsPrevia(): TalaoOp[] {
 
 export const PREVIA_AVISO =
   'PRÉVIA · simulação com dados reais das 7 OPs abertas em 29/11/2026 · nada é gravado. Depois da aprovação, só OPs novas passam a ter talões.';
+
+
+const COMPLEXO = new Set(['OP-2026-06202', 'OP-2026-06203', 'OP-2026-06226', 'OP-2026-06227', 'OP-2026-06228']);
+
+function itemFrom(op: TalaoOp, t: Talao, status: ItemOsTalao['status'], enviadoEm: string | null, retornadoEm: string | null): ItemOsTalao {
+  return {
+    lotId: t.id, op: op.op, pv: op.pv, pedido_cliente: op.pedido_cliente, client: op.client,
+    ref: op.ref, color: op.color, n: t.n, quantity: t.quantity, grade: t.grade,
+    status, enviadoEm, retornadoEm,
+  };
+}
+
+function mark(t: Talao, patch: Partial<Talao>): Talao {
+  return { ...t, ...patch };
+}
+
+/**
+ * Prévia com OS de remessa (não são os LOTE-0000x existentes) e casamento
+ * na Montagem. Números de OS seguem o padrão oficial (próximos após OS-00393),
+ * só na simulação — nada é gravado.
+ */
+export function previaCompleta(): { ops: TalaoOp[]; osList: OsTaloes[] } {
+  const ops = opsPrevia().map((op) => {
+    const lots = op.lots.map((t) => {
+      const complexo = COMPLEXO.has(op.op);
+      if (op.op === 'OP-2026-06203') {
+        if (t.n <= 2) return mark(t, { palmilhaPronto: true, soladoPronto: true, cabedal: { modo: 'prestador', status: 'pronto', prestador: 'PATRÍCIA', os: 'OS-00394' } });
+        if (t.n <= 5) return mark(t, { palmilhaPronto: true, soladoPronto: true, cabedal: { modo: 'prestador', status: 'na_rua', prestador: 'PATRÍCIA', os: 'OS-00394' } });
+        if (t.n === 6) return mark(t, { palmilhaPronto: true, soladoPronto: true, cabedal: { modo: 'prestador', status: 'aguardando', prestador: null, os: null } });
+        if (t.n === 7) return mark(t, { palmilhaPronto: true, soladoPronto: false, cabedal: { modo: 'prestador', status: 'aguardando' } });
+        return mark(t, { palmilhaPronto: false, soladoPronto: true, cabedal: { modo: 'prestador', status: 'aguardando' } });
+      }
+      if (op.op === 'OP-2026-06202') {
+        if (t.n <= 4) return mark(t, { palmilhaPronto: true, soladoPronto: true, cabedal: { modo: 'prestador', status: 'na_rua', prestador: 'MARCO', os: 'OS-00395' } });
+        if (t.n <= 6) return mark(t, { palmilhaPronto: true, soladoPronto: true, cabedal: { modo: 'prestador', status: 'aguardando' } });
+        return mark(t, { palmilhaPronto: false, soladoPronto: false, cabedal: { modo: 'prestador', status: 'aguardando' } });
+      }
+      if (op.op === 'OP-2026-06226') {
+        if (t.n <= 4) return mark(t, { palmilhaPronto: true, soladoPronto: true, cabedal: { modo: 'prestador', status: 'na_rua', prestador: 'Claudio', os: 'OS-00396' } });
+        return mark(t, { palmilhaPronto: true, soladoPronto: false, cabedal: { modo: 'prestador', status: 'aguardando' } });
+      }
+      if (op.op === 'OP-2026-06227' || op.op === 'OP-2026-06228') {
+        return mark(t, { palmilhaPronto: t.n === 1, soladoPronto: t.n === 1, cabedal: { modo: 'prestador', status: 'aguardando' } });
+      }
+      // simples: cabedal interno
+      if (t.n === 1) return mark(t, { palmilhaPronto: true, soladoPronto: true, cabedal: { modo: 'interno', status: 'pronto' } });
+      if (t.n === 2) return mark(t, { palmilhaPronto: true, soladoPronto: true, cabedal: { modo: 'interno', status: 'aguardando' } });
+      return mark(t, { palmilhaPronto: t.n <= 3, soladoPronto: false, cabedal: { modo: 'interno', status: 'aguardando' } });
+    });
+    return { ...op, lots };
+  });
+
+  const by = (opNo: string) => ops.find((o) => o.op === opNo)!;
+  const o203 = by('OP-2026-06203');
+  const o202 = by('OP-2026-06202');
+  const o226 = by('OP-2026-06226');
+
+  const osList: OsTaloes[] = [
+    {
+      id: 'previa-os-00394', os: 'OS-00394', prestador: 'PATRÍCIA', status: 'parcial',
+      enviadaEm: '2026-11-27', prazoVolta: '2026-12-04',
+      itens: o203.lots.filter((t) => t.n <= 5).map((t) =>
+        itemFrom(o203, t, t.n <= 2 ? 'retornado' : 'enviado', '2026-11-27', t.n <= 2 ? '2026-11-29' : null)),
+    },
+    {
+      id: 'previa-os-00395', os: 'OS-00395', prestador: 'MARCO', status: 'enviada',
+      enviadaEm: '2026-11-28', prazoVolta: '2026-12-05',
+      itens: o202.lots.filter((t) => t.n <= 4).map((t) => itemFrom(o202, t, 'enviado', '2026-11-28', null)),
+    },
+    {
+      id: 'previa-os-00396', os: 'OS-00396', prestador: 'Claudio', status: 'enviada',
+      enviadaEm: '2026-11-26', prazoVolta: '2026-12-03',
+      itens: o226.lots.filter((t) => t.n <= 4).map((t) => itemFrom(o226, t, 'enviado', '2026-11-26', null)),
+    },
+  ];
+  return { ops, osList };
+}
+
+export function aplicarRetornoLocal(osList: OsTaloes[], ops: TalaoOp[], lotId: string): { osList: OsTaloes[]; ops: TalaoOp[] } {
+  const osList2 = osList.map((os) => {
+    const itens = os.itens.map((i) => i.lotId === lotId && i.status === 'enviado'
+      ? { ...i, status: 'retornado' as const, retornadoEm: '2026-11-29' }
+      : i);
+    const totEnviados = itens.filter((i) => i.status !== 'a_enviar');
+    const voltaram = itens.filter((i) => i.status === 'retornado');
+    const status: OsTaloes['status'] = voltaram.length === 0
+      ? (totEnviados.length ? 'enviada' : 'aberta')
+      : (voltaram.length === totEnviados.length ? 'retornada' : 'parcial');
+    return { ...os, itens, status };
+  });
+  const ops2 = ops.map((op) => ({
+    ...op,
+    lots: op.lots.map((t) => t.id === lotId && t.cabedal
+      ? { ...t, cabedal: { ...t.cabedal, status: 'pronto' as const } }
+      : t),
+  }));
+  return { osList: osList2, ops: ops2 };
+}
+
+export const PREVIA_AVISO_OS =
+  'PRÉVIA · cada remessa é uma OS (OS-00394 em diante, só simulação). Lotes de envio já existentes (LOTE-00004 etc.) não são alterados. Nada é gravado.';
+
+export function aplicarEnvioLocal(osList: OsTaloes[], ops: TalaoOp[], prestador: string, lotIds: string[]): { osList: OsTaloes[]; ops: TalaoOp[] } {
+  const ids = new Set(lotIds);
+  const itens: ItemOsTalao[] = [];
+  const ops2 = ops.map((op) => ({
+    ...op,
+    lots: op.lots.map((t) => {
+      if (!ids.has(t.id)) return t;
+      itens.push(itemFrom(op, t, "enviado", "2026-11-29", null));
+      return { ...t, cabedal: { modo: "prestador" as const, status: "na_rua" as const, prestador, os: "OS-NOVA" } };
+    }),
+  }));
+  const n = 394 + osList.length;
+  const os: OsTaloes = {
+    id: `previa-os-${n}`,
+    os: `OS-${String(n).padStart(5, "0")}`,
+    prestador,
+    status: "enviada",
+    enviadaEm: "2026-11-29",
+    prazoVolta: null,
+    itens,
+  };
+  const ops3 = ops2.map((op) => ({
+    ...op,
+    lots: op.lots.map((t) => t.cabedal?.os === "OS-NOVA" ? { ...t, cabedal: { ...t.cabedal, os: os.os } } : t),
+  }));
+  return { osList: [os, ...osList], ops: ops3 };
+}

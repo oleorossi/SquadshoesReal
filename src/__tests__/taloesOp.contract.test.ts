@@ -51,3 +51,26 @@ describe('talões — contrato da migration e da prévia', () => {
     expect(t06203.lots.every((l) => l.quantity === 120)).toBe(true);
   });
 });
+
+
+const SQL_OS = readFileSync(
+  resolve(process.cwd(), 'supabase/migrations/20270101070600_taloes_os_atelier.sql'),
+  'utf8',
+);
+
+describe('talões — OS de remessa ao prestador', () => {
+  it('não altera atelier_lots nem service_orders existentes', () => {
+    expect(SQL_OS).not.toMatch(/UPDATE\s+public\.atelier_lots/i);
+    expect(SQL_OS).not.toMatch(/DELETE\s+FROM\s+public\.atelier_lots/i);
+    expect(SQL_OS).not.toMatch(/UPDATE\s+public\.service_orders/i);
+    expect(SQL_OS).not.toMatch(/INSERT\s+INTO\s+public\.service_orders/i);
+  });
+  it('cria uma OS oficial (so_number_seq) com vários talões e conferência de volta', () => {
+    expect(SQL_OS).toContain('CREATE TABLE IF NOT EXISTS public.atelier_talao_os');
+    expect(SQL_OS).toContain("nextval('public.so_number_seq')");
+    expect(SQL_OS).toContain('CREATE OR REPLACE FUNCTION public.enviar_os_taloes(');
+    expect(SQL_OS).toContain('CREATE OR REPLACE FUNCTION public.receber_talao_os(');
+    expect(SQL_OS).toContain('so.client_order_number');
+    expect(SQL_OS).toContain('só talões de OPs novas');
+  });
+});

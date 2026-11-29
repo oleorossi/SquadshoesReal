@@ -70,3 +70,42 @@ describe('códigos e quadro', () => {
     expect(r).toMatchObject({ taloes: 10, pares: 1200 });
   });
 });
+
+import { casamentoTalao, totaisOs, validarEnvioTaloes } from '@/lib/taloesOs';
+import { previaCompleta } from '@/lib/taloesPrevia';
+
+describe('OS de remessa e casamento na Montagem', () => {
+  const { ops, osList } = previaCompleta();
+  it('a prévia tem 3 OS (após OS-00393), sem usar lotes existentes do Ateliê', () => {
+    expect(osList.map((o) => o.os)).toEqual(['OS-00394', 'OS-00395', 'OS-00396']);
+    expect(osList.every((o) => !o.os.startsWith('LOTE-'))).toBe(true);
+  });
+  it('OS-00394 confere talão a talão: 5 enviados, 2 voltaram, 3 faltam', () => {
+    const t = totaisOs(osList[0]);
+    expect(t).toMatchObject({ enviados: 5, voltaram: 2, falta: 3 });
+    expect(osList[0].itens.every((i) => i.pedido_cliente === '306187')).toBe(true);
+  });
+  it('06203-T01 está completo (palmilha+solado+cabedal do mesmo QR)', () => {
+    const op = ops.find((o) => o.op === 'OP-2026-06203')!;
+    const t = op.lots.find((l) => l.n === 1)!;
+    const c = casamentoTalao(op, t, osList);
+    expect(c.completo).toBe(true);
+    expect(c.palmilha).toBe('pronto');
+    expect(c.solado).toBe('pronto');
+    expect(c.cabedal).toBe('pronto');
+    expect(c.os).toBe('OS-00394');
+  });
+  it('06203-T03 aguarda o cabedal que está na rua na mesma OS', () => {
+    const op = ops.find((o) => o.op === 'OP-2026-06203')!;
+    const t = op.lots.find((l) => l.n === 3)!;
+    const c = casamentoTalao(op, t, osList);
+    expect(c.completo).toBe(false);
+    expect(c.cabedal).toBe('na_rua');
+    expect(c.aguardando.some((a) => a.componente === 'cabedal' && a.detalhe.includes('OS-00394'))).toBe(true);
+  });
+  it('não envia talão que já está em OS aberta', () => {
+    const ja = new Set(osList[0].itens.map((i) => i.lotId));
+    const v = validarEnvioTaloes([osList[0].itens[0].lotId], ja);
+    expect(v.ok).toBe(false);
+  });
+});
