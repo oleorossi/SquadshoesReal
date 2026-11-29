@@ -511,8 +511,20 @@ export default function EntradaNfPage() {
           <div className="sticky bottom-0 z-10 -mx-3 sm:mx-0 bg-background/95 backdrop-blur border-t p-3 flex flex-col sm:flex-row gap-2 sm:justify-end">
             <Button variant="outline" onClick={reset} disabled={busy}>Trocar arquivo</Button>
             {!selectedPo && (
-              <Button variant="outline" disabled={busy || includedIndexes.length === 0} onClick={() => void confirm(true)}>
-                {busy ? 'Entrando…' : 'Entrar no estoque sem OC'}
+              <Button
+                variant="outline"
+                disabled={busy || includedIndexes.length === 0 || unresolved.length > 0 || (!matchedSupplier && !createSupplier)}
+                title="Grava só a nota, SEM dar entrada no estoque"
+                onClick={() => {
+                  // "Só cadastrar" era o botão principal sem OC: a NF ficava
+                  // salva e o material nunca entrava no saldo (NFs de 22/07 e
+                  // 16/09/2026). Agora é secundário e pede confirmação.
+                  if (window.confirm('Cadastrar só a NF, SEM dar entrada no estoque? O material não vai aparecer no saldo.')) {
+                    void confirm(false);
+                  }
+                }}
+              >
+                Só cadastrar a NF (sem estoque)
               </Button>
             )}
             <Button
@@ -523,9 +535,9 @@ export default function EntradaNfPage() {
                 || (!!selectedPo && isDraftLikePoStatus(selectedPo.status) && !draftConfirmed)
                 || (!matchedSupplier && !createSupplier)
               }
-              onClick={() => void confirm(false)}
+              onClick={() => void confirm(!selectedPo)}
             >
-              {busy ? 'Confirmando…' : selectedPo ? `Confirmar entrada na ${selectedPo.order_number}` : 'Só cadastrar a NF'}
+              {busy ? 'Confirmando…' : selectedPo ? `Confirmar entrada na ${selectedPo.order_number}` : 'Dar entrada no estoque (sem OC)'}
             </Button>
           </div>
         </>

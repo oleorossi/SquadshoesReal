@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   invoices: vi.fn(), items: vi.fn(), nfes: vi.fn(), retry: vi.fn(), check: vi.fn(),
 }));
 vi.mock('@/hooks/useSuppliers', () => ({
-  useInvoices: mocks.invoices, useInvoiceItems: mocks.items,
+  useInvoices: mocks.invoices, useInvoiceItems: mocks.items, usePendingStockByInvoice: () => ({ data: new Map() }),
   useSuppliers: () => ({ data: [] }), useDeleteInvoice: () => ({ mutate: vi.fn() }), useAddSupplier: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock('@/hooks/useFinance', () => ({ useCreateAccountPayable: () => ({ mutate: vi.fn() }) }));

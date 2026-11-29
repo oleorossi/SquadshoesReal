@@ -343,3 +343,27 @@ export function useProductPriceSummary(supplierId?: string) {
     staleTime: 5 * 60_000,
   });
 }
+
+/**
+ * Itens de NF ainda sem entrada no estoque, por nota. Antes a lista só dizia
+ * "Importada" e o pendente aparecia só ao expandir a nota — NFs de 22/07 e
+ * 16/09/2026 ficaram meses cadastradas sem nunca entrar no estoque.
+ */
+export function usePendingStockByInvoice() {
+  return useQuery({
+    queryKey: ['invoices', 'pending-stock-items'],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('invoice_items')
+        .select('invoice_id')
+        .eq('added_to_stock', false);
+      if (error) throw error;
+      const map = new Map<string, number>();
+      for (const r of (data ?? []) as Array<{ invoice_id: string }>) {
+        map.set(r.invoice_id, (map.get(r.invoice_id) ?? 0) + 1);
+      }
+      return map;
+    },
+  });
+}
