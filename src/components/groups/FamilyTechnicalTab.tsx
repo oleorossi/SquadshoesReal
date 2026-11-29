@@ -113,9 +113,9 @@ export default function FamilyTechnicalTab({ group }: { group: ProductGroup }) {
   const { data: divergences = [], isLoading: loadingDiv } = useQuery({
     queryKey: ['family_spec_divergences', group.id],
     queryFn: async () => {
-      const { data, error } = await (supabase.rpc as any)('family_spec_divergences', { p_group_id: group.id });
+      const { data, error } = await supabase.rpc('family_spec_divergences' as never, { p_group_id: group.id } as never);
       if (error) throw error;
-      return (data ?? []) as Divergence[];
+      return ((data ?? []) as unknown) as Divergence[];
     },
     staleTime: 30_000,
   });
@@ -162,9 +162,9 @@ export default function FamilyTechnicalTab({ group }: { group: ProductGroup }) {
   const applyToColors = async () => {
     setApplying(true);
     try {
-      const { data, error } = await (supabase.rpc as any)('apply_family_specs', { p_group_id: group.id });
+      const { data, error } = await supabase.rpc('apply_family_specs' as never, { p_group_id: group.id } as never);
       if (error) throw error;
-      const changed = Number((data as { changed?: number } | null)?.changed ?? 0);
+      const changed = Number((data as unknown as { changed?: number } | null)?.changed ?? 0);
       queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['family_spec_divergences', group.id] });
       toast.success(changed ? `${changed} cor(es) atualizadas pela família` : 'Todas as cores já seguem a família');
