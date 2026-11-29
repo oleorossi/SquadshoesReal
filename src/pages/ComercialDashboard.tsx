@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
-import { ShoppingCart, TrendUp as TrendingUp, CurrencyDollar as DollarSign, Package } from '@phosphor-icons/react';
+import { ShoppingCart, TrendUp as TrendingUp, CurrencyDollar as DollarSign, Package, Hourglass } from '@phosphor-icons/react';
 import { RefChip } from '@/components/ui/ref-chip';
 import { StatCard, StatGrid } from '@/components/ui/stat-card';
 import { Panel } from '@/components/ui/panel';
 import { StatGridSkeleton } from '@/components/layout/PageSkeleton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useSaleOrderDisplayStatus } from '@/hooks/useSaleOrderDisplayStatus';
+import { AGUARDANDO_CABEDAL } from '@/lib/saleOrderCabedalHold';
 
 const fmt = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -124,13 +126,20 @@ function useComercialData() {
        }
        const topColors = Array.from(colorTotals.values()).sort((a, b) => b.pairs - a.pairs).slice(0, 10);
  
-       return { topClients, topGroups, topRefs, topReps, topColors, totalRevenue, totalOrders, totalPairs, pendingOrders };
+       const aprovados = todasAsVendas
+        .filter(s => s.status === 'Aprovado')
+        .map(s => ({ id: s.id, status: s.status }));
+       return { topClients, topGroups, topRefs, topReps, topColors, totalRevenue, totalOrders, totalPairs, pendingOrders, aprovados };
     },
   });
 }
 
 export default function ComercialDashboard() {
   const { data, isLoading } = useComercialData();
+  const displayStatus = useSaleOrderDisplayStatus(data?.aprovados ?? []);
+  const aguardandoCabedal = (data?.aprovados ?? []).filter(
+    (s) => displayStatus(s.id, s.status) === AGUARDANDO_CABEDAL,
+  ).length;
 
   if (isLoading) return (
     <div className="editorial-container editorial-stagger space-y-6 page-enter">
@@ -191,6 +200,13 @@ export default function ComercialDashboard() {
             hint="Rascunhos aguardando"
             icon={TrendingUp}
             tone="destructive"
+          />
+          <StatCard
+            label="Aguardando Cabedal"
+            value={aguardandoCabedal}
+            hint="Aprovado com cabedal ainda no Ateliê"
+            icon={Hourglass}
+            tone={aguardandoCabedal > 0 ? 'warning' : undefined}
           />
         </StatGrid>
 

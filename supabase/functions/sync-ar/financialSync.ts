@@ -60,6 +60,20 @@ type ExistingAR = {
   notes?: string | null;
 };
 
+
+/** Pausa reversível (system_settings.sync_ar_unbilled_enabled=false) do AR gerado
+ * em Aprovado/Em Produção — origem dos títulos cancelados de sincronismo. */
+async function isUnbilledArSyncEnabled(db: DbClient): Promise<boolean> {
+  const { data, error } = await db
+    .from('system_settings')
+    .select('value')
+    .eq('key', 'sync_ar_unbilled_enabled')
+    .maybeSingle();
+  if (error || data == null) return true;
+  const raw = (data as { value?: unknown }).value;
+  return raw !== false && raw !== 'false' && raw !== 0;
+}
+
 function hasRecordedReceipt(ar: ExistingAR): boolean {
   return ['received', 'recebido', 'partial', 'parcial'].includes(String(ar.status || '').toLowerCase())
     || Number(ar.amount_received ?? 0) > 0;
@@ -446,6 +460,7 @@ export async function syncFinancialRecordsCore(
 
   // For Aprovado / Em Produção: create or update receivable
   if (so.status === 'Aprovado' || so.status === 'Em Produção') {
+    if (!(await isUnbilledArSyncEnabled(db))) return;
     if (total <= 0) return;
     const schedule = computeARSchedule({
       total,

@@ -50,6 +50,7 @@ import { useCan } from '@/hooks/useAccessControl';
 import { applyPrintSandbox } from '@/lib/htmlUtils';
 import { exportPurchaseOrdersXlsx, summarizePurchaseOrders } from '@/lib/purchaseOrderReport';
 import { inboundEntrySince, openInboundAllocationReview } from '@/lib/inboundAllocationReviewStore';
+import { useSaleOrderDisplayStatus } from '@/hooks/useSaleOrderDisplayStatus';
 
 const STATUS_MAP: Record<string, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' }> = {
   pending: { label: 'Pendente', variant: 'outline' },
@@ -1110,6 +1111,7 @@ function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClose: () 
     staleTime: 30_000,
   });
   const hasLaunchedAP = (apRows?.length ?? 0) > 0;
+  const displayLinkedPvStatus = useSaleOrderDisplayStatus(linkedSOs);
 
   if (!order) return null;
 
@@ -1492,6 +1494,7 @@ function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClose: () 
                       <Badge variant="secondary" className="text-xs hover:bg-primary hover:text-primary-foreground cursor-pointer">
                         {so.order_number}
                         {so.client_order_number && <span className="ml-1 opacity-70">· #{so.client_order_number}</span>}
+                        <span className="ml-1 opacity-80">· {displayLinkedPvStatus(so.id, so.status)}</span>
                       </Badge>
                     </Link>
                   ))}

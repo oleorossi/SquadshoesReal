@@ -6,6 +6,8 @@ import { Panel } from '@/components/ui/panel';
 import { StatCard, StatGrid } from '@/components/ui/stat-card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Badge } from '@/components/ui/badge';
+import { useSaleOrderDisplayStatus } from '@/hooks/useSaleOrderDisplayStatus';
+import { AGUARDANDO_CABEDAL } from '@/lib/saleOrderCabedalHold';
 import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
@@ -73,6 +75,7 @@ interface DateRange { from: string; to: string }
 interface PvGroup {
   soId: string;
   pvNumber: string;
+  pvStatus: string;
   clientName: string;
   ops: EligibleOp[];
   opCount: number;
@@ -206,6 +209,7 @@ export default function PickingListPage() {
         map.set(so.id, {
           soId: so.id,
           pvNumber: so.order_number || so.id.slice(0, 8),
+          pvStatus: so.status,
           clientName: (so.client_name || '').trim(),
           ops: [],
           opCount: 0,
@@ -220,6 +224,10 @@ export default function PickingListPage() {
       return { ...g, opCount: g.ops.length, effStart: dates[0] || null };
     }).sort((a, b) => (a.effStart || '9999').localeCompare(b.effStart || '9999'));
   }, [visibleOps]);
+
+  const displayPvStatus = useSaleOrderDisplayStatus(
+    pvGroups.map((g) => ({ id: g.soId, status: g.pvStatus })),
+  );
 
   const clientOptions = useMemo(() => {
     const set = new Set<string>();
@@ -812,6 +820,9 @@ export default function PickingListPage() {
                     ? <CheckSquare className="h-4 w-4 text-primary shrink-0" weight="fill" />
                     : <Square className="h-4 w-4 text-muted-foreground shrink-0" />}
                   <span className="font-medium font-mono">{g.pvNumber}</span>
+                  {displayPvStatus(g.soId, g.pvStatus) === AGUARDANDO_CABEDAL && (
+                    <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-orange-300 bg-orange-500/10 text-orange-700 dark:text-orange-300">{AGUARDANDO_CABEDAL}</Badge>
+                  )}
                   {g.clientName ? (
                     <span className="text-xs text-muted-foreground truncate max-w-[140px]">{g.clientName}</span>
                   ) : null}

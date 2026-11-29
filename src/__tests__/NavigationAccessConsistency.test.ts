@@ -21,7 +21,7 @@
  *    etc. (verificado indiretamente pela regra 2.)
  */
 import { describe, it, expect } from 'vitest';
-import { getAllMenuItems, grantableDestinations, menuGroups, navigationCatalog, secondaryRoutes, systemItems, topItem } from '@/data/navigation';
+import { getAllMenuItems, grantableDestinations, HUBS, menuGroups, navigationCatalog, secondaryRoutes, systemItems, topItem } from '@/data/navigation';
 import { ROUTE_MODULE_MAP } from '@/hooks/useAccessControl';
 
 const ADMIN_ONLY_MODULES = new Set(['sistema', 'financeiro_admin']);
@@ -137,13 +137,15 @@ describe('Navigation ↔ Access Control consistency', () => {
     expect(dups.length, `Rotas duplicadas em menuGroups: ${dups.join('; ')}`).toBe(0);
   });
 
-  it('deriva secondaryRoutes do catálogo (sem lista paralela) e mantém /sac fora da sidebar', () => {
+  it('deriva secondaryRoutes do catálogo (sem lista paralela) e mantém /sac fora do menu', () => {
     const sidebarPaths = new Set(getAllMenuItems().map((item) => item.path));
-    const sac = secondaryRoutes.find((route) => route.path === '/sac');
+    const sac = navigationCatalog.find((route) => route.path === '/sac');
     expect(sac).toBeDefined();
+    expect(sac!.surfaces).toEqual(['hidden']);
     expect(sidebarPaths.has(sac!.path), '/sac não deve virar item da sidebar').toBe(false);
+    expect(secondaryRoutes.some((route) => route.path === '/sac')).toBe(false);
     expect(secondaryRoutes.some((route) => route.path === '/embalagens')).toBe(false);
-    expect(secondaryRoutes.every((r) => !r.surfaces.includes('hub') && !r.surfaces.includes('hub-child'))).toBe(true);
+    expect(secondaryRoutes.every((r) => !r.surfaces.includes('hub') && !r.surfaces.includes('hub-child') && !r.surfaces.includes('hidden'))).toBe(true);
   });
 
   it('expõe todo destino concedível com rótulo, grupo e módulo', () => {
@@ -159,3 +161,20 @@ describe('Navigation ↔ Access Control consistency', () => {
     }
   });
 });
+
+  it('esconde do menu as telas sem uso operacional (rotas permanecem)', () => {
+    const hidden = [
+      '/crm', '/sac', '/cte', '/mdfe', '/cnab', '/manifests', '/entregas',
+      '/patrimonio', '/transporte', '/transporters', '/delivery-tracking',
+      '/lgpd', '/notas', '/price-lists', '/quotations', '/bank-reconciliation',
+      '/sped', '/sped/bloco-k', '/perfis-tributarios',
+    ];
+    for (const path of hidden) {
+      const item = navigationCatalog.find((r) => r.path === path);
+      expect(item, path).toBeTruthy();
+      expect(item!.surfaces).toEqual(['hidden']);
+      expect(secondaryRoutes.some((r) => r.path === path)).toBe(false);
+      expect(menuGroups.some((g) => g.items.some((i) => i.path === path))).toBe(false);
+      expect(HUBS.some((h) => h.children.some((c) => c.path === path))).toBe(false);
+    }
+  });

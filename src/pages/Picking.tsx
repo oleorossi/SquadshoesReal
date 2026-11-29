@@ -750,9 +750,9 @@ function NewSessionDialog({
         .from('sale_orders')
         .select('id, order_number, client_name, status')
         // sale_orders canonical statuses (saleOrderStateMachine): só 'Em Produção'
-        // é elegível pra picking. 'em_producao'/'Pronto'/'pronto' eram lixo legacy
-        // que nunca casavam — removidos.
-        .in('status', ['Em Produção', 'Aprovado'])
+        // é elegível pra picking. 'Aprovado' (inclui a fase derivada Aguardando
+        // Cabedal) não entra na sessão — o comentário acima já pedia isso.
+        .in('status', ['Em Produção'])
         .order('created_at', { ascending: false })
         .limit(200);
       if (error) throw error;
