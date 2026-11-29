@@ -36,6 +36,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { resolveProductImageWithSource } from '@/lib/imageFallback';
 import { resolveMaterialLabels, materialLabelKey, materialNameFromCommercialSnapshot, type MaterialLabelInput } from '@/lib/labelUtils';
 import { productionOrdersMissingFromLabels, saleOrderEligibleForLabels } from '@/lib/labelProductionScope';
+import { useSaleOrderAtelierProductionHolds } from '@/hooks/useSaleOrderAtelierProductionHolds';
+import { saleOrderAwaitsCabedal } from '@/lib/saleOrderCabedalHold';
 import { buildBoxIdentificationHtml, buildThermalLabelsHtml, buildHangtagHtml, buildThermalLabelsZpl, buildThermalLabelsPdf, zplPhotoBoxDots, type BoxIdentificationData, type ThermalLabelConfig, DEFAULT_THERMAL_CONFIG, THERMAL_LABEL_WIDTH_MM, THERMAL_LABEL_HEIGHT_MM, THERMAL_SAFE_EDGE_MM, THERMAL_ART_OFFSET_X_MM } from '@/lib/printLabels';
 import { loadImageAsMonochrome, type MonoBitmap } from '@/lib/zplImage';
 import {
@@ -1009,6 +1011,32 @@ export function LabelProductionTab() {
     return map;
   }, [saleOrders]);
 
+  // Fase "Aguardando Cabedal" (PV Aprovado com cabedal complexo no Ateliê):
+  // mesma RPC da tela de PV. A marca gravada na OP ao gerar ordens e fichas
+  // vale como reserva se a RPC não responder.
+  const approvedSaleOrderIds = useMemo(
+    () => saleOrders
+      .filter((so: any) => String(so.status ?? '').trim() === 'Aprovado' && !so.deleted_at)
+      .map((so: any) => so.id as string),
+    [saleOrders],
+  );
+  const { data: atelierHolds, isPending: atelierHoldsPending } =
+    useSaleOrderAtelierProductionHolds(approvedSaleOrderIds);
+  const awaitingCabedalIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const id of approvedSaleOrderIds) {
+      if (saleOrderAwaitsCabedal('Aprovado', atelierHolds?.get(id))) set.add(id);
+    }
+    for (const o of allOrders as any[]) {
+      if (o.sale_order_id && o.cabedal_preproduction_at
+        && String(saleOrdersMap.get(o.sale_order_id)?.status ?? '').trim() === 'Aprovado') {
+        set.add(o.sale_order_id);
+      }
+    }
+    return set;
+  }, [approvedSaleOrderIds, atelierHolds, allOrders, saleOrdersMap]);
+  const holdsKnown = approvedSaleOrderIds.length === 0 || !atelierHoldsPending;
+
   const [search, setSearch] = useState('');
   const [clientFilter, setClientFilter] = useState('all');
   const [weekFilter, setWeekFilter] = useState('all');
@@ -1186,6 +1214,7 @@ export function LabelProductionTab() {
       scheduled: scheduledSaleOrderIds.has(o.sale_order_id),
       saleOrderStatus: saleOrdersMap.get(o.sale_order_id)?.status,
       saleOrderDeletedAt: saleOrdersMap.get(o.sale_order_id)?.deleted_at,
+      awaitingCabedal: holdsKnown ? awaitingCabedalIds.has(o.sale_order_id) : undefined,
     }),
   );
 
@@ -1240,13 +1269,14 @@ export function LabelProductionTab() {
     !isCancelledOrDraftOrder(o.status)
     && (o.status === 'Finalizado' || finishedSaleOrderIds.has(o.sale_order_id))
   );
-  const labelScopeReady = !ordersPending && !saleOrdersPending && !printedOrdersPending;
+  const labelScopeReady = !ordersPending && !saleOrdersPending && !printedOrdersPending && holdsKnown;
   const missingProductionLabels = useMemo(
     () => productionOrdersMissingFromLabels(
       saleOrders,
       new Set(productionOrders.map((order: { sale_order_id?: string }) => order.sale_order_id).filter(Boolean) as string[]),
+      awaitingCabedalIds,
     ),
-    [productionOrders, saleOrders],
+    [productionOrders, saleOrders, awaitingCabedalIds],
   );
 
   // O deep-link pode apontar também para um PV já impresso ou finalizado. Abre
