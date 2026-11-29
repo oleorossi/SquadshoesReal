@@ -50,7 +50,8 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
     expect(compras?.children[0]?.path).toBe('/purchase-planning');
     expect(navigationCatalog.find((item) => item.path === '/purchase-planning')?.label).toBe('Planejamento de compras');
     expect(navigationCatalog.find((item) => item.path === '/purchase-orders/per-pv')?.label).toBe('OCs por pedido');
-    expect(navigationCatalog.find((item) => item.path === '/ajuste-estoque')?.label).toBe('Ajuste de estoque');
+    // Fase 2 do Estoque (29/11/2026): o ajuste virou a aba Contagem de /estoque.
+    expect(navigationCatalog.find((item) => item.path === '/estoque?tab=contagem')?.label).toBe('Contagem / ajuste de estoque');
     expect(navigationCatalog.find((item) => item.path === '/etiquetagem-cliente')?.label).toBe('Etiquetas do cliente');
   });
 

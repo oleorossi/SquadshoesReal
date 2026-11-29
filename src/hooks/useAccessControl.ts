@@ -14,6 +14,8 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/estoque/inventario': 'estoque',
   // Deep-link Cmd+K / destino concedível da aba Auditoria de Unidades
   '/estoque?tab=conversion': 'estoque',
+  // Aba Contagem (ex-/ajuste-estoque, que hoje redireciona pra cá)
+  '/estoque?tab=contagem': 'estoque',
   '/compras/alcadas': 'financeiro',
   '/compras/inspecao': 'financeiro',
   '/compras/pendencias-material': 'financeiro',

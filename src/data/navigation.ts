@@ -104,7 +104,7 @@ export const navigationCatalog: NavigationResource[] = [
   { path: '/materiais', label: 'Materiais', group: 'Materiais', icon: Box, surfaces: ['hub', 'command'], preload: () => import('@/pages/MateriaisHub') },
   { path: '/estoque', label: 'Estoque', group: 'Materiais', icon: Package, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Index') },
   { path: '/grupos', label: 'Grupos', group: 'Materiais', icon: FolderOpen, surfaces: ['command'], preload: () => import('@/pages/Groups') },
-  { path: '/ajuste-estoque', label: 'Ajuste de estoque', group: 'Materiais', icon: Boxes, surfaces: ['command'], preload: () => import('@/pages/StockAdjustmentPage') },
+  { path: '/estoque?tab=contagem', label: 'Contagem / ajuste de estoque', group: 'Materiais', icon: Boxes, surfaces: ['command'], preload: () => import('@/pages/StockAdjustmentPage') },
   { path: '/estoque/qualidade', label: 'Qualidade', group: 'Materiais', icon: ShieldCheck, surfaces: ['command'], preload: () => import('@/pages/EstoqueQualidade') },
   { path: '/estoque/inventario', label: 'Inventário ABC', group: 'Materiais', icon: BarChart3, surfaces: ['command'], preload: () => import('@/pages/InventarioABC') },
   { path: '/reservas-estoque', label: 'Reservas e Em Produção', group: 'Materiais', icon: Package, surfaces: ['command'], preload: () => import('@/pages/StockReservations') },
