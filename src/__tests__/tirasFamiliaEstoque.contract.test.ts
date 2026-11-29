@@ -46,7 +46,8 @@ describe('tiras família + estoque (20270101067600)', () => {
 
   it('a ficha recusa tira sem família quando strap_colors muda, sem auto-preencher', () => {
     expect(MIGRATION).toContain('tg_require_technical_strap_family');
-    expect(MIGRATION).toContain('NEW.strap_colors IS DISTINCT FROM OLD.strap_colors');
+    expect(MIGRATION).toContain('NEW.strap_colors IS NOT DISTINCT FROM OLD.strap_colors');
+    expect(MIGRATION).not.toMatch(/WHEN\s*\(\s*TG_OP/);
     expect(MIGRATION).not.toMatch(/jsonb_set\([\s\S]*group_id/);
   });
 

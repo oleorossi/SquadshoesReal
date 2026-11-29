@@ -735,6 +735,11 @@ DECLARE
   v_label text;
   v_ord integer := 0;
 BEGIN
+  -- TG_OP não é válido na cláusula WHEN do CREATE TRIGGER (Postgres trata
+  -- como coluna e falha com 42703). A guarda fica no corpo da função.
+  IF TG_OP = 'UPDATE' AND NEW.strap_colors IS NOT DISTINCT FROM OLD.strap_colors THEN
+    RETURN NEW;
+  END IF;
   IF NEW.strap_colors IS NULL THEN
     RETURN NEW;
   END IF;
@@ -777,7 +782,6 @@ DROP TRIGGER IF EXISTS trg_require_technical_strap_family ON public.technical_sh
 CREATE TRIGGER trg_require_technical_strap_family
   BEFORE INSERT OR UPDATE ON public.technical_sheets
   FOR EACH ROW
-  WHEN (TG_OP = 'INSERT' OR NEW.strap_colors IS DISTINCT FROM OLD.strap_colors)
   EXECUTE FUNCTION public.tg_require_technical_strap_family();
 
 COMMENT ON FUNCTION public.tg_require_technical_strap_family() IS
