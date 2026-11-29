@@ -43,67 +43,17 @@ export function useNotifications() {
     // NotificationBell quebrava com 'notifications.filter is not a function'.
     queryKey: ['notifications_aggregated'],
     queryFn: async () => {
-      // Promise.allSettled — if one source fails (e.g. notifications table is
-      // unreachable), still render whatever the other call returned.
-      // crmRes: agendamentos CRM em até 3 dias OU atrasados (alerta no sino).
-      const now = new Date();
-      const in3days = new Date(now);
-      in3days.setDate(in3days.getDate() + 3);
-      const [dashRes, sectorRes, bottleneckRes, crmRes, strapPurchaseRes] = await Promise.allSettled([
-        apiService.getDashboardNotifications(),
-        supabase
-          .from('notifications')
-          .select('*')
-          .eq('read', false)
-          .order('created_at', { ascending: false })
-          .limit(20),
-        supabase
-          .from('v_sector_bottlenecks')
-          .select('sector, week_start, ops_count, total_pairs_planned, severity, utilization_pct')
-          .eq('is_bottleneck', true)
-          .order('week_start', { ascending: true })
-          .limit(10),
-        supabase
-          .from('crm_interactions')
-          .select('id, subject, scheduled_for, interaction_type, external_contact_name, clients(razao_social)')
-          .is('completed_at', null)
-          .not('scheduled_for', 'is', null)
-          .lte('scheduled_for', in3days.toISOString())
-          .order('scheduled_for', { ascending: true })
-          .limit(30),
-        supabase
-          .from('v_strap_purchase_order_notifications_operational')
-          .select('id, event_type, purchase_order_id, order_number, criticality, title, message, created_at')
-          .order('created_at', { ascending: false })
-          .limit(30),
-      ]);
-      const data: DashboardNotificationData = dashRes.status === 'fulfilled'
-        ? dashRes.value
-        : EMPTY_DASHBOARD_NOTIFICATIONS;
-      const sectorNotifications =
-        sectorRes.status === 'fulfilled' && !sectorRes.value.error
-          ? (sectorRes.value.data || [])
-          : [];
-      if (sectorRes.status === 'fulfilled' && sectorRes.value.error) {
-        console.warn('[useNotifications] sector query failed:', sectorRes.value.error.message);
-      }
-      const bottlenecks =
-        bottleneckRes.status === 'fulfilled' && !bottleneckRes.value.error
-          ? (bottleneckRes.value.data || [])
-          : [];
-      if (bottleneckRes.status === 'fulfilled' && bottleneckRes.value.error) {
-        console.warn('[useNotifications] bottleneck query failed:', bottleneckRes.value.error.message);
-      }
+      // DES-29: UMA ida ao servidor (get_notification_bell_feed) no lugar das
+      // 11 consultas em 2 ondas. A RPC é SECURITY INVOKER — cada bloco respeita
+      // a RLS de quem chama, igual às consultas avulsas. Se a RPC ainda não
+      // existir (deploy do front antes da migration) ou falhar, cai no caminho
+      // antigo abaixo, sem mudar nada na tela.
+      const feed = await fetchBellFeed();
+      const sources = feed ?? await fetchBellSourcesLegacy();
+      const { data, sectorNotifications, bottlenecks, crmScheduled, strapPurchaseNotifications } = sources;
 
       const notifications: NotificationItem[] = [];
 
-      const strapPurchaseNotifications =
-        strapPurchaseRes.status === 'fulfilled' && !strapPurchaseRes.value.error
-          ? (strapPurchaseRes.value.data || [])
-          : [];
-      if (strapPurchaseRes.status === 'fulfilled' && strapPurchaseRes.value.error) {
-        console.warn('[useNotifications] strap purchase query failed:', strapPurchaseRes.value.error.message);
-      }
       strapPurchaseNotifications.forEach(entry => {
         const criticality = String(entry.criticality || '').toLocaleLowerCase('pt-BR');
         notifications.push({
@@ -224,13 +174,6 @@ export function useNotifications() {
       }
 
       // --- Agendamentos CRM (próximos 3 dias + atrasados) ---
-      const crmScheduled =
-        crmRes.status === 'fulfilled' && !crmRes.value.error
-          ? (crmRes.value.data || [])
-          : [];
-      if (crmRes.status === 'fulfilled' && crmRes.value.error) {
-        console.warn('[useNotifications] crm query failed:', crmRes.value.error.message);
-      }
       if (crmScheduled.length > 0) {
         const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
         const tomorrowStart = new Date(todayStart); tomorrowStart.setDate(tomorrowStart.getDate() + 1);
@@ -305,4 +248,112 @@ export function useNotifications() {
 
 function fmt(v: number) {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+// ── Fontes do sino ───────────────────────────────────────────────────────────
+
+type BellRow = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+interface BellSources {
+  data: DashboardNotificationData;
+  sectorNotifications: BellRow[];
+  bottlenecks: BellRow[];
+  crmScheduled: BellRow[];
+  strapPurchaseNotifications: BellRow[];
+}
+
+/** Caminho novo: uma RPC. `null` = indisponível → caminho antigo. */
+async function fetchBellFeed(): Promise<BellSources | null> {
+  try {
+    const { data, error } = await supabase.rpc('get_notification_bell_feed' as never);
+    if (error || !data || typeof data !== 'object') return null;
+    const f = data as Record<string, BellRow[] | undefined>;
+    const arr = (v: BellRow[] | undefined) => (Array.isArray(v) ? v : []);
+    return {
+      data: {
+        overduePayables: arr(f.overduePayables) as DashboardNotificationData['overduePayables'],
+        overdueReceivables: arr(f.overdueReceivables) as DashboardNotificationData['overdueReceivables'],
+        pendingPOs: arr(f.pendingPOs) as DashboardNotificationData['pendingPOs'],
+        pendingAdvances: arr(f.pendingAdvances) as DashboardNotificationData['pendingAdvances'],
+        staleOrders: arr(f.staleOrders) as DashboardNotificationData['staleOrders'],
+      },
+      sectorNotifications: arr(f.sectorNotifications),
+      bottlenecks: arr(f.bottlenecks),
+      crmScheduled: arr(f.crm),
+      strapPurchaseNotifications: arr(f.strapPurchase),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Caminho antigo (fallback): as 11 consultas avulsas. */
+async function fetchBellSourcesLegacy(): Promise<BellSources> {
+  // Promise.allSettled — if one source fails (e.g. notifications table is
+  // unreachable), still render whatever the other call returned.
+  // crmRes: agendamentos CRM em até 3 dias OU atrasados (alerta no sino).
+  const now = new Date();
+  const in3days = new Date(now);
+  in3days.setDate(in3days.getDate() + 3);
+  const [dashRes, sectorRes, bottleneckRes, crmRes, strapPurchaseRes] = await Promise.allSettled([
+    apiService.getDashboardNotifications(),
+    supabase
+      .from('notifications')
+      .select('*')
+      .eq('read', false)
+      .order('created_at', { ascending: false })
+      .limit(20),
+    supabase
+      .from('v_sector_bottlenecks')
+      .select('sector, week_start, ops_count, total_pairs_planned, severity, utilization_pct')
+      .eq('is_bottleneck', true)
+      .order('week_start', { ascending: true })
+      .limit(10),
+    supabase
+      .from('crm_interactions')
+      .select('id, subject, scheduled_for, interaction_type, external_contact_name, clients(razao_social)')
+      .is('completed_at', null)
+      .not('scheduled_for', 'is', null)
+      .lte('scheduled_for', in3days.toISOString())
+      .order('scheduled_for', { ascending: true })
+      .limit(30),
+    supabase
+      .from('v_strap_purchase_order_notifications_operational')
+      .select('id, event_type, purchase_order_id, order_number, criticality, title, message, created_at')
+      .order('created_at', { ascending: false })
+      .limit(30),
+  ]);
+  const data: DashboardNotificationData = dashRes.status === 'fulfilled'
+    ? dashRes.value
+    : EMPTY_DASHBOARD_NOTIFICATIONS;
+  const sectorNotifications =
+    sectorRes.status === 'fulfilled' && !sectorRes.value.error
+      ? (sectorRes.value.data || [])
+      : [];
+  if (sectorRes.status === 'fulfilled' && sectorRes.value.error) {
+    console.warn('[useNotifications] sector query failed:', sectorRes.value.error.message);
+  }
+  const bottlenecks =
+    bottleneckRes.status === 'fulfilled' && !bottleneckRes.value.error
+      ? (bottleneckRes.value.data || [])
+      : [];
+  if (bottleneckRes.status === 'fulfilled' && bottleneckRes.value.error) {
+    console.warn('[useNotifications] bottleneck query failed:', bottleneckRes.value.error.message);
+  }
+
+  const crmScheduled =
+    crmRes.status === 'fulfilled' && !crmRes.value.error
+      ? (crmRes.value.data || [])
+      : [];
+  if (crmRes.status === 'fulfilled' && crmRes.value.error) {
+    console.warn('[useNotifications] crm query failed:', crmRes.value.error.message);
+  }
+  const strapPurchaseNotifications =
+    strapPurchaseRes.status === 'fulfilled' && !strapPurchaseRes.value.error
+      ? (strapPurchaseRes.value.data || [])
+      : [];
+  if (strapPurchaseRes.status === 'fulfilled' && strapPurchaseRes.value.error) {
+    console.warn('[useNotifications] strap purchase query failed:', strapPurchaseRes.value.error.message);
+  }
+  return { data, sectorNotifications, bottlenecks, crmScheduled, strapPurchaseNotifications };
 }

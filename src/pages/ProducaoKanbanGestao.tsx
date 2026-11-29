@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
@@ -33,7 +33,6 @@ import { usePersistedState } from '@/hooks/usePersistedState';
 import { searchMatchesAllTerms, searchMatchesAny, splitSearchTerms, normalizeForSearch } from '@/lib/searchUtils';
 import { thumbUrl } from '@/lib/imageThumb';
 import { toast } from 'sonner';
-import { CorteCabedalQueue } from '@/components/production/kanban/CorteCabedalQueue';
 import { useMarqueeSelection } from '@/hooks/useMarqueeSelection';
 import { MarqueeOverlay } from '@/components/ui/bulk-actions-bar';
 import { confirmIfHiddenSelection } from '@/lib/confirmHiddenSelection';
@@ -70,10 +69,7 @@ import {
   type KanbanBoardMode,
 } from '@/components/production/kanban/kanbanQueueSplit';
 import { KanbanOpCard } from '@/components/production/kanban/KanbanOpCard';
-import { SectorPanorama } from '@/components/production/kanban/SectorPanorama';
 import { DropApontarDialog } from '@/components/production/kanban/DropApontarDialog';
-import { BulkMoveDialog } from '@/components/production/kanban/BulkMoveDialog';
-import { QrScanDialog } from '@/components/production/kanban/QrScanDialog';
 import {
   cardsBelongToPalmilhaColumn,
   collapsePalmilhaColumns,
@@ -83,6 +79,18 @@ import {
   resolvePalmilhaPointingTarget,
   toPalmilhaVisualColumn,
 } from '@/lib/palmilhaKanbanColumn';
+
+// ── Code splitting (DES-29) ─────────────────────────────────────────────────
+// Peças que só aparecem sob demanda saem do chunk inicial da Central (~144 KB):
+// a aba Setores, a fila do Corte Cabedal, o lote e o leitor de QR. O quadro
+// (Chão/Fila) e o diálogo de apontar continuam no chunk principal.
+const SectorPanorama = lazy(() => import('@/components/production/kanban/SectorPanorama'));
+const CorteCabedalQueue = lazy(() =>
+  import('@/components/production/kanban/CorteCabedalQueue').then(m => ({ default: m.CorteCabedalQueue })));
+const BulkMoveDialog = lazy(() =>
+  import('@/components/production/kanban/BulkMoveDialog').then(m => ({ default: m.BulkMoveDialog })));
+const QrScanDialog = lazy(() =>
+  import('@/components/production/kanban/QrScanDialog').then(m => ({ default: m.QrScanDialog })));
 
 /** Limite saudável de OPs acumuladas num setor antes de sinalizar gargalo. */
 const WIP_LIMIT = 20;
@@ -158,7 +166,9 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
   const saleOrderIds = useMemo(() => queue.map(q => q.sale_order_id), [queue]);
   // Mesmo piso de frescor da fila do quadro: uma entrada que completa o
   // material do PV vira "Material completo" sem recarregar a página.
-  const shortageRefetchInterval = useEngineRefetchInterval();
+  // 3 min (era 90s): é a RPC mais cara do quadro (~0,8 s na borda em horário de
+  // pico). Apontamento, entrada de estoque e rateio já invalidam a raiz.
+  const shortageRefetchInterval = useEngineRefetchInterval(180_000);
   const { data: shortageBySaleOrder = EMPTY_MATERIAL_SHORTAGES } =
     useSaleOrderMaterialShortages(saleOrderIds, { refetchInterval: shortageRefetchInterval });
   const apontar = useApontarProducao();
@@ -1074,7 +1084,9 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
           Somente leitura. Os fluxos do Chão/Fila (apontar, mover em lote,
           bipar) seguem intactos abaixo — esta aba só troca o conteúdo. */}
       {gestaoView === 'setores' ? (
-        <SectorPanorama onOpenOp={openOpInChao} />
+        <Suspense fallback={<div className="flex-1 space-y-3 p-3" aria-busy="true"><Skeleton className="h-10 w-full" /><Skeleton className="h-64 w-full" /></div>}>
+          <SectorPanorama onOpenOp={openOpInChao} />
+        </Suspense>
       ) : (
       <>
 
@@ -2056,7 +2068,11 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
                     </div>
                   ))}
                 </div>
-                {sector === 'Corte Cabedal' && <CorteCabedalQueue />}
+                {sector === 'Corte Cabedal' && (
+                  <Suspense fallback={<Skeleton className="m-2 h-16" />}>
+                    <CorteCabedalQueue />
+                  </Suspense>
+                )}
                 </div>
               </div>
             );
@@ -2105,6 +2121,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
         />
       )}
       {bulkRequest && canEdit && (
+        <Suspense fallback={null}>
         <BulkMoveDialog
           cards={bulkRequest.cards}
           target={bulkRequest.target}
@@ -2117,8 +2134,13 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
           onBack={() => setBulkRequest(null)}
           onClose={() => { setBulkRequest(null); exitSelectMode(); }}
         />
+        </Suspense>
       )}
-      <QrScanDialog open={scanOpen} onClose={() => setScanOpen(false)} onDetect={handleScan} />
+      {scanOpen && (
+        <Suspense fallback={null}>
+          <QrScanDialog open={scanOpen} onClose={() => setScanOpen(false)} onDetect={handleScan} />
+        </Suspense>
+      )}
     </Root>
   );
 }
