@@ -2509,7 +2509,7 @@ export default function SaleOrders() {
                             // aqui evita duas mensagens para a mesma falha.
                           }
                         }}>
-                          <SelectTrigger aria-label={`Status do pedido ${order.order_number}: ${order.status}. Alterar`} className="h-7 w-[130px] text-xs border-0 bg-transparent p-0 shadow-none hover:ring-1 hover:ring-border [&>svg]:hidden disabled:opacity-60">
+                          <SelectTrigger aria-label={`Status do pedido ${order.order_number}: ${saleOrderDisplayStatus(order.status, atelierHoldsById.get(order.id))}. Alterar`} className="h-7 w-[130px] text-xs border-0 bg-transparent p-0 shadow-none hover:ring-1 hover:ring-border [&>svg]:hidden disabled:opacity-60">
                             <Badge variant="outline" className={`${STATUS_COLORS[saleOrderDisplayStatus(order.status, atelierHoldsById.get(order.id))] || ''} text-xs gap-1`}>
                               {statusPendingId === order.id
                                 ? <Loader2 className="h-3 w-3 mr-1 animate-spin" aria-label="Processando" />
@@ -3773,6 +3773,7 @@ export default function SaleOrders() {
             open={overviewOpen}
             onOpenChange={setOverviewOpen}
             orders={orders.filter(o => selectedIds.has(o.id))}
+            atelierHoldsById={atelierHoldsById}
           />
         </Suspense>
       )}
