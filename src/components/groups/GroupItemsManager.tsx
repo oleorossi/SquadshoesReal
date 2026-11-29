@@ -230,7 +230,7 @@ export default function GroupItemsManager({ group, groups, open, onOpenChange, c
                         : `Usará ${recommendedTemplate.product?.name || 'o padrão predominante'} como modelo.`)}
                     className="h-9 gap-1.5"
                   >
-                    <Palette className="h-4 w-4" /> Nova variação
+                    <Palette className="h-4 w-4" /> Nova cor
                   </Button>
                 )}
                 {canEdit && <Button variant="outline" onClick={() => setMode('add')} className="gap-1.5 h-9">
@@ -253,7 +253,7 @@ export default function GroupItemsManager({ group, groups, open, onOpenChange, c
               {canCreate && !quickVariantSheetsLoading && !quickVariantSheetsError && !quickVariantReason && recommendedTemplate.product && recommendedTemplate.matchingCount < recommendedTemplate.totalCount && (
                 <div className="flex items-center gap-2 border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
                   <Palette className="h-4 w-4 shrink-0" />
-                  O grupo tem padrões diferentes. “Nova variação” usará o padrão predominante
+                  O grupo tem padrões diferentes. “Nova cor” usará o padrão predominante
                   ({recommendedTemplate.matchingCount} de {recommendedTemplate.totalCount} itens). Também é possível escolher o modelo pelo ícone de paleta em cada linha.
                 </div>
               )}

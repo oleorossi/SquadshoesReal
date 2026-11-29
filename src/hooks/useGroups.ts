@@ -59,6 +59,24 @@ export type ProductGroup = {
    *  categoria dos itens (substitui a dedução por nome). Mover o grupo de setor
    *  cascateia pra products.category no banco. Ver lib/categoryFromGroup.ts. */
   sector?: string | null;
+  /** Herança técnica da família: as cores copiam unidade, medidas, NCM,
+   *  fornecedor e preço do grupo (products.spec_overrides = exceções). */
+  inherit_specs?: boolean;
+  /** "Possui variação de cor?" true = matriz de cores; false = SKU único. */
+  has_color_variants?: boolean | null;
+  /** Prefixo do SKU das cores novas (ex.: NAPASOFT → NAPASOFT-001). */
+  sku_prefix?: string | null;
+  purchase_unit?: string | null;
+  conversion_rate?: number | null;
+  preferred_supplier_id?: string | null;
+  ncm?: string | null;
+  min_order_quantity?: number | null;
+  lead_time_days?: number | null;
+  /** Dublado: pronto | faces_dubladora | faces_interna. */
+  dublado_purchase_mode?: 'pronto' | 'faces_dubladora' | 'faces_interna' | null;
+  dublagem_supplier_id?: string | null;
+  dublagem_service_price_per_m?: number | null;
+  dublagem_service_product_id?: string | null;
   created_at: string;
   updated_at: string;
 };

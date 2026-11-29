@@ -2,6 +2,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { ProductGroup } from '@/hooks/useGroups';
 import type { Product } from '@/types/inventory';
 import { stripColorFromName } from '@/lib/utils';
+import { createFamilyColor, type FamilyColorExtras } from '@/lib/familyColor';
 
 export interface QuickGroupVariantInput {
   groupId: string;
@@ -10,6 +11,10 @@ export interface QuickGroupVariantInput {
   quantity: number;
   unitPrice: number;
   requestId?: string;
+  /** Identidade da cor na família (SKU editável, código da cor, código do
+   *  fornecedor, amostra). Presente → RPC create_family_color, que envolve a
+   *  create_group_color_variant na mesma transação. */
+  family?: FamilyColorExtras;
 }
 
 export interface QuickGroupVariantResult {
@@ -212,6 +217,11 @@ export async function createQuickGroupVariant(
 ): Promise<QuickGroupVariantResult> {
   const requestId = input.requestId || globalThis.crypto?.randomUUID?.();
   if (!requestId) throw new Error('O navegador não oferece UUID seguro para esta operação.');
+
+  const family = input.family;
+  if (family && Object.values(family).some(value => typeof value === 'string' && value.trim())) {
+    return createFamilyColor({ ...input, requestId }, family);
+  }
 
   // A RPC foi adicionada depois da última geração de types.ts. O cast fica
   // restrito a esta borda até a próxima geração automática.

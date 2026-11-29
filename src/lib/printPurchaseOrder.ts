@@ -4,7 +4,7 @@ import { escapeHtml } from './htmlUtils';
 import { applyPrintSandbox } from '@/lib/htmlUtils';
 
 type POItem = {
-  product?: { name: string; sku: string; category: string; color?: string | null };
+  product?: { name: string; sku: string; category: string; color?: string | null; supplier_color_code?: string | null };
   quantity: number;
   unit_price: number;
   unit: string;
@@ -35,6 +35,7 @@ type GroupedMaterial = {
     current_stock: number;
     grade?: Record<string, number> | null;
     color?: string | null;
+    supplier_code?: string | null;
   }[];
   totalQty: number;
   totalValue: number;
@@ -86,6 +87,7 @@ function groupItems(items: POItem[]): GroupedMaterial[] {
         current_stock: item.current_stock,
         grade: item.grade ?? null,
         color: item.color ?? item.product?.color ?? null,
+        supplier_code: item.product?.supplier_color_code ?? null,
       });
     }
   });
@@ -199,7 +201,7 @@ export function printPurchaseOrderGrouped(order: POData, items: POItem[]) {
           ${g.items.map(i => `
             <tr>
               <td>${escapeHtml(i.name)}</td>
-              <td class="sku">${escapeHtml(i.sku)}</td>
+              <td class="sku">${escapeHtml(i.sku)}${i.supplier_code ? `<br>Cód. forn.: ${escapeHtml(i.supplier_code)}` : ''}</td>
               <td style="text-align:center">${fmtQty(i.current_stock)}</td>
               <td style="text-align:center;font-weight:600">${fmtQty(i.quantity)}</td>
               <td style="text-align:center">${escapeHtml(i.unit)}</td>
@@ -356,7 +358,7 @@ export function printSupplierPOs(
           ${g.items.map(i => `
             <tr>
               <td>${escapeHtml(i.name)}</td>
-              <td class="sku">${escapeHtml(i.sku)}</td>
+              <td class="sku">${escapeHtml(i.sku)}${i.supplier_code ? `<br>Cód. forn.: ${escapeHtml(i.supplier_code)}` : ''}</td>
               <td style="text-align:center">${fmtQty(i.current_stock)}</td>
               <td style="text-align:center;font-weight:600">${fmtQty(i.quantity)}</td>
               <td style="text-align:center">${escapeHtml(i.unit)}</td>

@@ -5,6 +5,8 @@ import { useProducts } from '@/hooks/useProducts';
 import GroupColorsTab from './GroupColorsTab';
 import { MaterialClassificationRail } from './MaterialClassificationRail';
 import GroupCompositionTab from './GroupCompositionTab';
+import FamilyTechnicalTab from './FamilyTechnicalTab';
+import DubladoFacesPanel from './DubladoFacesPanel';
 import SupplierPanel from './SupplierPanel';
 import GroupStockTrackingPanel from './GroupStockTrackingPanel';
 import { useGroupSuppliers } from '@/hooks/useGroupSuppliers';
@@ -55,7 +57,7 @@ import { activeMeterSkus, strapRegistrationBlock } from '@/lib/strapTypeClassifi
  *  `rastreio` (spec `integracao-estoque-pv-compras`, Q20): entradas do grupo e o
  *  rateio de cada uma para os PVs em falta. */
 export type GroupEditTab =
-  | 'general' | 'hierarchy' | 'specs' | 'packaging' | 'composition'
+  | 'general' | 'hierarchy' | 'family' | 'specs' | 'packaging' | 'composition'
   | 'colors' | 'suppliers' | 'items' | 'bulk' | 'rastreio';
 
 interface GroupEditDialogProps {
@@ -738,6 +740,7 @@ export default function GroupEditDialog({ open, onOpenChange, group, initialTab 
   const abasVisiveis = useMemo<GroupEditTab[]>(() => {
     const out: GroupEditTab[] = ['general', 'hierarchy'];
     if (!isContainer) {
+      out.push('family');
       if (showDimensionsTab) out.push('specs');
       if (show.packaging) out.push('packaging');
       if (isCompositeMaterial) out.push('composition');
@@ -985,6 +988,10 @@ export default function GroupEditDialog({ open, onOpenChange, group, initialTab 
                 <Factory className="h-3.5 w-3.5 shrink-0" />
                 Hierarquia
               </TabsTrigger>
+              {!isContainer && <TabsTrigger value="family" className="h-8 min-w-0 flex-1 justify-center gap-1.5 rounded-sm border border-transparent px-2.5 py-1.5 text-xs font-semibold font-sans normal-case tracking-normal data-[state=active]:border-foreground/20 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                <SquaresFour className="h-3.5 w-3.5 shrink-0" />
+                Família
+              </TabsTrigger>}
               {!isContainer && showDimensionsTab && <TabsTrigger value="specs" className="h-8 min-w-0 flex-1 justify-center gap-1.5 rounded-sm border border-transparent px-2.5 py-1.5 text-xs font-semibold font-sans normal-case tracking-normal data-[state=active]:border-foreground/20 data-[state=active]:bg-background data-[state=active]:shadow-sm">
                 <Ruler className="h-3.5 w-3.5 shrink-0" />
                 Dimensões
@@ -1652,6 +1659,12 @@ export default function GroupEditDialog({ open, onOpenChange, group, initialTab 
               </TabsContent>
             )}
 
+            {!isContainer && (
+              <TabsContent value="family" className="mt-0 space-y-3">
+                <FamilyTechnicalTab group={group} />
+              </TabsContent>
+            )}
+
             {isCompositeMaterial && (
               <TabsContent value="composition" className="mt-0 space-y-3">
                 <GroupCompositionTab
@@ -1660,6 +1673,7 @@ export default function GroupEditDialog({ open, onOpenChange, group, initialTab 
                   groups={allGroups}
                   colors={productColors}
                 />
+                <DubladoFacesPanel groupId={group.id} />
               </TabsContent>
             )}
 
