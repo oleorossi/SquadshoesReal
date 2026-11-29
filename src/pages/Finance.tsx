@@ -874,7 +874,13 @@ export default function Finance() {
   const [receivableSearch, setReceivableSearch] = useState('');
   // Espelham os filtros da AP. Sem eles não havia como tirar da lista as 40
   // linhas canceladas por PV cancelado, que apareciam misturadas às vivas.
-  const [receivableStatusFilter, setReceivableStatusFilter] = useState<string[]>([]);
+  // ?status=overdue no deep-link do painel A fazer já deixa a lista em vencidos.
+  const [receivableStatusFilter, setReceivableStatusFilter] = useState<string[]>(() => {
+    const status = searchParams.get('status');
+    return status === 'overdue' || status === 'pending' || status === 'received' || status === 'cancelled'
+      ? [status]
+      : [];
+  });
   const [receivableDateFrom, setReceivableDateFrom] = useState('');
   const [receivableDateTo, setReceivableDateTo] = useState('');
 
