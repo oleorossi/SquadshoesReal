@@ -7,7 +7,7 @@ import { toastError } from "@/lib/toast-messages";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FloppyDisk as Save, CircleNotch as Loader2, X, Warning as AlertTriangle, Sliders as SlidersHorizontal, CaretDown as ChevronDown, CaretRight as ChevronRight, ClockCounterClockwise as History } from '@phosphor-icons/react';
+import { FileArrowUp as FileUp, FloppyDisk as Save, CircleNotch as Loader2, X, Warning as AlertTriangle, Sliders as SlidersHorizontal, CaretDown as ChevronDown, CaretRight as ChevronRight, ClockCounterClockwise as History } from '@phosphor-icons/react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import StockHistory from "./StockHistory";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
 import { useCan } from '@/hooks/useAccessControl';
 import { StockPasteRejectedPanel } from '@/components/inventory/StockPasteRejectedPanel';
+import { StockCountImportDialog } from '@/components/inventory/StockCountImportDialog';
 import { normalizeSku, parseStockPaste, type PasteReject, type SkuIndexEntry } from '@/lib/stockPasteImport';
 import {
   getStockQuantityIssue,
@@ -217,6 +218,7 @@ export default function StockAdjustmentPage() {
     return detail ? `${presetLabel} — ${detail}` : presetLabel;
   }, [reasonPreset, reasonDetail]);
   const [saving, setSaving] = useState(false);
+  const [countImportOpen, setCountImportOpen] = useState(false);
   const [reservationConfirmOpen, setReservationConfirmOpen] = useState(false);
 
   // E1 (audit): snapshot dos valores atuais quando o usuário começa a editar.
@@ -1052,6 +1054,31 @@ export default function StockAdjustmentPage() {
         </Select>
 
         <div className="flex-1" />
+
+        {perm.canEdit && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 gap-1.5 shrink-0"
+            onClick={() => setCountImportOpen(true)}
+            title="Enviar a planilha de contagem física e ver as diferenças antes de salvar"
+          >
+            <FileUp className="h-3.5 w-3.5" /> Importar contagem
+          </Button>
+        )}
+        <StockCountImportDialog
+          open={countImportOpen}
+          onOpenChange={setCountImportOpen}
+          onLoadDrafts={(next, preview) => {
+            setDrafts((previous) => ({ ...previous, ...next }));
+            setReasonPreset('inventario');
+            setStatusFilter('pending');
+            toast.success(
+              `${preview.rows.length} diferença(s) carregada(s). Revise na lista e clique em Salvar para gravar.`,
+              { duration: 7000 },
+            );
+          }}
+        />
 
         {/* E3 (audit): preset de motivo padronizado + detalhe opcional. Antes
             era texto livre — relatórios não conseguiam categorizar e cada
