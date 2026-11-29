@@ -146,7 +146,7 @@ AS $function$
       d.color,
       d.origin,
       d.napa_group_id,
-      max(d.finished_product_id) AS product_id,
+      (array_agg(d.finished_product_id ORDER BY d.order_number, d.demand_id))[1] AS product_id,
       max(d.finished_name) AS product_name,
       max(d.finished_sku) AS finished_sku,
       max(d.finished_stock_m) AS finished_stock_m,
@@ -156,7 +156,7 @@ AS $function$
       round(sum(d.replenishment_required_m), 4) AS shortage_m,
       max(d.confirmed_yield_snapshot) AS yield_snap,
       max(d.strap_labor_cost_per_m) AS labor_cost_per_m,
-      max(d.strap_default_contractor_id) AS default_contractor_id,
+      (array_agg(d.strap_default_contractor_id ORDER BY d.order_number, d.demand_id))[1] AS default_contractor_id,
       min(d.order_number) AS first_order,
       (array_agg(d.sale_order_id ORDER BY d.order_number, d.demand_id))[1] AS sale_order_id,
       (array_agg(d.order_number ORDER BY d.order_number, d.demand_id))[1] AS order_number,
@@ -445,12 +445,9 @@ BEGIN
   END IF;
 
   SELECT coalesce(
-           max(coalesce(
-             nullif(d.identity_snapshot #>> '{resolved,catalog,base_group_id}', '')::uuid,
-             nullif(d.identity_snapshot #>> '{resolved,base_group_id}', '')::uuid,
-             p.strap_base_group_id
-           )),
-           max(p.strap_base_group_id)
+           nullif(d.identity_snapshot #>> '{resolved,catalog,base_group_id}', '')::uuid,
+           nullif(d.identity_snapshot #>> '{resolved,base_group_id}', '')::uuid,
+           p.strap_base_group_id
          )
     INTO v_napa_group
     FROM public.sale_order_strap_demands d
@@ -459,7 +456,9 @@ BEGIN
    WHERE d.is_current
      AND d.source_mode = 'internal'
      AND p.group_id = p_group_id
-     AND public.resolve_strap_canonical_color_id(p.color) = p_color_id;
+     AND public.resolve_strap_canonical_color_id(p.color) = p_color_id
+   ORDER BY d.updated_at DESC NULLS LAST, d.id DESC
+   LIMIT 1;
 
   -- p_create=false: não inventa SKU (ex.: cor nova sem cadastro).
   v_sku := private.resolve_strap_sku(p_group_id, v_napa_group, p_color_id, false);

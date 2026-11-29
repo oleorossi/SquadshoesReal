@@ -136,3 +136,67 @@ describe('OC automática: agrupada A definir e chave própria (68800)', () => {
     );
   });
 });
+
+describe('OC automática: preço positivo na linha (69100)', () => {
+  const mig = read(
+    'supabase/migrations/20270101069100_oc_auto_preco_positivo.sql',
+  );
+
+  it('não liga flags e preenche preço da agrupada A definir sem cadastro', () => {
+    expect(mig).not.toMatch(/SET\s+auto_motor_enabled\s*=\s*true/i);
+    expect(mig).not.toMatch(/urgent_release_without_material\s*=\s*true/i);
+    expect(mig).not.toMatch(/auto_purchase_orders_enabled[\s\S]{0,80}'true'::jsonb/);
+    expect(mig).toContain('0.01');
+    expect(mig).toContain('sem preço de compra positivo');
+    expect(mig).toContain('apply_auto_purchase_orders');
+  });
+});
+
+describe('OC automática: tira nasce aprovada com a chave (69200)', () => {
+  const mig = read(
+    'supabase/migrations/20270101069200_oc_auto_tira_nasce_aprovada.sql',
+  );
+
+  it('afrouxa só o INSERT com a chave ligada e preserva 01313/01314 no fluxo de aprovação', () => {
+    expect(mig).toContain('auto_purchase_orders_is_enabled');
+    expect(mig).toContain("'approved'");
+    expect(mig).toContain("'dispensado'");
+    expect(mig).toContain("app.strap_po_engine");
+    expect(mig).toContain('approve_strap_purchase_order');
+    expect(mig).toContain('01313');
+    expect(mig).toContain('01314');
+    expect(mig).not.toMatch(/SET\s+auto_motor_enabled\s*=\s*true/i);
+    expect(mig).not.toMatch(/urgent_release_without_material\s*=\s*true/i);
+  });
+});
+
+describe('OC automática: tira pending depois aprovada (69300)', () => {
+  const mig = read(
+    'supabase/migrations/20270101069300_oc_auto_tira_promove_apos_itens.sql',
+  );
+
+  it('promove só OC nova de tira após incluir itens, sem tocar 01313/01314', () => {
+    expect(mig).toContain("'pending'");
+    expect(mig).toContain("'approved'");
+    expect(mig).toContain("app.strap_po_engine");
+    expect(mig).toContain('OC-01313');
+    expect(mig).toContain('OC-01314');
+    expect(mig).not.toMatch(/SET\s+auto_motor_enabled\s*=\s*true/i);
+  });
+});
+
+describe('OC automática: Pedido de tiras avulso per_pv (69400)', () => {
+  const mig = read(
+    'supabase/migrations/20270101069400_oc_auto_tiras_per_pv.sql',
+  );
+
+  it('nasce aprovada com obs Pedido de tiras, sem canal strap_demand canônico', () => {
+    expect(mig).toContain('strap-po-pv:');
+    expect(mig).toContain('Pedido de tiras');
+    expect(mig).toContain("'per_pv'");
+    expect(mig).toContain("'approved'");
+    expect(mig).toContain('OC-01313');
+    expect(mig).toContain('OC-01314');
+    expect(mig).not.toMatch(/SET\s+auto_motor_enabled\s*=\s*true/i);
+  });
+});
