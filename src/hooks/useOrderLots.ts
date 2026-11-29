@@ -32,6 +32,8 @@ export interface OrderLot {
   notes: string;
   created_at: string;
   updated_at: string;
+  /** Grade musical do talão (modelo B). Ausente nos lotes antigos. */
+  grade?: Record<string, number> | null;
 }
 
 /** Lista OPs ativas onde quantity > capacity_gargalo × 2 (vale splitar). */

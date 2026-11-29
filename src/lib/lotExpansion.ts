@@ -45,6 +45,26 @@ function splitGrade(
   return result;
 }
 
+
+/** Prefere a grade gravada no talão; lotes antigos sem grade caem no rateio proporcional. */
+function lotGrade(
+  lotGradeValue: Record<string, number> | null | undefined,
+  orderGrade: Record<string, number> | null | undefined,
+  lotQty: number,
+  totalQty: number,
+): Record<string, number> {
+  if (lotGradeValue && typeof lotGradeValue === 'object') {
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(lotGradeValue)) {
+      if (k.startsWith('_')) continue;
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) clean[k] = n;
+    }
+    if (Object.keys(clean).length) return clean;
+  }
+  return splitGrade(orderGrade, lotQty, totalQty);
+}
+
 /**
  * Pra cada order, se tem lots > 1 retorna N virtual orders (com qty/grade
  * do lote). Caso contrário, devolve o original.
@@ -52,7 +72,7 @@ function splitGrade(
  * O `id` da virtual order recebe sufixo `::L{n}` pra dedup em React keys,
  * mas o `_original_id` preserva o UUID pra qualquer query.
  */
-export function expandOrderByLots<T extends { id: string; quantity?: number; grade?: any; total_pairs?: number | null }>(
+export function expandOrderByLots<T extends { id: string; quantity?: number; grade?: Record<string, number> | null; total_pairs?: number | null }>(
   order: T,
   lots: OrderLot[] | undefined,
 ): Array<T & LotMetadata> {
@@ -63,7 +83,7 @@ export function expandOrderByLots<T extends { id: string; quantity?: number; gra
     id: `${order.id}::L${lot.lot_number}`,
     quantity: lot.quantity,
     total_pairs: lot.quantity,
-    grade: splitGrade(order.grade, lot.quantity, totalQty),
+    grade: lotGrade(lot.grade, order.grade, lot.quantity, totalQty),
     _virtual_lot: true,
     _original_id: order.id,
     _lot_number: lot.lot_number,
@@ -73,7 +93,7 @@ export function expandOrderByLots<T extends { id: string; quantity?: number; gra
 
 /** Expande um array inteiro: para cada order, expande conforme lotsMap.
  *  lotsMap[orderId] = lots[] ou undefined (sem split). */
-export function expandOrdersByLots<T extends { id: string; quantity?: number; grade?: any; total_pairs?: number | null }>(
+export function expandOrdersByLots<T extends { id: string; quantity?: number; grade?: Record<string, number> | null; total_pairs?: number | null }>(
   orders: T[],
   lotsMap: Map<string, OrderLot[]> | undefined,
 ): Array<T & LotMetadata> {
