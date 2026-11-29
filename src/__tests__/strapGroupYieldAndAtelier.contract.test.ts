@@ -87,3 +87,30 @@ describe('Ateliê — aba Tiras', () => {
     expect(view).toContain('Salvar rendimento');
   });
 });
+
+
+describe('Ateliê — produção interna na nova dinâmica', () => {
+  it('lista demandas por família+cor e subtotaliza napa por cor, sem gerar OC', () => {
+    const mig = read('supabase/migrations/20270101068500_atelier_tiras_familia_cor.sql');
+    expect(mig).toContain('sale_order_strap_demands');
+    expect(mig).toContain('resolve_strap_sku');
+    expect(mig).toContain('register_atelier_internal_strap_produced');
+    expect(mig).toContain('p_create');
+    expect(mig).toContain('false');
+    expect(mig).not.toMatch(/materialize_strap_purchase_orders\(/u);
+    expect(mig).not.toMatch(/generate_atelier_strap_purchase_and_service\(/u);
+    expect(mig).not.toMatch(/auto_create_purchase_order\(/u);
+    expect(mig).toContain('purchase_order_created');
+
+    const hook = read('src/hooks/useAtelierStraps.ts');
+    expect(hook).toContain("rpc('register_atelier_internal_strap_produced'");
+    expect(hook).toContain('napa_required_m');
+    expect(hook).toContain('demand_ids');
+
+    const view = read('src/components/atelier/AtelierStrapsView.tsx');
+    expect(view).toContain('groupInternalShortagesByColor');
+    expect(view).toContain('Subtotal napa');
+    expect(view).toContain('não gera OC sozinha');
+    expect(view).toContain('Produzido');
+  });
+});
