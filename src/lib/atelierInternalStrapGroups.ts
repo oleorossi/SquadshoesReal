@@ -33,6 +33,32 @@ export interface ColorNapaSubtotal<T extends AtelierStrapShortageLike> {
   types: T[];
 }
 
+/** Estoque pronto do SKU canônico cobre a falta primeiro; só o restante vai a produzir/comprar. */
+export function netFinishedStrapStock(args: {
+  shortageM: number;
+  availableM: number;
+  inProgressM?: number;
+}): { inStockM: number; toProduceM: number } {
+  const shortage = Math.max(Number(args.shortageM) || 0, 0);
+  const available = Math.max(Number(args.availableM) || 0, 0);
+  const inProgress = Math.max(Number(args.inProgressM) || 0, 0);
+  const inStockM = Math.min(available, shortage);
+  const toProduceM = Math.max(shortage - inStockM - inProgress, 0);
+  return { inStockM, toProduceM };
+}
+
+function fmtMetersPt(n: number): string {
+  return new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(n);
+}
+
+/** Texto exibido no card: "em estoque X m / a produzir Y m". */
+export function emEstoqueAProduzirLabel(inStockM: number, toProduceM: number): string {
+  return `em estoque ${fmtMetersPt(inStockM)} m / a produzir ${fmtMetersPt(toProduceM)} m`;
+}
+
 /** Metros de napa para produzir `strapM` com rendimento m de tira / m de napa. */
 export function napaNeededForStrap(strapM: number, yieldMPerM: number | null | undefined): number | null {
   if (!(yieldMPerM && yieldMPerM > 0) || !(strapM > 0)) return null;

@@ -49,6 +49,7 @@ export interface AtelierStrapShortage {
   color_id?: string | null;
   finished_sku?: string | null;
   finished_stock_m?: number | null;
+  in_stock_m?: number | null;
   napa_required_m?: number | null;
   demand_ids?: string[];
   details?: Array<{
@@ -139,6 +140,7 @@ function mapShortage(row: Record<string, unknown>): AtelierStrapShortage {
     color_id: row.color_id != null ? String(row.color_id) : null,
     finished_sku: row.finished_sku != null ? String(row.finished_sku) : null,
     finished_stock_m: numOrNull(row.finished_stock_m),
+    in_stock_m: numOrNull(row.in_stock_m),
     napa_required_m: numOrNull(row.napa_required_m),
     demand_ids: Array.isArray(row.demand_ids) ? row.demand_ids.map(String) : [],
     details: Array.isArray(row.details)

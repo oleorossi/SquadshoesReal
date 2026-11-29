@@ -2,6 +2,8 @@
 -- agrupáveis por família+cor, com napa resolvida e metros de base por tipo.
 -- Produzido consome a napa resolvida, entra no SKU canônico (sem criar SKU)
 -- e atende sale_order_strap_demand. NÃO gera OC.
+-- t190u: desconta tira pronta do SKU canônico (em estoque X / a produzir Y);
+-- reserva o saldo no Produzido/Gerar OC; napa só sobre o restante.
 
 -- Napa canônica da cor, priorizando saldo (products.quantity).
 CREATE OR REPLACE FUNCTION private.resolve_napa_product_for_color(
@@ -61,6 +63,7 @@ CREATE FUNCTION public.list_atelier_strap_shortages()
    napa_in_purchase_m numeric,
    finished_sku text,
    finished_stock_m numeric,
+   in_stock_m numeric,
    napa_required_m numeric,
    demand_ids uuid[],
    details jsonb
@@ -100,6 +103,7 @@ AS $function$
       p.name AS finished_name,
       p.sku AS finished_sku,
       coalesce(p.quantity, 0) AS finished_stock_m,
+      greatest(coalesce(p.quantity, 0) - coalesce(p.reserved_stock, 0), 0) AS finished_available_m,
       d.gross_required_m,
       d.finished_stock_reserved_m,
       d.replenishment_required_m,
@@ -146,6 +150,7 @@ AS $function$
       max(d.finished_name) AS product_name,
       max(d.finished_sku) AS finished_sku,
       max(d.finished_stock_m) AS finished_stock_m,
+      max(d.finished_available_m) AS finished_available_m,
       round(sum(d.gross_required_m), 4) AS needed_m,
       round(sum(d.finished_stock_reserved_m), 4) AS reserved_m,
       round(sum(d.replenishment_required_m), 4) AS shortage_m,
@@ -188,7 +193,15 @@ AS $function$
     g.reserved_m,
     g.shortage_m,
     round(coalesce(j.in_progress_m, 0), 4),
-    round(greatest(g.shortage_m - coalesce(j.in_progress_m, 0), 0), 4),
+    round(
+      greatest(
+        g.shortage_m
+        - least(g.finished_available_m, g.shortage_m)
+        - coalesce(j.in_progress_m, 0),
+        0
+      ),
+      4
+    ),
     coalesce(y.yield_m_per_m, g.yield_snap),
     g.labor_cost_per_m,
     g.default_contractor_id,
@@ -207,10 +220,16 @@ AS $function$
     ), 0),
     g.finished_sku,
     g.finished_stock_m,
+    round(least(g.finished_available_m, g.shortage_m), 4),
     CASE
       WHEN coalesce(y.yield_m_per_m, g.yield_snap, 0) > 0
         THEN round(
-          greatest(g.shortage_m - coalesce(j.in_progress_m, 0), 0)
+          greatest(
+            g.shortage_m
+            - least(g.finished_available_m, g.shortage_m)
+            - coalesce(j.in_progress_m, 0),
+            0
+          )
           / coalesce(y.yield_m_per_m, g.yield_snap),
           4
         )
@@ -236,6 +255,150 @@ GRANT EXECUTE ON FUNCTION public.list_atelier_strap_shortages() TO authenticated
 
 COMMENT ON FUNCTION public.list_atelier_strap_shortages() IS
   'Ateliê Tiras: faltas internas agrupadas por família+cor, a partir de sale_order_strap_demands. Não gera OC.';
+
+-- Reserva tira PRONTA do SKU canônico (tipo + cor) nas demandas, FIFO.
+-- Não roda na listagem: só no clique de Produzido / Gerar OC / Reservar estoque.
+CREATE OR REPLACE FUNCTION private.allocate_atelier_finished_strap_stock(
+  p_group_id uuid,
+  p_color_id uuid,
+  p_demand_ids uuid[] DEFAULT NULL
+) RETURNS jsonb
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO ''
+AS $function$
+DECLARE
+  v_pid uuid;
+  v_available numeric;
+  v_remain numeric;
+  v_alloc numeric;
+  v_open numeric;
+  v_d public.sale_order_strap_demands%ROWTYPE;
+  v_yield numeric;
+  v_base_delta numeric;
+  v_allocated jsonb := '[]'::jsonb;
+  v_total numeric := 0;
+  v_corr uuid := gen_random_uuid();
+BEGIN
+  -- atelier_tiras_familia_cor_20270101068500 t190u
+  IF p_group_id IS NULL OR p_color_id IS NULL THEN
+    RETURN jsonb_build_object('allocated_m', 0, 'reservations', '[]'::jsonb);
+  END IF;
+
+  PERFORM set_config('app.artisanal_strap_catalog_write', '1', true);
+  PERFORM set_config('app.strap_engine_write', '1', true);
+
+  SELECT p.id
+    INTO v_pid
+    FROM public.sale_order_strap_demands d
+    JOIN public.sale_orders so ON so.id = d.sale_order_id AND so.deleted_at IS NULL
+    JOIN public.products p ON p.id = d.finished_product_id
+   WHERE d.is_current
+     AND d.source_mode = 'internal'
+     AND d.status NOT IN ('cancelled', 'superseded', 'fulfilled')
+     AND p.group_id = p_group_id
+     AND public.resolve_strap_canonical_color_id(p.color) = p_color_id
+     AND (p_demand_ids IS NULL OR d.id = ANY (p_demand_ids))
+   ORDER BY so.order_number, d.required_at, d.id
+   LIMIT 1;
+
+  IF v_pid IS NULL THEN
+    RETURN jsonb_build_object('allocated_m', 0, 'reservations', '[]'::jsonb);
+  END IF;
+
+  SELECT greatest(coalesce(p.quantity, 0) - coalesce(p.reserved_stock, 0), 0)
+    INTO v_available
+    FROM public.products p
+   WHERE p.id = v_pid
+   FOR UPDATE;
+
+  IF coalesce(v_available, 0) <= 0 THEN
+    RETURN jsonb_build_object(
+      'allocated_m', 0,
+      'product_id', v_pid,
+      'reservations', '[]'::jsonb
+    );
+  END IF;
+
+  v_remain := v_available;
+  FOR v_d IN
+    SELECT d.*
+      FROM public.sale_order_strap_demands d
+      JOIN public.sale_orders so ON so.id = d.sale_order_id AND so.deleted_at IS NULL
+      JOIN public.products p ON p.id = d.finished_product_id
+     WHERE d.is_current
+       AND d.source_mode = 'internal'
+       AND d.status NOT IN ('cancelled', 'superseded', 'fulfilled')
+       AND p.group_id = p_group_id
+       AND public.resolve_strap_canonical_color_id(p.color) = p_color_id
+       AND (p_demand_ids IS NULL OR d.id = ANY (p_demand_ids))
+       AND greatest(d.replenishment_required_m, 0) > 0
+     ORDER BY so.order_number, d.required_at, d.id
+     FOR UPDATE OF d
+  LOOP
+    EXIT WHEN v_remain <= 0;
+    v_open := greatest(v_d.replenishment_required_m, 0);
+    v_alloc := least(v_remain, v_open);
+    CONTINUE WHEN v_alloc <= 0;
+    v_yield := nullif(v_d.confirmed_yield_snapshot, 0);
+    v_base_delta := CASE WHEN v_yield IS NOT NULL THEN round(v_alloc / v_yield, 9) ELSE 0 END;
+
+    INSERT INTO public.material_reservations (
+      order_id, product_id, quantity_reserved, quantity_consumed, status,
+      reservation_type, source, notes, metadata, strap_variant_id,
+      sale_order_strap_demand_id, finished_product_id, correlation_id
+    ) VALUES (
+      v_d.sale_order_id,
+      v_pid,
+      v_alloc, 0, 'reserved', 'soft',
+      'strap_engine_finished',
+      'Reserva de tira pronta no Ateliê (SKU canônico)',
+      jsonb_build_object(
+        'consumption_sector', 'Tiras artesanais',
+        'coverage_mode', 'atelier_stock_first',
+        'atelier_t190u', true
+      ),
+      v_d.strap_variant_id,
+      v_d.id,
+      v_pid,
+      v_corr
+    );
+
+    UPDATE public.sale_order_strap_demands d
+       SET finished_stock_reserved_m = d.finished_stock_reserved_m + v_alloc,
+           replenishment_required_m = greatest(0, d.replenishment_required_m - v_alloc),
+           base_required_m = greatest(0, d.base_required_m - v_base_delta),
+           base_shortage_m = greatest(0, d.base_shortage_m - v_base_delta),
+           status = CASE
+             WHEN d.fulfilled_m + d.finished_stock_reserved_m + v_alloc
+                    >= d.gross_required_m - d.cancelled_m
+               THEN 'fulfilled'
+             ELSE d.status
+           END,
+           correlation_id = coalesce(d.correlation_id, v_corr)
+     WHERE d.id = v_d.id;
+
+    v_remain := v_remain - v_alloc;
+    v_total := v_total + v_alloc;
+    v_allocated := v_allocated || jsonb_build_array(jsonb_build_object(
+      'demand_id', v_d.id,
+      'sale_order_id', v_d.sale_order_id,
+      'allocated_m', v_alloc
+    ));
+  END LOOP;
+
+  PERFORM public.sync_product_reserved_stock(v_pid);
+
+  RETURN jsonb_build_object(
+    'allocated_m', round(v_total, 4),
+    'product_id', v_pid,
+    'reservations', v_allocated
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION private.allocate_atelier_finished_strap_stock(uuid, uuid, uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.allocate_atelier_finished_strap_stock(uuid, uuid, uuid[]) TO service_role;
 
 -- Produção interna por família+cor: consome napa resolvida, entra no SKU canônico
 -- (sem criar SKU novo) e atende as demandas. Não gera OC.
@@ -267,20 +430,18 @@ DECLARE
   v_base_delta numeric;
   v_fulfilled jsonb := '[]'::jsonb;
   v_open numeric;
+  v_allocated jsonb;
 BEGIN
   IF NOT public.is_approved_user()
      OR NOT public.user_has_any_role(ARRAY['admin', 'gerente', 'producao', 'almoxarifado']) THEN
     RAISE EXCEPTION 'Somente Produção/Almoxarifado/Gerência registra tira produzida'
       USING ERRCODE = '42501';
   END IF;
-  IF coalesce(p_strap_m, 0) <= 0 THEN
-    RAISE EXCEPTION 'Informe os metros de tira produzidos';
-  END IF;
-  IF coalesce(p_napa_m, 0) <= 0 THEN
-    RAISE EXCEPTION 'Informe os metros de napa usados';
-  END IF;
   IF p_group_id IS NULL OR p_color_id IS NULL THEN
     RAISE EXCEPTION 'Informe a família e a cor da tira';
+  END IF;
+  IF coalesce(p_strap_m, 0) < 0 THEN
+    RAISE EXCEPTION 'Metros de tira inválidos';
   END IF;
 
   SELECT coalesce(
@@ -307,6 +468,24 @@ BEGIN
   IF v_pid IS NULL THEN
     RAISE EXCEPTION 'Não há SKU canônico para % — não será criado automaticamente',
       coalesce(v_pname, 'esta família e cor');
+  END IF;
+
+  -- t190u: reserva tira pronta do canônico antes de produzir o restante.
+  v_allocated := private.allocate_atelier_finished_strap_stock(
+    p_group_id, p_color_id, p_demand_ids
+  );
+  IF coalesce(p_strap_m, 0) <= 0 THEN
+    RETURN jsonb_build_object(
+      'ok', true,
+      'strap', v_pname,
+      'product_id', v_pid,
+      'strap_m', 0,
+      'allocated_stock', v_allocated,
+      'purchase_order_created', false
+    );
+  END IF;
+  IF coalesce(p_napa_m, 0) <= 0 THEN
+    RAISE EXCEPTION 'Informe os metros de napa usados';
   END IF;
 
   v_napa_resolved := private.resolve_napa_product_for_color(v_napa_group, p_color_id);
@@ -404,6 +583,7 @@ BEGIN
     'unit_cost', round(v_unit_cost, 4),
     'fulfilled', v_fulfilled,
     'unallocated_m', round(v_remain, 4),
+    'allocated_stock', v_allocated,
     'purchase_order_created', false
   );
 END;
@@ -415,7 +595,7 @@ GRANT EXECUTE ON FUNCTION public.register_atelier_internal_strap_produced(uuid, 
   TO authenticated, service_role;
 
 COMMENT ON FUNCTION public.register_atelier_internal_strap_produced(uuid, uuid, numeric, uuid, numeric, uuid[]) IS
-  'Produção interna de tira por família+cor: baixa napa resolvida, entra no SKU canônico e atende demandas. Não gera OC nem cria SKU.';
+  'Produção interna de tira por família+cor: reserva tira pronta do SKU canônico, baixa napa do restante, entra no canônico e atende demandas. Não gera OC nem cria SKU.';
 
 -- Wrapper da assinatura antiga: resolve família+cor do produto e atende
 -- só as demandas daquele PV.

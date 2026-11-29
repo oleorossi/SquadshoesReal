@@ -35,7 +35,11 @@ import {
   type AtelierStrapJob,
   type AtelierStrapShortage,
 } from '@/hooks/useAtelierStraps';
-import { groupInternalShortagesByColor, napaNeededForStrap } from '@/lib/atelierInternalStrapGroups';
+import {
+  emEstoqueAProduzirLabel,
+  groupInternalShortagesByColor,
+  napaNeededForStrap,
+} from '@/lib/atelierInternalStrapGroups';
 
 function fmt(n: number | null | undefined, digits = 2) {
   if (n == null || !Number.isFinite(n)) return '—';
@@ -72,7 +76,9 @@ function ShortageCard({
   const yieldNum = row.yield_m_per_m;
   const suggestedNapa = napaNeeded(strapNum, yieldNum);
   const missingYield = !(yieldNum && yieldNum > 0);
-  const canAct = row.to_produce_m > 0 && !missingYield;
+  const inStockM = row.in_stock_m ?? 0;
+  const canReserve = inStockM > 0;
+  const canProduceOrBuy = row.to_produce_m > 0 && !missingYield;
   const busy = generate.isPending || produceInternal.isPending || produceLegacy.isPending || setYield.isPending;
 
   const saveYield = () => {
@@ -117,7 +123,9 @@ function ShortageCard({
           {row.in_progress_m > 0 && (
             <div className="text-muted-foreground">Em curso {fmt(row.in_progress_m)} m</div>
           )}
-          <div className="text-muted-foreground">A produzir {fmt(row.to_produce_m)} m</div>
+          <div className="text-muted-foreground">
+            {emEstoqueAProduzirLabel(inStockM, row.to_produce_m)}
+          </div>
         </div>
       </div>
 
@@ -158,8 +166,9 @@ function ShortageCard({
         </p>
       )}
 
-      {row.to_produce_m > 0 && (
+      {(row.to_produce_m > 0 || inStockM > 0) && (
         <div className="flex flex-wrap items-end gap-2">
+          {row.to_produce_m > 0 && (
           <div>
             <label className="text-[10px] uppercase text-muted-foreground">Metros de tira</label>
             <Input
@@ -170,8 +179,9 @@ function ShortageCard({
               disabled={busy}
             />
           </div>
+          )}
 
-          {row.origin === 'prestador' && (
+          {row.origin === 'prestador' && row.to_produce_m > 0 && (
             <div className="min-w-[10rem] flex-1">
               <label className="text-[10px] uppercase text-muted-foreground">Prestador</label>
               <Select value={contractorId || undefined} onValueChange={setContractorId}>
@@ -187,7 +197,7 @@ function ShortageCard({
             </div>
           )}
 
-          {row.origin === 'fabrica' && (
+          {row.origin === 'fabrica' && row.to_produce_m > 0 && (
             <div>
               <label className="text-[10px] uppercase text-muted-foreground">
                 Napa usada (m)
@@ -207,18 +217,22 @@ function ShortageCard({
               type="button"
               size="sm"
               className="h-8"
-              disabled={!canAct || busy || !contractorId}
+              disabled={
+                busy
+                || (row.to_produce_m > 0 && (!canProduceOrBuy || !contractorId))
+                || (row.to_produce_m <= 0 && !canReserve)
+              }
               onClick={() => generate.mutate({
                 saleOrderId: row.sale_order_id,
                 productId: row.product_id,
-                strapM: strapNum,
+                strapM: row.to_produce_m > 0 ? strapNum : 0,
                 napaProductId: row.napa_product_id,
                 contractorId: contractorId || null,
                 laborCostPerM: row.labor_cost_per_m,
               })}
             >
               {generate.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Truck className="h-3.5 w-3.5" />}
-              Gerar OC da napa e OS
+              {row.to_produce_m > 0 ? 'Gerar OC' : 'Reservar estoque'}
             </Button>
           ) : (
             <Button
@@ -226,19 +240,25 @@ function ShortageCard({
               size="sm"
               className="h-8"
               disabled={
-                !canAct
-                || busy
-                || !row.napa_product_id
-                || !(Number(String(napaMDraft || suggestedNapa).replace(',', '.')) > 0)
+                busy
+                || (row.to_produce_m > 0 && (
+                  !canProduceOrBuy
+                  || !row.napa_product_id
+                  || !(Number(String(napaMDraft || suggestedNapa).replace(',', '.')) > 0)
+                ))
+                || (row.to_produce_m <= 0 && !canReserve)
               }
               onClick={() => {
-                const napaM = Number(String(napaMDraft || suggestedNapa).replace(',', '.'));
-                if (!row.napa_product_id || !(napaM > 0)) return;
+                const reserveOnly = row.to_produce_m <= 0;
+                const napaM = reserveOnly
+                  ? 0
+                  : Number(String(napaMDraft || suggestedNapa).replace(',', '.'));
+                if (!reserveOnly && (!row.napa_product_id || !(napaM > 0))) return;
                 if (row.color_id && row.group_id) {
                   produceInternal.mutate({
                     groupId: row.group_id,
                     colorId: row.color_id,
-                    strapM: strapNum,
+                    strapM: reserveOnly ? 0 : strapNum,
                     napaProductId: row.napa_product_id,
                     napaM,
                     demandIds: row.demand_ids ?? [],
@@ -247,7 +267,7 @@ function ShortageCard({
                   produceLegacy.mutate({
                     saleOrderId: row.sale_order_id,
                     productId: row.product_id,
-                    strapM: strapNum,
+                    strapM: reserveOnly ? 0 : strapNum,
                     napaProductId: row.napa_product_id,
                     napaM,
                   });
@@ -255,7 +275,7 @@ function ShortageCard({
               }}
             >
               {produceInternal.isPending || produceLegacy.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Factory className="h-3.5 w-3.5" />}
-              Produzido
+              {row.to_produce_m > 0 ? 'Produzido' : 'Reservar estoque'}
             </Button>
           )}
         </div>
@@ -417,7 +437,8 @@ export function AtelierStrapsView() {
         <Link to="/estoque" className="underline underline-offset-2">
           grupo da tira no Estoque
         </Link>
-        . A produção interna não gera OC sozinha. OCs só nascem se você clicar em Gerar OC da napa e OS (prestador).
+        . A produção interna não gera OC sozinha. O que faltar para compra vira OC
+        separada, com a observação «Pedido de tiras», somente se você clicar em Gerar OC.
       </p>
     </div>
   );

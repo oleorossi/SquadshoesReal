@@ -81,7 +81,7 @@ describe('Ateliê — aba Tiras', () => {
     ]) {
       expect(hook).toContain(rpc);
     }
-    expect(view).toContain('Gerar OC da napa e OS');
+    expect(view).toContain('Gerar OC');
     expect(view).toContain('Recebido');
     expect(view).toContain('Produzido');
     expect(view).toContain('Salvar rendimento');
@@ -112,5 +112,31 @@ describe('Ateliê — produção interna na nova dinâmica', () => {
     expect(view).toContain('Subtotal napa');
     expect(view).toContain('não gera OC sozinha');
     expect(view).toContain('Produzido');
+    expect(view).toContain('emEstoqueAProduzirLabel');
+    expect(view).toContain('Gerar OC');
+    expect(view).toContain('Pedido de tiras');
+
+    expect(mig).toContain('in_stock_m');
+    expect(mig).toContain('finished_available_m');
+    expect(mig).toContain('allocate_atelier_finished_strap_stock');
+    expect(mig).toContain('reserved_stock');
+  });
+
+  it('bloqueia materialize_strap_purchase_orders sem clique e cria OC só no Gerar OC com Pedido de tiras', () => {
+    const mig = read('supabase/migrations/20270101068600_atelier_tiras_estoque_e_oc.sql');
+    expect(mig).toContain('materialize_strap_purchase_orders');
+    expect(mig).toContain('app.allow_strap_auto_purchase');
+    expect(mig).toContain('IS DISTINCT FROM \'1\'');
+    expect(mig).toContain('RETURN;');
+    expect(mig).toContain("Pedido de tiras");
+    expect(mig).toContain('manual_avulsa');
+    expect(mig).toContain('generate_atelier_strap_purchase_and_service');
+    expect(mig).toContain('allocate_atelier_finished_strap_stock');
+    // O caminho automático não é reabilitado nesta migration.
+    expect(mig).not.toMatch(/set_config\('app\.allow_strap_auto_purchase',\s*'1'/u);
+
+    const view = read('src/components/atelier/AtelierStrapsView.tsx');
+    expect(view).toContain('Gerar OC');
+    expect(view).not.toContain('Gerar OC da napa e OS');
   });
 });
