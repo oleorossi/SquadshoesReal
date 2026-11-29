@@ -14,9 +14,11 @@ import { useTableSelection } from '@/hooks/useTableSelection';
  import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
  import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
  import { getStockGradeChanges } from '@/lib/stockQuantity';
+ import { STOCK_MOVEMENT_CATEGORY_LABEL, type StockMovementCategory } from '@/lib/stockMovementCategory';
 
   export default function StockHistory({ filterProductId, hideHeader = false }: { filterProductId?: string; hideHeader?: boolean }) {
    const [typeFilter, setTypeFilter] = useState<string>('all');
+   const [categoryFilter, setCategoryFilter] = useState<StockMovementCategory | 'all'>('all');
    const [searchQuery, setSearchQuery] = useState('');
    const [userFilter, setUserFilter] = useState('');
    const [dateRange, setDateRange] = useState<{ from?: string; to?: string }>({});
@@ -27,12 +29,13 @@ import { useTableSelection } from '@/hooks/useTableSelection';
     // produtos que casam (nome/sku/cor) — acha movimentação além do limit local.
     useEffect(() => {
       setCurrentPage(1);
-    }, [searchQuery, typeFilter, userFilter, dateRange.from, dateRange.to, filterProductId]);
+    }, [searchQuery, typeFilter, categoryFilter, userFilter, dateRange.from, dateRange.to, filterProductId]);
 
     const { data: pageData, isLoading, isError, refetch } = useStockMovements({
       search: searchQuery,
       productId: filterProductId,
       movementType: typeFilter,
+      category: categoryFilter,
       user: userFilter,
       dateFrom: dateRange.from,
       dateTo: dateRange.to,
@@ -55,6 +58,7 @@ import { useTableSelection } from '@/hooks/useTableSelection';
   const headers = useMemo(() => (
     <>
       <TableHead>Tipo</TableHead>
+      <TableHead>Categoria</TableHead>
       <TableHead>Material</TableHead>
       <TableHead>SKU</TableHead>
       <TableHead className="text-right">Quantidade</TableHead>
@@ -114,6 +118,20 @@ import { useTableSelection } from '@/hooks/useTableSelection';
            </Select>
          </div>
  
+         <div className="w-[190px]">
+           <Select value={categoryFilter} onValueChange={(v) => setCategoryFilter(v as StockMovementCategory | 'all')}>
+             <SelectTrigger className="h-9" aria-label="Categoria">
+               <SelectValue placeholder="Categoria" />
+             </SelectTrigger>
+             <SelectContent>
+               <SelectItem value="all">Todas categorias</SelectItem>
+               {(Object.keys(STOCK_MOVEMENT_CATEGORY_LABEL) as StockMovementCategory[]).map((c) => (
+                 <SelectItem key={c} value={c}>{STOCK_MOVEMENT_CATEGORY_LABEL[c]}</SelectItem>
+               ))}
+             </SelectContent>
+           </Select>
+         </div>
+
          <SearchInput
            className="w-[180px]"
            inputClassName="h-9"
@@ -147,6 +165,7 @@ import { useTableSelection } from '@/hooks/useTableSelection';
               className="h-9 w-9" 
               onClick={() => { 
                 setTypeFilter('all'); 
+                setCategoryFilter('all');
                 setSearchQuery(''); 
                 setUserFilter(''); 
                 setDateRange({}); 
@@ -178,6 +197,9 @@ import { useTableSelection } from '@/hooks/useTableSelection';
                     {isOut ? 'Saída' : 'Entrada'}
                   </span>
                 </Badge>
+              </TableCell>
+              <TableCell>
+                <Badge variant="outline" className="text-xs font-normal">{STOCK_MOVEMENT_CATEGORY_LABEL[mov.category]}</Badge>
               </TableCell>
               <TableCell className="font-medium">{prod?.name ?? '—'}</TableCell>
               <TableCell className="font-mono text-sm text-muted-foreground">{prod?.sku ?? '—'}</TableCell>

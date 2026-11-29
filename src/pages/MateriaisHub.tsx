@@ -12,7 +12,7 @@ export default function MateriaisHub() {
       sectionLabel="Estoque"
       description="Saldos, grupos, ajustes e inventário do almoxarifado."
       hints={{
-        '/estoque': 'Saldos, movimentações e conversões',
+        '/estoque': 'Saldos, movimentar, contagem, histórico e relatórios',
         '/grupos': 'Famílias e variantes de material',
         '/ajuste-estoque': 'Correção de saldo com motivo',
         '/estoque/qualidade': 'Bloqueios e liberação de lote',

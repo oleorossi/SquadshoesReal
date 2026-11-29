@@ -99,7 +99,6 @@ const OrderPickingPage = lazy(() => import("./pages/OrderPickingPage"));
 // /setores permanece somente como alias para o Apontamento canônico.
 
 const PickingListPage = lazy(() => import("./pages/PickingListPage"));
-const StockAdjustmentPage = lazy(() => import("./pages/StockAdjustmentPage"));
 // OrderFlowAudit é uma view de /producao/analises; a URL standalone sobrevive
 // só como alias para não quebrar bookmarks antigos.
 const NavigationAudit = lazy(() => import("./pages/NavigationAudit"));
@@ -978,8 +977,9 @@ const router = createBrowserRouter([
         element: <Groups />,
       },
       {
+        // Virou a aba Contagem de /estoque (Fase 2, 29/11/2026).
         path: "ajuste-estoque",
-        element: <StockAdjustmentPage />,
+        element: <LegacyRouteRedirect to="/estoque?tab=contagem" />,
       },
        {
          path: "fichas-tecnicas",
