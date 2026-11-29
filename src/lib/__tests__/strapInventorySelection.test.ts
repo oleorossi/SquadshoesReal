@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyStockStrapGroupToLine,
   hasTechnicalStrapLineIdentity,
+  hasStrapFamilyGroup,
   isStrapInventorySelectableGroup,
   resolveHubMeasureForStockGroup,
 } from '@/lib/strapInventorySelection';
@@ -149,5 +150,23 @@ describe('strapInventorySelection', () => {
       measure_id: null,
       internal_production_enabled: false,
     });
+  });
+});
+
+describe('hasStrapFamilyGroup', () => {
+  it('exige group_id ou identity_group_id, mesmo com medida Hub', () => {
+    expect(hasStrapFamilyGroup({
+      technical_strap_line_id: LINE_ID,
+      measure_id: ELASTICO_MEASURE,
+      strap_type_id: ELASTICO_TYPE,
+    })).toBe(false);
+    expect(hasStrapFamilyGroup({
+      technical_strap_line_id: LINE_ID,
+      group_id: LEAF_25,
+    })).toBe(true);
+    expect(hasStrapFamilyGroup({
+      technical_strap_line_id: LINE_ID,
+      identity_group_id: LEAF_25,
+    })).toBe(true);
   });
 });

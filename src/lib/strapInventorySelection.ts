@@ -163,6 +163,15 @@ export function hasTechnicalStrapLineIdentity(
   return isUuid(stockGroupId);
 }
 
+/** Família obrigatória da ficha: group_id ou identity_group_id. */
+export function hasStrapFamilyGroup(
+  line: TechnicalStrapLineLike & { group_id?: string | null },
+): boolean {
+  return isUuid(line.identity_group_id)
+    || isUuid((line as { group_id?: string | null }).group_id);
+}
+
+
 /** Display value for GroupMaterialSelect when leaf name is bare ("25MM"). */
 export function strapStockGroupDisplayValue(
   line: TechnicalStrapLineLike & { group_name?: string | null; group_id?: string | null },

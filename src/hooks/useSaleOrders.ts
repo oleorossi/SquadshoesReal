@@ -409,6 +409,8 @@ export type SaleOrderItemFormData = {
     pv_origem?: 'fabrica' | 'prestador' | 'sku_acabado' | null;
     /** SKU do grupo de estoque quando a tira é comprada pronta. */
     finished_product_id?: string | null;
+    /** Confirma criação de SKU comprar-pronto em cor nova (writer do PV). */
+    confirm_new_sku?: boolean;
   }>;
   /** Origem explícita por `technical_strap_line_id`; ausência bloqueia confirmação. */
   strap_sourcing?: Record<string, {

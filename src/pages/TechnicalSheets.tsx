@@ -134,6 +134,7 @@ import { isTechnicalStrapSourceAllowed, technicalStrapSourcePolicy } from '@/lib
 import {
   applyStockStrapGroupToLine,
   hasTechnicalStrapLineIdentity,
+  hasStrapFamilyGroup,
   isStrapInventorySelectableGroup,
   strapStockGroupDisplayValue,
   strapStockGroupSelectedId,
@@ -2257,13 +2258,23 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
         }
         const measures = strapCatalog?.measures || [];
         const types = strapCatalog?.types || [];
+        const missingFamily = normalizedStraps.filter((line) => !hasStrapFamilyGroup(line));
+        if (missingFamily.length > 0) {
+          const labels = missingFamily.map((line) => line.label || 'Tira').join(', ');
+          toast.error(
+            `${labels}: selecione o tipo/família da tira antes de salvar. Remova as linhas que não for usar.`,
+            { duration: 9000 },
+          );
+          setAbaAtiva('range-aviamento');
+          return;
+        }
         const invalidLines = normalizedStraps.filter((line) => (
           !hasTechnicalStrapLineIdentity(line, measures, types)
         ));
         if (invalidLines.length > 0) {
           const labels = invalidLines.map((line, index) => line.label || `Tira ${index + 1}`).join(', ');
           toast.error(
-            `${labels}: selecione o grupo de estoque da tira antes de salvar. Tira pronta (ex.: Strass) não usa napa — escolha o grupo acabado. Remova as linhas que não for usar.`,
+            `${labels}: selecione o tipo/família da tira antes de salvar. Tira pronta (ex.: Strass) não usa napa — escolha o grupo acabado. Remova as linhas que não for usar.`,
             { duration: 9000 },
           );
           setAbaAtiva('range-aviamento');
@@ -2273,7 +2284,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
           line, technicalStrapSourcePolicy(strapCatalog, line.measure_id),
         ));
         if (unsupportedSource) {
-          toast.error(`${unsupportedSource.label || 'Tira'}: escolha o grupo de estoque da tira.`, { duration: 8000 });
+          toast.error(`${unsupportedSource.label || 'Tira'}: escolha o tipo/família da tira.`, { duration: 8000 });
           setAbaAtiva('range-aviamento');
           return;
         }
@@ -4568,7 +4579,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Label className="text-xs font-semibold">
-                            Grupo de estoque da tira <span className="text-destructive">*</span>
+                            Tipo / família da tira <span className="text-destructive">*</span>
                           </Label>
                           <Link
                             to="/estoque?tab=grupos"
@@ -4587,11 +4598,8 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                           // Tira nova (ex.: 20 mm) ainda sem SKU: o PV cria o SKU ao salvar.
                           allowEmptyGroups
                           triggerClassName={cn(
-                            !hasTechnicalStrapLineIdentity(
-                              strap,
-                              strapCatalog?.measures || [],
-                              strapCatalog?.types || [],
-                            ) && 'border-destructive focus:ring-destructive',
+                            !hasStrapFamilyGroup(strap)
+                              && 'border-destructive focus:ring-destructive',
                           )}
                           onChange={() => { /* path vem via onGroupSelect */ }}
                           onGroupSelect={(group, path) => {
@@ -4611,13 +4619,9 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                         />
                         {strapCatalogQuery.isError ? (
                           <p className="text-xs font-medium text-destructive">Catálogo auxiliar indisponível. Recarregue a página antes de salvar.</p>
-                        ) : !hasTechnicalStrapLineIdentity(
-                          strap,
-                          strapCatalog?.measures || [],
-                          strapCatalog?.types || [],
-                        ) ? (
+                        ) : !hasStrapFamilyGroup(strap) ? (
                           <p className="text-xs font-medium text-destructive">
-                            Selecione o grupo de estoque da tira (ex.: ELÁSTICO ESPECIAL G › 25MM).
+                            Selecione o tipo/família da tira (ex.: ELÁSTICO ESPECIAL G › 25MM).
                           </p>
                         ) : null}
                         {strap.measure_id && (
