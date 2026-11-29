@@ -151,3 +151,21 @@ describe('OC automática: preço positivo na linha (69100)', () => {
     expect(mig).toContain('apply_auto_purchase_orders');
   });
 });
+
+describe('OC automática: tira nasce aprovada com a chave (69200)', () => {
+  const mig = read(
+    'supabase/migrations/20270101069200_oc_auto_tira_nasce_aprovada.sql',
+  );
+
+  it('afrouxa só o INSERT com a chave ligada e preserva 01313/01314 no fluxo de aprovação', () => {
+    expect(mig).toContain('auto_purchase_orders_is_enabled');
+    expect(mig).toContain("'approved'");
+    expect(mig).toContain("'dispensado'");
+    expect(mig).toContain("app.strap_po_engine");
+    expect(mig).toContain('approve_strap_purchase_order');
+    expect(mig).toContain('01313');
+    expect(mig).toContain('01314');
+    expect(mig).not.toMatch(/SET\s+auto_motor_enabled\s*=\s*true/i);
+    expect(mig).not.toMatch(/urgent_release_without_material\s*=\s*true/i);
+  });
+});
