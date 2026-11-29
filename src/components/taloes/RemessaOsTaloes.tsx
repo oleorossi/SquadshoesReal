@@ -9,11 +9,13 @@ import { itensDestaque } from '@/components/taloes/itensDestaque';
 import { totaisOs, type OsTaloes, type ItemOsTalao } from '@/lib/taloesOs';
 import type { Talao, TalaoOp } from '@/lib/taloes';
 
+export interface PrestadorOpcao { id: string; name: string; }
+
 export interface RemessaOsTaloesProps {
   ops: TalaoOp[];
   osList: OsTaloes[];
-  prestadores: string[];
-  onEnviar: (prestador: string, lotIds: string[], prazoVolta: string | null) => void;
+  prestadores: PrestadorOpcao[];
+  onEnviar: (prestador: PrestadorOpcao, lotIds: string[], prazoVolta: string | null) => void;
   onReceber: (lotId: string) => void;
   onImprimirOs?: (os: OsTaloes) => void;
   aviso?: string | null;
@@ -21,7 +23,7 @@ export interface RemessaOsTaloesProps {
 
 /** Remessa/retorno: uma OS com os talões escolhidos. Mesmo fluxo no celular, iPad e computador. */
 export function RemessaOsTaloes({ ops, osList, prestadores, onEnviar, onReceber, onImprimirOs, aviso }: RemessaOsTaloesProps) {
-  const [prestador, setPrestador] = useState(prestadores[0] ?? '');
+  const [prestadorId, setPrestadorId] = useState(prestadores[0]?.id ?? '');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [osFoco, setOsFoco] = useState<string | null>(osList[0]?.id ?? null);
   const [busca, setBusca] = useState('');
@@ -74,12 +76,12 @@ export function RemessaOsTaloes({ ops, osList, prestadores, onEnviar, onReceber,
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <div className="flex-1">
               <div className="text-xs text-muted-foreground">Prestador</div>
-              <Select value={prestador} onValueChange={setPrestador}>
+              <Select value={prestadorId} onValueChange={setPrestadorId}>
                 <SelectTrigger className="mt-1 h-12 lg:h-10" aria-label="Prestador da OS">
                   <SelectValue placeholder="Escolher prestador" />
                 </SelectTrigger>
                 <SelectContent>
-                  {prestadores.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                  {prestadores.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -103,8 +105,13 @@ export function RemessaOsTaloes({ ops, osList, prestadores, onEnviar, onReceber,
           </ul>
           <Button
             className="mt-3 h-14 w-full text-base lg:h-11"
-            disabled={!prestador || sel.size === 0}
-            onClick={() => { onEnviar(prestador, [...sel], null); setSel(new Set()); }}
+            disabled={!prestadorId || sel.size === 0}
+            onClick={() => {
+              const p = prestadores.find((x) => x.id === prestadorId);
+              if (!p) return;
+              onEnviar(p, [...sel], null);
+              setSel(new Set());
+            }}
           >
             <Truck className="mr-1 h-4 w-4" aria-hidden />
             Criar OS e enviar {sel.size} talões

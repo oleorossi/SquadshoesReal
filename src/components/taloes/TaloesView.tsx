@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Printer, Scissors } from '@phosphor-icons/react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { LancamentoTalao } from '@/components/taloes/LancamentoTalao';
@@ -13,7 +14,9 @@ import { itensDestaque } from '@/components/taloes/itensDestaque';
 export interface TaloesViewProps {
   ops: TalaoOp[];
   onLancar: (op: TalaoOp, talao: Talao, stage: string, sizes: Grade) => Promise<void> | void;
+  onImprimirTalao?: (op: TalaoOp, talaoN: number) => void;
   onImprimirOp?: (op: TalaoOp) => void;
+  onImprimirPedido?: (pv: string) => void;
   onImprimirCorte?: () => void;
   busy?: boolean;
   bloqueio?: string | null;
@@ -27,7 +30,7 @@ const TODOS = '__todos__';
  * Gestão + lançamento numa tela só (todos os setores).
  * Celular: vertical, empilhado. iPad paisagem e computador (lg): colunas lado a lado.
  */
-export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy, bloqueio, aviso, atualizado }: TaloesViewProps) {
+export function TaloesView({ ops, onLancar, onImprimirTalao, onImprimirOp, onImprimirPedido, onImprimirCorte, busy, bloqueio, aviso, atualizado }: TaloesViewProps) {
   const [setor, setSetor] = useState<string>(TODOS);
   const [sel, setSel] = useState<{ opId: string; lotId: string } | null>(null);
   const [stage, setStage] = useState<string>('');
@@ -77,6 +80,35 @@ export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy,
           <Button className="h-12 lg:h-10" onClick={bipar}>Abrir</Button>
         </div>
         <div className="flex flex-wrap gap-2">
+          {(onImprimirTalao || onImprimirOp || onImprimirPedido) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-11 lg:h-9">
+                  <Printer className="mr-1 h-4 w-4" aria-hidden /> Imprimir talões
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-56">
+                <DropdownMenuItem
+                  disabled={!selOp || !selTalao || !onImprimirTalao}
+                  onSelect={() => { if (selOp && selTalao && onImprimirTalao) onImprimirTalao(selOp, selTalao.n); }}
+                >
+                  Este talão{selOp && selTalao ? ` (${selOp.op.replace(/^OP-\d{4}-/, '')}-T${String(selTalao.n).padStart(2,'0')})` : ' — abra um talão'}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!selOp || !onImprimirOp}
+                  onSelect={() => { if (selOp && onImprimirOp) onImprimirOp(selOp); }}
+                >
+                  Esta OP{selOp ? ` (${selOp.op})` : ' — abra um talão'}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!selOp || !onImprimirPedido}
+                  onSelect={() => { if (selOp && onImprimirPedido) onImprimirPedido(selOp.pv); }}
+                >
+                  Este pedido{selOp ? ` (${selOp.pv})` : ' — abra um talão'}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           {onImprimirCorte && (
             <Button variant="outline" className="h-11 lg:h-9" onClick={onImprimirCorte}>
               <Scissors className="mr-1 h-4 w-4" aria-hidden /> Ficha de corte da semana
@@ -110,7 +142,7 @@ export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy,
                   onStageChange={setStage}
                   busy={busy}
                   bloqueio={bloqueio}
-                  onImprimir={onImprimirOp ? () => onImprimirOp(selOp) : undefined}
+                  onImprimir={onImprimirTalao ? () => onImprimirTalao(selOp, selTalao.n) : undefined}
                   onLancar={(sizes) => onLancar(selOp, selTalao, stage, sizes)}
                 />
               </>

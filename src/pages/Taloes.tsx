@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
@@ -8,68 +8,135 @@ import { FichaCorteSemanaPrint, FichasTalaoPrint } from '@/components/taloes/Fic
 import { RemessaOsTaloes } from '@/components/taloes/RemessaOsTaloes';
 import { CasamentoMontagem } from '@/components/taloes/CasamentoMontagem';
 import { FichaOsTaloesPrint } from '@/components/taloes/FichaOsTaloesPrintWork';
+import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
 import { useApontarTalao, useTaloesPainel } from '@/hooks/useTaloes';
+import { useEnviarOsTaloes, useOsTaloesPainel, useReceberTalaoOs } from '@/hooks/useTaloesOs';
+import { useContractors } from '@/hooks/useContractors';
+import { useAccessControl } from '@/hooks/useAccessControl';
+import { completarComponentes, podeVerGerenciamentoTaloes } from '@/lib/taloesComponentes';
+import { montarRelatorioSemanal } from '@/lib/taloesRelatorio';
+import { weekStartISO } from '@/lib/purchaseProjectionWeekly';
+import { useTaloesRelatorio } from '@/hooks/useTaloesRelatorio';
 import {
   aplicarEnvioLocal, aplicarLancamentoLocal, aplicarRetornoLocal,
-  opsPrevia, previaCompleta, PREVIA_AVISO, PREVIA_AVISO_OS,
+  previaCompleta, PREVIA_AVISO, PREVIA_AVISO_OS,
 } from '@/lib/taloesPrevia';
 import type { TalaoOp } from '@/lib/taloes';
 import type { OsTaloes } from '@/lib/taloesOs';
 
-type Aba = 'chao' | 'os' | 'montagem';
+type Aba = 'chao' | 'os' | 'montagem' | 'gerenciamento';
 type Impressao =
+  | { tipo: 'talao'; op: TalaoOp; talaoN: number }
   | { tipo: 'op'; op: TalaoOp }
+  | { tipo: 'pedido'; pv: string }
   | { tipo: 'corte' }
   | { tipo: 'os'; os: OsTaloes }
   | null;
 
-const PRESTADORES_PREVIA = ['PATRÍCIA', 'MARCO', 'Claudio', 'Silvio', 'Seu nego'];
+const PRESTADORES_PREVIA = [
+  { id: 'previa-patricia', name: 'PATRÍCIA' },
+  { id: 'previa-marco', name: 'MARCO' },
+  { id: 'previa-claudio', name: 'Claudio' },
+  { id: 'previa-silvio', name: 'Silvio' },
+  { id: 'previa-seunego', name: 'Seu nego' },
+];
 
 export default function Taloes() {
   const [params, setParams] = useSearchParams();
   const previa = params.get('previa') === '1';
-  const aba = (params.get('aba') as Aba) || 'chao';
+  const pvFiltro = params.get('pv');
+  const { isAdmin, roles } = useAccessControl();
+  const podeGerenciar = podeVerGerenciamentoTaloes(roles, isAdmin);
+  const abaRaw = (params.get('aba') as Aba) || 'chao';
+  const aba: Aba = abaRaw === 'gerenciamento' && !podeGerenciar && !previa ? 'chao' : abaRaw;
   const setAba = (next: Aba) => {
     const n = new URLSearchParams(params);
     n.set('aba', next);
     setParams(n, { replace: true });
   };
+
   const { data, isLoading, error, dataUpdatedAt } = useTaloesPainel(!previa);
+  const { data: osRemoto = [] } = useOsTaloesPainel(!previa);
+  const { data: contractors = [] } = useContractors();
   const apontar = useApontarTalao();
+  const enviarOs = useEnviarOsTaloes();
+  const receberOs = useReceberTalaoOs();
   const [imp, setImp] = useState<Impressao>(null);
+  const [autoPrintFeito, setAutoPrintFeito] = useState(false);
+
   const seed = useMemo(() => (previa ? previaCompleta() : { ops: [] as TalaoOp[], osList: [] as OsTaloes[] }), [previa]);
   const [simOps, setSimOps] = useState<TalaoOp[]>(() => seed.ops);
   const [simOs, setSimOs] = useState<OsTaloes[]>(() => seed.osList);
-  const ops = useMemo(() => (previa ? simOps : (data ?? [])), [previa, simOps, data]);
-  const osList = previa ? simOs : [];
+
+  const opsTodas = useMemo(() => {
+    if (previa) return simOps;
+    return completarComponentes(data ?? [], osRemoto);
+  }, [previa, simOps, data, osRemoto]);
+
+  const osList = previa ? simOs : osRemoto;
+  const ops = useMemo(
+    () => (pvFiltro ? opsTodas.filter((o) => o.pv === pvFiltro) : opsTodas),
+    [opsTodas, pvFiltro],
+  );
+  const prestadores = previa
+    ? PRESTADORES_PREVIA
+    : contractors.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name || c.trade_name || 'Prestador' }));
+
+  const [weekStart, setWeekStart] = useState(() => weekStartISO(new Date()));
+  const [setorRel, setSetorRel] = useState('__todos__');
+  const filtroSetor = setorRel === '__todos__' ? null : setorRel;
+  const relatorioPrevia = useMemo(() => {
+    if (!previa) return null;
+    const capacidades = opsTodas.flatMap((o) => o.stages.map((s) => ({ setor: s.name, meta_dia: 600 })));
+    return montarRelatorioSemanal({ weekStart, ops: opsTodas, pointings: [], capacidades, setorFiltro: filtroSetor });
+  }, [previa, opsTodas, weekStart, filtroSetor]);
+  const remoto = useTaloesRelatorio(weekStart, opsTodas, filtroSetor, !previa && (podeGerenciar || aba === 'gerenciamento'));
+  const relatorio = relatorioPrevia ?? remoto.data ?? null;
+
+  useEffect(() => {
+    if (autoPrintFeito || previa) return;
+    if (params.get('imprimir') !== 'pedido' || !pvFiltro) return;
+    if (!ops.length) return;
+    setImp({ tipo: 'pedido', pv: pvFiltro });
+    setAutoPrintFeito(true);
+    const n = new URLSearchParams(params);
+    n.delete('imprimir');
+    setParams(n, { replace: true });
+  }, [autoPrintFeito, previa, params, pvFiltro, ops.length, setParams]);
 
   if (imp) {
+    const opsPedido = imp.tipo === 'pedido' ? opsTodas.filter((o) => o.pv === imp.pv) : [];
     return (
       <div className="p-3">
         <div className="mb-3 flex gap-2 print:hidden">
           <Button onClick={() => window.print()}>Imprimir</Button>
           <Button variant="outline" onClick={() => setImp(null)}>Voltar</Button>
         </div>
+        {imp.tipo === 'talao' && <FichasTalaoPrint op={imp.op} somenteTalao={imp.talaoN} />}
         {imp.tipo === 'op' && <FichasTalaoPrint op={imp.op} />}
-        {imp.tipo === 'corte' && <FichaCorteSemanaPrint ops={ops} titulo="Corte · talões abertos" />}
+        {imp.tipo === 'pedido' && opsPedido.map((op) => <FichasTalaoPrint key={op.order_id} op={op} />)}
+        {imp.tipo === 'corte' && <FichaCorteSemanaPrint ops={opsTodas} titulo="Corte · talões abertos" />}
         {imp.tipo === 'os' && <FichaOsTaloesPrint os={imp.os} />}
       </div>
     );
   }
+
+  const abas: { id: Aba; label: string }[] = [
+    { id: 'chao', label: 'Chão de fábrica' },
+    { id: 'os', label: 'Remessa · OS' },
+    { id: 'montagem', label: 'Montagem' },
+    ...(podeGerenciar || previa ? [{ id: 'gerenciamento' as const, label: 'Gerenciamento' }] : []),
+  ];
 
   return (
     <div className="mx-auto max-w-[1600px] p-3 lg:p-5">
       <EditorialPageHeader
         sectionLabel="Produção · Chão de fábrica"
         title="Talões"
-        description="Lançamento, remessa ao prestador (uma OS com os talões escolhidos) e casamento na Montagem — o mesmo fluxo no celular, iPad e computador."
+        description="Lançamento, remessa ao prestador (uma OS com os talões escolhidos), casamento na Montagem e relatório semanal para o dono e o encarregado — o mesmo fluxo no celular, iPad e computador."
       />
       <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Visões de talões">
-        {([
-          ['chao', 'Chão de fábrica'],
-          ['os', 'Remessa · OS'],
-          ['montagem', 'Montagem'],
-        ] as const).map(([id, label]) => (
+        {abas.map(({ id, label }) => (
           <button
             key={id}
             type="button"
@@ -91,7 +158,9 @@ export default function Taloes() {
         <>
           {!previa && !isLoading && !error && ops.length === 0 && (
             <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
-              Nenhuma OP aberta com talões. Os talões são gerados automaticamente só para as OPs novas (acima de 120 pares). As OPs que já estavam abertas continuam no fluxo atual.
+              {pvFiltro
+                ? `Nenhuma OP deste pedido (${pvFiltro}) com talões no momento.`
+                : 'Nenhuma OP aberta com talões no momento.'}
             </div>
           )}
           {isLoading && !previa && <div className="text-sm text-muted-foreground">Carregando talões…</div>}
@@ -99,9 +168,11 @@ export default function Taloes() {
             <TaloesView
               ops={ops}
               busy={!previa && apontar.isPending}
-              aviso={previa ? PREVIA_AVISO : null}
+              aviso={previa ? PREVIA_AVISO : (pvFiltro ? `Mostrando só o pedido ${pvFiltro}.` : null)}
               atualizado={previa ? 'prévia · dados de 29/11/2026' : (dataUpdatedAt ? `atualizado ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : null)}
+              onImprimirTalao={(op, talaoN) => setImp({ tipo: 'talao', op, talaoN })}
               onImprimirOp={(op) => setImp({ tipo: 'op', op })}
+              onImprimirPedido={(pv) => setImp({ tipo: 'pedido', pv })}
               onImprimirCorte={() => setImp({ tipo: 'corte' })}
               onLancar={async (op, talao, stage, sizes) => {
                 if (previa) {
@@ -125,40 +196,48 @@ export default function Taloes() {
         </>
       )}
       {aba === 'os' && (
-        previa ? (
-          <RemessaOsTaloes
-            ops={ops}
-            osList={osList}
-            prestadores={PRESTADORES_PREVIA}
-            aviso={PREVIA_AVISO_OS}
-            onImprimirOs={(os) => setImp({ tipo: 'os', os })}
-            onEnviar={(prestador, lotIds) => {
-              const r = aplicarEnvioLocal(simOs, simOps, prestador, lotIds);
+        <RemessaOsTaloes
+          ops={ops}
+          osList={osList}
+          prestadores={prestadores}
+          aviso={previa ? PREVIA_AVISO_OS : (prestadores.length === 0 ? 'Cadastre um prestador ativo para emitir a OS.' : null)}
+          onImprimirOs={(os) => setImp({ tipo: 'os', os })}
+          onEnviar={(prestador, lotIds) => {
+            if (previa) {
+              const r = aplicarEnvioLocal(simOs, simOps, prestador.name, lotIds);
               setSimOs(r.osList);
               setSimOps(r.ops);
               toast.success(`OS criada na prévia (${r.osList[0]?.os}) · nada gravado`);
-            }}
-            onReceber={(lotId) => {
+              return;
+            }
+            void enviarOs.mutateAsync({ contractorId: prestador.id, lotIds });
+          }}
+          onReceber={(lotId) => {
+            if (previa) {
               const r = aplicarRetornoLocal(simOs, simOps, lotId);
               setSimOs(r.osList);
               setSimOps(r.ops);
               toast.success('Volta conferida na prévia (nada gravado)');
-            }}
-          />
-        ) : (
-          <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
-            A remessa por OS de talões entra para as OPs novas, depois da aprovação. Os lotes já existentes do Ateliê (LOTE-00004 e os demais) continuam no fluxo atual, sem alteração.
-          </div>
-        )
+              return;
+            }
+            void receberOs.mutateAsync(lotId);
+          }}
+        />
       )}
       {aba === 'montagem' && (
-        previa ? (
-          <CasamentoMontagem ops={ops} osList={osList} aviso={PREVIA_AVISO} />
-        ) : (
-          <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
-            O casamento palmilha + solado + cabedal na Montagem aparece quando houver talões de OPs novas.
-          </div>
-        )
+        <CasamentoMontagem ops={ops} osList={osList} aviso={previa ? PREVIA_AVISO : null} />
+      )}
+      {aba === 'gerenciamento' && (podeGerenciar || previa) && (
+        <GerenciamentoTaloes
+          ops={opsTodas}
+          rel={relatorio}
+          loading={remoto.isLoading}
+          erro={remoto.error ? (remoto.error as Error).message : null}
+          weekStart={weekStart}
+          onWeekStart={setWeekStart}
+          setor={setorRel}
+          onSetor={setSetorRel}
+        />
       )}
     </div>
   );
