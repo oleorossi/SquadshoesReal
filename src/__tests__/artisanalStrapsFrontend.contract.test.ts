@@ -186,7 +186,7 @@ describe('Tiras artesanais — contrato do frontend canônico', () => {
     expect(technicalStrapSourcePolicy).toContain('applyCanonicalTechnicalStrapMeasure');
     expect(technicalSheets).toContain('hasTechnicalStrapLineIdentity');
     expect(technicalSheets).toContain("setAbaAtiva('range-aviamento')");
-    expect(technicalSheets).toContain('Grupo de estoque da tira');
+    expect(technicalSheets).toContain('Tipo / família da tira');
     expect(technicalSheets).toContain('target="_blank"');
     expect(technicalSheets).not.toContain('<StrapGroupCombobox');
   });

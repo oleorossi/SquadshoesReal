@@ -31,7 +31,7 @@ describe('ELÁSTICO ESPECIAL G via grupo de estoque na ficha', () => {
   });
 
   it('a ficha escolhe grupo de estoque, não só o Hub', () => {
-    expect(technicalSheets).toContain('Grupo de estoque da tira');
+    expect(technicalSheets).toContain('Tipo / família da tira');
     expect(technicalSheets).toContain('applyStockStrapGroupToLine');
     expect(technicalSheets).toContain('isStrapInventorySelectableGroup');
     expect(technicalSheets).toContain('hasTechnicalStrapLineIdentity');

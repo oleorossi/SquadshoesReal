@@ -63,6 +63,12 @@ import {
 } from '@/lib/strapSourcing';
 import { useStrapStockLines, type StrapStockLine } from '@/hooks/useStrapStockLines';
 import {
+  resolutionLineForStrap,
+  useSaleOrderStrapResolution,
+} from '@/hooks/useSaleOrderStrapResolution';
+import { formatStrapStockUse } from '@/lib/strapStockUse';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
   READY_FALLBACK,
   type InternalStrapReadiness,
 } from '@/hooks/useInternalStrapReadiness';
@@ -822,6 +828,17 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
   const strapLinesError = usesSharedStrapStockLines
     ? !!sharedStrapStockLinesError
     : localStrapStockLinesQuery.isError;
+  const strapResolutionQuery = useSaleOrderStrapResolution(
+    {
+      referenceId: item.reference_id,
+      materialVariantId: item.material_variant_id,
+      itemColor: item.color,
+      quantity: item.quantity,
+      grade: item.grade,
+      strapColors: strapPresentationDefinitions,
+    },
+    hasStrapsEffective,
+  );
   const strapLineByKey = useMemo(
     () => new Map(strapLines.map((l) => [l.key, l])),
     [strapLines],
@@ -2985,6 +3002,8 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                     && orderedReferenceNapas.length > 1;
                   const colorMode = strapColorMode(strap);
                   const selectsOnOrder = colorMode === 'select_on_order';
+                  const resolution = resolutionLineForStrap(strapResolutionQuery.data, strap);
+                  const confirmNewSku = (strap as { confirm_new_sku?: boolean }).confirm_new_sku === true;
                   const independentReferenceBase = !usesFinishedGroup && selectsOnOrder;
                   const persistedLegacySnapshot = preserveCommittedStrapSnapshot && !!snapshotStrap && (
                     !technicalStrapLineId(snapshotStrap)
@@ -2995,7 +3014,7 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                       && snapshotStrap.identity_group_id !== strap.identity_group_id)
                   );
                   const readOnlyHistoricalColor = persistedLegacySnapshot
-                    || (preserveCommittedStrapSnapshot && independentReferenceBase);
+                    || preserveCommittedStrapSnapshot;
                   const identityColors = strapColorsForIdentity(
                     strapCatalog,
                     strap,
@@ -3154,7 +3173,7 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                             )}
                           </div>
                         );
-                      })() : selectsOnOrder ? readOnlyHistoricalColor ? (
+                      })() : readOnlyHistoricalColor && (selectsOnOrder || colorMode === 'follow_main') ? (
                         <div className="flex h-8 items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/30 px-2 text-xs">
                           <span className="truncate font-medium">
                             {strap.color || 'Cor histórica não informada'}
@@ -3163,7 +3182,7 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                             histórico
                           </span>
                         </div>
-                      ) : napaChoice ? (
+                      ) : napaChoice && selectsOnOrder ? (
                         <Select
                           value={isUuid(strap.color_id) && isUuid(baseGroupId)
                             ? `${baseGroupId}${NAPA_COLOR_SEPARATOR}${strap.color_id}`
@@ -3247,7 +3266,7 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                             })}
                           </SelectContent>
                         </Select>
-                      ) : (
+                      ) : (selectsOnOrder || colorMode === 'follow_main') ? (
                         <Select
                           value={strap.color_id || ''}
                           disabled={!item.reference_id || !strapCatalog || strapCatalogLoading || strapLinesLoading || !identityGroupResolved || !measureResolved}
@@ -3297,6 +3316,44 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                           <span className="truncate font-medium">{strap.color || item.color || `Aguardando cor ${referenceBaseMaterialWithArticle}`}</span>
                           <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">cor {referenceBaseMaterialWithArticle}</span>
                         </div>
+                      )}
+                      {(resolution && (resolution.uses_stock_m != null || resolution.shortage_m != null || resolution.status === 'pending')) && (
+                        <p className={cn(
+                          'text-[11px] leading-snug',
+                          (resolution.shortage_m || 0) > 0 ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-muted-foreground',
+                        )}>
+                          {resolution.status === 'pending' && resolution.message
+                            ? resolution.message
+                            : formatStrapStockUse(resolution.uses_stock_m, resolution.shortage_m)}
+                        </p>
+                      )}
+                      {((resolution?.needs_confirmation || resolution?.status === 'create_sku')
+                        && resolution?.uses_napa === false
+                        && !readOnlyHistoricalColor) && (
+                        <label className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-50/60 px-2 py-1.5 text-[11px] leading-snug text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+                          <Checkbox
+                            checked={confirmNewSku}
+                            onCheckedChange={(checked) => {
+                              const updated = [...snapshotStraps];
+                              const snapshotIndex = lineId
+                                ? updated.findIndex((entry) => technicalStrapLineId(entry) === lineId)
+                                : sIdx;
+                              const snapshot = updated[snapshotIndex];
+                              if (!snapshot) return;
+                              updated[snapshotIndex] = {
+                                ...snapshot,
+                                confirm_new_sku: checked === true,
+                              };
+                              onUpdate(index, 'strap_colors', updated);
+                            }}
+                            className="mt-0.5"
+                            aria-label={`Confirmar criação do SKU de ${strap.label || `Tira ${sIdx + 1}`}`}
+                          />
+                          <span>
+                            Esta cor ainda não tem SKU desta tira comprada pronta. Confirme para criar
+                            {resolution?.product_name ? ` “${resolution.product_name}”` : ''} ao salvar o pedido.
+                          </span>
+                        </label>
                       )}
                       {independentReferenceBase && !readOnlyHistoricalColor && identityGroupResolved && measureResolved && (
                         <div className="space-y-1">

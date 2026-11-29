@@ -435,7 +435,7 @@ describe('SaleOrderItemForm — I703 com Overlock e Strass 6 mm', () => {
     expect(view.current().strap_colors[0]).toMatchObject({ color: 'COBRE', color_id: COPPER, base_group_id: GLOW, consumption: 44, consumption_per_size: { '34': 44 } });
     expect(view.current().strap_sourcing).toHaveProperty(LINE_A);
     expect(view.current().strap_sourcing).not.toHaveProperty(LINE_B);
-    expect(screen.queryByRole('combobox', { name: 'Cor de TIRA 1' })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Cor de TIRA 1' })).toHaveTextContent('COBRE');
     expect(screen.getByText(/TIRA STRASS · 6 mm/)).toBeInTheDocument();
     expect(screen.getByText(/Material: GLOW METALIC \+ MASSABOX/)).toBeInTheDocument();
     await user.click(screen.getByRole('combobox', { name: 'Cor de TIRA 2' }));
