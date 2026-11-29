@@ -14,6 +14,7 @@ import { getDashboardPeriodRange, PERIOD_OPTIONS, type DashboardPeriod } from "@
 import { countCriticalStock, type StockAlertProduct } from "@/lib/stockAlerts";
 import { EditorialPageHeader } from "@/components/layout/EditorialPageHeader";
 import { useAccessControl } from "@/hooks/useAccessControl";
+import { FINANCIAL_ENTRIES_SELECT, receivedAmountFor, type FinancialEntryLike } from "@/lib/financialReceipts";
 
 /**
  * OEE global = média de (disponibilidade × performance) dos setores, ponderada
@@ -144,6 +145,7 @@ export default function Dashboard() {
         { data: invoicedRows },
         { data: receivableRows },
         { data: payableRows },
+        { data: receiptRows, error: receiptErr },
       ] = await Promise.all([
         // Carteira: PV colocado no período. ⚠ status entra na projeção porque
         // cancelado e rascunho NÃO são carteira — medido em 20/08/2026, o card
@@ -158,11 +160,13 @@ export default function Dashboard() {
               .eq('status', 'autorizada')
               .gte('created_at', range.startISO).lte('created_at', range.endISO)
           : Promise.resolve({ data: null }),
-        supabase.from('accounts_receivable').select('amount, amount_received, due_date, status'),
+        supabase.from('accounts_receivable').select('id, amount, amount_received, due_date, status, sale_order_id'),
         supabase.from('accounts_payable').select('amount, amount_paid, due_date, status'),
+        supabase.from('financial_entries').select(FINANCIAL_ENTRIES_SELECT).eq('type', 'receita'),
       ]);
+      if (receiptErr) throw receiptErr;
+      const receiptEntries = (receiptRows || []) as FinancialEntryLike[];
 
-      const RECEIVED_STATUSES = new Set(['received', 'recebido', 'cancelled', 'cancelado']);
       const PAID_STATUSES = new Set(['paid', 'pago', 'cancelled', 'cancelado']);
 
       const NON_BACKLOG_STATUSES = new Set([
@@ -181,8 +185,10 @@ export default function Dashboard() {
       let receivable = 0;
       let receivableOverdue = 0;
       (receivableRows || []).forEach((r: any) => {
-        if (RECEIVED_STATUSES.has(r.status)) return;
-        const remaining = Math.max(0, Number(r.amount || 0) - Number(r.amount_received || 0));
+        if (r.status === 'cancelled' || r.status === 'cancelado') return;
+        const received = receivedAmountFor(receiptEntries, [r.sale_order_id, r.id]);
+        const remaining = Math.max(0, Number(r.amount || 0) - received);
+        if (remaining <= 0) return;
         receivable += remaining;
         if (r.due_date && r.due_date < todayIso) receivableOverdue += 1;
       });

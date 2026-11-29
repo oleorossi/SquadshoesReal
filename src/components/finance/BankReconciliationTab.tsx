@@ -29,6 +29,7 @@ import {
 import { Bank as Landmark, Upload, CheckCircle as CheckCircle2, Warning as AlertTriangle, X, ArrowsClockwise as RefreshCw } from '@phosphor-icons/react';
 import { useAccountsPayable, useAccountsReceivable } from '@/hooks/useFinance';
 import { supabase } from '@/integrations/supabase/client';
+import { buildRecebimentoEntry } from '@/lib/financialReceipts';
 import { toast } from 'sonner';
 import { openBalanceOf } from '@/lib/ledgerBalance';
 import { invalidateFinanceDerivedQueries } from '@/lib/financeQueryInvalidation';
@@ -270,32 +271,28 @@ export default function BankReconciliationTab() {
       } else {
         const { data: cur, error: curErr } = await supabase
           .from('accounts_receivable')
-          .select('amount, amount_received, status')
+          .select('id, amount, status, sale_order_id, description, client_name')
           .eq('id', match.id)
           .single();
         if (curErr) throw curErr;
-        if (cur.status === 'received' || cur.status === 'cancelled') {
-          toast.warning(`Conta a receber ${match.id.slice(0, 8)} já estava recebida ou cancelada.`);
+        if (cur.status === 'cancelled') {
+          toast.warning(`Conta a receber ${match.id.slice(0, 8)} já estava cancelada.`);
           return;
         }
-        const newReceived = Number(cur.amount_received || 0) + match.amount;
-        const fullyReceived = newReceived >= Number(cur.amount || 0) - EPS;
-        const { data: claimed, error } = await supabase
-          .from('accounts_receivable')
-          .update({ status: fullyReceived ? 'received' : 'parcial', amount_received: newReceived, payment_date: paymentDate })
-          .eq('id', match.id)
-          .not('status', 'in', '(received,cancelled)')
-          .select('id');
+        const { error } = await supabase.from('financial_entries').insert(buildRecebimentoEntry({
+          amount: match.amount,
+          entryDate: paymentDate,
+          description: `Recebimento (conciliação) — ${cur.description || cur.client_name || cur.id}`,
+          referenceId: cur.sale_order_id || cur.id,
+          notes: 't197s1494: recebimento canônico via conciliação bancária',
+        }));
         if (error) throw error;
-        if (!claimed?.length) {
-          toast.warning(`Conta a receber ${match.id.slice(0, 8)} já estava recebida ou cancelada.`);
-          return;
-        }
       }
       setReconciled(prev => new Set(prev).add(key));
       toast.success(`Conciliada com sucesso (${fmt(match.amount)} em ${paymentDate}).`);
       qc.invalidateQueries({ queryKey: ['accounts_payable'] });
       qc.invalidateQueries({ queryKey: ['accounts_receivable'] });
+      qc.invalidateQueries({ queryKey: ['financial_entries'] });
       invalidateFinanceDerivedQueries(qc);
     } catch (err: any) {
       toast.error('Falha ao conciliar: ' + err.message);

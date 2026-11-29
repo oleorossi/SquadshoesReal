@@ -8,6 +8,7 @@
  */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { FINANCIAL_ENTRIES_SELECT, lastReceiptDateFor, receivedAmountFor, type FinancialEntryLike } from '@/lib/financialReceipts';
 import { toast } from 'sonner';
 
 // ─── Tipos ──────────────────────────────────────────────────────────────
@@ -197,13 +198,25 @@ export function useEconomicGroupAR(id: string | undefined) {
         .eq('economic_group_id', id);
       const clientIds = (clients || []).map((c: any) => c.id);
       if (clientIds.length === 0) return [];
-      const { data, error } = await (supabase as any)
-        .from('accounts_receivable')
-        .select('id, sale_order_id, client_id, client_name, description, due_date, amount, amount_received, status, payment_date, installment_number, total_installments')
-        .in('client_id', clientIds)
-        .order('due_date', { ascending: true });
+      const [{ data, error }, entRes] = await Promise.all([
+        supabase
+          .from('accounts_receivable')
+          .select('id, sale_order_id, client_id, client_name, description, due_date, amount, amount_received, status, payment_date, installment_number, total_installments')
+          .in('client_id', clientIds)
+          .order('due_date', { ascending: true }),
+        supabase.from('financial_entries').select(FINANCIAL_ENTRIES_SELECT).eq('type', 'receita'),
+      ]);
       if (error) throw error;
-      return data || [];
+      if (entRes.error) throw entRes.error;
+      const entries = (entRes.data || []) as FinancialEntryLike[];
+      return (data || []).map((row) => {
+        const refs = [row.sale_order_id, row.id];
+        return {
+          ...row,
+          amount_received: receivedAmountFor(entries, refs),
+          payment_date: lastReceiptDateFor(entries, refs) ?? row.payment_date,
+        };
+      });
     },
   });
 }

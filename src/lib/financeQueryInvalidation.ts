@@ -6,6 +6,7 @@ const FINANCE_DERIVED_QUERY_KEYS = [
   'cash-flow-projection',
   'dre-auto-cash',
   'notifications_aggregated',
+  'financial_entries',
 ] as const;
 
 /**
