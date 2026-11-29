@@ -9,7 +9,7 @@ import { Package, ShoppingCart, Gear as Settings, Truck, Factory, Kanban, Square
  * - `quick-action` — FAB / ação rápida
  * - `hub-shortcut` — atalho dentro do hub (ferramentas)
  */
-export type NavigationSurface = 'hub' | 'hub-child' | 'command' | 'quick-action' | 'hub-shortcut';
+export type NavigationSurface = 'hub' | 'hub-child' | 'command' | 'quick-action' | 'hub-shortcut' | 'hidden';
 
 /**
  * Recurso navegável canônico.
@@ -57,11 +57,11 @@ export const navigationCatalog: NavigationResource[] = [
   { path: '/pronta-entrega', label: 'Pronta-Entrega', group: 'Comercial', icon: Box, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProntaEntrega') },
   { path: '/catalogo', label: 'Catálogo', group: 'Comercial', icon: Sparkles, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Catalogo') },
   { path: '/clients', label: 'Clientes', group: 'Comercial', icon: Users, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Clients') },
-  { path: '/crm', label: 'CRM', group: 'Comercial', icon: HeartHandshake, surfaces: ['command'] /* CRM: 0 interações e 0 respostas de NPS registradas */, preload: () => import('@/pages/CRM') },
+  { path: '/crm', label: 'CRM', group: 'Comercial', icon: HeartHandshake, surfaces: ['hidden'] /* CRM: 0 interações e 0 respostas de NPS registradas */, preload: () => import('@/pages/CRM') },
   { path: '/tarefas', label: 'Tarefas', group: 'Comercial', icon: ListChecks, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Tarefas') },
-  { path: '/price-lists', label: 'Tabelas de Preço', group: 'Comercial', icon: DollarSign, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/PriceLists') },
-  { path: '/notas', label: 'Anotações', group: 'Comercial', icon: FileText, surfaces: ['command'] /* Anotações: 2 registros, último em 31/05 */, preload: () => import('@/pages/Notes') },
-  { path: '/sac', label: 'SAC', group: 'Comercial', icon: MessageSquare, surfaces: ['command', 'hub-shortcut'], preload: () => import('@/pages/SAC') },
+  { path: '/price-lists', label: 'Tabelas de Preço', group: 'Comercial', icon: DollarSign, surfaces: ['hidden'], preload: () => import('@/pages/PriceLists') },
+  { path: '/notas', label: 'Anotações', group: 'Comercial', icon: FileText, surfaces: ['hidden'] /* Anotações: 2 registros, último em 31/05 */, preload: () => import('@/pages/Notes') },
+  { path: '/sac', label: 'SAC', group: 'Comercial', icon: MessageSquare, surfaces: ['hidden'], preload: () => import('@/pages/SAC') },
   { path: '/forecast', label: 'Forecast', group: 'Comercial', icon: TrendingUp, surfaces: ['command', 'hub-shortcut'], preload: () => import('@/pages/Forecast') },
 
   // Engenharia (absorve Tiras)
@@ -112,7 +112,7 @@ export const navigationCatalog: NavigationResource[] = [
   // Compras
   { path: '/compras', label: 'Compras', group: 'Compras', icon: Basket, surfaces: ['hub', 'command'], preload: () => import('@/pages/ComprasHub') },
   { path: '/purchase-planning', label: 'Planejamento de compras', group: 'Compras', icon: Calendar, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/PurchasePlanning') },
-  { path: '/quotations', label: 'Cotações (RFQ)', group: 'Compras', icon: FileSpreadsheet, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Quotations') },
+  { path: '/quotations', label: 'Cotações (RFQ)', group: 'Compras', icon: FileSpreadsheet, surfaces: ['hidden'], preload: () => import('@/pages/Quotations') },
   { path: '/purchase-orders', label: 'Pedidos de compra', group: 'Compras', icon: ShoppingBag, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/PurchaseOrders') },
   { path: '/purchase-orders/per-pv', label: 'OCs por pedido', group: 'Compras', icon: ShoppingCart, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/PurchaseOrdersPerPv') },
   { path: '/compras/entrada-nf', label: 'Entrada por NF', group: 'Compras', icon: FileArrowUp, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/EntradaNfPage') },
@@ -125,33 +125,33 @@ export const navigationCatalog: NavigationResource[] = [
   // Expedição (absorve Logística + Etiquetagem)
   { path: '/expedicao', label: 'Expedição', group: 'Expedição', icon: Truck, surfaces: ['hub', 'command'], preload: () => import('@/pages/ExpedicaoHub') },
   { path: '/embalagens', label: 'Embalagens', group: 'Expedição', icon: Box, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/PackagingManagement') },
-  { path: '/transporte', label: 'Transporte', group: 'Expedição', icon: Truck, surfaces: ['command'] /* Transporte: 0 tarifas cadastradas */, preload: () => import('@/pages/Transport') },
+  { path: '/transporte', label: 'Transporte', group: 'Expedição', icon: Truck, surfaces: ['hidden'] /* Transporte: 0 tarifas cadastradas */, preload: () => import('@/pages/Transport') },
   { path: '/picking', label: 'Separação', group: 'Expedição', icon: ClipboardCheck, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/PickingListPage') },
   { path: '/conferencia-saida', label: 'Conferência', group: 'Expedição', icon: ClipboardCheck, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/OrderPickingPage') },
-  { path: '/manifests', label: 'Romaneios', group: 'Expedição', icon: FileText, surfaces: ['command'] /* Romaneios: 0 registros nas duas tabelas */, preload: () => import('@/pages/Manifests') },
-  { path: '/entregas', label: 'Entregas', group: 'Expedição', icon: RouteIcon, surfaces: ['command'] /* Entregas: 0 rotas e 0 rastreamentos */, preload: () => import('@/pages/OwnDeliveriesPage') },
-  { path: '/transporters', label: 'Transportadoras', group: 'Expedição', icon: Truck, surfaces: ['command'] /* Transportadoras: 0 registros */, preload: () => import('@/pages/Transporters') },
+  { path: '/manifests', label: 'Romaneios', group: 'Expedição', icon: FileText, surfaces: ['hidden'] /* Romaneios: 0 registros nas duas tabelas */, preload: () => import('@/pages/Manifests') },
+  { path: '/entregas', label: 'Entregas', group: 'Expedição', icon: RouteIcon, surfaces: ['hidden'] /* Entregas: 0 rotas e 0 rastreamentos */, preload: () => import('@/pages/OwnDeliveriesPage') },
+  { path: '/transporters', label: 'Transportadoras', group: 'Expedição', icon: Truck, surfaces: ['hidden'] /* Transportadoras: 0 registros */, preload: () => import('@/pages/Transporters') },
   { path: '/picking-sessions', label: 'Separação · Bipagem (EAN)', group: 'Expedição', icon: ClipboardCheck, surfaces: ['command', 'hub-shortcut'], preload: () => import('@/pages/Picking') },
-  { path: '/delivery-tracking', label: 'Rastreamento', group: 'Expedição', icon: Activity, surfaces: ['command', 'hub-shortcut'], preload: () => import('@/pages/DeliveryTracking') },
+  { path: '/delivery-tracking', label: 'Rastreamento', group: 'Expedição', icon: Activity, surfaces: ['hidden'], preload: () => import('@/pages/DeliveryTracking') },
   { path: '/label-system', label: 'Etiquetas', group: 'Expedição', icon: Tag, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/LabelSystem') },
   { path: '/etiquetagem-cliente', label: 'Etiquetas do cliente', group: 'Expedição', icon: Barcode, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ClientLabeling') },
 
   // Financeiro
   { path: '/financeiro', label: 'Financeiro', group: 'Financeiro', icon: Wallet, surfaces: ['hub', 'command'], preload: () => import('@/pages/Finance') },
-  { path: '/bank-reconciliation', label: 'Conciliação', group: 'Financeiro', icon: Scale, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/BankReconciliation') },
-  { path: '/cnab', label: 'CNAB', group: 'Financeiro', icon: FileSpreadsheet, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/CNAB') },
+  { path: '/bank-reconciliation', label: 'Conciliação', group: 'Financeiro', icon: Scale, surfaces: ['hidden'], preload: () => import('@/pages/BankReconciliation') },
+  { path: '/cnab', label: 'CNAB', group: 'Financeiro', icon: FileSpreadsheet, surfaces: ['hidden'], preload: () => import('@/pages/CNAB') },
   { path: '/pricing-calculator', label: 'Markup', group: 'Financeiro', icon: Calculator, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/PricingCalculator') },
-  { path: '/patrimonio', label: 'Patrimônio', group: 'Financeiro', icon: Buildings, surfaces: ['command', 'hub-shortcut'], preload: () => import('@/pages/Patrimonio') },
+  { path: '/patrimonio', label: 'Patrimônio', group: 'Financeiro', icon: Buildings, surfaces: ['hidden'], preload: () => import('@/pages/Patrimonio') },
 
   // Fiscal (hub próprio)
   { path: '/fiscal', label: 'Fiscal', group: 'Fiscal', icon: Receipt, surfaces: ['hub', 'command'], preload: () => import('@/pages/FiscalHub') },
   { path: '/nfe', label: 'NF-e', group: 'Fiscal', icon: Receipt, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/NfePage') },
-  { path: '/cte', label: 'CT-e', group: 'Fiscal', icon: Truck, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/CTe') },
-  { path: '/mdfe', label: 'MDF-e', group: 'Fiscal', icon: FileText, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/MDFe') },
-  { path: '/sped', label: 'SPED', group: 'Fiscal', icon: FileText, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/SPED') },
+  { path: '/cte', label: 'CT-e', group: 'Fiscal', icon: Truck, surfaces: ['hidden'], preload: () => import('@/pages/CTe') },
+  { path: '/mdfe', label: 'MDF-e', group: 'Fiscal', icon: FileText, surfaces: ['hidden'], preload: () => import('@/pages/MDFe') },
+  { path: '/sped', label: 'SPED', group: 'Fiscal', icon: FileText, surfaces: ['hidden'], preload: () => import('@/pages/SPED') },
   { path: '/apuracao-impostos', label: 'Impostos', group: 'Fiscal', icon: Calculator, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ApuracaoImpostos') },
-  { path: '/perfis-tributarios', label: 'Perfis Tributários', group: 'Fiscal', icon: Receipt, surfaces: ['command'], preload: () => import('@/pages/PerfisTributarios') },
-  { path: '/sped/bloco-k', label: 'SPED Bloco K', group: 'Fiscal', icon: Factory, surfaces: ['command'], preload: () => import('@/pages/BlocoK') },
+  { path: '/perfis-tributarios', label: 'Perfis Tributários', group: 'Fiscal', icon: Receipt, surfaces: ['hidden'], preload: () => import('@/pages/PerfisTributarios') },
+  { path: '/sped/bloco-k', label: 'SPED Bloco K', group: 'Fiscal', icon: Factory, surfaces: ['hidden'], preload: () => import('@/pages/BlocoK') },
 
   // Pessoas
   { path: '/rh', label: 'Pessoas', group: 'RH', icon: UsersThree, surfaces: ['hub', 'command'], preload: () => import('@/pages/RHHub') },
@@ -174,7 +174,7 @@ export const navigationCatalog: NavigationResource[] = [
   { path: '/reports', label: 'Analytics & Relatórios', group: 'Sistema', icon: BarChart3, surfaces: ['command'], preload: () => import('@/pages/Reports') },
   { path: '/cost-policies', label: 'Políticas de Custo', group: 'Sistema', icon: Settings, surfaces: ['command'], preload: () => import('@/pages/CostPolicies') },
   { path: '/audit-logs', label: 'Auditoria (Logs)', group: 'Sistema', icon: FileText, surfaces: ['command'], preload: () => import('@/pages/AuditLogs') },
-  { path: '/lgpd', label: 'LGPD', group: 'Sistema', icon: Lock, surfaces: ['command'], preload: () => import('@/pages/LGPD') },
+  { path: '/lgpd', label: 'LGPD', group: 'Sistema', icon: Lock, surfaces: ['hidden'], preload: () => import('@/pages/LGPD') },
   { path: '/system-monitor', label: 'Monitoramento', group: 'Sistema', icon: Monitor, surfaces: ['command'], preload: () => import('@/pages/SystemMonitor') },
   { path: '/system-diagnostics', label: 'Diagnóstico', group: 'Sistema', icon: Cpu, surfaces: ['command'], preload: () => import('@/pages/SystemDiagnostics') },
 ];
@@ -219,7 +219,6 @@ const hubsDeclarados: NavigationHub[] = [
       resource('/pronta-entrega'),
       resource('/catalogo'),
       resource('/clients'),
-      resource('/price-lists'),
       resource('/tarefas'),
     ],
   },
@@ -276,7 +275,6 @@ const hubsDeclarados: NavigationHub[] = [
     groups: ['Compras'],
     children: [
       resource('/purchase-planning'),
-      resource('/quotations'),
       resource('/purchase-orders'),
       resource('/purchase-orders/per-pv'),
       resource('/compras/entrada-nf'),
@@ -307,9 +305,6 @@ const hubsDeclarados: NavigationHub[] = [
     groups: ['Fiscal'],
     children: [
       resource('/nfe'),
-      resource('/cte'),
-      resource('/mdfe'),
-      resource('/sped'),
       resource('/apuracao-impostos'),
     ],
   },
@@ -319,8 +314,6 @@ const hubsDeclarados: NavigationHub[] = [
     icon: Wallet,
     groups: ['Financeiro'],
     children: [
-      resource('/bank-reconciliation'),
-      resource('/cnab'),
       resource('/pricing-calculator'),
     ],
   },
@@ -366,6 +359,7 @@ export const secondaryRoutes: NavigationResource[] = navigationCatalog.filter(
     && !item.surfaces.includes('hub-child')
     && !SYSTEM_PATHS.has(item.path)
     && item.path !== '/dashboard'
+    && !item.surfaces.includes('hidden')
     && item.surfaces.some((s) => s === 'command' || s === 'hub-shortcut' || s === 'quick-action'),
 );
 

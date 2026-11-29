@@ -18,6 +18,11 @@ describe('Aguardando Cabedal em todas as telas + palmilha/fibra sem porta_sequen
     'src/components/sale-orders/PendenciasView.tsx',
     'src/components/soles-hub/SoleStockMatrix.tsx',
     'src/pages/ProducaoKanbanGestao.tsx',
+    'src/pages/ComercialDashboard.tsx',
+    'src/pages/PickingListPage.tsx',
+    'src/pages/OrderPickingPage.tsx',
+    'src/pages/NfePage.tsx',
+    'src/pages/PurchaseOrders.tsx',
   ])('%s usa o status exibido do PV', (p) => {
     expect(read(p)).toMatch(/useSaleOrderDisplayStatus|saleOrderDisplayStatus/);
   });
@@ -27,3 +32,9 @@ describe('Aguardando Cabedal em todas as telas + palmilha/fibra sem porta_sequen
     expect(read('src/components/production/kanban/KanbanOpCard.tsx')).toContain('awaitingCabedal');
   });
 });
+
+  it('sessão de bipagem não inclui PV Aprovado (Aguardando Cabedal fica de fora)', () => {
+    const src = read('src/pages/Picking.tsx');
+    expect(src).toMatch(/\.in\('status', \['Em Produção'\]\)/);
+    expect(src).not.toMatch(/\.in\('status', \['Em Produção', 'Aprovado'\]\)/);
+  });

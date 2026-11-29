@@ -26,6 +26,7 @@ import {
 } from '@/lib/orderCodeSearch';
 import { matchesDeliveryWeek } from '@/lib/deliveryWeekOptions';
 import { confirmIfHiddenSelection } from '@/lib/confirmHiddenSelection';
+import { useSaleOrderDisplayStatus } from '@/hooks/useSaleOrderDisplayStatus';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -42,6 +43,7 @@ interface ReadyOrder {
   order_version: number;
   order_number: string | null;
   client_name: string | null;
+  status: string;
   delivery_deadline: string | null;
   packaging_mode: string | null;
   items: OrderItem[];
@@ -150,6 +152,7 @@ export default function OrderPickingPage() {
           order_version: Number(so.order_version),
           order_number: so.order_number,
           client_name: so.client_name,
+          status: so.status,
           delivery_deadline: so.delivery_deadline,
           packaging_mode: so.packaging_mode,
           items,
@@ -168,6 +171,8 @@ export default function OrderPickingPage() {
     },
     staleTime: 60_000,
   });
+  const displayPvStatus = useSaleOrderDisplayStatus(orders);
+
 
   const clientOptions = useMemo(() => {
     const set = new Set<string>();
@@ -519,7 +524,10 @@ export default function OrderPickingPage() {
                             : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
                         </TableCell>
                         <TableCell className="font-mono font-semibold text-sm">
-                          {order.order_number ?? '—'}
+                          <span className="inline-flex items-center gap-2">
+                            {order.order_number ?? '—'}
+                            <Badge variant="outline" className="text-[10px] font-sans font-normal">{displayPvStatus(order.id, order.status)}</Badge>
+                          </span>
                         </TableCell>
                         <TableCell className="max-w-[200px] truncate">
                           {order.client_name ?? '—'}

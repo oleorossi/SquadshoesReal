@@ -32,6 +32,7 @@ import { StatCard, StatGrid } from '@/components/ui/stat-card';
 import { Panel } from '@/components/ui/panel';
 import { EmptyState } from '@/components/ui/empty-state';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
+import { useSaleOrderDisplayStatus } from '@/hooks/useSaleOrderDisplayStatus';
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 
@@ -58,6 +59,7 @@ function EmitDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [companyId, setCompanyId] = useState('');
   const [searching, setSearching] = useState(false);
   const [foundOrder, setFoundOrder] = useState<any>(null);
+  const displayPvStatus = useSaleOrderDisplayStatus(foundOrder ? [foundOrder] : []);
   const [step, setStep] = useState<'config' | 'preview'>('config');
   const [previewData, setPreviewData] = useState<NfePreviewResponse | null>(null);
   const emit = useEmitNfe();
@@ -207,7 +209,7 @@ function EmitDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
                   <p className="font-medium">{foundOrder.order_number}</p>
                   <p className="text-muted-foreground">{foundOrder.client_name}</p>
                   <p className="font-medium">{fmtMoney(Number(foundOrder.total || 0))}</p>
-                  <Badge variant="outline" className="text-xs">{foundOrder.status}</Badge>
+                  <Badge variant="outline" className="text-xs">{displayPvStatus(foundOrder.id, foundOrder.status)}</Badge>
                   {isInformalOrder && (
                     <p className="text-xs text-amber-700 mt-2 flex items-center gap-1">
                       <AlertCircle className="h-3 w-3" /> Pedido informal — NF-e bloqueada
