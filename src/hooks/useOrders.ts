@@ -392,21 +392,21 @@ export function useStockMovements(opts?: {
           .select('id')
           .or(norm)
           .limit(200);
-        const matchedIds = (prodMatches ?? []).map((p: any) => p.id);
+        const matchedIds = (prodMatches ?? []).map((p) => p.id);
         if (matchedIds.length > 0) orParts.push(`product_id.in.(${matchedIds.join(',')})`);
         q = q.or(orParts.join(',')) as typeof q;
       }
       const { data, error, count } = await q;
       if (error) throw error;
 
-      const productIds = [...new Set((data || []).map((m: any) => m.product_id).filter(Boolean))];
+      const productIds = [...new Set((data || []).map((m) => m.product_id).filter(Boolean))];
       const productsMap = new Map<string, { name: string; sku: string; unit: string }>();
       if (productIds.length > 0) {
         const { data: prods } = await supabase
           .from('products')
           .select('id, name, sku, unit')
           .in('id', productIds);
-        (prods || []).forEach((p: any) => productsMap.set(p.id, { name: p.name, sku: p.sku, unit: p.unit }));
+        (prods || []).forEach((p) => productsMap.set(p.id, { name: p.name, sku: p.sku, unit: p.unit }));
       }
 
       const items: StockMovementWithProduct[] = (data || []).map((raw) => {
