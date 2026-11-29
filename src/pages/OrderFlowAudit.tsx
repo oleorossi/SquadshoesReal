@@ -17,6 +17,7 @@ import { Panel } from '@/components/ui/panel';
 import { EmptyState } from '@/components/ui/empty-state';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
 import { narrowPostgrestRelation } from '@/lib/narrowPostgrestClient';
+import { FINANCIAL_ENTRIES_SELECT, receivedAmountFor, type FinancialEntryLike } from '@/lib/financialReceipts';
 
 type StepStatus = 'ok' | 'warning' | 'error' | 'pending';
 
@@ -100,7 +101,7 @@ function useOrderFlowAudit() {
         if (opIds.length) filters.push(`order_id.in.(${opIds.join(',')})`);
         return (supabase.from as any)(table).select(columns).or(filters.join(','));
       };
-      const [reservationsRes, giRes, fgrRes, wipRes, arRes, cogsRes, stagesRes] = await Promise.all([
+      const [reservationsRes, giRes, fgrRes, wipRes, arRes, cogsRes, stagesRes, entRes] = await Promise.all([
         opIds.length ? orderFlowReservationsRelation.from('material_reservations').select('id, order_id, product_id, quantity_reserved, quantity_consumed, status, reservation_type, orders(order_number, reference_id, references(name))').in('order_id', opIds) : Promise.resolve({ data: [], error: null }),
         linkedToOrderOrSaleOrder('goods_issues', 'id, order_id, sale_order_id, status, total_value, issue_number'),
         linkedToOrderOrSaleOrder('finished_goods_receipts', 'id, order_id, sale_order_id, quantity_good, quantity_scrap, total_cost, inspection_status'),
@@ -108,15 +109,23 @@ function useOrderFlowAudit() {
         saleOrderIds.length ? supabase.from('accounts_receivable').select('id, sale_order_id, amount, amount_received, status').in('sale_order_id', saleOrderIds) : Promise.resolve({ data: [], error: null }),
         linkedToOrderOrSaleOrder('cogs_entries', 'id, sale_order_id, order_id, total_cogs'),
         opIds.length ? supabase.from('order_stages').select('id, order_id, stage_name, status, completed_at, quantity_processed, quantity_total').in('order_id', opIds).order('completed_at', { ascending: false }) : Promise.resolve({ data: [], error: null }),
+        supabase.from('financial_entries').select(FINANCIAL_ENTRIES_SELECT).eq('type', 'receita'),
       ]);
-      const queryError = [reservationsRes, giRes, fgrRes, wipRes, arRes, cogsRes, stagesRes].map(result => result.error).find(Boolean);
+      const queryError = [reservationsRes, giRes, fgrRes, wipRes, arRes, cogsRes, stagesRes, entRes].map(result => result.error).find(Boolean);
       if (queryError) throw queryError;
 
       const reservations = reservationsRes.data ?? [];
       const goodsIssues = giRes.data ?? [];
       const fgReceipts = fgrRes.data ?? [];
       const wipEntries = wipRes.data ?? [];
-      const arEntries = arRes.data ?? [];
+      const receiptEntries = (entRes.data || []) as FinancialEntryLike[];
+      const arEntries = (arRes.data ?? []).map((row) => {
+        const title = row as { id: string; sale_order_id: string | null; amount: number; amount_received: number | null; status: string };
+        return {
+          ...title,
+          amount_received: receivedAmountFor(receiptEntries, [title.sale_order_id, title.id]),
+        };
+      });
       const cogsEntries = cogsRes.data ?? [];
       const stages = stagesRes.data ?? [];
 

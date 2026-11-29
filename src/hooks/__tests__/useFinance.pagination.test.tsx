@@ -15,9 +15,18 @@ function wrapper() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.from.mockImplementation(() => ({
-    select: mocks.select.mockReturnThis(), order: mocks.order.mockReturnThis(), range: mocks.page,
-  }));
+  mocks.from.mockImplementation((table: string) => {
+    if (table === 'financial_entries') {
+      return {
+        select: () => ({
+          eq: async () => ({ data: [], error: null }),
+        }),
+      };
+    }
+    return {
+      select: mocks.select.mockReturnThis(), order: mocks.order.mockReturnThis(), range: mocks.page,
+    };
+  });
 });
 afterEach(() => clients.splice(0).forEach(client => client.clear()));
 
