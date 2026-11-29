@@ -110,6 +110,8 @@ export function buildFlowStages(
   schedule: PanoramaScheduleRow[],
   stalled: Map<string, number | null>,
   today: string,
+  /** OPs que definem o roteiro (sem filtros da tela). Padrão: `ops`. */
+  routeOps?: PanoramaOp[],
 ): FlowStage[] {
   const week = new Set(workdaysBetween(today, addDaysISO(today, 7)));
   const first = new Map<string, string>();
@@ -120,8 +122,9 @@ export function buildFlowStages(
     if (!cur || r.date < cur) first.set(r.sector, r.date);
     if (week.has(r.date)) weekLoad.set(r.sector, (weekLoad.get(r.sector) ?? 0) + (r.planned_pairs || 0));
   }
+  const used = sectorsInRoute(sectors, routeOps ?? ops, flags);
   return [...sectors]
-    .filter(s => s.enabled)
+    .filter(s => s.enabled && (used.size === 0 || used.has(s.sector)))
     .sort((a, b) => a.flow_order - b.flow_order)
     .map(s => {
       let wipOps = 0, wipPairs = 0, pendingPairs = 0, lateOps = 0, stalledOps = 0, blockedOps = 0;
@@ -153,6 +156,49 @@ export function buildFlowStages(
         firstScheduled: first.get(s.sector) ?? null,
         idleThisWeek: pendingPairs > 0 && (weekLoad.get(s.sector) ?? 0) === 0,
       };
+    });
+}
+
+/**
+ * Setores do roteiro REAL: os que têm etapa aberta feita na fábrica em pelo
+ * menos uma OP (o roteiro vem da ficha — technical_sheets.production_sectors).
+ * Ficam de fora os setores sem uso (ex.: Corte Fibra/Corte Forração, nomes
+ * antigos de Palmilha · Fibra/Forração), os desligados e os que, nas OPs
+ * abertas, só existem no prestador (ex.: Costura Cabedal terceirizada).
+ * Sem nenhuma OP aberta → conjunto vazio = mostra todos os ligados.
+ */
+export function sectorsInRoute(
+  sectors: PanoramaSector[],
+  ops: PanoramaOp[],
+  flags: Map<string, OpFlags>,
+): Set<string> {
+  const enabled = new Set(sectors.filter(s => s.enabled).map(s => s.sector));
+  const used = new Set<string>();
+  for (const op of ops) {
+    const f = flags.get(op.order_id);
+    for (const st of op.open_stages || []) {
+      if (!enabled.has(st.sector) || f?.outsourcedSectors.has(st.sector)) continue;
+      used.add(st.sector);
+    }
+  }
+  return used;
+}
+
+/** Setores ligados que ficaram fora do fluxo e o motivo (para a legenda). */
+export function sectorsOutOfFlow(
+  sectors: PanoramaSector[],
+  ops: PanoramaOp[],
+  flags: Map<string, OpFlags>,
+): { sector: string; reason: 'prestador' | 'sem_uso'; ops: number }[] {
+  const used = sectorsInRoute(sectors, ops, flags);
+  if (used.size === 0) return [];
+  return [...sectors]
+    .filter(s => s.enabled && !used.has(s.sector))
+    .sort((a, b) => a.flow_order - b.flow_order)
+    .map(s => {
+      const outsourced = ops.filter(op => (op.open_stages || []).some(st => st.sector === s.sector)
+        && flags.get(op.order_id)?.outsourcedSectors.has(s.sector)).length;
+      return { sector: s.sector, reason: outsourced > 0 ? 'prestador' as const : 'sem_uso' as const, ops: outsourced };
     });
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { opFlags, type PanoramaOp, type PanoramaScheduleRow, type PanoramaSector } from '@/lib/sectorPanorama';
-import { buildBlockers, buildFlowStages, priorityOf, stalledDaysOf, STALLED_WORKDAYS } from '@/lib/sectorFlow';
+import { buildBlockers, buildFlowStages, priorityOf, sectorsOutOfFlow, stalledDaysOf, STALLED_WORKDAYS } from '@/lib/sectorFlow';
 
 const TODAY = '2026-11-30'; // segunda
 
@@ -96,5 +96,36 @@ describe('buildBlockers', () => {
     expect(m).toMatchObject({ kind: 'material', ops: 1, pairs: 900, releaseBy: '2026-12-09' });
     expect(p).toMatchObject({ kind: 'prestador', ops: 1, pairs: 420, releaseBy: '2026-12-04', overdueContractor: 1 });
     expect(l).toMatchObject({ kind: 'livre', ops: 1, pairs: 100 });
+  });
+});
+
+describe('sectorsInRoute / sectorsOutOfFlow', () => {
+  const all: PanoramaSector[] = [
+    { sector: 'Corte Fibra', flow_order: 10, enabled: true, parallel_group: null, daily_capacity_pairs: 600 },
+    ...sectors,
+    { sector: 'Costura Cabedal', flow_order: 40, enabled: true, parallel_group: null, daily_capacity_pairs: 600 },
+  ];
+  const g = new Map(all.map(s => [s.sector, s.parallel_group]));
+  const fora = op({ order_id: 'x', atelier: [{ sector: 'costura_cabedal', status: 'sent_to_contractor', mode: 'outsourced', pairs: 600, received_pairs: 0, target_end: null }],
+    open_stages: [
+      { sector: 'Palmilha · Fibra', stage_order: 10, status: 'pendente', remaining: 600, blocked_until: null },
+      { sector: 'Costura Cabedal', stage_order: 40, status: 'pendente', remaining: 600, blocked_until: null },
+      { sector: 'Montagem', stage_order: 80, status: 'pendente', remaining: 600, blocked_until: null },
+    ] });
+  const flags = new Map([[fora.order_id, opFlags(fora, TODAY, g)]]);
+
+  it('fluxo mostra só setores com etapa aberta feita na fábrica', () => {
+    const st = buildFlowStages(all, [fora], flags, [], new Map(), TODAY);
+    expect(st.map(s => s.sector)).toEqual(['Palmilha · Fibra', 'Montagem']);
+  });
+  it('lista o que ficou fora e por quê; desligado nem aparece', () => {
+    expect(sectorsOutOfFlow(all, [fora], flags)).toEqual([
+      { sector: 'Corte Fibra', reason: 'sem_uso', ops: 0 },
+      { sector: 'Palmilha · Forração', reason: 'sem_uso', ops: 0 },
+      { sector: 'Costura Cabedal', reason: 'prestador', ops: 1 },
+    ]);
+  });
+  it('sem OP aberta mostra todos os ligados', () => {
+    expect(buildFlowStages(all, [], new Map(), [], new Map(), TODAY).length).toBe(5);
   });
 });

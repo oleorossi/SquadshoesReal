@@ -21,11 +21,13 @@ export interface SectorFlowOverviewProps {
   blockers: BlockerGroup[];
   stats: SectorFlowStats | null | undefined;
   priorityCounts: Record<Priority, number>;
+  /** Setores ligados fora do roteiro real das OPs abertas (sem uso ou só no prestador). */
+  outOfFlow?: { sector: string; reason: 'prestador' | 'sem_uso'; ops: number }[];
   focusSector: string | null;
   onFocusSector: (sector: string | null) => void;
 }
 
-export function SectorFlowOverview({ stages, blockers, stats, priorityCounts, focusSector, onFocusSector }: SectorFlowOverviewProps) {
+export function SectorFlowOverview({ stages, blockers, stats, priorityCounts, outOfFlow = [], focusSector, onFocusSector }: SectorFlowOverviewProps) {
   const withWork = stages.filter(s => s.pendingPairs > 0);
   const maxDays = Math.max(1, ...withWork.map(s => s.daysOfWork));
   // Gargalo de hoje: onde a fila em dias é maior; empate → o primeiro do fluxo.
@@ -119,6 +121,13 @@ export function SectorFlowOverview({ stages, blockers, stats, priorityCounts, fo
           );
         })}
       </ol>
+      {outOfFlow.length > 0 && (
+        <p className="mt-1 text-[11px] text-muted-foreground" title="Só aparecem os setores do roteiro das OPs abertas. O cadastro de setores não muda.">
+          Fora do fluxo agora: {outOfFlow.map(o => o.reason === 'prestador'
+            ? `${o.sector} (no prestador em ${o.ops} OP${o.ops === 1 ? '' : 's'})`
+            : `${o.sector} (sem OP aberta)`).join(' · ')}
+        </p>
+      )}
     </section>
   );
 }

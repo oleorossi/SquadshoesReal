@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useSectorPanorama } from '@/hooks/useSectorPanorama';
 import { useSectorFlowStats } from '@/hooks/useSectorFlowStats';
 import {
-  PRIORITY_CLASS, PRIORITY_LABEL, STALLED_WORKDAYS, buildBlockers, buildFlowStages, priorityOf, stalledDaysOf,
+  PRIORITY_CLASS, PRIORITY_LABEL, STALLED_WORKDAYS, buildBlockers, buildFlowStages, priorityOf, sectorsOutOfFlow, stalledDaysOf,
   type Priority,
 } from '@/lib/sectorFlow';
 import { SectorFlowOverview } from '@/components/production/kanban/SectorFlowOverview';
@@ -178,9 +178,10 @@ export function SectorPanorama({ onOpenOp }: SectorPanoramaProps) {
   }, [ops, flags]);
 
   const flowStages = useMemo(
-    () => buildFlowStages(sectors, ops, flags, schedule, stalled, today),
-    [sectors, ops, flags, schedule, stalled, today],
+    () => buildFlowStages(sectors, ops, flags, schedule, stalled, today, data?.ops ?? []),
+    [sectors, ops, flags, schedule, stalled, today, data?.ops],
   );
+  const outOfFlow = useMemo(() => sectorsOutOfFlow(sectors, data?.ops ?? [], flags), [sectors, data?.ops, flags]);
   const blockers = useMemo(() => buildBlockers(ops, flags, today), [ops, flags, today]);
   const priorityCounts = useMemo(() => {
     const c: Record<Priority, number> = { critica: 0, alta: 0, media: 0, normal: 0 };
@@ -288,6 +289,7 @@ export function SectorPanorama({ onOpenOp }: SectorPanoramaProps) {
         blockers={blockers}
         stats={flowStats}
         priorityCounts={priorityCounts}
+        outOfFlow={outOfFlow}
         focusSector={focusSector}
         onFocusSector={setFocusSector}
       />
