@@ -97,6 +97,34 @@ export function canonicalStage(name: string | null | undefined): string {
     .toLowerCase();
 }
 
+/** Nome oficial do setor (espelha canonical_stage_name no banco). */
+const SETOR_CANONICO: Record<string, string> = {
+  'corte palmilha': 'Palmilha · Fibra',
+  'corte fibra': 'Palmilha · Fibra',
+  'palmilha fibra': 'Palmilha · Fibra',
+  'corte forracao': 'Palmilha · Forração',
+  'palmilha forracao': 'Palmilha · Forração',
+  'forracao': 'Palmilha · Forração',
+  'corte cabedal': 'Corte Cabedal',
+  'costura': 'Acabamento Palmilha',
+  'costura palmilha': 'Acabamento Palmilha',
+  'acabamento palmilha': 'Acabamento Palmilha',
+  'costura cabedal': 'Costura Cabedal',
+  'mesa': 'Aviamento',
+  'aviamento': 'Aviamento',
+  'silk': 'Silk',
+  'colagem': 'Colagem',
+  'montagem': 'Montagem',
+  'solagem': 'Solagem',
+  'acabamento': 'Acabamento',
+  'expedicao': 'Expedição',
+};
+
+export function nomeSetorCanonico(name: string | null | undefined): string {
+  const key = canonicalStage(name);
+  return SETOR_CANONICO[key] ?? (name ?? '').trim();
+}
+
 export function sortSizes(keys: string[]): string[] {
   return keys.slice().sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
 }
@@ -309,7 +337,6 @@ export interface ResumoSetor {
 /** Quadro geral: quantos talões e pares estão em cada setor agora. */
 export function resumoPorSetor(ops: TalaoOp[]): ResumoSetor[] {
   const map = new Map<string, ResumoSetor>();
-  for (const s of FLUXO_SETORES) map.set(canonicalStage(s), { setor: s, taloes: 0, pares: 0, emAndamento: 0 });
   for (const op of ops) {
     for (const l of op.lots) {
       const s = setorAtual(op, l);
@@ -322,7 +349,8 @@ export function resumoPorSetor(ops: TalaoOp[]): ResumoSetor[] {
       map.set(key, row);
     }
   }
-  return [...map.values()];
+  const ordem = new Map(FLUXO_SETORES.map((s, i) => [canonicalStage(s), i]));
+  return [...map.values()].sort((a, b) => (ordem.get(canonicalStage(a.setor)) ?? 99) - (ordem.get(canonicalStage(b.setor)) ?? 99));
 }
 
 /** Monta talões só para visualização (prévia de OPs que ainda não têm talão). */

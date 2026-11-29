@@ -427,7 +427,7 @@ export default function SaleOrders() {
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [marginDialogOpen, setMarginDialogOpen] = useState(false);
   const [photosDialogOpen, setPhotosDialogOpen] = useState(false);
-  // "Ficha Montagem": abre a seleção de OPs em vez de imprimir o PV inteiro.
+  // "Fichas de operador (legado)": diálogo antigo das fichas de operador.
   const [operatorFichasOpen, setOperatorFichasOpen] = useState(false);
   // Canal "Compras por Pedido" — alvo do modal de geração de OCs (1 ou N PVs).
   // netOfStock: true = comprar só a falta; false = necessidade bruta (Consumo total).
@@ -3179,8 +3179,14 @@ export default function SaleOrders() {
                       >
                         <FileText className="h-4 w-4" /> OPs
                       </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="gap-2"
+                        onSelect={() => navigate(`/producao/taloes?pv=${encodeURIComponent(selectedOrder.order_number)}`)}
+                      >
+                        <Printer className="h-4 w-4" /> Fichas dos talões
+                      </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => setOperatorFichasOpen(true)} className="gap-2">
-                        <Printer className="h-4 w-4" /> Ficha Montagem
+                        <Printer className="h-4 w-4" /> Fichas de operador (legado)
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => { void printSaleOrderPdf(selectedOrder); }} className="gap-2">
                         <FileText className="h-4 w-4" /> Gerar Pedido (PDF)
@@ -3802,8 +3808,7 @@ export default function SaleOrders() {
         </Suspense>
       )}
 
-      {/* "Ficha Montagem": seleção de OPs antes de imprimir. Sem OP vinculada,
-          o próprio diálogo oferece o caminho antigo (pelos itens do pedido). */}
+      {/* Fichas de operador (legado): seleção de OPs antes de imprimir. */}
       {operatorFichasOpen && (
         <Suspense fallback={null}>
           <OperatorFichasDialog

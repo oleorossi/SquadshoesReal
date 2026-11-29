@@ -1,10 +1,9 @@
 /**
  * Instantâneo das 7 OPs abertas em 29/11/2026 (America/Sao_Paulo), só para a
- * prévia (`?previa=1`). Nada é gravado. As OPs existentes NÃO recebem talões
- * no banco (cutover); esta simulação existe para o Leonardo ver o fluxo.
+ * prévia (`?previa=1`). Nada é gravado. Os dados batem com as 7 OPs já no sistema (backfill). Nada é gravado daqui.
  */
 import {
-  FLUXO_SETORES, canonicalStage, doneFor, resolveTalaoPhoto, simularTaloes, validarLancamento,
+  canonicalStage, doneFor, resolveTalaoPhoto, simularTaloes, validarLancamento,
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import type { ItemOsTalao, OsTaloes } from '@/lib/taloesOs';
@@ -107,8 +106,18 @@ const FOTOS_REF: Record<string, string> = {
   I701: 'https://ssvxfoybzmjlypnipqzn.supabase.co/storage/v1/object/public/reference-images/1788111302400-oy0zglswnn.png',
 };
 
-function stagesFor(qty: number) {
-  return FLUXO_SETORES.map((name, i) => ({
+/** Roteiro real das 7 OPs em 29/11/2026: só SP143 tem Costura Cabedal; nenhuma tem Corte Cabedal. */
+const ROTEIRO_SIMPLES = [
+  'Palmilha · Fibra', 'Palmilha · Forração', 'Acabamento Palmilha',
+  'Aviamento', 'Silk', 'Colagem', 'Montagem', 'Solagem', 'Acabamento', 'Expedição',
+];
+const ROTEIRO_COM_CABEDAL = [
+  'Palmilha · Fibra', 'Palmilha · Forração', 'Acabamento Palmilha', 'Costura Cabedal',
+  'Aviamento', 'Silk', 'Colagem', 'Montagem', 'Solagem', 'Acabamento', 'Expedição',
+];
+
+function stagesFor(qty: number, roteiro: readonly string[] = ROTEIRO_SIMPLES) {
+  return roteiro.map((name, i) => ({
     name, order: i + 1, status: 'pendente', processed: 0, total: qty,
   }));
 }
@@ -130,16 +139,16 @@ export function opsPrevia(): TalaoOp[] {
     deadline: s.deadline,
     motor_position: i + 1,
     wait_reason: null,
-    stages: stagesFor(s.quantity),
+    stages: stagesFor(s.quantity, s.ref === 'SP143' ? ROTEIRO_COM_CABEDAL : ROTEIRO_SIMPLES),
     photo: resolveTalaoPhoto({ sheetImageUrl: FOTOS_REF[s.ref] ?? null }),
   }));
 }
 
 export const PREVIA_AVISO =
-  'PRÉVIA · simulação com dados reais das 7 OPs abertas em 29/11/2026 · nada é gravado. Depois da aprovação, só OPs novas passam a ter talões.';
+  'PRÉVIA · simulação com dados reais das 7 OPs abertas em 29/11/2026 · nada é gravado.';
 
 
-const COMPLEXO = new Set(['OP-2026-06202', 'OP-2026-06203', 'OP-2026-06226', 'OP-2026-06227', 'OP-2026-06228']);
+const COMPLEXO = new Set(['OP-2026-06202', 'OP-2026-06203']);
 
 function itemFrom(op: TalaoOp, t: Talao, status: ItemOsTalao['status'], enviadoEm: string | null, retornadoEm: string | null): ItemOsTalao {
   return {
