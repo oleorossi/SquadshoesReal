@@ -9,7 +9,7 @@ const dialog = readFileSync(resolve(ROOT, 'src/components/inventory/ArtisanalPro
 describe('estoque — tira nominal comprada pronta', () => {
   it('classifica por UUID antes da variante canônica, preserva baixa e esconde ação artesanal', () => {
     expect(table).toContain('isNominalBuyReadyStrapIdentity(product.id, product.group_id)');
-    expect(table).toContain('aria-label="Baixa manual"');
+    expect(table).toContain('aria-label="Movimentar estoque"');
     expect(table).toContain('!isPurchasedReadyStrap && <Tooltip>');
     expect(table).toContain('COMPRADA PRONTA');
     expect(table).not.toContain('purchasedReadyProductIds.has(product.id)\n          && !product.is_artisanal');

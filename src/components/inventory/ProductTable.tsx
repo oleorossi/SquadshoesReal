@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { ZoomableImage } from '@/components/ui/image-lightbox';
-import { PencilSimple as Pencil, Warning as AlertTriangle, FolderOpen, CaretDown as ChevronDown, ArrowsDownUp as ArrowUpDown, ArrowUp, ArrowDown, Stack as Layers, Package as PackageMinus, GridFour as Grid3X3, Gear as Settings2, Package, Image as ImageIcon, X, Flask as FlaskConical, WarningCircle, Plus, DotsThree, ShoppingBag, Copy } from '@phosphor-icons/react';
+import { PencilSimple as Pencil, Warning as AlertTriangle, FolderOpen, CaretDown as ChevronDown, ArrowsDownUp as ArrowUpDown, ArrowUp, ArrowDown, Stack as Layers, GridFour as Grid3X3, Gear as Settings2, Package, Image as ImageIcon, X, Flask as FlaskConical, WarningCircle, Plus, DotsThree, ShoppingBag, Copy } from '@phosphor-icons/react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { HighlightMatch } from '@/components/ui/highlight-match';
 import { useMaterialsConfigIssuesByProduct, ISSUE_LABELS } from '@/hooks/useMaterialsConfigIssues';
@@ -658,11 +658,11 @@ function ProductRows({ products, onEdit, onDelete, onStockOut, onGrade, onArtisa
                 {!isSole && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <Button variant="ghost" size="icon" aria-label="Baixa manual" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => onStockOut(product)}>
-                        <PackageMinus className="h-4 w-4" />
+                      <Button variant="ghost" size="icon" aria-label="Movimentar estoque" className="h-8 w-8 text-primary hover:text-primary" onClick={() => onStockOut(product)}>
+                        <ArrowUpDown className="h-4 w-4" />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>Baixa manual</TooltipContent>
+                    <TooltipContent>Movimentar (entrada, saída ou ajuste)</TooltipContent>
                   </Tooltip>
                 )}
                 {isSole && (

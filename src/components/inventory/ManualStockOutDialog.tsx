@@ -1,90 +1,127 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NumberInput } from '@/components/ui/number-input';
 import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Product } from '@/types/inventory';
-import { Package as PackageMinus, Warning as AlertTriangle } from '@phosphor-icons/react';
+import { cn } from '@/lib/utils';
+import {
+  ArrowDown as ArrowDownIcon,
+  ArrowUp as ArrowUpIcon,
+  Scales as ScaleIcon,
+  Warning as AlertTriangle,
+} from '@phosphor-icons/react';
 import { adjustStockSafe } from '@/lib/stockAdjustments';
+import {
+  MOVEMENT_KIND_LABEL,
+  MOVEMENT_REASONS,
+  parseCountNumber,
+  planMovement,
+  type MovementKind,
+} from '@/lib/stockCountImport';
 
+/**
+ * Movimentar estoque — tela única com 3 botões (Entrada, Saída, Ajuste /
+ * Inventário). Substitui a antiga "Baixa manual", que só tirava material:
+ * entrada avulsa (sobra da produção, devolução) obrigava a ir até
+ * /ajuste-estoque e digitar o saldo final na mão.
+ *
+ * Toda gravação passa pelo comando de estoque canônico (adjustStockSafe →
+ * execute_stock_command 'adjust_products'), com trava de concorrência e, na
+ * saída, trava de reserva (enforceReserved): não come material de OP aberta.
+ */
 interface ManualStockOutDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   product: Product | null;
+  initialKind?: MovementKind;
 }
 
-export function ManualStockOutDialog({ open, onOpenChange, product }: ManualStockOutDialogProps) {
-  const [quantity, setQuantity] = useState(0);
+const KIND_STYLE: Record<MovementKind, { icon: typeof ArrowUpIcon; active: string; hint: string }> = {
+  entrada: { icon: ArrowUpIcon, active: 'border-success bg-success/10 text-success', hint: 'Quanto ENTROU' },
+  saida: { icon: ArrowDownIcon, active: 'border-destructive bg-destructive/10 text-destructive', hint: 'Quanto SAIU' },
+  ajuste: { icon: ScaleIcon, active: 'border-primary bg-primary/10 text-primary', hint: 'Quanto TEM (contado)' },
+};
+
+const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+
+export function ManualStockOutDialog({ open, onOpenChange, product, initialKind = 'saida' }: ManualStockOutDialogProps) {
+  const [kind, setKind] = useState<MovementKind>(initialKind);
+  const [qtyText, setQtyText] = useState('');
+  const [reasonKey, setReasonKey] = useState<string>(MOVEMENT_REASONS[initialKind][0].key);
+  const [detail, setDetail] = useState('');
   const [orderNumber, setOrderNumber] = useState('');
-  const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const qc = useQueryClient();
 
-  // O componente fica montado com open controlado: sem isto, cancelar uma
-  // baixa e abrir a de OUTRO produto herdava quantidade/observações antigas.
+  // O componente fica montado com open controlado: sem isto, cancelar e abrir
+  // OUTRO material herdava quantidade/motivo antigos.
   useEffect(() => {
-    if (open) { setQuantity(0); setOrderNumber(''); setNotes(''); }
-  }, [open, product?.id]);
+    if (open) {
+      setKind(initialKind);
+      setReasonKey(MOVEMENT_REASONS[initialKind][0].key);
+      setQtyText('');
+      setDetail('');
+      setOrderNumber('');
+    }
+  }, [open, product?.id, initialKind]);
+
+  const chooseKind = (k: MovementKind) => {
+    setKind(k);
+    setReasonKey(MOVEMENT_REASONS[k][0].key);
+    setQtyText('');
+  };
+
+  const current = Number(product?.quantity ?? 0);
+  const reserved = Number(product?.reserved_stock ?? 0);
+  const disponivel = Math.max(0, current - reserved);
+  const unit = product?.unit ?? '';
+  const qty = parseCountNumber(qtyText);
+  const reason = MOVEMENT_REASONS[kind].find((r) => r.key === reasonKey);
+
+  const plan = useMemo(
+    () => planMovement({ kind, current, reserved, unit, qty, reasonKey, detail, orderNumber }),
+    [kind, current, reserved, unit, qty, reasonKey, detail, orderNumber],
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!product || quantity <= 0) return;
-
-    // Disponível = estoque − RESERVADO (auditoria: validar contra `quantity`
-    // aceitava baixar 50 de um estoque de 100 com 90 comprometidos com OP
-    // aberta, deixando o disponível negativo pra produção). O servidor também
-    // barra (p_enforce_reserved) — aqui é só pra o aviso chegar antes do clique.
-    const disponivel = Math.max(0, Number(product.quantity) - Number(product.reserved_stock ?? 0));
-    if (quantity > disponivel) {
-      toast.error(
-        `Quantidade maior que o disponível: ${disponivel.toLocaleString('pt-BR')} ${product.unit} livre` +
-        (Number(product.reserved_stock ?? 0) > 0
-          ? ` (${Number(product.reserved_stock).toLocaleString('pt-BR')} reservado pra OP aberta).`
-          : '.'),
-      );
+    if (!product) return;
+    if (!plan.ok) {
+      toast.error(plan.error ?? 'Revise os campos.');
       return;
     }
-
     setLoading(true);
     try {
-      const previousStock = Number(product.quantity);
-      const newStock = previousStock - quantity;
-      const description = `Baixa manual${orderNumber ? ` - Pedido: ${orderNumber}` : ''}${notes ? ` | ${notes}` : ''}`;
-
-      // Resolve optional order number text → sale_orders.id for audit traceability
+      // Nº do pedido (opcional) → sale_orders.id para rastrear o consumo.
       let orderId: string | null = null;
       if (orderNumber.trim()) {
         const { data: so } = await supabase
           .from('sale_orders').select('id').ilike('order_number', orderNumber.trim()).maybeSingle();
         orderId = so?.id ?? null;
       }
-
       const result = await adjustStockSafe({
         productId: product.id,
-        expectedPrevious: previousStock,
-        newQty: newStock,
-        reason: description,
+        expectedPrevious: current,
+        newQty: plan.newQty,
+        reason: plan.description,
         orderId,
-        // Baixa manual é CONSUMO — não pode comer material reservado pra OP.
-        // (Contagem de inventário continua podendo: lá o padrão é false.)
-        enforceReserved: true,
+        enforceReserved: plan.enforceReserved,
       });
-      if (!result.success) throw new Error(result.errorMessage || 'Falha ao ajustar estoque');
+      if (!result.success) throw new Error(result.errorMessage || 'Falha ao movimentar estoque');
 
       qc.invalidateQueries({ queryKey: ['products'] });
       qc.invalidateQueries({ queryKey: ['stock_movements'] });
-      toast.success(`Baixa de ${quantity} ${product.unit} realizada em "${product.name}"`);
+      toast.success(
+        `${MOVEMENT_KIND_LABEL[kind]} registrada em "${product.name}": ${fmt(current)} → ${fmt(plan.newQty)} ${unit}`,
+      );
       onOpenChange(false);
-      setQuantity(0);
-      setOrderNumber('');
-      setNotes('');
-    } catch (err: any) {
-      toast.error(`Erro ao dar baixa: ${err.message}`);
+    } catch (err: unknown) {
+      toast.error(`Erro ao movimentar: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setLoading(false);
     }
@@ -94,84 +131,145 @@ export function ManualStockOutDialog({ open, onOpenChange, product }: ManualStoc
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <PackageMinus className="h-5 w-5 text-destructive" />
-            Baixa Manual de Estoque
-          </DialogTitle>
-        <DialogDescription>Registre uma saída avulsa de estoque deste material.</DialogDescription>
+          <DialogTitle>Movimentar estoque</DialogTitle>
+          <DialogDescription>Escolha o que aconteceu com o material. O motivo é obrigatório.</DialogDescription>
         </DialogHeader>
         {product && (
-          <form onSubmit={handleSubmit} className="space-y-4 mt-2">
+          <form onSubmit={handleSubmit} className="space-y-4 mt-1">
             <div className="rounded-lg border bg-muted/30 p-3">
-              <p className="text-sm font-semibold">{product.name}</p>
-              <p className="text-xs text-muted-foreground">
-                SKU: {product.sku} | Estoque atual: <span className="font-mono font-semibold text-foreground">{Number(product.quantity).toLocaleString('pt-BR')} {product.unit}</span>
+              <p className="text-sm font-semibold">
+                {product.name}{product.color ? ` · ${product.color}` : ''}
               </p>
-              {/* E9 (audit): exibe reservado quando > 0. Antes: usuário via "Estoque atual"
-                  e pensava que tinha tudo disponível, mas reservado já estava comprometido
-                  com OPs em aberto — risco de baixa indevida. */}
-              {Number(product.reserved_stock ?? 0) > 0 && (
-                <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">
-                  <AlertTriangle className="h-3 w-3 inline-block mr-1 -mt-0.5" />
-                  Reservado em OPs:{' '}
-                  <span className="font-mono font-semibold">
-                    {Number(product.reserved_stock).toLocaleString('pt-BR')} {product.unit}
-                  </span>
-                  {' · '}Disponível real:{' '}
-                  <span className="font-mono font-semibold">
-                    {Math.max(0, Number(product.quantity) - Number(product.reserved_stock)).toLocaleString('pt-BR')} {product.unit}
-                  </span>
-                </p>
-              )}
+              <p className="text-xs text-muted-foreground">SKU {product.sku}</p>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                <div>
+                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Físico</p>
+                  <p className="font-mono text-sm font-semibold">{fmt(current)} {unit}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Reservado OP</p>
+                  <p className="font-mono text-sm font-semibold text-warning">{fmt(reserved)} {unit}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Disponível</p>
+                  <p className="font-mono text-sm font-semibold text-success">{fmt(disponivel)} {unit}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tipo de movimento">
+              {(Object.keys(KIND_STYLE) as MovementKind[]).map((k) => {
+                const S = KIND_STYLE[k];
+                const Icon = S.icon;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={kind === k}
+                    onClick={() => chooseKind(k)}
+                    className={cn(
+                      'flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs font-semibold transition-colors',
+                      kind === k ? S.active : 'border-border text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <Icon className="h-5 w-5" />
+                    {MOVEMENT_KIND_LABEL[k]}
+                  </button>
+                );
+              })}
             </div>
 
             <div>
-              <Label htmlFor="out-qty">Quantidade da Baixa ({product.unit}) *</Label>
-              <NumberInput
-                id="out-qty"
-                min={0.0001}
-                step="0.0001"
-                value={quantity}
-                onChange={setQuantity}
-                required
-                className="mt-1"
-                placeholder="0"
-              />
-              {quantity > 0 && Number(product.quantity) > 0 && quantity / Number(product.quantity) > 0.8 && (
-                <p className="flex items-center gap-1.5 text-xs text-amber-600 mt-1.5">
+              <Label htmlFor="mov-qty">
+                {KIND_STYLE[kind].hint} <span className="text-muted-foreground">em {unit}</span> *
+              </Label>
+              <div className="mt-1 flex items-center gap-2">
+                <Input
+                  id="mov-qty"
+                  inputMode="decimal"
+                  autoFocus
+                  value={qtyText}
+                  onChange={(e) => setQtyText(e.target.value)}
+                  className="font-mono text-lg"
+                  placeholder="0"
+                />
+                <span className="w-12 text-sm font-semibold text-muted-foreground">{unit}</span>
+              </div>
+              {qty !== null && Number.isFinite(qty) && plan.ok && (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Saldo fica: <span className="font-mono font-semibold text-foreground">{fmt(current)} → {fmt(plan.newQty)} {unit}</span>
+                  {' '}({plan.delta > 0 ? '+' : ''}{fmt(plan.delta)})
+                </p>
+              )}
+              {plan.ok && current > 0 && plan.delta < 0 && Math.abs(plan.delta) / current > 0.8 && (
+                <p className="flex items-center gap-1.5 text-xs text-warning mt-1">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  Esta baixa representa {Math.round(quantity / Number(product.quantity) * 100)}% do estoque atual.
+                  Tira {Math.round((Math.abs(plan.delta) / current) * 100)}% do estoque. Confira antes de confirmar.
                 </p>
               )}
             </div>
 
             <div>
-              <Label htmlFor="order-number">Nº do Pedido</Label>
-              <Input
-                id="order-number"
-                value={orderNumber}
-                onChange={e => setOrderNumber(e.target.value)}
-                className="mt-1 font-mono"
-                placeholder="Ex: OP-2026-00012"
-              />
+              <Label>Motivo *</Label>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {MOVEMENT_REASONS[kind].map((r) => (
+                  <button
+                    key={r.key}
+                    type="button"
+                    onClick={() => setReasonKey(r.key)}
+                    className={cn(
+                      'rounded-full border px-3 py-1.5 text-xs transition-colors',
+                      reasonKey === r.key
+                        ? 'border-foreground bg-foreground text-background font-semibold'
+                        : 'border-border text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
+            {kind === 'saida' && reasonKey === 'consumo_manual' && (
+              <div>
+                <Label htmlFor="order-number">Nº do pedido / OP</Label>
+                <Input
+                  id="order-number"
+                  value={orderNumber}
+                  onChange={(e) => setOrderNumber(e.target.value)}
+                  className="mt-1 font-mono"
+                  placeholder="Ex: PV-00250"
+                />
+              </div>
+            )}
+
             <div>
-              <Label htmlFor="out-notes">Observações</Label>
+              <Label htmlFor="mov-notes">
+                Detalhe {reason?.needsDetail ? '*' : <span className="text-muted-foreground">(opcional)</span>}
+              </Label>
               <Textarea
-                id="out-notes"
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
+                id="mov-notes"
+                value={detail}
+                onChange={(e) => setDetail(e.target.value)}
                 className="mt-1"
                 rows={2}
-                placeholder="Motivo da baixa, destino do material..."
+                placeholder="Ex.: rasgou no corte, sobra da OP 123, devolução NF 4079…"
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-2">
+            {!plan.ok && qtyText.trim() !== '' && (
+              <p className="text-xs text-destructive">{plan.error}</p>
+            )}
+
+            <div className="flex justify-end gap-3 pt-1">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-              <Button type="submit" variant="destructive" disabled={loading || quantity <= 0}>
-                {loading ? 'Processando...' : 'Confirmar Baixa'}
+              <Button
+                type="submit"
+                variant={kind === 'saida' ? 'destructive' : 'default'}
+                disabled={loading || !plan.ok}
+              >
+                {loading ? 'Gravando…' : `Confirmar ${MOVEMENT_KIND_LABEL[kind].toLowerCase()}`}
               </Button>
             </div>
           </form>

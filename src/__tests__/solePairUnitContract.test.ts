@@ -46,7 +46,7 @@ describe('contrato canônico de unidade do solado', () => {
   });
 
   it('obriga ajuste de estoque por numeração e ignora metadados da grade', () => {
-    expect(PRODUCT_TABLE).toMatch(/!isSole && \([\s\S]*?aria-label="Baixa manual"/);
+    expect(PRODUCT_TABLE).toMatch(/!isSole && \([\s\S]*?aria-label="Movimentar estoque"/);
     expect(PRODUCT_TABLE).toMatch(/isSole && \([\s\S]*?aria-label="Ajustar pares por numeração"/);
     expect(PRODUCT_TABLE).toMatch(/filter\(\(\[key\]\) => !key\.startsWith\('_'\)\)/);
   });
