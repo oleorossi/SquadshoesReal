@@ -41,15 +41,17 @@ const fmtData = (iso: string | null) => {
 
 interface Props {
   productId: string;
+  /** Cores do mesmo modelo — a carteira é calculada uma vez pra todas. */
+  siblingProductIds?: string[];
   /** Numerações do cadastro, usadas quando ainda não há nenhum dado. */
   fallbackSizeKeys: string[];
   /** Slot do header — fica à esquerda do chip de filtro. */
   actions?: React.ReactNode;
 }
 
-export default function SoleStockMatrix({ productId, fallbackSizeKeys, actions }: Props) {
+export default function SoleStockMatrix({ productId, siblingProductIds, fallbackSizeKeys, actions }: Props) {
   const [filtro, setFiltro] = useState<string | null>(null);
-  const matrixQ = useSoleStockMatrix(productId);
+  const matrixQ = useSoleStockMatrix(productId, siblingProductIds);
   const ordersQ = useSoleStockOrders(productId);
 
   const linhas = useMemo<SoleStockMatrixRow[]>(() => {

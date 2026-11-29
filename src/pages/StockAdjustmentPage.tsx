@@ -242,29 +242,105 @@ export default function StockAdjustmentPage() {
   const cellRefs = useRef<(HTMLInputElement | null)[]>([]);
   const sizeRefs = useRef<Record<string, Record<string, HTMLInputElement | null>>>({});
 
-  const { data: products = [], isLoading } = useQuery<Product[]>({
-    queryKey: ["stock-adjustment-products"],
+  const draftIds = useMemo(
+    () => [...new Set([...Object.keys(drafts), ...Object.keys(soleDrafts)])].sort(),
+    [drafts, soleDrafts],
+  );
+
+  // Catálogo leve (sem stock_grade) — alimenta filtros, cola de SKU e listas
+  // de categoria/unidade/família sem baixar a grade de todos os solados.
+  const { data: catalogLite = [] } = useQuery<Array<Pick<Product, "id" | "name" | "sku" | "category" | "color" | "unit" | "group_id" | "active">>>({
+    queryKey: ["stock-adjustment-catalog-lite"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("products")
-        .select("id, name, sku, category, color, quantity, unit, stock_grade, group_id, active, reserved_stock")
+        .select("id, name, sku, category, color, unit, group_id, active")
         .order("category")
         .order("name")
         .order("color");
       if (error) throw error;
-      return (data || []).map((p: any) => ({
+      return (data || []).map((p) => ({
         id: p.id,
         name: p.name ?? "",
         sku: p.sku ?? null,
         category: p.category ?? null,
         color: p.color && p.color !== "" ? p.color : null,
-        quantity: Number(p.quantity ?? 0),
         unit: p.unit ?? "un",
-        stock_grade: p.stock_grade ?? null,
         group_id: p.group_id ?? null,
         active: p.active !== false,
-        reserved_stock: Number(p.reserved_stock ?? 0),
       }));
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const STOCK_ADJUSTMENT_SELECT =
+    "id, name, sku, category, color, quantity, unit, stock_grade, group_id, active, reserved_stock";
+
+  const mapProduct = (p: {
+    id: string;
+    name: string | null;
+    sku: string | null;
+    category: string | null;
+    color: string | null;
+    quantity: number | null;
+    unit: string | null;
+    stock_grade: unknown;
+    group_id: string | null;
+    active: boolean | null;
+    reserved_stock: number | null;
+  }): Product => ({
+    id: p.id,
+    name: p.name ?? "",
+    sku: p.sku ?? null,
+    category: p.category ?? null,
+    color: p.color && p.color !== "" ? p.color : null,
+    quantity: Number(p.quantity ?? 0),
+    unit: p.unit ?? "un",
+    stock_grade: p.stock_grade && typeof p.stock_grade === "object" && !Array.isArray(p.stock_grade)
+      ? p.stock_grade as Product["stock_grade"]
+      : null,
+    group_id: p.group_id ?? null,
+    active: p.active !== false,
+    reserved_stock: Number(p.reserved_stock ?? 0),
+  });
+
+  // Lista editável: filtros no banco (categoria/família/unidade/tipo/busca/
+  // saldo). rascunhos fora do recorte entram de qualquer jeito pra não perder
+  // alteração ao trocar o filtro.
+  const { data: products = [], isLoading } = useQuery<Product[]>({
+    queryKey: ["stock-adjustment-products", debouncedSearch, categoryFilter, groupFilter, unitFilter, typeFilter, statusFilter, draftIds],
+    queryFn: async () => {
+      let q = supabase
+        .from("products")
+        .select(STOCK_ADJUSTMENT_SELECT)
+        .order("category")
+        .order("name")
+        .order("color");
+      if (categoryFilter !== "all") q = q.eq("category", categoryFilter) as typeof q;
+      if (groupFilter !== "all") q = q.eq("group_id", groupFilter) as typeof q;
+      if (unitFilter !== "all") q = q.eq("unit", unitFilter) as typeof q;
+      if (typeFilter === "soles") {
+        q = q.or("category.ilike.Solado%,category.ilike.Sola") as typeof q;
+      }
+      if (statusFilter === "zero") q = q.lte("quantity", 0) as typeof q;
+      else if (statusFilter === "ok") q = q.gt("quantity", 0) as typeof q;
+      const terms = debouncedSearch.trim().split(/\s+/).map((term) => term.replace(/[,()]/g, " ").trim()).filter(Boolean);
+      for (const term of terms) {
+        q = q.or(`name.ilike.%${term}%,sku.ilike.%${term}%,color.ilike.%${term}%,category.ilike.%${term}%`) as typeof q;
+      }
+      const { data, error } = await q;
+      if (error) throw error;
+      const rows = (data || []).map(mapProduct);
+      if (draftIds.length === 0) return rows;
+      const have = new Set(rows.map((row) => row.id));
+      const missing = draftIds.filter((id) => !have.has(id));
+      if (missing.length === 0) return rows;
+      const { data: extra, error: extraError } = await supabase
+        .from("products")
+        .select(STOCK_ADJUSTMENT_SELECT)
+        .in("id", missing);
+      if (extraError) throw extraError;
+      return rows.concat((extra || []).map(mapProduct));
     },
   });
 
@@ -372,14 +448,14 @@ export default function StockAdjustmentPage() {
   );
 
   const categories = useMemo(() => {
-    const cats = Array.from(new Set(products.map((p) => p.category).filter(Boolean))) as string[];
+    const cats = Array.from(new Set(catalogLite.map((p) => p.category).filter(Boolean))) as string[];
     return cats.sort();
-  }, [products]);
+  }, [catalogLite]);
 
   const units = useMemo(() => {
-    const us = Array.from(new Set(products.map((p) => p.unit).filter(Boolean))) as string[];
+    const us = Array.from(new Set(catalogLite.map((p) => p.unit).filter(Boolean))) as string[];
     return us.sort();
-  }, [products]);
+  }, [catalogLite]);
 
   // Famílias (grupo filho): nome via product_groups; grupo Pai (categoria) vem
   // dos próprios produtos. Ex.: NAPA SOFT (família) → Forração (Pai) → cores.
@@ -394,12 +470,12 @@ export default function StockAdjustmentPage() {
   const groupOptions = useMemo(() => {
     const nameById = new Map(groupRows.map((g) => [g.id, g.name] as const));
     const byId = new Map<string, { id: string; name: string; category: string }>();
-    for (const p of products) {
+    for (const p of catalogLite) {
       if (!p.group_id || byId.has(p.group_id)) continue;
       byId.set(p.group_id, { id: p.group_id, name: nameById.get(p.group_id) || p.group_id, category: p.category || "" });
     }
     return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  }, [products, groupRows]);
+  }, [catalogLite, groupRows]);
   // Famílias visíveis = só as do grupo Pai selecionado (ou todas).
   const visibleGroupOptions = useMemo(
     () => groupOptions.filter((g) => categoryFilter === "all" || g.category === categoryFilter),
@@ -537,19 +613,19 @@ export default function StockAdjustmentPage() {
 
   const skuIndex = useMemo(() => {
     const index = new Map<string, SkuIndexEntry | 'ambiguous'>();
-    for (const product of products) {
+    for (const product of catalogLite) {
       if (!product.sku) continue;
       const key = normalizeSku(product.sku);
       if (!product.active) {
-        if (!index.has(key)) index.set(key, { id: product.id, isSole: isSole(product), active: false, unit: product.unit });
+        if (!index.has(key)) index.set(key, { id: product.id, isSole: isSole(product as Product), active: false, unit: product.unit });
         continue;
       }
       const previous = index.get(key);
       if (previous && previous !== 'ambiguous' && previous.active) index.set(key, 'ambiguous');
-      else index.set(key, { id: product.id, isSole: isSole(product), active: true, unit: product.unit });
+      else index.set(key, { id: product.id, isSole: isSole(product as Product), active: true, unit: product.unit });
     }
     return index;
-  }, [products]);
+  }, [catalogLite]);
 
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
