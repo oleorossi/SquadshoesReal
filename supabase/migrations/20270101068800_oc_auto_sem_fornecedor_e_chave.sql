@@ -617,18 +617,21 @@ BEGIN
       IF NOT public.auto_purchase_orders_is_enabled() THEN
         CONTINUE;
       END IF;
-      INSERT INTO public.purchase_orders($new$;
+      SELECT s.name INTO v_supplier_name FROM public.suppliers s WHERE s.id = v_group.supplier_id;
+      INSERT INTO public.purchase_orders ($new$;
 
   v_old := $old$    IF v_po.id IS NULL THEN
       -- oc_automatica_materiais_20270101068700: OC nova de tira só com o motor ligado.
       IF NOT COALESCE((SELECT s.auto_motor_enabled FROM public.atelier_settings s WHERE s.id = 1), false) THEN
         CONTINUE;
       END IF;
-      INSERT INTO public.purchase_orders($old$;
+      SELECT s.name INTO v_supplier_name FROM public.suppliers s WHERE s.id = v_group.supplier_id;
+      INSERT INTO public.purchase_orders ($old$;
   v_hits := (length(v_def) - length(replace(v_def, v_old, ''))) / nullif(length(v_old), 0);
   IF coalesce(v_hits, 0) IS DISTINCT FROM 1 THEN
     v_old := $old2$    IF v_po.id IS NULL THEN
-      INSERT INTO public.purchase_orders($old2$;
+      SELECT s.name INTO v_supplier_name FROM public.suppliers s WHERE s.id = v_group.supplier_id;
+      INSERT INTO public.purchase_orders ($old2$;
     v_hits := (length(v_def) - length(replace(v_def, v_old, ''))) / nullif(length(v_old), 0);
   END IF;
   IF coalesce(v_hits, 0) IS DISTINCT FROM 1 THEN

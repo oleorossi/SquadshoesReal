@@ -138,7 +138,8 @@ $new$;
          AND c.sale_order_id IS NOT DISTINCT FROM v_group.sale_order_id
          AND c.provisional = v_group.provisional$new$;
     v_hits := (length(v_def) - length(replace(v_def, v_old, ''))) / nullif(length(v_old), 0);
-    IF coalesce(v_hits, 0) IS DISTINCT FROM 1 THEN
+    -- Live tem o recorte da quinzena em dois pontos (itens e contribuições).
+    IF coalesce(v_hits, 0) IS DISTINCT FROM 2 THEN
       RAISE EXCEPTION 'materialize %: âncora inesperada (hits=%)', 'item filters', coalesce(v_hits, 0);
     END IF;
     v_def := replace(v_def, v_old, v_new);
