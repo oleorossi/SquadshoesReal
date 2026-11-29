@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { opsPrevia } from '@/lib/taloesPrevia';
+import { rotuloOpPvPedido } from '@/lib/taloes';
+
+const SQL = readFileSync(
+  resolve(process.cwd(), 'supabase/migrations/20270101070500_taloes_op.sql'),
+  'utf8',
+);
+
+describe('talões — contrato da migration e da prévia', () => {
+  it('cria settings, grade do talão e cutover só para OPs novas', () => {
+    expect(SQL).toContain('CREATE TABLE IF NOT EXISTS public.production_lot_settings');
+    expect(SQL).toContain('cutover_at timestamptz NOT NULL DEFAULT now()');
+    expect(SQL).toContain('ADD COLUMN IF NOT EXISTS talao_size integer');
+    expect(SQL).toContain('ADD COLUMN IF NOT EXISTS grade jsonb');
+    expect(SQL).toContain('order_lot_id');
+    expect(SQL).toContain('OR NEW.created_at < v_set.cutover_at');
+  });
+
+  it('reescreve split_order_into_lots e expõe apontar_talao / get_taloes_painel', () => {
+    expect(SQL).toContain('CREATE OR REPLACE FUNCTION public.split_order_into_lots(p_order_id uuid)');
+    expect(SQL).toContain('GRANT EXECUTE ON FUNCTION public.split_order_into_lots(uuid) TO service_role');
+    expect(SQL).toContain('CREATE OR REPLACE FUNCTION public.apontar_talao(');
+    expect(SQL).toContain('CREATE OR REPLACE FUNCTION public.get_taloes_painel()');
+    expect(SQL).toContain("current_setting('app.pointing_lot'");
+  });
+
+  it('o painel devolve o nº de pedido/OC do cliente cadastrado no PV', () => {
+    expect(SQL).toContain('so.client_order_number');
+    expect(SQL).toContain("'pedido_cliente', ops.pedido_cliente");
+  });
+
+  it('prévia das 7 OPs abertas traz a OC do cliente e fecha 5.028 pares', () => {
+    const ops = opsPrevia();
+    expect(ops).toHaveLength(7);
+    expect(ops.reduce((s, o) => s + o.quantity, 0)).toBe(5028);
+    expect(ops.reduce((s, o) => s + o.lots.reduce((a, l) => a + l.quantity, 0), 0)).toBe(5028);
+    const byPv: Record<string, string> = {
+      'PV-00250': '36053722',
+      'PV-00252': '306866',
+      'PV-00255': '306187',
+    };
+    for (const o of ops) {
+      expect(o.pedido_cliente).toBe(byPv[o.pv]);
+      expect(rotuloOpPvPedido(o)).toContain(`Ped. cliente ${o.pedido_cliente}`);
+    }
+    const t06203 = ops.find((o) => o.op === 'OP-2026-06203')!;
+    expect(t06203.lots).toHaveLength(10);
+    expect(t06203.lots.every((l) => l.quantity === 120)).toBe(true);
+  });
+});

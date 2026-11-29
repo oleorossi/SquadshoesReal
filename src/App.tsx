@@ -902,6 +902,11 @@ const router = createBrowserRouter([
         path: "a-fazer",
         lazy: () => import("./pages/AFazer").then(m => ({ Component: m.default })),
       },
+      {
+        // Talões (modelo B): gestão de todos os setores + lançamento por talão
+        path: "producao/taloes",
+        lazy: () => import("./pages/Taloes").then(m => ({ Component: m.default })),
+      },
       // ── Produção remodelada (2026-07-12): rotas diretas ────────────────────
       {
         // Fila diária passou a viver em Motor › Plano e agenda › Fila do dia.

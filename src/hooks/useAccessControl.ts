@@ -101,6 +101,7 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/producao/estouro': 'producao',
   '/producao/setores': 'producao',
   '/motor': 'producao',
+  '/producao/taloes': 'producao',
   '/producao/apontamento': 'producao',
   '/producao/calculadora-grade': 'producao',
   '/producao/analises': 'producao',
