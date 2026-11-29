@@ -17,7 +17,7 @@ import ScrollRestorationComponent from "@/components/ScrollRestoration";
 import { GlobalErrorBoundary } from "@/components/GlobalErrorBoundary";
 import { VersionChecker, manualVersionCheck } from "@/components/VersionChecker";
 import PageSkeleton, { DashboardSkeleton } from "@/components/layout/PageSkeleton";
-import { clearStalePwaArtifacts } from "@/utils/pwa-utils";
+import { tryReserveReload, reloadFreshPage } from "@/lib/recoveryReload";
 import { publicVitrineRoute } from "./router.public";
 import { isSchemaCacheTransientError } from "@/lib/postgrestErrors";
 
@@ -710,23 +710,31 @@ const RouteErrorFallback = () => {
   const isStaleChunk = /failed to fetch dynamically imported module|importing a module script failed|failed to load module script/i.test(message);
 
   // Erro de import lazy pode ser capturado pelo React Router antes de chegar aos
-  // listeners globais de `main.tsx`. Nesse caso a própria tela de erro faz UMA
-  // recuperação completa (cache + SW + URL inédita), em vez de deixar o usuário
-  // preso na rota com o hash de um deploy que já não existe.
+  // listeners globais de `main.tsx`. A tela usa o orçamento global
+  // (`reloadFreshPage`, não `location.reload()` — no Safari iOS o reload
+  // reusa o HTML velho) e mostra "Atualizando…" enquanto tenta. Esgotado o
+  // orçamento, ficam os botões (também com cache-bust).
+  const [recovering, setRecovering] = useState(isStaleChunk);
   useEffect(() => {
     if (!isStaleChunk) return;
-    const key = 'route-stale-chunk-recovered-at';
-    const previous = Number(sessionStorage.getItem(key) || 0);
-    if (previous && Date.now() - previous < 60_000) return;
-    sessionStorage.setItem(key, String(Date.now()));
-    void clearStalePwaArtifacts()
-      .catch(() => {})
-      .finally(() => {
-        const url = new URL(window.location.href);
-        url.searchParams.set('_r', String(Date.now()));
-        window.location.replace(url.toString());
-      });
+    if (!tryReserveReload()) {
+      setRecovering(false);
+      return;
+    }
+    reloadFreshPage();
   }, [isStaleChunk]);
+
+  if (recovering) {
+    return (
+      <div className="min-h-[300px] flex flex-col items-center justify-center p-8 gap-4">
+        <RefreshCw className="h-10 w-10 text-muted-foreground animate-spin" />
+        <div className="text-center">
+          <h3 className="text-lg font-semibold">Atualizando o app</h3>
+          <p className="text-sm text-muted-foreground">Baixando a versão nova após uma atualização.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[300px] flex flex-col items-center justify-center p-8 gap-4">
@@ -743,8 +751,8 @@ const RouteErrorFallback = () => {
         </pre>
       </div>
       <div className="flex gap-2">
-        <Button onClick={() => window.location.reload()}>Recarregar página</Button>
-        <Button variant="outline" onClick={() => { window.location.href = '/'; }}>
+        <Button onClick={() => { reloadFreshPage(); }}>Recarregar página</Button>
+        <Button variant="outline" onClick={() => { window.location.replace('/?_r=' + Date.now()); }}>
           Ir para o início
         </Button>
         <Button variant="ghost" onClick={() => (window as any).forceAppUpdate?.()}>
