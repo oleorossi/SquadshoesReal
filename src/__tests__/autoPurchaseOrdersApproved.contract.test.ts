@@ -184,3 +184,19 @@ describe('OC automática: tira pending depois aprovada (69300)', () => {
     expect(mig).not.toMatch(/SET\s+auto_motor_enabled\s*=\s*true/i);
   });
 });
+
+describe('OC automática: Pedido de tiras avulso per_pv (69400)', () => {
+  const mig = read(
+    'supabase/migrations/20270101069400_oc_auto_tiras_per_pv.sql',
+  );
+
+  it('nasce aprovada com obs Pedido de tiras, sem canal strap_demand canônico', () => {
+    expect(mig).toContain('strap-po-pv:');
+    expect(mig).toContain('Pedido de tiras');
+    expect(mig).toContain("'per_pv'");
+    expect(mig).toContain("'approved'");
+    expect(mig).toContain('OC-01313');
+    expect(mig).toContain('OC-01314');
+    expect(mig).not.toMatch(/SET\s+auto_motor_enabled\s*=\s*true/i);
+  });
+});
