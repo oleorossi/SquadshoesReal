@@ -7,6 +7,7 @@ import {
   canonicalStage, codigoTalao, faltaTotal, fotosFaltando, parseCodigoTalao, pedidoCliente, resumoPorSetor, setorAtual,
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
+import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
 
 export interface TaloesViewProps {
   ops: TalaoOp[];
@@ -139,12 +140,15 @@ export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy,
             {opsVisiveis.map((op) => (
               <article key={op.order_id} className="rounded-lg border border-border bg-card p-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
-                    <span className="font-mono font-bold">{op.op}</span>
-                    <span className="ml-2 text-sm text-muted-foreground">
-                      {op.pv}{pedidoCliente(op) ? ` · Ped. cliente ${pedidoCliente(op)}` : ''}
-                      {op.client ? ` · ${op.client}` : ''} · {op.ref} {op.color} · {op.quantity} p
-                    </span>
+                  <div className="min-w-0">
+                    <DestaqueCodigos size="sm" items={[
+                      { label: 'Ped. cliente', value: pedidoCliente(op) },
+                      { label: 'Nosso pedido', value: op.pv },
+                      { label: 'OP', value: op.op },
+                    ]} />
+                    <div className="mt-1 text-sm text-muted-foreground">
+                      {op.client ? `${op.client} · ` : ''}{op.ref} {op.color} · {op.quantity} p
+                    </div>
                   </div>
                   <div className="flex items-center gap-2">
                     {op.wait_reason && <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-600">{op.wait_reason}</span>}
@@ -167,7 +171,7 @@ export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy,
                         <button key={l.id} type="button" onClick={() => abrir(op, l)}
                           data-codigo={codigoTalao(op.op, l.n)}
                           className={`min-h-14 rounded-md border px-2 py-1.5 text-left ${ativo ? 'border-primary ring-2 ring-primary/40' : 'border-border'} ${parcial ? 'bg-emerald-500/10' : 'bg-background'}`}>
-                          <div className="font-mono text-sm font-bold">{codigoTalao(op.op, l.n)}</div>
+                          <div className="inline-block rounded border-2 border-foreground bg-destructive px-1.5 py-0.5 font-mono text-sm font-extrabold leading-none text-destructive-foreground">{codigoTalao(op.op, l.n)}</div>
                           <div className="text-[11px] text-muted-foreground">{s ?? 'concluído'}</div>
                           <div className="text-[11px]">{s ? `falta ${f}/${l.quantity}` : `${l.quantity} p`}</div>
                         </button>

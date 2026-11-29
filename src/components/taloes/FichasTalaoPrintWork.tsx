@@ -4,6 +4,7 @@ import {
   codigoTalao, codigoTicket, fotoTalao, gradeTotal, pedidoCliente, qrTalao, qrTicket, sortSizes,
   type Grade, type TalaoOp,
 } from '@/lib/taloes';
+import { DestaqueCodigosPrint } from '@/components/taloes/DestaqueCodigosPrintWork';
 
 /** Print: cores fixas em estilo inline (A4 precisa de tom garantido, não tema). */
 const INK = '#000';
@@ -61,16 +62,21 @@ export function FichasTalaoPrint({ op, somenteTalao }: { op: TalaoOp; somenteTal
         return (
           <section key={l.id} style={page} data-ficha-talao={codigoTalao(op.op, l.n)}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-              <div style={{ minWidth: 0 }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontSize: 10, letterSpacing: 1.6, textTransform: 'uppercase' }}>
                   Squadshoes · ficha do talão (substitui a ficha de operador)
                 </div>
-                <div style={{ fontFamily: 'monospace', fontSize: 42, fontWeight: 800, lineHeight: 1, marginTop: 2 }}>{codigoTalao(op.op, l.n)}</div>
-                <div style={{ fontSize: 14, marginTop: 4, whiteSpace: 'nowrap' }}>
-                  Talão <b>{l.n} de {op.lots.length}</b> · {op.op} · {op.pv}{pedidoCliente(op) ? ` · Ped. cliente ${pedidoCliente(op)}` : ''}
+                <div style={{ marginTop: 6 }}>
+                  <DestaqueCodigosPrint size="lg" items={[
+                    { label: 'Ped. cliente', value: pedidoCliente(op) },
+                    { label: 'Nosso pedido', value: op.pv },
+                    { label: 'OP', value: op.op },
+                    { label: 'Talão', value: codigoTalao(op.op, l.n) },
+                  ]} />
                 </div>
-                <div style={{ fontSize: 11 }}>
-                  {op.client ?? ''}{op.client ? ' · ' : ''}Semana fat. {op.billing_week ?? '—'} · prazo {op.deadline ? new Date(op.deadline + 'T12:00').toLocaleDateString('pt-BR') : '—'}
+                <div style={{ fontSize: 12, marginTop: 6 }}>
+                  Talão <b>{l.n} de {op.lots.length}</b>
+                  {op.client ? ` · ${op.client}` : ''} · Semana fat. {op.billing_week ?? '—'} · prazo {op.deadline ? new Date(op.deadline + 'T12:00').toLocaleDateString('pt-BR') : '—'}
                 </div>
               </div>
               <div style={{ textAlign: 'center', flexShrink: 0 }}>

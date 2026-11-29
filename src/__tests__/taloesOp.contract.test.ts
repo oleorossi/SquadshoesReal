@@ -103,3 +103,23 @@ describe('ficha do talão com foto da sandália', () => {
     ]);
   });
 });
+
+const BACKFILL_SQL = readFileSync(
+  resolve(process.cwd(), 'supabase/migrations/20270101070800_backfill_taloes_ops_existentes.sql'),
+  'utf8',
+);
+
+describe('backfill de talões nas OPs já existentes', () => {
+  it('é idempotente, exclui PV-00249/251 e não mexe no Ateliê nem em apontamento', () => {
+    expect(BACKFILL_SQL).toContain('CREATE OR REPLACE FUNCTION public.backfill_taloes_ops_existentes()');
+    expect(BACKFILL_SQL).toContain("PV-00249");
+    expect(BACKFILL_SQL).toContain("PV-00251");
+    expect(BACKFILL_SQL).toContain('ja_tem_taloes');
+    expect(BACKFILL_SQL).toContain('tem_apontamento');
+    expect(BACKFILL_SQL).toContain('atelier_lots');
+    expect(BACKFILL_SQL).not.toMatch(/INSERT INTO public\.(atelier_lots|service_orders|material_reservations|accounts_payable)/);
+    expect(BACKFILL_SQL).not.toMatch(/UPDATE public\.(orders|atelier_settings|sale_orders)\b/);
+    expect(BACKFILL_SQL).toContain('GRANT EXECUTE ON FUNCTION public.backfill_taloes_ops_existentes() TO service_role');
+    expect(BACKFILL_SQL).toContain('SELECT public.backfill_taloes_ops_existentes()');
+  });
+});
