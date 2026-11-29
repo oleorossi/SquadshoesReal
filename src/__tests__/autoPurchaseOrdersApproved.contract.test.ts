@@ -169,3 +169,18 @@ describe('OC automática: tira nasce aprovada com a chave (69200)', () => {
     expect(mig).not.toMatch(/urgent_release_without_material\s*=\s*true/i);
   });
 });
+
+describe('OC automática: tira pending depois aprovada (69300)', () => {
+  const mig = read(
+    'supabase/migrations/20270101069300_oc_auto_tira_promove_apos_itens.sql',
+  );
+
+  it('promove só OC nova de tira após incluir itens, sem tocar 01313/01314', () => {
+    expect(mig).toContain("'pending'");
+    expect(mig).toContain("'approved'");
+    expect(mig).toContain("app.strap_po_engine");
+    expect(mig).toContain('OC-01313');
+    expect(mig).toContain('OC-01314');
+    expect(mig).not.toMatch(/SET\s+auto_motor_enabled\s*=\s*true/i);
+  });
+});
