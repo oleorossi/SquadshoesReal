@@ -29,6 +29,13 @@ import {
   type QuickGroupVariantInput,
   type QuickGroupVariantResult,
 } from '@/lib/quickGroupVariant';
+import {
+  buildFamilySku,
+  isSkuAvailable,
+  normalizeColorHex,
+  normalizeSku,
+  suggestFamilyColorCode,
+} from '@/lib/familyColor';
 
 interface Props {
   group: ProductGroup;
@@ -95,6 +102,17 @@ export default function QuickColorVariantDialog({
   const [confirmed, setConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  // Identidade da cor: código sugerido, SKU editável (ex.: código do
+  // fornecedor), código do fornecedor para reposição e amostra.
+  const [colorCode, setColorCode] = useState('');
+  const [sku, setSku] = useState('');
+  const [skuTouched, setSkuTouched] = useState(false);
+  const [supplierCode, setSupplierCode] = useState('');
+  const [colorHex, setColorHex] = useState('');
+  const [skuStatus, setSkuStatus] = useState<'idle' | 'checking' | 'ok' | 'taken'>('idle');
+  const [customize, setCustomize] = useState(false);
+  const inheritsFamily = group.inherit_specs === true;
+  const usesFamilyIdentity = createVariant === createQuickGroupVariant;
   const requestIdRef = useRef<string | null>(null);
   const initializedSessionRef = useRef<string | null>(null);
   const createdResultRef = useRef<QuickGroupVariantResult | null>(null);
@@ -127,6 +145,13 @@ export default function QuickColorVariantDialog({
     staleTime: 60_000,
   });
 
+  const { data: suggestion } = useQuery({
+    queryKey: ['family_color_code_suggestion', group.id],
+    enabled: open && usesFamilyIdentity,
+    queryFn: () => suggestFamilyColorCode(group.id),
+    staleTime: 0,
+  });
+
   useEffect(() => {
     if (!open) {
       initializedSessionRef.current = null;
@@ -144,6 +169,13 @@ export default function QuickColorVariantDialog({
     setUnitPrice(0);
     setConfirmed(false);
     setFormError('');
+    setColorCode('');
+    setSku('');
+    setSkuTouched(false);
+    setSupplierCode('');
+    setColorHex('');
+    setSkuStatus('idle');
+    setCustomize(false);
     requestIdRef.current = null;
     createdResultRef.current = null;
     setCreatedResult(null);
@@ -160,6 +192,37 @@ export default function QuickColorVariantDialog({
   const samePrice = Boolean(template)
     && Math.abs(Number(unitPrice) - standardPrice) < 0.0000005;
   const effectiveQuantity = fixedQuantity ?? quantity;
+
+  // Família com herança: o preço vem da família e já fica conferido; só muda
+  // se o usuário abrir "Personalizar".
+  useEffect(() => {
+    if (!open || !inheritsFamily || customize || !template) return;
+    setUnitPrice(standardPrice);
+    setConfirmed(true);
+  }, [open, inheritsFamily, customize, template, standardPrice]);
+
+  useEffect(() => {
+    if (!suggestion) return;
+    setColorCode(current => current || suggestion.color_code);
+    if (!skuTouched) setSku(buildFamilySku(suggestion.prefix, colorCode || suggestion.color_code));
+  }, [suggestion, colorCode, skuTouched]);
+
+  useEffect(() => {
+    if (!open || !usesFamilyIdentity) return;
+    const value = normalizeSku(sku);
+    if (!value) { setSkuStatus('idle'); return; }
+    let cancelled = false;
+    setSkuStatus('checking');
+    const timer = setTimeout(() => {
+      isSkuAvailable(value)
+        .then(ok => { if (!cancelled) setSkuStatus(ok ? 'ok' : 'taken'); })
+        .catch(() => { if (!cancelled) setSkuStatus('idle'); });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [open, sku, usesFamilyIdentity]);
+
+  const hexValue = normalizeColorHex(colorHex);
+  const invalidHex = Boolean(colorHex.trim()) && !hexValue;
   const validNumbers = Number.isFinite(effectiveQuantity) && effectiveQuantity >= 0
     && Number.isFinite(unitPrice) && unitPrice >= 0;
   const canSubmit = Boolean(
@@ -171,6 +234,9 @@ export default function QuickColorVariantDialog({
       && validNumbers
       && samePrice
       && confirmed
+      && skuStatus !== 'taken'
+      && skuStatus !== 'checking'
+      && !invalidHex
     )),
   );
 
@@ -197,14 +263,25 @@ export default function QuickColorVariantDialog({
         const requestId = requestIdRef.current || globalThis.crypto?.randomUUID?.();
         if (!requestId) throw new Error('O navegador não oferece uma identificação segura para esta operação.');
         requestIdRef.current = requestId;
-        result = await createVariant({
+        const input = {
           groupId: group.id,
           templateProductId: template.id,
           color: formattedColor,
           quantity: effectiveQuantity,
           unitPrice,
           requestId,
-        });
+        };
+        result = await createVariant(usesFamilyIdentity
+          ? {
+            ...input,
+            family: {
+              sku: normalizeSku(sku) || null,
+              colorCode: colorCode || null,
+              supplierColorCode: supplierCode || null,
+              colorHex: hexValue,
+            },
+          }
+          : input);
         // O produto já existe. Qualquer falha posterior repete só a atualização,
         // nunca o cadastro (nem mesmo se o catálogo já mostrar cor duplicada).
         createdResultRef.current = result;
@@ -241,7 +318,7 @@ export default function QuickColorVariantDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Palette className="h-5 w-5 text-primary" />
-            Nova variação · {group.name}
+            {usesFamilyIdentity ? 'Nova cor' : 'Nova variação'} · {group.name}
           </DialogTitle>
           <DialogDescription>
             {fixedQuantity == null
@@ -331,6 +408,83 @@ export default function QuickColorVariantDialog({
                 {duplicateColor && !createdResult && <p className="mt-1 text-xs text-destructive">Esta cor já existe no grupo.</p>}
               </div>
 
+              {usesFamilyIdentity && <>
+                <div>
+                  <Label htmlFor="quick-variant-color-code" className="text-xs">Código da cor</Label>
+                  <Input
+                    id="quick-variant-color-code"
+                    value={colorCode}
+                    onChange={event => { setColorCode(event.target.value.toUpperCase()); requestIdRef.current = null; }}
+                    className="mt-1 font-mono uppercase"
+                    placeholder={suggestion?.color_code || '001'}
+                  />
+                  <p className="mt-1 text-[11px] text-muted-foreground">Sugerido automaticamente; pode editar.</p>
+                </div>
+                <div>
+                  <Label htmlFor="quick-variant-sku" className="text-xs">Código SKU <RequiredMark /></Label>
+                  <Input
+                    id="quick-variant-sku"
+                    value={sku}
+                    onChange={event => { setSku(event.target.value.toUpperCase()); setSkuTouched(true); requestIdRef.current = null; }}
+                    className="mt-1 font-mono uppercase"
+                    placeholder={suggestion?.sku || 'FAMILIA-001'}
+                    aria-invalid={skuStatus === 'taken'}
+                  />
+                  <p className={`mt-1 text-[11px] ${skuStatus === 'taken' ? 'text-destructive' : 'text-muted-foreground'}`}>
+                    {skuStatus === 'taken'
+                      ? 'Este SKU já existe. Use outro código.'
+                      : skuStatus === 'checking'
+                        ? 'Verificando SKU…'
+                        : skuStatus === 'ok'
+                          ? 'SKU disponível. Pode usar o código do fornecedor.'
+                          : 'Pré-preenchido: código da família + código da cor.'}
+                  </p>
+                </div>
+                <div>
+                  <Label htmlFor="quick-variant-supplier-code" className="text-xs">Código do fornecedor</Label>
+                  <Input
+                    id="quick-variant-supplier-code"
+                    value={supplierCode}
+                    onChange={event => setSupplierCode(event.target.value)}
+                    className="mt-1 font-mono"
+                    placeholder="Ex.: 7415"
+                  />
+                  <p className="mt-1 text-[11px] text-muted-foreground">Aparece na OC para facilitar a reposição.</p>
+                </div>
+                <div>
+                  <Label htmlFor="quick-variant-hex" className="text-xs">Amostra (hex, opcional)</Label>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span
+                      className="h-9 w-9 shrink-0 rounded border"
+                      style={{ backgroundColor: hexValue || 'transparent' }}
+                      aria-hidden
+                    />
+                    <Input
+                      id="quick-variant-hex"
+                      value={colorHex}
+                      onChange={event => setColorHex(event.target.value)}
+                      className="font-mono uppercase"
+                      placeholder="#D4B483"
+                      aria-invalid={invalidHex}
+                    />
+                  </div>
+                  {invalidHex && <p className="mt-1 text-[11px] text-destructive">Use o formato #RRGGBB.</p>}
+                </div>
+              </>}
+
+              {inheritsFamily && !customize && (
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-success/30 bg-success/5 px-3 py-2 text-xs">
+                  <span>
+                    Dados técnicos e preço vêm da família: <strong>{money(standardPrice)}</strong>/{template.unit || 'un'}
+                    {fixedQuantity == null ? ' · saldo inicial 0' : ''}.
+                  </span>
+                  <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setCustomize(true)}>
+                    Personalizar
+                  </Button>
+                </div>
+              )}
+
+              {(!inheritsFamily || customize) && <>
               <div>
                 {fixedQuantity != null ? <>
                   <p className="text-xs font-medium">Quantidade inicial</p>
@@ -365,9 +519,10 @@ export default function QuickColorVariantDialog({
                   Digite o padrão do modelo: <strong>{money(standardPrice)}</strong>/{template.unit || 'un'}.
                 </p>
               </div>
+              </>}
             </div>
 
-            <label className={`flex items-start gap-2 border px-3 py-2.5 ${samePrice ? 'border-success/30 bg-success/5' : 'border-foreground/15 bg-muted/20'}`}>
+            {(!inheritsFamily || customize) && <label className={`flex items-start gap-2 border px-3 py-2.5 ${samePrice ? 'border-success/30 bg-success/5' : 'border-foreground/15 bg-muted/20'}`}>
               <Checkbox
                 checked={confirmed}
                 disabled={!samePrice || submitting}
@@ -379,7 +534,7 @@ export default function QuickColorVariantDialog({
                 <strong>Confirmo que o valor unitário é o mesmo padrão das demais cores:</strong>{' '}
                 {money(standardPrice)} por {template.unit || 'unidade'}.
               </span>
-            </label>
+            </label>}
 
             {formError && (
               <div className="flex items-start gap-2 border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive" role="alert">
@@ -394,7 +549,7 @@ export default function QuickColorVariantDialog({
           <Button type="button" variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>Cancelar</Button>
           <Button type="button" className="gap-1.5" disabled={!canSubmit} onClick={handleSubmit}>
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
-            {createdResult ? 'Recarregar e continuar' : 'Criar variação'}
+            {createdResult ? 'Recarregar e continuar' : (usesFamilyIdentity ? 'Criar cor' : 'Criar variação')}
           </Button>
         </DialogFooter>
       </DialogContent>

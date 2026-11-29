@@ -49,6 +49,7 @@ import { toast } from 'sonner';
 import { SoleSizeConjugationsEditor } from './SoleSizeConjugationsEditor';
 import { ColorsMultiSelect } from '@/components/references/ColorsMultiSelect';
 import { sectorOfGroup } from '@/lib/categoryFromGroup';
+import { FAMILY_SPEC_FIELDS, normalizeColorHex, type FamilySpecField } from '@/lib/familyColor';
 
 const ALL_SIZES = Array.from({ length: 22 }, (_, i) => 20 + i); // 20–41
 const CALC_METHODS: Array<'weight' | 'meter' | 'unit'> = ['weight', 'meter', 'unit'];
@@ -111,7 +112,16 @@ type VariantEditableFields = Pick<Product,
   'quantity' | 'max_stock' | 'safety_stock' | 'reserved_stock' |
   'unit_price' | 'price_wholesale' | 'price_retail' | 'unit' |
   'lead_time_days' | 'min_order_quantity'
-> & { supplier_color_code: string | null };
+> & { supplier_color_code: string | null; color_code: string | null; color_hex: string | null };
+
+/** Campo do formulário → chave de `spec_overrides` (ver FAMILY_SPEC_FIELDS). */
+const OVERRIDE_KEY_BY_FIELD: Partial<Record<keyof VariantEditableFields, FamilySpecField>> = {
+  unit: 'unidade',
+  unit_price: 'preco',
+  supplier_id: 'fornecedor',
+  lead_time_days: 'prazo',
+  min_order_quantity: 'pedido_minimo',
+};
 
 function VariantDetailSheet({ open, onOpenChange, product, otherVariants }: {
   open: boolean;
@@ -123,6 +133,15 @@ function VariantDetailSheet({ open, onOpenChange, product, otherVariants }: {
   const { data: suppliers = [] } = useSuppliers();
   const [form, setForm] = useState<Partial<VariantEditableFields>>({});
   const [saving, setSaving] = useState(false);
+  const { data: groups = [] } = useGroups();
+  const family = product?.group_id ? groups.find(g => g.id === product.group_id) : undefined;
+  const inheritsFamily = family?.inherit_specs === true;
+  const currentOverrides = product?.spec_overrides ?? [];
+  // Tela enxuta: com herança ligada, os dados técnicos ficam atrás de
+  // "Personalizar" (abre sozinho se a cor já tem exceção).
+  const [customize, setCustomize] = useState(false);
+  useEffect(() => { setCustomize(currentOverrides.length > 0); }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const showTechnical = !inheritsFamily || customize;
 
   useEffect(() => {
     if (!product) { setForm({}); return; }
@@ -134,6 +153,8 @@ function VariantDetailSheet({ open, onOpenChange, product, otherVariants }: {
       location: product.location || '',
       supplier_id: product.supplier_id || null,
       supplier_color_code: product.supplier_color_code || null,
+      color_code: product.color_code || null,
+      color_hex: product.color_hex || null,
       quantity: Number(product.quantity) || 0,
       max_stock: Number(product.max_stock) || 0,
       safety_stock: Number(product.safety_stock) || 0,
@@ -180,7 +201,30 @@ function VariantDetailSheet({ open, onOpenChange, product, otherVariants }: {
       //    tg_sync_reserved_stock). Nenhum dos triggers de `products` recalcula
       //    a coluna, então um UPDATE direto passava livre e apagava reserva viva.
       const { quantity: nextQty, reserved_stock: _ignored, ...rest } = form as any;
-      const updates = { ...rest, supplier_color_code: supplierColorCode };
+      const colorHex = (form.color_hex ?? '').toString().trim();
+      if (colorHex && !normalizeColorHex(colorHex)) {
+        toast.error('Amostra: use o formato #RRGGBB');
+        return;
+      }
+      const updates: Record<string, unknown> = {
+        ...rest,
+        supplier_color_code: supplierColorCode,
+        color_code: (form.color_code ?? '').toString().trim().toUpperCase() || null,
+        color_hex: normalizeColorHex(colorHex),
+      };
+      if (inheritsFamily) {
+        // Campo técnico alterado vira exceção desta cor; o resto segue a família.
+        const overrides = new Set(currentOverrides);
+        (Object.keys(OVERRIDE_KEY_BY_FIELD) as Array<keyof VariantEditableFields>).forEach(field => {
+          const key = OVERRIDE_KEY_BY_FIELD[field]!;
+          if (String(form[field] ?? '') !== String((product as unknown as Record<string, unknown>)[field] ?? '')) overrides.add(key);
+          else if (!showTechnical) overrides.delete(key);
+        });
+        if (!showTechnical) {
+          for (const field of Object.keys(OVERRIDE_KEY_BY_FIELD) as Array<keyof VariantEditableFields>) delete updates[field];
+        }
+        updates.spec_overrides = Array.from(overrides);
+      }
       const { error } = await supabase.from('products').update(updates).eq('id', product.id);
       if (error) throw error;
 
@@ -222,10 +266,27 @@ function VariantDetailSheet({ open, onOpenChange, product, otherVariants }: {
       <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
-            <Pencil className="h-4 w-4" /> Editar variante completa
+            <Pencil className="h-4 w-4" /> {inheritsFamily ? 'Editar cor' : 'Editar variante completa'}
           </SheetTitle>
-          <SheetDescription>Edição detalhada de todos os campos desta variante de cor.</SheetDescription>
+          <SheetDescription>
+            {inheritsFamily
+              ? `Tonalidade, código e saldo desta cor. Os dados técnicos vêm da família ${family?.name ?? ''}.`
+              : 'Edição detalhada de todos os campos desta variante de cor.'}
+          </SheetDescription>
         </SheetHeader>
+
+        {inheritsFamily && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-success/30 bg-success/5 px-3 py-2 text-xs">
+            <span>
+              {currentOverrides.length > 0
+                ? `Personaliza: ${currentOverrides.map(k => FAMILY_SPEC_FIELDS.find(f => f.key === k)?.label ?? k).join(', ')}. O resto vem da família.`
+                : 'Unidade, medidas, fornecedor e preço herdados da família.'}
+            </span>
+            <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setCustomize(v => !v)}>
+              {customize ? 'Ocultar dados técnicos' : 'Personalizar'}
+            </Button>
+          </div>
+        )}
 
         <div className="mt-4 space-y-5">
           {/* Identificação */}
@@ -239,6 +300,19 @@ function VariantDetailSheet({ open, onOpenChange, product, otherVariants }: {
               <div>
                 <Label className="text-xs">SKU *</Label>
                 <Input value={form.sku ?? ''} onChange={e => update('sku', e.target.value)} className="mt-1 h-9 font-mono" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs">Código da cor</Label>
+                <Input value={form.color_code ?? ''} onChange={e => update('color_code', e.target.value.toUpperCase())} className="mt-1 h-9 font-mono uppercase" placeholder="001" />
+              </div>
+              <div>
+                <Label className="text-xs">Amostra (hex)</Label>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="h-9 w-9 shrink-0 rounded border" style={{ backgroundColor: normalizeColorHex(form.color_hex) || 'transparent' }} aria-hidden />
+                  <Input value={form.color_hex ?? ''} onChange={e => update('color_hex', e.target.value)} className="h-9 font-mono uppercase" placeholder="#D4B483" />
+                </div>
               </div>
             </div>
             <div>
@@ -277,13 +351,13 @@ function VariantDetailSheet({ open, onOpenChange, product, otherVariants }: {
                 <Label className="text-xs">Quantidade atual <span className="text-muted-foreground font-mono">({form.unit ?? 'un'})</span></Label>
                 <NumberInput value={form.quantity ?? 0} onChange={v => update('quantity', v)} min={0} step="0.01" className="mt-1 h-9" />
               </div>
-              <div>
+              {showTechnical && <div>
                 <Label className="text-xs">Unidade</Label>
                 <Select value={form.unit ?? 'un'} onValueChange={v => update('unit', v)}>
                   <SelectTrigger className="mt-1 h-9"><SelectValue /></SelectTrigger>
                   <SelectContent>{UNITS.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
                 </Select>
-              </div>
+              </div>}
               {/* Removidos a pedido do dono:
                   - "Estoque máximo" (2026-05): nunca usado em business logic
                   - "Estoque de segurança" (2026-05): duplicava o mínimo
@@ -311,9 +385,10 @@ function VariantDetailSheet({ open, onOpenChange, product, otherVariants }: {
             </div>
           </section>
 
-          {/* Preços e compras */}
+          {/* Preços e compras — com herança, só aparece em "Personalizar" */}
           <section className="space-y-3">
-            <h4 className="text-xs font-semibold uppercase text-muted-foreground tracking-wide">Preços & Compras</h4>
+            <h4 className="text-xs font-semibold uppercase text-muted-foreground tracking-wide">{showTechnical ? 'Preços & Compras' : 'Fornecedor'}</h4>
+            {showTechnical && <>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs">Custo por {form.unit ?? 'un'} (R$)</Label>
@@ -353,6 +428,7 @@ function VariantDetailSheet({ open, onOpenChange, product, otherVariants }: {
                 </SelectContent>
               </Select>
             </div>
+            </>}
             <div>
               <Label className="text-xs">Código da cor no fornecedor</Label>
               <Input

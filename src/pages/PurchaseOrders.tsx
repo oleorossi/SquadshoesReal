@@ -1539,6 +1539,9 @@ function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClose: () 
                       <TableCell>
                         <p className="font-medium text-sm">{item.product?.name}</p>
                         <p className="text-xs text-muted-foreground">SKU: {item.product?.sku} • {item.unit}</p>
+                        {item.product?.supplier_color_code && (
+                          <p className="text-xs text-muted-foreground">Cód. fornecedor: <span className="font-mono">{item.product.supplier_color_code}</span></p>
+                        )}
                         {item.color && <p className="text-xs text-muted-foreground">Cor: {item.color}</p>}
                         {item.product?.category === 'Solado' && isEditable && (
                           (!item.grade || Object.keys(item.grade as any).length === 0) ? (

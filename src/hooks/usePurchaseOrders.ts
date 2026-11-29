@@ -59,7 +59,8 @@ export type PurchaseOrderItem = {
   received_quantity?: number | null;
   /** Grade já creditada, para o recebimento parcial por numeração. */
   received_grade?: Record<string, number> | null;
-  product?: { name: string; sku: string; category: string; color?: string | null; stock_grade?: Record<string, any> | null };
+  product?: { name: string; sku: string; category: string; color?: string | null; stock_grade?: Record<string, any> | null }  // eslint-disable-line @typescript-eslint/no-explicit-any
+    & { supplier_color_code?: string | null };
 };
 
 export interface PurchaseOrderStockItemInput {
@@ -107,7 +108,7 @@ export function usePurchaseOrderItems(orderId: string | null) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('purchase_order_items')
-        .select('*, products(id, name, sku, category, color, stock_grade), box_types(id, nome, tipo, quantity, unit_price, active)')
+        .select('*, products(id, name, sku, category, color, stock_grade, supplier_color_code), box_types(id, nome, tipo, quantity, unit_price, active)')
         .eq('purchase_order_id', orderId!);
       if (error) throw error;
       return (data || []).map((item: any) => ({
@@ -191,7 +192,7 @@ export function usePurchaseOrderItemSummaries(orderIds: string[]) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('purchase_order_items')
-        .select('purchase_order_id, product_id, box_type_id, quantity, unit, unit_price, color, grade, products(name, sku, category, color), box_types(nome, tipo)')
+        .select('purchase_order_id, product_id, box_type_id, quantity, unit, unit_price, color, grade, products(name, sku, category, color, supplier_color_code), box_types(nome, tipo)')
         .in('purchase_order_id', ids);
       if (error) throw error;
 

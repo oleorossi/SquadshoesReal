@@ -272,7 +272,7 @@ describe('QuickColorVariantDialog — compatibilidade', () => {
     await user.type(screen.getByLabelText(/Nome da nova cor/), 'AZUL');
     fireEvent.change(screen.getByLabelText(/Quantidade inicial/), { target: { value: '7' } });
     await confirmPrice(user);
-    await user.click(screen.getByRole('button', { name: 'Criar variação' }));
+    await user.click(screen.getByRole('button', { name: 'Criar cor' }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ quantity: 7 }));
     expect(onOpenChange).not.toHaveBeenCalled();

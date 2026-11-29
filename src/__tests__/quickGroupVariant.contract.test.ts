@@ -14,7 +14,7 @@ const panel = read('src/components/groups/GroupOrganizationPanel.tsx');
 
 describe('nova variação de cor pelo menu de itens do grupo', () => {
   it('fica visível no menu correto e respeita a permissão de criação', () => {
-    expect(manager).toContain('Nova variação');
+    expect(manager).toContain('Nova cor');
     expect(manager).toContain('QuickColorVariantDialog');
     expect(manager).toContain('recommendVariantTemplate(groupItems, quickSheetsByProduct)');
     expect(manager).toContain("from('component_sheets')");

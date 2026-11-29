@@ -2,7 +2,15 @@ import { Tables, TablesInsert, TablesUpdate } from '@/integrations/supabase/type
 
 // Extensão temporária até a próxima geração automática de
 // integrations/supabase/types.ts após aplicar a migration 04300.
-type ProductSupplierColor = { supplier_color_code: string | null };
+type ProductSupplierColor = {
+  supplier_color_code: string | null;
+  /** Código da cor dentro da família (ex.: 001 → NAPASOFT-001). */
+  color_code?: string | null;
+  /** Amostra opcional da cor (#RRGGBB). */
+  color_hex?: string | null;
+  /** Campos técnicos que esta cor personaliza em vez de herdar da família. */
+  spec_overrides?: string[] | null;
+};
 export type Product = Tables<'products'> & ProductSupplierColor;
 export type ProductInsert = TablesInsert<'products'> & Partial<ProductSupplierColor>;
 export type ProductUpdate = TablesUpdate<'products'> & Partial<ProductSupplierColor>;
