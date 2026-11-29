@@ -437,8 +437,10 @@ export function AtelierStrapsView() {
         <Link to="/estoque" className="underline underline-offset-2">
           grupo da tira no Estoque
         </Link>
-        . A produção interna não gera OC sozinha. O que faltar para compra vira OC
-        separada, com a observação «Pedido de tiras», somente se você clicar em Gerar OC.
+        . A falta para compra (depois do estoque pronto e da produção interna) gera OC
+        automática, avulsa da OC de materiais do pedido, com a observação «Pedido de tiras»,
+        uma por fornecedor por pedido. O resync atualiza a OC aberta e não duplica.
+        OC-01313 e OC-01314 permanecem como cobertura já emitida.
       </p>
     </div>
   );

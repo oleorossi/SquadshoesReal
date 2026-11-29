@@ -110,7 +110,8 @@ describe('Ateliê — produção interna na nova dinâmica', () => {
     const view = read('src/components/atelier/AtelierStrapsView.tsx');
     expect(view).toContain('groupInternalShortagesByColor');
     expect(view).toContain('Subtotal napa');
-    expect(view).toContain('não gera OC sozinha');
+    expect(view).toContain('gera OC');
+    expect(view).toContain('automática');
     expect(view).toContain('Produzido');
     expect(view).toContain('emEstoqueAProduzirLabel');
     expect(view).toContain('Gerar OC');
@@ -122,21 +123,29 @@ describe('Ateliê — produção interna na nova dinâmica', () => {
     expect(mig).toContain('reserved_stock');
   });
 
-  it('bloqueia materialize_strap_purchase_orders sem clique e cria OC só no Gerar OC com Pedido de tiras', () => {
+  it('gera OC automática de tira no formato novo, idempotente, sem tocar OC-01313/01314', () => {
     const mig = read('supabase/migrations/20270101068600_atelier_tiras_estoque_e_oc.sql');
     expect(mig).toContain('materialize_strap_purchase_orders');
-    expect(mig).toContain('app.allow_strap_auto_purchase');
-    expect(mig).toContain('IS DISTINCT FROM \'1\'');
-    expect(mig).toContain('RETURN;');
-    expect(mig).toContain("Pedido de tiras");
+    expect(mig).toContain('Pedido de tiras');
+    expect(mig).toContain('strap-po-pv:');
+    expect(mig).toContain("source_type = 'strap_demand'");
+    expect(mig).toContain("'approved'");
+    expect(mig).toContain("'dispensado'");
+    expect(mig).toContain('OC-01313');
+    expect(mig).toContain('OC-01314');
+    expect(mig).toContain('linked_sale_order_ids');
+    expect(mig).toContain('sale_order_id');
     expect(mig).toContain('manual_avulsa');
     expect(mig).toContain('generate_atelier_strap_purchase_and_service');
-    expect(mig).toContain('allocate_atelier_finished_strap_stock');
-    // O caminho automático não é reabilitado nesta migration.
+    // Não reativa um GUC de auto-compra genérica; só o canal strap_demand.
     expect(mig).not.toMatch(/set_config\('app\.allow_strap_auto_purchase',\s*'1'/u);
+    expect(mig).toContain('Demanda automática');
+    expect(mig).toContain("CONTINUE;");
 
     const view = read('src/components/atelier/AtelierStrapsView.tsx');
     expect(view).toContain('Gerar OC');
+    expect(view).toContain('Pedido de tiras');
+    expect(view).toContain('automática');
     expect(view).not.toContain('Gerar OC da napa e OS');
   });
 });
