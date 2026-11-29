@@ -17,6 +17,12 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useSectorPanorama } from '@/hooks/useSectorPanorama';
+import { useSectorFlowStats } from '@/hooks/useSectorFlowStats';
+import {
+  PRIORITY_CLASS, PRIORITY_LABEL, STALLED_WORKDAYS, buildBlockers, buildFlowStages, priorityOf, stalledDaysOf,
+  type Priority,
+} from '@/lib/sectorFlow';
+import { SectorFlowOverview } from '@/components/production/kanban/SectorFlowOverview';
 import { useEngineRefetchInterval } from '@/hooks/useProductionEngine';
 import {
   EMPTY_MATERIAL_SHORTAGES, materialShortageStatus, useSaleOrderMaterialShortages,
@@ -54,7 +60,9 @@ export function SectorPanorama({ onOpenOp }: SectorPanoramaProps) {
   // Falta de material por PV: mesma RPC e mesma cache do quadro (sem ida extra
   // quando o usuário vem do Chão). Falha → mapa vazio, sem selo.
   const saleOrderIds = useMemo(() => (data?.ops ?? []).map(o => o.sale_order_id), [data?.ops]);
-  const shortageRefetch = useEngineRefetchInterval();
+  // 3 min (era 90s): é a RPC mais cara da tela (~0,8 s na borda em horário de
+  // pico). Entrada de estoque, rateio e apontamento já invalidam a raiz.
+  const shortageRefetch = useEngineRefetchInterval(180_000);
   const { data: shortages = EMPTY_MATERIAL_SHORTAGES } =
     useSaleOrderMaterialShortages(saleOrderIds, { refetchInterval: shortageRefetch });
   const shortPv = useMemo(() => {
@@ -63,6 +71,11 @@ export function SectorPanorama({ onOpenOp }: SectorPanoramaProps) {
     return s;
   }, [shortages]);
   const [filters, setFilters] = useState<PanoramaFilters>(EMPTY_FILTERS);
+  /** Filtros rápidos do fluxo (DES-29) — locais, não mexem no contrato de filterOps. */
+  const [onlyStalled, setOnlyStalled] = useState(false);
+  const [onlyCritical, setOnlyCritical] = useState(false);
+  const allOpIds = useMemo(() => (data?.ops ?? []).map(o => o.order_id), [data?.ops]);
+  const { data: flowStats } = useSectorFlowStats(allOpIds);
   const [mode, setMode] = useState<'dia' | 'semana'>('dia');
   const [focusSector, setFocusSector] = useState<string | null>(null);
 
@@ -84,9 +97,24 @@ export function SectorPanorama({ onOpenOp }: SectorPanoramaProps) {
   const days = useMemo(() => workdaysBetween(today, data?.to ?? addDaysISO(today, 28)), [today, data?.to]);
   const weeks = useMemo(() => [...new Set(days.map(weekStartISO))], [days]);
 
+  /** Dias úteis sem movimento real por OP (null = sem dado da RPC). */
+  const stalled = useMemo(() => {
+    const byId = new Map((flowStats?.ops ?? []).map(o => [o.order_id, o]));
+    const m = new Map<string, number | null>();
+    for (const op of data?.ops ?? []) m.set(op.order_id, flowStats ? stalledDaysOf(byId.get(op.order_id), today) : null);
+    return m;
+  }, [data?.ops, flowStats, today]);
+  const priority = useMemo(() => {
+    const m = new Map<string, Priority>();
+    for (const op of data?.ops ?? []) m.set(op.order_id, priorityOf(op, flags.get(op.order_id), stalled.get(op.order_id) ?? null, today));
+    return m;
+  }, [data?.ops, flags, stalled, today]);
+
   const ops = useMemo(
-    () => filterOps(data?.ops ?? [], flags, data?.schedule ?? [], filters),
-    [data?.ops, data?.schedule, flags, filters],
+    () => filterOps(data?.ops ?? [], flags, data?.schedule ?? [], filters).filter(op =>
+      (!onlyStalled || (stalled.get(op.order_id) ?? 0) >= STALLED_WORKDAYS)
+      && (!onlyCritical || priority.get(op.order_id) === 'critica')),
+    [data?.ops, data?.schedule, flags, filters, onlyStalled, onlyCritical, stalled, priority],
   );
   const opIds = useMemo(() => new Set(ops.map(o => o.order_id)), [ops]);
   const schedule = useMemo(
@@ -149,7 +177,18 @@ export function SectorPanorama({ onOpenOp }: SectorPanoramaProps) {
     return { ops: ops.length, pairs, late, prestador, material, complexo, urgent, simples: ops.length - complexo };
   }, [ops, flags]);
 
-  const filtersActive = JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS);
+  const flowStages = useMemo(
+    () => buildFlowStages(sectors, ops, flags, schedule, stalled, today),
+    [sectors, ops, flags, schedule, stalled, today],
+  );
+  const blockers = useMemo(() => buildBlockers(ops, flags, today), [ops, flags, today]);
+  const priorityCounts = useMemo(() => {
+    const c: Record<Priority, number> = { critica: 0, alta: 0, media: 0, normal: 0 };
+    for (const op of ops) c[priority.get(op.order_id) ?? 'normal'] += 1;
+    return c;
+  }, [ops, priority]);
+
+  const filtersActive = JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS) || onlyStalled || onlyCritical;
   const set = <K extends keyof PanoramaFilters>(k: K, v: PanoramaFilters[K]) => setFilters(f => ({ ...f, [k]: v }));
 
   if (isLoading) {
@@ -212,8 +251,12 @@ export function SectorPanorama({ onOpenOp }: SectorPanoramaProps) {
           options={[['todos', 'Complexo e simples'], ['complexo', 'Só complexo'], ['simples', 'Só simples']]} />
         <ToggleChip active={filters.onlyLate} onClick={() => set('onlyLate', !filters.onlyLate)}>Atrasadas</ToggleChip>
         <ToggleChip active={filters.onlyBlocked} onClick={() => set('onlyBlocked', !filters.onlyBlocked)}>Aguardando prestador/material</ToggleChip>
+        {flowStats && (
+          <ToggleChip active={onlyStalled} onClick={() => setOnlyStalled(v => !v)}>Paradas {STALLED_WORKDAYS}+ dias</ToggleChip>
+        )}
+        <ToggleChip active={onlyCritical} onClick={() => setOnlyCritical(v => !v)}>Só críticas</ToggleChip>
         {filtersActive && (
-          <Button variant="ghost" size="sm" className="h-9 gap-1" onClick={() => setFilters(EMPTY_FILTERS)}>
+          <Button variant="ghost" size="sm" className="h-9 gap-1" onClick={() => { setFilters(EMPTY_FILTERS); setOnlyStalled(false); setOnlyCritical(false); }}>
             <X className="h-3.5 w-3.5" /> Limpar
           </Button>
         )}
@@ -239,6 +282,15 @@ export function SectorPanorama({ onOpenOp }: SectorPanoramaProps) {
             : 'Setor com mais dias de trabalho na fila (pares da fábrica ÷ capacidade/dia).'}
         />
       </div>
+
+      <SectorFlowOverview
+        stages={flowStages}
+        blockers={blockers}
+        stats={flowStats}
+        priorityCounts={priorityCounts}
+        focusSector={focusSector}
+        onFocusSector={setFocusSector}
+      />
 
       <div className="grid gap-3 px-2 pb-3 md:px-3 xl:grid-cols-[minmax(0,1fr)_22rem]">
         {/* ── Mapa carga × capacidade ─────────────────────────────────── */}
@@ -425,6 +477,8 @@ export function SectorPanorama({ onOpenOp }: SectorPanoramaProps) {
                 capacity={s.daily_capacity_pairs}
                 isBottleneck={s.sector === bottleneck}
                 onOpenOp={onOpenOp}
+                priority={priority}
+                stalled={stalled}
               />
             ))}
           </div>
@@ -484,8 +538,9 @@ function Legend({ tone, children }: { tone: ReturnType<typeof occupancyTone>; ch
   );
 }
 
-function SectorQueueCard({ sector, items, capacity, isBottleneck, onOpenOp }: {
+function SectorQueueCard({ sector, items, capacity, isBottleneck, onOpenOp, priority, stalled }: {
   sector: string; items: SectorQueueItem[]; capacity: number; isBottleneck: boolean; onOpenOp?: (n: string) => void;
+  priority?: Map<string, Priority>; stalled?: Map<string, number | null>;
 }) {
   const inHouse = items.filter(i => !i.outsourced);
   const pairsHere = inHouse.filter(i => i.isCurrent).reduce((a, i) => a + i.pairsAtSector, 0);
@@ -507,7 +562,11 @@ function SectorQueueCard({ sector, items, capacity, isBottleneck, onOpenOp }: {
             const op = it.op;
             const f = it.flags;
             return (
-              <li key={op.order_id} className={`px-3 py-1.5 text-xs ${it.isCurrent ? '' : 'opacity-70'}`}>
+              <li
+                key={op.order_id}
+                className={`border-l-4 px-3 py-1.5 text-xs ${PRIORITY_CLASS[priority?.get(op.order_id) ?? 'normal'].border} ${it.isCurrent ? '' : 'opacity-70'}`}
+                title={`Prioridade: ${PRIORITY_LABEL[priority?.get(op.order_id) ?? 'normal']}`}
+              >
                 <div className="flex items-center gap-1.5">
                   <span className="w-6 shrink-0 font-mono text-[10px] text-muted-foreground" title="Posição na fila do motor">#{op.queue_position}</span>
                   <button
@@ -538,6 +597,9 @@ function SectorQueueCard({ sector, items, capacity, isBottleneck, onOpenOp }: {
                   {f.cabedalReturn && <Badge variant="outline" title="Volta prevista do cabedal (motor)">volta {fmtDM(f.cabedalReturn)}</Badge>}
                   {f.materialEta && <Badge variant="outline" title="Chegada prevista do material (motor)">chega {fmtDM(f.materialEta)}</Badge>}
                   {f.late && <Badge variant="destructive-soft">+{op.late_days}d</Badge>}
+                  {(stalled?.get(op.order_id) ?? 0) >= STALLED_WORKDAYS && (
+                    <Badge variant="warning-soft" title="Dias úteis sem apontamento nem etapa iniciada/concluída">parada {stalled?.get(op.order_id)}d</Badge>
+                  )}
                 </div>
                 <div className="mt-0.5 flex items-center gap-2 pl-7 font-mono text-[10px] text-muted-foreground">
                   <CalendarBlank className="h-3 w-3" />
