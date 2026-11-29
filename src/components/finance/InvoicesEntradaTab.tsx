@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
 import { Fragment, useState } from 'react';
-import { FileArrowUp as FileUp, FileText, Trash as Trash2, CaretDown as ChevronDown, CaretUp as ChevronUp, Package as PackagePlus, CheckCircle as CheckCircle2 } from '@phosphor-icons/react';
+import { FileArrowUp as FileUp, FileText, Trash as Trash2, CaretDown as ChevronDown, CaretUp as ChevronUp, Package as PackagePlus, CheckCircle as CheckCircle2, Warning as AlertTriangle } from '@phosphor-icons/react';
 import { format, parseISO } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
-import { useInvoices, useDeleteInvoice, useInvoiceItems, type Invoice, type InvoiceItem } from '@/hooks/useSuppliers';
+import { useInvoices, useDeleteInvoice, useInvoiceItems, usePendingStockByInvoice, type Invoice, type InvoiceItem } from '@/hooks/useSuppliers';
 import AddToStockDialog from '@/components/suppliers/AddToStockDialog';
 import { useSuppliers } from '@/hooks/useSuppliers';
 
@@ -87,6 +87,8 @@ export default function InvoicesEntradaTab() {
   const [stockDialogItems, setStockDialogItems] = useState<InvoiceItem[]>([]);
   const [stockDialogSupplierId, setStockDialogSupplierId] = useState<string | null>(null);
   const [stockDialogOpen, setStockDialogOpen] = useState(false);
+  const { data: pendingByInvoice } = usePendingStockByInvoice();
+  const pendingInvoices = invoices.filter((inv) => (pendingByInvoice?.get(inv.id) ?? 0) > 0);
 
   const handleLaunchStock = (items: InvoiceItem[]) => {
     // Fornecedor da NF (resolvido no import) → default do campo Fornecedor
@@ -111,6 +113,17 @@ export default function InvoicesEntradaTab() {
         </Button>
       </CardHeader>
       <CardContent>
+        {pendingInvoices.length > 0 && (
+          <div role="alert" className="mb-3 flex items-start gap-2 border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <p>
+              <span className="font-semibold">
+                {pendingInvoices.length} nota{pendingInvoices.length > 1 ? 's' : ''} sem entrada no estoque.
+              </span>{' '}
+              Abra a nota e clique em "Lançar no Estoque" — sem isso o material não aparece no saldo.
+            </p>
+          </div>
+        )}
         <Table>
           <TableHeader>
             <TableRow>
@@ -153,9 +166,15 @@ export default function InvoicesEntradaTab() {
                     <TableCell>{inv.issue_date ? format(parseISO(inv.issue_date), 'dd/MM/yyyy') : '—'}</TableCell>
                     <TableCell className="text-right font-mono">{fmt(inv.total_value)}</TableCell>
                     <TableCell>
-                      <Badge variant={inv.status === 'imported' ? 'default' : 'secondary'}>
-                        {inv.status === 'imported' ? 'Importada' : inv.status}
-                      </Badge>
+                      {(pendingByInvoice?.get(inv.id) ?? 0) > 0 ? (
+                        <Badge variant="outline" className="bg-warning/10 text-warning border-warning/30">
+                          Estoque pendente ({pendingByInvoice?.get(inv.id)})
+                        </Badge>
+                      ) : (
+                        <Badge variant={inv.status === 'imported' ? 'default' : 'secondary'}>
+                          {inv.status === 'imported' ? 'Importada' : inv.status}
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell className="text-right" onClick={e => e.stopPropagation()}>
                       <AlertDialog>
