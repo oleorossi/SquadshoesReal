@@ -409,23 +409,28 @@ export function useStockMovements(opts?: {
         (prods || []).forEach((p: any) => productsMap.set(p.id, { name: p.name, sku: p.sku, unit: p.unit }));
       }
 
-      const items: StockMovementWithProduct[] = (data || []).map((m: any) => ({
-        id: m.id,
-        product_id: m.product_id,
-        movement_type: m.movement_type,
-        quantity: m.quantity,
-        previous_stock: m.previous_stock,
-        new_stock: m.new_stock,
-        created_at: m.created_at,
-        description: m.description || null,
-        user_email: m.user_email || null,
-        order_id: m.order_id || null,
-        lot_number: m.lot_number || null,
-        responsible: m.responsible || null,
-        previous_grade: m.previous_grade && typeof m.previous_grade === 'object' ? m.previous_grade : null,
-        new_grade: m.new_grade && typeof m.new_grade === 'object' ? m.new_grade : null,
-        products: productsMap.get(m.product_id) || null,
-      }));
+      const items: StockMovementWithProduct[] = (data || []).map((raw) => {
+        const m = raw as Record<string, unknown>;
+        const previousGrade = m.previous_grade;
+        const newGrade = m.new_grade;
+        return {
+          id: String(m.id),
+          product_id: String(m.product_id),
+          movement_type: String(m.movement_type),
+          quantity: Number(m.quantity),
+          previous_stock: Number(m.previous_stock),
+          new_stock: Number(m.new_stock),
+          created_at: String(m.created_at),
+          description: (m.description as string | null) || null,
+          user_email: (m.user_email as string | null) || null,
+          order_id: (m.order_id as string | null) || null,
+          lot_number: (m.lot_number as string | null) || null,
+          responsible: (m.responsible as string | null) || null,
+          previous_grade: previousGrade && typeof previousGrade === 'object' ? previousGrade as Record<string, unknown> : null,
+          new_grade: newGrade && typeof newGrade === 'object' ? newGrade as Record<string, unknown> : null,
+          products: productsMap.get(String(m.product_id)) || null,
+        };
+      });
       return { items, total: count ?? 0 };
     },
     staleTime: 2 * 60 * 1000,

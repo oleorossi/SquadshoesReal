@@ -259,7 +259,7 @@ export default function StockAdjustmentPage() {
         .order("name")
         .order("color");
       if (error) throw error;
-      return (data || []).map((p: any) => ({
+      return (data || []).map((p) => ({
         id: p.id,
         name: p.name ?? "",
         sku: p.sku ?? null,
@@ -276,7 +276,19 @@ export default function StockAdjustmentPage() {
   const STOCK_ADJUSTMENT_SELECT =
     "id, name, sku, category, color, quantity, unit, stock_grade, group_id, active, reserved_stock";
 
-  const mapProduct = (p: any): Product => ({
+  const mapProduct = (p: {
+    id: string;
+    name: string | null;
+    sku: string | null;
+    category: string | null;
+    color: string | null;
+    quantity: number | null;
+    unit: string | null;
+    stock_grade: unknown;
+    group_id: string | null;
+    active: boolean | null;
+    reserved_stock: number | null;
+  }): Product => ({
     id: p.id,
     name: p.name ?? "",
     sku: p.sku ?? null,
@@ -284,7 +296,9 @@ export default function StockAdjustmentPage() {
     color: p.color && p.color !== "" ? p.color : null,
     quantity: Number(p.quantity ?? 0),
     unit: p.unit ?? "un",
-    stock_grade: p.stock_grade ?? null,
+    stock_grade: p.stock_grade && typeof p.stock_grade === "object" && !Array.isArray(p.stock_grade)
+      ? p.stock_grade as Product["stock_grade"]
+      : null,
     group_id: p.group_id ?? null,
     active: p.active !== false,
     reserved_stock: Number(p.reserved_stock ?? 0),
