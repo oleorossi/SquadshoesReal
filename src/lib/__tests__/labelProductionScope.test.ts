@@ -55,3 +55,37 @@ describe('etiquetagem — PV em produção', () => {
     })).toBe(false);
   });
 });
+
+describe('etiquetagem — fase Aguardando Cabedal (PV-00250 / PV-00255)', () => {
+  it('PV Aprovado com cabedal no Ateliê entra, com ou sem fila', () => {
+    for (const scheduled of [true, false]) {
+      expect(saleOrderEligibleForLabels({
+        saleOrderId: 'pv-250', scheduled, saleOrderStatus: 'Aprovado', awaitingCabedal: true,
+      })).toBe(true);
+    }
+  });
+
+  it('Aprovado comum, Rascunho, Pendente e Cancelado ficam fora mesmo na fila', () => {
+    for (const saleOrderStatus of ['Aprovado', 'Rascunho', 'Pendente', 'Cancelado']) {
+      expect(saleOrderEligibleForLabels({
+        saleOrderId: 'pv-x', scheduled: true, saleOrderStatus, awaitingCabedal: false,
+      })).toBe(false);
+    }
+    expect(saleOrderEligibleForLabels({
+      saleOrderId: 'pv-x', scheduled: true, saleOrderStatus: 'Rascunho', awaitingCabedal: true,
+    })).toBe(false);
+  });
+
+  it('Em Produção segue entrando independente do cabedal', () => {
+    expect(saleOrderEligibleForLabels({
+      saleOrderId: 'pv-1', scheduled: false, saleOrderStatus: 'Em Produção', awaitingCabedal: false,
+    })).toBe(true);
+  });
+
+  it('alerta também PV Aguardando Cabedal sem OP na lista', () => {
+    expect(productionOrdersMissingFromLabels([
+      { id: 'pv-255', order_number: 'PV-00255', status: 'Aprovado' },
+      { id: 'pv-2', order_number: 'PV-00002', status: 'Aprovado' },
+    ], new Set(), new Set(['pv-255']))).toEqual(['PV-00255']);
+  });
+});
