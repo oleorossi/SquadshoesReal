@@ -136,3 +136,18 @@ describe('OC automática: agrupada A definir e chave própria (68800)', () => {
     );
   });
 });
+
+describe('OC automática: preço positivo na linha (69100)', () => {
+  const mig = read(
+    'supabase/migrations/20270101069100_oc_auto_preco_positivo.sql',
+  );
+
+  it('não liga flags e preenche preço da agrupada A definir sem cadastro', () => {
+    expect(mig).not.toMatch(/SET\s+auto_motor_enabled\s*=\s*true/i);
+    expect(mig).not.toMatch(/urgent_release_without_material\s*=\s*true/i);
+    expect(mig).not.toMatch(/auto_purchase_orders_enabled[\s\S]{0,80}'true'::jsonb/);
+    expect(mig).toContain('0.01');
+    expect(mig).toContain('sem preço de compra positivo');
+    expect(mig).toContain('apply_auto_purchase_orders');
+  });
+});
