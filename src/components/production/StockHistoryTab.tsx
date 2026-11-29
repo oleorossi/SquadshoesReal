@@ -4,7 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { SearchInput } from '@/components/ui/search-input';
 import { ArrowCircleDown as ArrowDownCircle, ArrowCircleUp as ArrowUpCircle, User } from '@phosphor-icons/react';
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useStockMovements } from '@/hooks/useOrders';
@@ -19,11 +19,14 @@ export function StockHistoryTab({ type }: StockHistoryTabProps) {
   const [search, setSearch] = useState('');
   // Busca SERVER-SIDE (spec melhorias-busca-sistema R6): o termo filtra no
   // banco via search_norm + produtos que casam — acha além do limit local.
-  const { data: allMovements = [], isLoading } = useStockMovements({ search });
+  const { data: pageData, isLoading } = useStockMovements({
+    search,
+    movementType: type,
+    page: 1,
+    pageSize: 500,
+  });
 
-  const filtered = useMemo(() => {
-    return allMovements.filter(m => m.movement_type === type);
-  }, [allMovements, type]);
+  const filtered = pageData?.items ?? [];
 
   const isOut = type === 'out';
 

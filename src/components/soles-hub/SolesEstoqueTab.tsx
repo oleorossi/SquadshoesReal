@@ -13,9 +13,10 @@ import SoleStockMatrix from './SoleStockMatrix';
 
 interface Props {
   sole: SoleProduct;
+  siblingProductIds?: string[];
 }
 
-export default function SolesEstoqueTab({ sole }: Props) {
+export default function SolesEstoqueTab({ sole, siblingProductIds }: Props) {
   const [editOpen, setEditOpen] = useState(false);
 
   // Carrega o registro completo do produto pra abrir o SoladoGradeDialog
@@ -117,6 +118,7 @@ export default function SolesEstoqueTab({ sole }: Props) {
 
       <SoleStockMatrix
         productId={sole.id}
+        siblingProductIds={siblingProductIds}
         fallbackSizeKeys={effectiveSizeKeys}
         actions={
           <Button size="sm" onClick={() => setEditOpen(true)} disabled={!fullProduct} className="h-7 gap-1.5">

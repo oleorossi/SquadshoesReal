@@ -12,6 +12,7 @@
  *   `Σ consumo − Estoque = Projetado`. A tela exibe essa conta; se um dia
  *   divergir, o problema está na fonte, não na soma.
  */
+import { useMemo } from 'react';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -60,31 +61,93 @@ export function invalidateSoleStockQueries(queryClient: QueryClient) {
 
 const num = (v: unknown) => Number(v) || 0;
 
-export function useSoleStockMatrix(productId: string | null) {
-  return useQuery({
-    queryKey: soleStockMatrixKey(productId),
-    enabled: !!productId,
-    queryFn: async (): Promise<SoleStockMatrixRow[]> => {
-      const { data, error } = await supabase.rpc(
-        'sole_stock_matrix' as never,
-        { p_product_id: productId } as never,
-      );
-      if (error) throw error;
-      return ((data ?? []) as SoleStockMatrixRow[]).map(r => ({
-        ...r,
-        estoque: num(r.estoque),
-        empenhado: num(r.empenhado),
-        livre: num(r.livre),
-        falta: num(r.falta),
-        em_compra: num(r.em_compra),
-        projetado: num(r.projetado),
-        projetado_carteira: num(r.projetado_carteira),
-        a_pedir: num(r.a_pedir),
+function mapMatrixRow(r: SoleStockMatrixRow): SoleStockMatrixRow {
+  return {
+    ...r,
+    estoque: num(r.estoque),
+    empenhado: num(r.empenhado),
+    livre: num(r.livre),
+    falta: num(r.falta),
+    em_compra: num(r.em_compra),
+    projetado: num(r.projetado),
+    projetado_carteira: num(r.projetado_carteira),
+    a_pedir: num(r.a_pedir),
+  };
+}
+
+/** null = ainda não tentamos; depois fica memoizado até recarregar o bundle. */
+let batchMatrixSupported: boolean | null = null;
+
+function isMissingRpc(error: { message?: string; code?: string } | null): boolean {
+  if (!error) return false;
+  const msg = `${error.code ?? ''} ${error.message ?? ''}`.toLowerCase();
+  return /could not find|does not exist|42883|pgrst202/.test(msg);
+}
+
+export type SoleStockMatrixRowWithProduct = SoleStockMatrixRow & { product_id: string };
+
+/**
+ * Busca a matriz de um ou mais solados. Prefere a RPC em lote (carteira
+ * uma vez por modelo). Se a migration ainda não foi aplicada no banco,
+ * cai na RPC antiga por cor — mesmo resultado, só mais lenta.
+ */
+export async function fetchSoleStockMatrixRows(
+  productIds: string[],
+): Promise<SoleStockMatrixRowWithProduct[]> {
+  const ids = [...new Set(productIds.filter(Boolean))];
+  if (ids.length === 0) return [];
+
+  if (batchMatrixSupported !== false) {
+    const { data, error } = await supabase.rpc(
+      'sole_stock_matrix_for_products' as never,
+      { p_product_ids: ids } as never,
+    );
+    if (!error) {
+      batchMatrixSupported = true;
+      return ((data ?? []) as SoleStockMatrixRowWithProduct[]).map(r => ({
+        ...mapMatrixRow(r),
+        product_id: r.product_id,
       }));
-    },
+    }
+    if (!isMissingRpc(error)) throw error;
+    batchMatrixSupported = false;
+  }
+
+  const results = await Promise.all(ids.map(async (id) => {
+    const { data, error } = await supabase.rpc(
+      'sole_stock_matrix' as never,
+      { p_product_id: id } as never,
+    );
+    if (error) throw error;
+    return ((data ?? []) as SoleStockMatrixRow[]).map(r => ({
+      ...mapMatrixRow(r),
+      product_id: id,
+    }));
+  }));
+  return results.flat();
+}
+
+export function soleStockMatrixModelKey(productIds: string[]) {
+  return ['sole-stock-matrix', 'model', ...productIds] as const;
+}
+
+export function useSoleStockMatrix(productId: string | null, siblingIds?: string[]) {
+  const ids = useMemo(
+    () => [...new Set([productId, ...(siblingIds ?? [])].filter((id): id is string => !!id))].sort(),
+    [productId, siblingIds],
+  );
+  const query = useQuery({
+    queryKey: soleStockMatrixModelKey(ids),
+    enabled: ids.length > 0,
+    queryFn: () => fetchSoleStockMatrixRows(ids),
     staleTime: 30_000,
     gcTime: 5 * 60_000,
   });
+  const data = useMemo(
+    () => (query.data ?? []).filter(r => r.product_id === productId).map(mapMatrixRow),
+    [query.data, productId],
+  );
+  return { ...query, data };
 }
 
 export function useSoleStockOrders(productId: string | null) {

@@ -191,6 +191,18 @@ export default function SolesHub() {
     return [...variants].sort((a, b) => String(a.id).localeCompare(String(b.id)))[0] ?? selected;
   }, [selected, soles]);
 
+  const siblingProductIds = useMemo(() => {
+    if (!selected) return [] as string[];
+    const selectedBase = cleanBase(selected.name, selected.color).toLocaleLowerCase('pt-BR');
+    return soles
+      .filter((sole) =>
+        selected.group_id
+          ? sole.group_id === selected.group_id
+          : cleanBase(sole.name, sole.color).toLocaleLowerCase('pt-BR') === selectedBase,
+      )
+      .map((sole) => sole.id);
+  }, [selected, soles]);
+
   // O redirect de /consumo-base precisa abrir a aba que recebeu o conteúdo;
   // sem sincronizar a URL o usuário cairia no Cadastro e pareceria que perdeu a tela.
   useEffect(() => {
@@ -469,7 +481,7 @@ export default function SolesHub() {
                       <SolesCadastroTab key={selected.id} sole={selected} />
                     </TabsContent>
                     <TabsContent value="estoque" className="mt-4">
-                      <SolesEstoqueTab key={selected.id} sole={selected} />
+                      <SolesEstoqueTab key={selected.id} sole={selected} siblingProductIds={siblingProductIds} />
                     </TabsContent>
                     <TabsContent value="consumos" className="mt-4">
                       {consumptionSole && (

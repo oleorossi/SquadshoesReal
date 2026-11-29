@@ -328,27 +328,60 @@ export function useEnsureOrderStages() {
    } | null;
  }
  
-export function useStockMovements(opts?: { search?: string; productId?: string }) {
+export type StockMovementsPage = {
+  items: StockMovementWithProduct[];
+  total: number;
+};
+
+export function useStockMovements(opts?: {
+  search?: string;
+  productId?: string;
+  movementType?: string;
+  user?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+}) {
   const search = (opts?.search ?? '').trim();
   const productId = opts?.productId;
+  const movementType = opts?.movementType && opts.movementType !== 'all' ? opts.movementType : undefined;
+  const user = (opts?.user ?? '').trim();
+  const dateFrom = opts?.dateFrom || undefined;
+  const dateTo = opts?.dateTo || undefined;
+  const page = Math.max(1, opts?.page ?? 1);
+  const pageSize = Math.max(1, opts?.pageSize ?? 500);
   return useQuery({
-    queryKey: ['stock_movements', productId ?? 'all', search],
-    queryFn: async () => {
+    queryKey: ['stock_movements', productId ?? 'all', search, movementType ?? 'all', user, dateFrom ?? '', dateTo ?? '', page, pageSize],
+    queryFn: async (): Promise<StockMovementsPage> => {
       // FK stock_movements.product_id → products.id NÃO existe no DB, então
       // o embed `products(...)` retorna erro "Could not find a relationship".
       // Fazemos 2 queries: 1) movements, 2) products dos product_ids únicos,
       // e fazemos o merge no client.
       //
-      // Busca SERVER-SIDE (spec melhorias-busca-sistema R6): o histórico cresce
-      // sem teto e o limit(500) escondia movimentações antigas da busca local.
-      // Com termo, o banco filtra via search_norm (descrição/tipo/motivo/usuário)
-      // OU por movimentos dos produtos cujo nome/sku/cor casa o termo.
+      // Filtros e paginação SERVER-SIDE: tipo, período, responsável e a
+      // página vão pro banco. Antes o limit(500) + filtro local escondia
+      // movimentação antiga (já há mais de 500 linhas) e baixava 500 pra
+      // mostrar 10.
       let q = supabase
         .from('stock_movements')
-        .select('*')
+        .select('*', { count: 'exact' })
         .order('created_at', { ascending: false })
-        .limit(500);
+        .range((page - 1) * pageSize, page * pageSize - 1);
       if (productId) q = q.eq('product_id', productId) as typeof q;
+      if (movementType) q = q.eq('movement_type', movementType) as typeof q;
+      if (dateFrom) q = q.gte('created_at', new Date(dateFrom).toISOString()) as typeof q;
+      if (dateTo) {
+        const toDate = new Date(dateTo);
+        toDate.setHours(23, 59, 59, 999);
+        q = q.lte('created_at', toDate.toISOString()) as typeof q;
+      }
+      if (user) {
+        const safe = user.replace(/[,()]/g, ' ').trim();
+        if (safe) {
+          q = q.or(`user_email.ilike.%${safe}%,responsible.ilike.%${safe}%`) as typeof q;
+        }
+      }
       // Termo que normaliza pra vazio (só pontuação) ⇒ sem filtro — .or('')
       // viraria `or=()` = 400 no PostgREST (contrato do searchNormOrFilter).
       const norm = searchNormOrFilter(search);
@@ -363,7 +396,7 @@ export function useStockMovements(opts?: { search?: string; productId?: string }
         if (matchedIds.length > 0) orParts.push(`product_id.in.(${matchedIds.join(',')})`);
         q = q.or(orParts.join(',')) as typeof q;
       }
-      const { data, error } = await q;
+      const { data, error, count } = await q;
       if (error) throw error;
 
       const productIds = [...new Set((data || []).map((m: any) => m.product_id).filter(Boolean))];
@@ -376,7 +409,7 @@ export function useStockMovements(opts?: { search?: string; productId?: string }
         (prods || []).forEach((p: any) => productsMap.set(p.id, { name: p.name, sku: p.sku, unit: p.unit }));
       }
 
-      return (data || []).map((m: any) => ({
+      const items: StockMovementWithProduct[] = (data || []).map((m: any) => ({
         id: m.id,
         product_id: m.product_id,
         movement_type: m.movement_type,
@@ -393,6 +426,7 @@ export function useStockMovements(opts?: { search?: string; productId?: string }
         new_grade: m.new_grade && typeof m.new_grade === 'object' ? m.new_grade : null,
         products: productsMap.get(m.product_id) || null,
       }));
+      return { items, total: count ?? 0 };
     },
     staleTime: 2 * 60 * 1000,
     gcTime: 5 * 60 * 1000,

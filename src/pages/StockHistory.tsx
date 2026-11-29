@@ -6,8 +6,7 @@ import { Badge } from '@/components/ui/badge';
  import { useStockMovements, StockMovementWithProduct } from '@/hooks/useOrders';
 import { SelectableTable } from '@/components/ui/selectable-table';
 import { useTableSelection } from '@/hooks/useTableSelection';
-import { searchMatchesAllTerms } from '@/lib/searchUtils';
- import { useMemo, useState } from 'react';
+ import { useMemo, useState, useEffect } from 'react';
  import { Input } from '@/components/ui/input';
  import { Button } from '@/components/ui/button';
  import { Label } from '@/components/ui/label';
@@ -26,43 +25,27 @@ import { searchMatchesAllTerms } from '@/lib/searchUtils';
 
     // Busca SERVER-SIDE (spec R6): o termo vai pro banco via search_norm +
     // produtos que casam (nome/sku/cor) — acha movimentação além do limit local.
-    const { data: allMovements = [] as StockMovementWithProduct[], isLoading, isError, refetch } = useStockMovements({
+    useEffect(() => {
+      setCurrentPage(1);
+    }, [searchQuery, typeFilter, userFilter, dateRange.from, dateRange.to, filterProductId]);
+
+    const { data: pageData, isLoading, isError, refetch } = useStockMovements({
       search: searchQuery,
       productId: filterProductId,
+      movementType: typeFilter,
+      user: userFilter,
+      dateFrom: dateRange.from,
+      dateTo: dateRange.to,
+      page: currentPage,
+      pageSize: itemsPerPage,
     });
 
-    const movements = useMemo<StockMovementWithProduct[]>(() => {
-      let filtered = [...allMovements];
+    const paginatedMovements = pageData?.items ?? [];
+    const totalPages = Math.ceil((pageData?.total ?? 0) / itemsPerPage);
 
-      if (filterProductId) {
-        filtered = filtered.filter(mov => mov.product_id === filterProductId);
-      }
-
-      return filtered.filter((mov) => {
-        if (typeFilter !== 'all' && mov.movement_type !== typeFilter) return false;
-
-        if (userFilter) {
-          const matchesUser = searchMatchesAllTerms(userFilter, mov.user_email, mov.responsible);
-          if (!matchesUser) return false;
-        }
-
-        if (dateRange.from && new Date(mov.created_at) < new Date(dateRange.from)) return false;
-        if (dateRange.to) {
-          const toDate = new Date(dateRange.to);
-          toDate.setHours(23, 59, 59, 999);
-          if (new Date(mov.created_at) > toDate) return false;
-        }
-
-        return true;
-      });
-    }, [allMovements, filterProductId, typeFilter, userFilter, dateRange]);
- 
-   const paginatedMovements = useMemo<StockMovementWithProduct[]>(() => {
-     const start = (currentPage - 1) * itemsPerPage;
-     return movements.slice(start, start + itemsPerPage);
-   }, [movements, currentPage]);
- 
-   const totalPages = Math.ceil(movements.length / itemsPerPage);
+    useEffect(() => {
+      if (totalPages > 0 && currentPage > totalPages) setCurrentPage(totalPages);
+    }, [totalPages, currentPage]);
 
    const selection = useTableSelection<StockMovementWithProduct>({
      items: paginatedMovements,
