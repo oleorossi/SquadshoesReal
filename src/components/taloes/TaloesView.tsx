@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { MagnifyingGlass, Printer, Scissors } from '@phosphor-icons/react';
+import { Printer, Scissors } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
+import { SearchInput } from '@/components/ui/search-input';
 import { LancamentoTalao } from '@/components/taloes/LancamentoTalao';
 import {
   canonicalStage, codigoTalao, faltaTotal, parseCodigoTalao, pedidoCliente, resumoPorSetor, setorAtual,
@@ -60,17 +61,16 @@ export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy,
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-2">
-          <div className="relative flex-1 lg:w-80">
-            <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <input
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') bipar(); }}
-              placeholder="Bipar QR ou digitar talão (06203-T01)"
-              aria-label="Bipar ou digitar código do talão"
-              className="h-12 w-full rounded-md border border-border bg-background pl-9 pr-3 text-base lg:h-10 lg:text-sm"
-            />
-          </div>
+          <SearchInput
+            className="flex-1 lg:w-80"
+            inputClassName="h-12 text-base lg:h-10 lg:text-sm"
+            value={busca}
+            onChange={setBusca}
+            onKeyDown={(e) => { if (e.key === 'Enter') bipar(); }}
+            placeholder="Bipar QR ou digitar talão (06203-T01)"
+            aria-label="Bipar ou digitar código do talão"
+            hideHint
+          />
           <Button className="h-12 lg:h-10" onClick={bipar}>Abrir</Button>
         </div>
         <div className="flex flex-wrap gap-2">

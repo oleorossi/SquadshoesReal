@@ -20,6 +20,7 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
     expect(producao?.children.map((child) => child.path)).toEqual([
       '/motor',
       '/producao/kanban',
+      '/producao/taloes',
       '/producao/apontamento',
       '/terceirizados',
       '/producao/corte-lookahead',

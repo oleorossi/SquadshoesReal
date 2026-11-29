@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle, Printer, Truck } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
+import { SearchInput } from '@/components/ui/search-input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { codigoTalao, parseCodigoTalao, pedidoCliente } from '@/lib/taloes';
 import { rotuloItemOs, totaisOs, type OsTaloes, type ItemOsTalao } from '@/lib/taloesOs';
 import type { Talao, TalaoOp } from '@/lib/taloes';
@@ -68,17 +70,17 @@ export function RemessaOsTaloes({ ops, osList, prestadores, onEnviar, onReceber,
             Escolha os talões inteiros desta remessa. Sai uma Ordem de Serviço única (OS-xxxxx) com todos eles.
           </p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <label className="flex-1 text-xs text-muted-foreground">
-              Prestador
-              <select
-                aria-label="Prestador da OS"
-                value={prestador}
-                onChange={(e) => setPrestador(e.target.value)}
-                className="mt-1 h-12 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground lg:h-10"
-              >
-                {prestadores.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </label>
+            <div className="flex-1">
+              <div className="text-xs text-muted-foreground">Prestador</div>
+              <Select value={prestador} onValueChange={setPrestador}>
+                <SelectTrigger className="mt-1 h-12 lg:h-10" aria-label="Prestador da OS">
+                  <SelectValue placeholder="Escolher prestador" />
+                </SelectTrigger>
+                <SelectContent>
+                  {prestadores.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="self-end text-sm">
               <span className="font-mono font-bold">{sel.size}</span> talões · {paresSel.toLocaleString('pt-BR')} pares
             </div>
@@ -115,13 +117,15 @@ export function RemessaOsTaloes({ ops, osList, prestadores, onEnviar, onReceber,
             Confira talão a talão contra a OS: enviado, voltou, falta. O cabedal volta no mesmo QR.
           </p>
           <div className="mt-3 flex gap-2">
-            <input
+            <SearchInput
+              className="flex-1"
+              inputClassName="h-12 text-base lg:h-10 lg:text-sm"
               value={busca}
-              onChange={(e) => setBusca(e.target.value)}
+              onChange={setBusca}
               onKeyDown={(e) => { if (e.key === 'Enter') biparRetorno(); }}
               placeholder="Bipar o QR do talão que voltou"
               aria-label="Bipar o QR do talão que voltou"
-              className="h-12 flex-1 rounded-md border border-border bg-background px-3 text-base lg:h-10 lg:text-sm"
+              hideHint
             />
             <Button className="h-12 lg:h-10" onClick={biparRetorno}>Conferir</Button>
           </div>
