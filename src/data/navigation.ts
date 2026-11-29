@@ -103,10 +103,10 @@ export const navigationCatalog: NavigationResource[] = [
   // Materiais (ex-Estoque)
   { path: '/materiais', label: 'Materiais', group: 'Materiais', icon: Box, surfaces: ['hub', 'command'], preload: () => import('@/pages/MateriaisHub') },
   { path: '/estoque', label: 'Estoque', group: 'Materiais', icon: Package, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Index') },
-  { path: '/grupos', label: 'Grupos', group: 'Materiais', icon: FolderOpen, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Groups') },
-  { path: '/ajuste-estoque', label: 'Ajuste de estoque', group: 'Materiais', icon: Boxes, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/StockAdjustmentPage') },
-  { path: '/estoque/qualidade', label: 'Qualidade', group: 'Materiais', icon: ShieldCheck, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/EstoqueQualidade') },
-  { path: '/estoque/inventario', label: 'Inventário ABC', group: 'Materiais', icon: BarChart3, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/InventarioABC') },
+  { path: '/grupos', label: 'Grupos', group: 'Materiais', icon: FolderOpen, surfaces: ['command'], preload: () => import('@/pages/Groups') },
+  { path: '/ajuste-estoque', label: 'Ajuste de estoque', group: 'Materiais', icon: Boxes, surfaces: ['command'], preload: () => import('@/pages/StockAdjustmentPage') },
+  { path: '/estoque/qualidade', label: 'Qualidade', group: 'Materiais', icon: ShieldCheck, surfaces: ['command'], preload: () => import('@/pages/EstoqueQualidade') },
+  { path: '/estoque/inventario', label: 'Inventário ABC', group: 'Materiais', icon: BarChart3, surfaces: ['command'], preload: () => import('@/pages/InventarioABC') },
   { path: '/reservas-estoque', label: 'Reservas e Em Produção', group: 'Materiais', icon: Package, surfaces: ['command'], preload: () => import('@/pages/StockReservations') },
   { path: '/estoque?tab=conversion', label: 'Auditoria de Unidades', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/components/inventory/tabs/UnitConversionAuditTab') },
 
@@ -265,11 +265,10 @@ const hubsDeclarados: NavigationHub[] = [
     icon: Package,
     groups: ['Materiais'],
     children: [
+      // Fase 2 (29/11/2026): Estoque é UMA tela com 5 abas (Saldos, Movimentar,
+      // Contagem, Histórico, Relatórios). Grupos, Ajuste, Qualidade e
+      // Inventário ABC saíram do menu; seguem na busca (⌘K) e por link.
       resource('/estoque'),
-      resource('/grupos'),
-      resource('/ajuste-estoque'),
-      resource('/estoque/qualidade'),
-      resource('/estoque/inventario'),
     ],
   },
   {

@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { searchNormOrFilter } from '@/lib/searchUtils';
+import { categoryOrFilter, classifyStockMovement, type StockMovementCategory } from '@/lib/stockMovementCategory';
 import { warnPackagingDebit } from '@/lib/packagingDebitWarnings';
 
 /**
@@ -321,6 +322,8 @@ export function useEnsureOrderStages() {
    responsible: string | null;
    previous_grade: Record<string, unknown> | null;
    new_grade: Record<string, unknown> | null;
+   /** Categoria gravada ou, em movimento antigo, deduzida (mesma regra do banco). */
+   category: StockMovementCategory;
    products: {
      name: string;
      sku: string;
@@ -340,6 +343,8 @@ export function useStockMovements(opts?: {
   user?: string;
   dateFrom?: string;
   dateTo?: string;
+  /** Categoria (perda, amostra, inventário…) — inclui movimentos antigos sem categoria gravada. */
+  category?: StockMovementCategory | 'all';
   page?: number;
   pageSize?: number;
 }) {
@@ -349,10 +354,11 @@ export function useStockMovements(opts?: {
   const user = (opts?.user ?? '').trim();
   const dateFrom = opts?.dateFrom || undefined;
   const dateTo = opts?.dateTo || undefined;
+  const category = opts?.category && opts.category !== 'all' ? opts.category : undefined;
   const page = Math.max(1, opts?.page ?? 1);
   const pageSize = Math.max(1, opts?.pageSize ?? 500);
   return useQuery({
-    queryKey: ['stock_movements', productId ?? 'all', search, movementType ?? 'all', user, dateFrom ?? '', dateTo ?? '', page, pageSize],
+    queryKey: ['stock_movements', productId ?? 'all', search, movementType ?? 'all', user, dateFrom ?? '', dateTo ?? '', page, pageSize, category ?? 'all'],
     queryFn: async (): Promise<StockMovementsPage> => {
       // FK stock_movements.product_id → products.id NÃO existe no DB, então
       // o embed `products(...)` retorna erro "Could not find a relationship".
@@ -376,6 +382,7 @@ export function useStockMovements(opts?: {
         toDate.setHours(23, 59, 59, 999);
         q = q.lte('created_at', toDate.toISOString()) as typeof q;
       }
+      if (category) q = q.or(categoryOrFilter(category)) as typeof q;
       if (user) {
         const safe = user.replace(/[,()]/g, ' ').trim();
         if (safe) {
@@ -428,6 +435,11 @@ export function useStockMovements(opts?: {
           responsible: (m.responsible as string | null) || null,
           previous_grade: previousGrade && typeof previousGrade === 'object' ? previousGrade as Record<string, unknown> : null,
           new_grade: newGrade && typeof newGrade === 'object' ? newGrade as Record<string, unknown> : null,
+          category: classifyStockMovement({
+            movement_category: m.movement_category as string | null,
+            movement_reason: m.movement_reason as string | null,
+            description: m.description as string | null,
+          }),
           products: productsMap.get(String(m.product_id)) || null,
         };
       });

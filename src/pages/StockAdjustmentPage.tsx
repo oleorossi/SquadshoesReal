@@ -176,7 +176,7 @@ function loadStoredFilters() {
   }
 }
 
-export default function StockAdjustmentPage() {
+export default function StockAdjustmentPage({ embedded = false }: { embedded?: boolean } = {}) {
   const qc = useQueryClient();
   const perm = useCan('/ajuste-estoque');
   const stored = loadStoredFilters();
@@ -970,14 +970,17 @@ export default function StockAdjustmentPage() {
   // ── Render ─────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex flex-col h-[calc(100vh-80px)] page-enter">
+    <div className={cn('flex flex-col page-enter', embedded ? 'h-[calc(100vh-240px)] min-h-[520px]' : 'h-[calc(100vh-80px)]')}>
 
-      <EditorialPageHeader
-        sectionLabel="ESTOQUE · AJUSTES"
-        title="Ajuste de Estoque"
-        description="Edição rápida de quantidades em planilha, com motivo padronizado e trilha de auditoria."
-        className="shrink-0"
-      />
+      {/* Dentro de /estoque (aba Contagem) o cabeçalho é o da página-mãe. */}
+      {!embedded && (
+        <EditorialPageHeader
+          sectionLabel="ESTOQUE · AJUSTES"
+          title="Ajuste de Estoque"
+          description="Edição rápida de quantidades em planilha, com motivo padronizado e trilha de auditoria."
+          className="shrink-0"
+        />
+      )}
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-border shrink-0">
