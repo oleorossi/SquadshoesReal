@@ -35,7 +35,7 @@
  * mecanismos no cenário degradado (CDN servindo HTML velho).
  */
 
-import { tryReserveReload } from './recoveryReload';
+import { tryReserveReload, reloadFreshPage } from './recoveryReload';
 
 function isDynamicImportError(message: string): boolean {
   if (!message) return false;
@@ -55,7 +55,7 @@ function tryReload(reason: string): void {
     return;
   }
   console.warn(`[chunk-error] Recarregando por: ${reason}`);
-  window.location.reload();
+  reloadFreshPage();
 }
 
 export function installChunkErrorHandler(): void {

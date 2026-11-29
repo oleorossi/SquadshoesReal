@@ -74,8 +74,9 @@ export function hasRecoveryBudget(): boolean {
  * Tenta reservar UM reload de recuperação. Retorna `true` se autorizado (e já
  * contabiliza o gasto) ou `false` se estourou o orçamento OU está em cooldown.
  *
- * NÃO recarrega — quem chama faz `window.location.reload()`/`replace()` ao
- * receber `true`.
+ * NÃO recarrega — quem chama deve usar `reloadFreshPage()` ao receber `true`.
+ * Não use `window.location.reload()`: no Safari iOS isso reaproveita o HTML
+ * em memória e o chunk velho falha de novo.
  */
 export function tryReserveReload(): boolean {
   const now = Date.now();
@@ -94,4 +95,42 @@ export function tryReserveReload(): boolean {
 
   write({ count: state.count + 1, lastTs: now });
   return true;
+}
+
+
+/**
+ * Recarrega pedindo HTML fresco: limpa Cache Storage + desregistra SW e
+ * troca a URL com `?_r=timestamp` via `location.replace`.
+ *
+ * No Safari iOS, `location.reload()` costuma reusar o documento em memória
+ * (mesmo com Cache-Control: no-store no index.html). Depois de um deploy
+ * isso reproduz "Importing a module script failed" em loop até esgotar o
+ * orçamento e mostrar a tela de erro.
+ */
+export function reloadFreshPage(): void {
+  const go = (): void => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('_r', String(Date.now()));
+    window.location.replace(url.toString());
+  };
+
+  const clears: Promise<unknown>[] = [];
+  if ('caches' in window) {
+    clears.push(
+      caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))),
+    );
+  }
+  if ('serviceWorker' in navigator) {
+    clears.push(
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((reg) => reg.unregister()))),
+    );
+  }
+
+  if (clears.length === 0) {
+    go();
+    return;
+  }
+  Promise.all(clears).catch(() => {}).then(go);
 }

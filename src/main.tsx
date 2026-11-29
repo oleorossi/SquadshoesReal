@@ -6,7 +6,7 @@ import { GlobalErrorBoundary } from "./components/GlobalErrorBoundary";
  import "./styles-paper.css";
 import { installWhiteLabelGuard } from "./lib/whiteLabelGuard";
 import { installChunkErrorHandler } from "./lib/chunkErrorHandler";
-import { tryReserveReload } from "./lib/recoveryReload";
+import { tryReserveReload, reloadFreshPage } from "./lib/recoveryReload";
 import { clearStalePwaArtifacts } from "./utils/pwa-utils";
 
 // White-label runtime guard: remove badges/branding injetados via script
@@ -20,13 +20,13 @@ installWhiteLabelGuard();
 // quebrado). Ver src/lib/chunkErrorHandler.ts pra detalhes.
 installChunkErrorHandler();
 
-// SW de cache desligado. O vite-plugin-pwa roda em modo `selfDestroying` e o
-// /squad-vendas-sw.js gerado se desregistra + limpa caches no activate (ver
-// vite.config.ts). Este unregister-all é cinto-e-suspensório: mata QUALQUER SW
-// remanescente em todo load — inclusive o /sw.js legado (também self-destruct)
-// e o squad-vendas-sw.js entre uma visita e outra. NÃO é "nenhum SW registrado":
-// o registerSW.js (injectRegister) re-registra o destruidor a cada load; ele só
-// não persiste nem controla a aba (o template não chama clients.claim()).
+// SW de cache desligado. O vite-plugin-pwa está com `selfDestroying: true` e
+// `injectRegister: false`: a página NÃO re-registra o destruidor a cada load
+// (no iOS esse re-registro + client.navigate interrompia import() de rotas
+// lazy com "Importing a module script failed"). Quem ainda tem um SW antigo
+// (precache ou destruidor) continua com a registration ativa — o browser
+// busca o script no mesmo URL, recebe o destruidor e ele se apaga sozinho.
+// Este unregister-all é cinto-e-suspensório no load atual.
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((regs) => {
     regs.forEach((reg) => reg.unregister());
@@ -59,7 +59,7 @@ if (import.meta.env.DEV) {
 window.addEventListener("vite:preloadError", (e) => {
   if (tryReserveReload()) {
     e.preventDefault();
-    window.location.reload();
+    reloadFreshPage();
   }
 });
 
