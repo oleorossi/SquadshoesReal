@@ -3,6 +3,8 @@
  * por talão de grades musicais inteiras. Espelha `talao_split_grade` do banco
  * para a prévia e para os contadores do que falta.
  */
+import { resolveReferenceImageUrl } from '@/lib/referenceImage';
+
 export type Grade = Record<string, number>;
 
 export interface TalaoStage {
@@ -53,9 +55,20 @@ export interface TalaoOp {
   wait_reason: string | null;
   stages: TalaoStage[];
   lots: Talao[];
+  /** Foto da sandália (ref/cor da ficha técnica). Ausente = aviso na ficha. */
+  photo?: TalaoPhoto | null;
+}
+
+export type TalaoPhotoMatch = 'exact' | 'fallback' | 'missing';
+
+export interface TalaoPhoto {
+  url: string | null;
+  match: TalaoPhotoMatch;
+  source: 'color' | 'ref' | null;
 }
 
 export const TALAO_PADRAO = 120;
+
 
 /** Ordem do fluxo (setores reais do cadastro). */
 export const FLUXO_SETORES = [
@@ -210,6 +223,61 @@ export function codigoTalao(op: string, n: number): string {
 
 export function qrTalao(op: string, n: number): string {
   return `SQ:TALAO:${op}:T${String(n).padStart(2, '0')}`;
+}
+
+
+export function codigoTicket(op: string, n: number, setorIndex: number): string {
+  return `${codigoTalao(op, n)}-${String(setorIndex).padStart(2, '0')}`;
+}
+
+export function qrTicket(op: string, n: number, setorIndex: number): string {
+  return `${qrTalao(op, n)}:S${String(setorIndex).padStart(2, '0')}`;
+}
+
+/** Resolve a foto da sandália: cor exata, senão foto da ref, senão vazio. */
+export function resolveTalaoPhoto(input: {
+  colorUrl?: string | null;
+  sheetImages?: unknown;
+  sheetImageUrl?: string | null;
+}): TalaoPhoto {
+  const color = (input.colorUrl ?? '').trim();
+  if (color) return { url: color, match: 'exact', source: 'color' };
+  const sheet = resolveReferenceImageUrl({ images: input.sheetImages, image_url: input.sheetImageUrl });
+  if (sheet) return { url: sheet, match: 'fallback', source: 'ref' };
+  return { url: null, match: 'missing', source: null };
+}
+
+export function fotoTalao(op: Pick<TalaoOp, 'photo'>): TalaoPhoto {
+  return op.photo ?? { url: null, match: 'missing', source: null };
+}
+
+export interface FotoFaltando {
+  ref: string;
+  color: string;
+  pv: string;
+  op: string;
+  motivo: 'sem_foto_da_cor' | 'sem_foto';
+}
+
+/** Refs/cores sem foto específica (ou sem foto nenhuma) — para aviso e relatório. */
+export function fotosFaltando(ops: TalaoOp[]): FotoFaltando[] {
+  const out: FotoFaltando[] = [];
+  const seen = new Set<string>();
+  for (const op of ops) {
+    const photo = fotoTalao(op);
+    if (photo.match === 'exact') continue;
+    const key = `${op.ref ?? '—'}|${(op.color ?? '—').toUpperCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      ref: op.ref ?? '—',
+      color: op.color ?? '—',
+      pv: op.pv,
+      op: op.op,
+      motivo: photo.match === 'missing' ? 'sem_foto' : 'sem_foto_da_cor',
+    });
+  }
+  return out;
 }
 
 /** OC do cliente no PV; null se o campo estiver vazio. */

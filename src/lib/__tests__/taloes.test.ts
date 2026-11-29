@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  codigoTalao, faltaTalao, parseCodigoTalao, pedidoCliente, resumoPorSetor, rotuloOpPvPedido,
+  codigoTalao, codigoTicket, faltaTalao, fotosFaltando, parseCodigoTalao, pedidoCliente,
+  qrTicket, resolveTalaoPhoto, resumoPorSetor, rotuloOpPvPedido,
   simularTaloes, splitGradeIntoTaloes, validarLancamento, type Talao, type TalaoOp,
 } from '@/lib/taloes';
 
@@ -107,5 +108,37 @@ describe('OS de remessa e casamento na Montagem', () => {
     const ja = new Set(osList[0].itens.map((i) => i.lotId));
     const v = validarEnvioTaloes([osList[0].itens[0].lotId], ja);
     expect(v.ok).toBe(false);
+  });
+});
+
+describe('foto da sandália e ticket destacável', () => {
+  it('resolve foto da cor, da ref e ausência', () => {
+    expect(resolveTalaoPhoto({ colorUrl: 'https://cdn/cor.png', sheetImageUrl: 'https://cdn/ref.png' }))
+      .toEqual({ url: 'https://cdn/cor.png', match: 'exact', source: 'color' });
+    expect(resolveTalaoPhoto({ sheetImages: ['https://cdn/ref.png'] }))
+      .toEqual({ url: 'https://cdn/ref.png', match: 'fallback', source: 'ref' });
+    expect(resolveTalaoPhoto({})).toEqual({ url: null, match: 'missing', source: null });
+  });
+  it('código e QR do ticket por setor', () => {
+    expect(codigoTicket('OP-2026-06203', 1, 9)).toBe('06203-T01-09');
+    expect(qrTicket('OP-2026-06203', 1, 9)).toBe('SQ:TALAO:OP-2026-06203:T01:S09');
+  });
+  it('lista ref/cor sem foto específica e sem foto nenhuma', () => {
+    const base = {
+      order_id: 'o', op: 'OP-2026-06203', pv: 'PV-00255', pedido_cliente: '306187', client: null,
+      quantity: 120, grade: { '34': 120 }, status: 'Em Produção', billing_week: null, deadline: null,
+      motor_position: 1, wait_reason: null, stages: [], lots: [],
+    };
+    const falta = fotosFaltando([
+      { ...base, ref: 'SP143', color: 'OFF WHITE', photo: { url: 'https://cdn/r.png', match: 'fallback', source: 'ref' } },
+      { ...base, order_id: 'o2', op: 'OP-2026-06202', ref: 'SP143', color: 'NATURAL', photo: { url: 'https://cdn/r.png', match: 'fallback', source: 'ref' } },
+      { ...base, order_id: 'o3', op: 'OP-X', pv: 'PV-X', ref: 'ZZ', color: 'PRETO', photo: { url: null, match: 'missing', source: null } },
+      { ...base, order_id: 'o4', op: 'OP-Y', pv: 'PV-Y', ref: 'OK', color: 'PRETO', photo: { url: 'https://cdn/c.png', match: 'exact', source: 'color' } },
+    ]);
+    expect(falta).toEqual([
+      { ref: 'SP143', color: 'OFF WHITE', pv: 'PV-00255', op: 'OP-2026-06203', motivo: 'sem_foto_da_cor' },
+      { ref: 'SP143', color: 'NATURAL', pv: 'PV-00255', op: 'OP-2026-06202', motivo: 'sem_foto_da_cor' },
+      { ref: 'ZZ', color: 'PRETO', pv: 'PV-X', op: 'OP-X', motivo: 'sem_foto' },
+    ]);
   });
 });

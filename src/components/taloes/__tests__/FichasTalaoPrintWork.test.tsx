@@ -1,0 +1,26 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { FichasTalaoPrint } from '@/components/taloes/FichasTalaoPrintWork';
+import { opsPrevia } from '@/lib/taloesPrevia';
+import { type TalaoOp } from '@/lib/taloes';
+
+describe('FichasTalaoPrint — opção B com foto', () => {
+  it('imprime a foto da sandália, o ped. cliente e o QR do ticket', () => {
+    const op = opsPrevia().find((o) => o.op === 'OP-2026-06203')!;
+    const { container } = render(<FichasTalaoPrint op={op} somenteTalao={1} />);
+    expect(screen.getByText('06203-T01')).toBeTruthy();
+    expect(screen.getByText(/Ped\. cliente 306187/)).toBeTruthy();
+    expect(screen.getByAltText(/SP143 OFF WHITE/)).toHaveAttribute('src', expect.stringContaining('1791732464731-rm6lh2n0pvn.png'));
+    expect(container.querySelector('[data-foto-talao="fallback"]')).toBeTruthy();
+    expect(screen.getByText('06203-T01-09')).toBeTruthy();
+    expect(screen.getByText(/09 · Montagem/)).toBeTruthy();
+  });
+
+  it('mostra aviso visível quando a ref/cor não tem foto', () => {
+    const base = opsPrevia().find((o) => o.op === 'OP-2026-06203')!;
+    const sem: TalaoOp = { ...base, photo: { url: null, match: 'missing', source: null }, lots: base.lots.slice(0, 1) };
+    render(<FichasTalaoPrint op={sem} somenteTalao={1} />);
+    expect(screen.getByText('SEM FOTO')).toBeTruthy();
+    expect(document.querySelector('[data-foto-talao="missing"]')).toBeTruthy();
+  });
+});
