@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useSaleOrderDisplayStatus } from '@/hooks/useSaleOrderDisplayStatus';
 import {
   Warning as AlertTriangle, Info, XCircle, CaretRight, CaretDown,
   ArrowCounterClockwise as RotateCcw, CircleNotch as Loader2, CheckCircle,
@@ -39,6 +40,11 @@ type Filtro = 'critico' | 'todos';
 
 export default function PendenciasView() {
   const { data: grupos = [], isLoading } = useSaleOrderPendencias();
+  const statusRows = useMemo(
+    () => grupos.map(g => ({ id: g.sale_order_id, status: g.pv_status })),
+    [grupos],
+  );
+  const displayStatus = useSaleOrderDisplayStatus(statusRows);
   const { data: cadastro = [] } = useCadastroPendencias();
   const retry = useRetryItemPromotion();
   // Requisito 16: abre mostrando só o crítico; o resto fica atrás de filtro, com
@@ -122,6 +128,7 @@ export default function PendenciasView() {
             <GrupoPv
               key={g.sale_order_id}
               grupo={g}
+              pvStatusLabel={displayStatus(g.sale_order_id, g.pv_status)}
               aberto={abertos.has(g.sale_order_id)}
               onAlternar={() => alternar(g.sale_order_id)}
               onRetentar={(itemId) => retry.mutate(itemId)}
@@ -162,8 +169,9 @@ export default function PendenciasView() {
   );
 }
 
-function GrupoPv({ grupo, aberto, onAlternar, onRetentar, retentandoId }: {
+function GrupoPv({ grupo, pvStatusLabel, aberto, onAlternar, onRetentar, retentandoId }: {
   grupo: PendenciasPorPv;
+  pvStatusLabel?: string;
   aberto: boolean;
   onAlternar: () => void;
   onRetentar: (itemId: string) => void;
@@ -187,7 +195,7 @@ function GrupoPv({ grupo, aberto, onAlternar, onRetentar, retentandoId }: {
           {meta.rotulo}
         </Badge>
         <span className="font-mono font-semibold text-sm text-foreground">{grupo.order_number}</span>
-        <span className="text-xs text-muted-foreground truncate">{grupo.pv_status}</span>
+        <span className="text-xs text-muted-foreground truncate">{pvStatusLabel ?? grupo.pv_status}</span>
         <span className="ml-auto flex items-center gap-3 text-xs text-muted-foreground shrink-0">
           {grupo.criticos > 0 && (
             <span className="font-mono tabular-nums text-red-600">{grupo.criticos} crítico(s)</span>

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useCallback, useState, useMemo } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +16,8 @@ import { useSaleOrderAllItems } from '@/hooks/useSaleOrders';
 import { fetchMinBillingDates, isBeforeMinDate } from '@/lib/minBillingDate';
 import { updateSaleOrderBillingViaCommand } from '@/lib/saleOrderHeaderCommand';
 import { MinBillingDateConfirmDialog } from './MinBillingDateConfirmDialog';
+import { AGUARDANDO_CABEDAL, saleOrderDisplayStatus } from '@/lib/saleOrderCabedalHold';
+import type { AtelierProductionHoldLine } from '@/lib/atelierProductionHold';
 
 type SaleOrder = any;
 
@@ -23,12 +25,15 @@ interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   orders: SaleOrder[];
+  /** Bloqueios do Ateliê por PV — mostra "Aguardando Cabedal" no lugar de Aprovado. */
+  atelierHoldsById?: ReadonlyMap<string, AtelierProductionHoldLine[]>;
 }
 
 const formatCurrency = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
 const STATUS_COLORS: Record<string, string> = {
+  [AGUARDANDO_CABEDAL]: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30',
   'Pendente': 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
   'Aprovado': 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
   'Em Produção': 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30',
@@ -71,7 +76,11 @@ function buildWeekOptions(deliveryMonth: string) {
   return weeks;
 }
 
-export default function SaleOrdersOverviewDialog({ open, onOpenChange, orders }: Props) {
+export default function SaleOrdersOverviewDialog({ open, onOpenChange, orders, atelierHoldsById }: Props) {
+  const shownStatus = useCallback(
+    (o: SaleOrder) => saleOrderDisplayStatus(o.status, atelierHoldsById?.get(o.id)) || '—',
+    [atelierHoldsById],
+  );
   const qc = useQueryClient();
   const [bulkMonth, setBulkMonth] = useState<string>('');
   const [bulkWeek, setBulkWeek] = useState<string>('');
@@ -116,7 +125,7 @@ export default function SaleOrdersOverviewDialog({ open, onOpenChange, orders }:
     let withoutWeek = 0;
 
     for (const o of orders) {
-      byStatus.set(o.status || '—', (byStatus.get(o.status || '—') || 0) + 1);
+      byStatus.set(shownStatus(o), (byStatus.get(shownStatus(o)) || 0) + 1);
       const c = byClient.get(o.client_name || '—') || { count: 0, value: 0, pairs: 0 };
       c.count++; c.value += Number(o.total || 0); c.pairs += (pairsById.get(o.id) || 0);
       byClient.set(o.client_name || '—', c);
@@ -134,7 +143,7 @@ export default function SaleOrdersOverviewDialog({ open, onOpenChange, orders }:
       }
     }
     return { totalValue, totalPairs, byStatus, byClient, byRep, byWeek, withoutWeek };
-  }, [orders, pairsById]);
+  }, [orders, pairsById, shownStatus]);
 
   const handleApplyBulkSchedule = async () => {
     if (!bulkMonth && !bulkWeek && !bulkDeadline) {
@@ -443,8 +452,8 @@ export default function SaleOrdersOverviewDialog({ open, onOpenChange, orders }:
                           <TableCell className="font-mono text-xs">{o.order_number}</TableCell>
                           <TableCell className="text-sm max-w-[200px] truncate">{o.client_name}</TableCell>
                           <TableCell>
-                            <Badge variant="outline" className={`text-xs ${STATUS_COLORS[o.status] || ''}`}>
-                              {o.status}
+                            <Badge variant="outline" className={`text-xs ${STATUS_COLORS[shownStatus(o)] || ''}`}>
+                              {shownStatus(o)}
                             </Badge>
                           </TableCell>
                           <TableCell className="text-xs font-mono">

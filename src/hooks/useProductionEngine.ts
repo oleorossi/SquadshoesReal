@@ -102,6 +102,8 @@ export interface QueueDetailRow {
   is_ahead_of_schedule?: boolean | null;
   /** Item do PV desta OP (orders.sale_order_item_id) — jobs do Ateliê são por item. */
   sale_order_item_id?: string | null;
+  /** Status gravado do PV (Aprovado na fase derivada "Aguardando Cabedal"). */
+  sale_order_status?: string | null;
 }
 
 export interface OverloadRow {
@@ -340,6 +342,7 @@ export function useProductionQueueDetail() {
           ...r,
           is_ahead_of_schedule: aheadById.get(r.order_id) ?? false,
           sale_order_item_id: itemById.get(r.order_id) ?? null,
+          sale_order_status: r.sale_order_id ? saleOrderStatus.get(r.sale_order_id)?.status ?? null : null,
         }));
     },
   });

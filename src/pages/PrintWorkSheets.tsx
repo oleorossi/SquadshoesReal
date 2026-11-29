@@ -19,7 +19,7 @@ import { printOperatorFichasFromRows } from '@/lib/printOperatorFichas';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { SALE_ORDER_STATUS } from '@/lib/saleOrderStateMachine';
-import { pvStatusHiddenFromOperatorPrint } from '@/lib/saleOrderCabedalHold';
+import { AGUARDANDO_CABEDAL, pvStatusHiddenFromOperatorPrint } from '@/lib/saleOrderCabedalHold';
 import { filterOperationalOperatorOrders } from '@/lib/operatorPrintEligibility';
 import { useMarqueeSelection } from '@/hooks/useMarqueeSelection';
 import { MarqueeOverlay } from '@/components/ui/bulk-actions-bar';
@@ -44,6 +44,8 @@ interface OrderRow {
   sale_order_id: string | null;
   sale_order_item_id?: string | null;
   cabedal_preproduction_at?: string | null;
+  /** PV na fase derivada "Aguardando Cabedal" (cabedal complexo ainda fora). */
+  awaiting_cabedal?: boolean;
   sale_orders?: { order_number: string; client_name: string; delivery_deadline: string | null; status: string } | null;
   technical_sheets?: { name: string; code: string | null } | null;
   /** Sequência de tiras do item de PV (ordem TIRA 1, TIRA 2, ...) + variante
@@ -170,6 +172,8 @@ export default function PrintWorkSheets() {
           .map(r => r.sale_order_id as string),
       )];
       const awaiting = new Set<string>();
+      /** Só a RPC: é o que a tela de PV mostra como "Aguardando Cabedal". */
+      const awaitingPhase = new Set<string>();
       if (aprovadoIds.length > 0) {
         try {
           const { data: holds, error: holdsError } = await supabase.rpc(
@@ -178,7 +182,10 @@ export default function PrintWorkSheets() {
           );
           if (!holdsError && Array.isArray(holds)) {
             for (const h of holds as Array<{ sale_order_id?: string | null; blocks?: boolean | null }>) {
-              if (h?.sale_order_id && h.blocks !== false) awaiting.add(h.sale_order_id);
+              if (h?.sale_order_id && h.blocks !== false) {
+                awaiting.add(h.sale_order_id);
+                awaitingPhase.add(h.sale_order_id);
+              }
             }
           }
         } catch {
@@ -188,13 +195,18 @@ export default function PrintWorkSheets() {
           if (r.sale_order_id && r.cabedal_preproduction_at) awaiting.add(r.sale_order_id);
         }
       }
-      return operational.filter(
-        r => !pvStatusHiddenFromOperatorPrint(
-          r.sale_orders?.status,
-          HIDDEN_PV_STATUSES,
-          !!r.sale_order_id && awaiting.has(r.sale_order_id),
-        ),
-      );
+      return operational
+        .filter(
+          r => !pvStatusHiddenFromOperatorPrint(
+            r.sale_orders?.status,
+            HIDDEN_PV_STATUSES,
+            !!r.sale_order_id && awaiting.has(r.sale_order_id),
+          ),
+        )
+        .map(r => ({
+          ...r,
+          awaiting_cabedal: !!r.sale_order_id && awaitingPhase.has(r.sale_order_id),
+        }));
     },
   });
 
@@ -737,6 +749,11 @@ export default function PrintWorkSheets() {
                         </td>
                         <td className="p-2">
                           <Badge variant="outline" className="text-[10px]">{r.status}</Badge>
+                          {r.awaiting_cabedal && (
+                            <Badge variant="outline" className="text-[10px] border-orange-500/30 bg-orange-500/15 text-orange-700 dark:text-orange-300">
+                              {AGUARDANDO_CABEDAL}
+                            </Badge>
+                          )}
                         </td>
                       </tr>
                     );
@@ -792,6 +809,11 @@ export default function PrintWorkSheets() {
                         </p>
                         <div className="mt-3 flex flex-wrap items-center gap-1.5">
                           <Badge variant="outline" className="text-[10px]">{r.status}</Badge>
+                          {r.awaiting_cabedal && (
+                            <Badge variant="outline" className="text-[10px] border-orange-500/30 bg-orange-500/15 text-orange-700 dark:text-orange-300">
+                              {AGUARDANDO_CABEDAL}
+                            </Badge>
+                          )}
                           {lots && lots.length > 1 && <Badge variant="outline" className="text-[10px]">{lots.length} lotes</Badge>}
                           {inf && <Badge variant="outline" className="gap-1 text-[10px]"><Baby className="h-3 w-3" weight="fill" /> Infantil</Badge>}
                           {ad && <Badge variant="outline" className="text-[10px]">Adulto</Badge>}

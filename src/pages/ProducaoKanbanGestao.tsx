@@ -45,6 +45,8 @@ import {
   type KanbanSortMode,
 } from '@/components/production/kanban/kanbanSort';
 import { buildPointingPlan } from '@/components/production/kanban/pointingPlan';
+import { useSaleOrderDisplayStatus } from '@/hooks/useSaleOrderDisplayStatus';
+import { AGUARDANDO_CABEDAL } from '@/lib/saleOrderCabedalHold';
 import {
   atelierCapForOwner,
   atelierRawForCard,
@@ -194,6 +196,13 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
     if (!raw || !raw.includes('|')) return null;
     return raw.split('|')[1] ?? null;
   }, [atelierJobMap]);
+
+  // Fase derivada "Aguardando Cabedal" do PV (mesma fonte da tela de pedidos).
+  const pvStatusRows = useMemo(
+    () => queue.map(q => ({ id: q.sale_order_id, status: q.sale_order_status })),
+    [queue],
+  );
+  const pvDisplayStatus = useSaleOrderDisplayStatus(pvStatusRows);
 
   /** Mesma trava/saldo do Ateliê no arrasto, no detalhe e no lote. */
   const atelierPlanOptionsForCard = useCallback((card: KanbanCardData) => ({
@@ -2021,6 +2030,9 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
                         landed={landedId === card.q.order_id}
                         materialGateDate={gateMap?.get(card.q.order_id)?.ready_date ?? null}
                         materialGateReason={gateMap?.get(card.q.order_id)?.reason ?? null}
+                        awaitingCabedal={
+                          pvDisplayStatus(card.q.sale_order_id, card.q.sale_order_status) === AGUARDANDO_CABEDAL
+                        }
                         atelierBadge={(() => {
                           const progress = atelierProgressForCard(card);
                           const base = atelierKanbanBadgeLabel(atelierStatusForCard(card));

@@ -21,6 +21,7 @@ import { Panel } from '@/components/ui/panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Stack as Boxes, X } from '@phosphor-icons/react';
+import { useSaleOrderDisplayStatus } from '@/hooks/useSaleOrderDisplayStatus';
 import {
   useSoleStockMatrix,
   useSoleStockOrders,
@@ -68,6 +69,11 @@ export default function SoleStockMatrix({ productId, fallbackSizeKeys, actions }
     () => groupSoleStockOrders(ordersQ.data ?? []),
     [ordersQ.data],
   );
+  const pvStatusRows = useMemo(
+    () => pedidos.map(p => ({ id: p.saleOrderId, status: p.pvStatus })),
+    [pedidos],
+  );
+  const displayPvStatus = useSaleOrderDisplayStatus(pvStatusRows);
 
   const totais = useMemo(() => {
     const t = {
@@ -266,7 +272,7 @@ export default function SoleStockMatrix({ productId, fallbackSizeKeys, actions }
                       <span className="block font-mono text-[13px] font-medium text-foreground">{p.orderNumber}</span>
                       <span className="block text-[11.5px] text-muted-foreground">{p.clientName}</span>
                       <span className="block font-mono text-[11px] text-muted-foreground">
-                        {p.pvStatus}
+                        {displayPvStatus(p.saleOrderId, p.pvStatus)}
                         {p.billingMonday && ` · sem. ${fmtData(p.billingMonday)}`}
                       </span>
                     </th>

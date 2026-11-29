@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { AGUARDANDO_CABEDAL } from '@/lib/saleOrderCabedalHold';
 import {
   CheckSquare, Square, Warning as AlertTriangle, CalendarBlank, Package, Timer,
   CheckCircle as CheckCircle2, Circle,
@@ -45,6 +46,8 @@ interface Props {
   showPalmilhaChecks?: boolean;
   /** Badge Ateliê (debitar / no prestador / recebido). */
   atelierBadge?: string | null;
+  /** PV na fase "Aguardando Cabedal" (cabedal complexo ainda no Ateliê). */
+  awaitingCabedal?: boolean;
   /** OP adiantada pela Fila de Corte (`orders.is_ahead_of_schedule`). */
   earlyReleaseBadge?: boolean;
   /**
@@ -84,6 +87,7 @@ export function KanbanOpCard({
   materialGateDate = null, materialGateReason = null, onHoverOrder,
   showPalmilhaChecks = false,
   atelierBadge = null,
+  awaitingCabedal = false,
   earlyReleaseBadge = false,
   materialStatus = null,
   materialStatusTitle = null,
@@ -203,6 +207,15 @@ export function KanbanOpCard({
                   title="OP liberada pela Fila de Corte (adiantada)"
                 >
                   Adiantada
+                </Badge>
+              )}
+              {awaitingCabedal && (
+                <Badge
+                  variant="outline"
+                  className="text-[10px] lg:text-[9px] bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30 shrink-0"
+                  title="PV aguardando o cabedal do Ateliê: palmilha, fibra e corte podem andar"
+                >
+                  {AGUARDANDO_CABEDAL}
                 </Badge>
               )}
               {atelierBadge && (
