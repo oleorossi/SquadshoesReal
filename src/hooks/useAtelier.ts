@@ -256,7 +256,7 @@ export interface AtelierLotRow {
   }[];
 }
 
-/** Lotes do Ateliê (fila + aba da ficha). Refresh de kit_gate quando o estoque entra. */
+/** Lotes do Ateliê (fila + aba da ficha). O gate do kit vem calculado na hora (a RPC só lê — DES-30). */
 export function useAtelierLots() {
   return useQuery({
     queryKey: atelierKeys.lots(),

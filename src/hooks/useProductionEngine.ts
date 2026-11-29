@@ -275,75 +275,163 @@ export function useOpSchedule(orderId: string | null) {
   });
 }
 
+// ── Central em 1 ida (DES-30) ────────────────────────────────────────────────
+// Antes a Central abria em 3 ondas: a view da fila; depois adiantamento + status
+// do PV; depois etapas + gate de material. `get_production_board` devolve tudo
+// numa ida só (SECURITY INVOKER = mesma RLS). A fila sai daqui e as etapas e o
+// gate entram prontos no cache das chaves que `useAllOrderStages` e
+// `useOrdersMaterialGate` usam, então essas duas não saem para a rede na carga.
+// Se a RPC falhar (ex.: migration ainda não aplicada), cai no caminho antigo.
+
+export interface BoardOrderRow {
+  id: string;
+  is_ahead_of_schedule: boolean | null;
+  sale_order_item_id: string | null;
+  material_ready_date?: string | null;
+  material_gate_reason?: string | null;
+}
+export interface BoardSaleOrderRow { id: string; status: string | null; deleted_at: string | null }
+export interface ProductionBoardPayload {
+  queue: QueueDetailRow[];
+  orders: BoardOrderRow[];
+  sale_orders: BoardSaleOrderRow[];
+  stages: Array<{ order_id: string } & Record<string, unknown>>;
+}
+
+/** Junta a view com o adiantamento da OP e o status do PV (mesma regra de sempre). */
+export function mergeQueueDetail(
+  rows: QueueDetailRow[],
+  orders: Array<Pick<BoardOrderRow, 'id' | 'is_ahead_of_schedule' | 'sale_order_item_id'>>,
+  saleOrders: BoardSaleOrderRow[],
+): QueueDetailRow[] {
+  const aheadById = new Map<string, boolean>();
+  const itemById = new Map<string, string | null>();
+  for (const row of orders) {
+    aheadById.set(row.id, !!row.is_ahead_of_schedule);
+    itemById.set(row.id, row.sale_order_item_id ?? null);
+  }
+  const saleOrderStatus = new Map<string, { status: string | null; deletedAt: string | null }>();
+  for (const row of saleOrders) {
+    saleOrderStatus.set(row.id, { status: row.status, deletedAt: row.deleted_at });
+  }
+  return rows
+    .filter((r) => queueRowVisibleOperationally({
+      orderStatus: r.order_status,
+      saleOrderStatus: r.sale_order_id ? saleOrderStatus.get(r.sale_order_id)?.status : null,
+      saleOrderDeletedAt: r.sale_order_id ? saleOrderStatus.get(r.sale_order_id)?.deletedAt : null,
+    }))
+    .map((r) => ({
+      ...r,
+      is_ahead_of_schedule: aheadById.get(r.order_id) ?? false,
+      sale_order_item_id: itemById.get(r.order_id) ?? null,
+      sale_order_status: r.sale_order_id ? saleOrderStatus.get(r.sale_order_id)?.status ?? null : null,
+    }));
+}
+
+/** Chaves de cache EXATAMENTE como `useAllOrderStages` / `useOrdersMaterialGate` montam. */
+export function boardCacheKeys(orderIds: string[]) {
+  const stagesKey = ['order_stages', [...orderIds].sort().join(',')] as const;
+  const gateIds = Array.from(new Set(orderIds.filter(Boolean))).sort();
+  const gateKey = ['orders-material-gate', gateIds.join(',')] as const;
+  return { stagesKey, gateKey, gateIds };
+}
+
+/** Semeia etapas e gate a partir do payload da RPC (só das OPs que ficaram na fila). */
+export function seedBoardCaches(qc: QueryClient, visible: QueueDetailRow[], board: ProductionBoardPayload) {
+  const orderIds = visible.map((q) => q.order_id);
+  if (orderIds.length === 0) return;
+  const { stagesKey, gateKey, gateIds } = boardCacheKeys(orderIds);
+  const wanted = new Set(orderIds);
+  qc.setQueryData(stagesKey, (board.stages || []).filter((s) => wanted.has(s.order_id)));
+  const gate = new Map<string, { ready_date: string | null; reason: string | null }>();
+  const gateSet = new Set(gateIds);
+  for (const o of board.orders || []) {
+    if (!gateSet.has(o.id)) continue;
+    if (o.material_ready_date == null && o.material_gate_reason == null) continue;
+    gate.set(o.id, { ready_date: o.material_ready_date ?? null, reason: o.material_gate_reason ?? null });
+  }
+  qc.setQueryData(gateKey, gate);
+}
+
+let boardRpcMissing = false;
+
+async function fetchProductionBoard(): Promise<ProductionBoardPayload | null> {
+  if (boardRpcMissing) return null;
+  try {
+    const { data, error } = await supabase.rpc('get_production_board' as never);
+    if (error) {
+      // Função inexistente no schema (migration não aplicada): não insiste.
+      if ((error as { code?: string }).code === 'PGRST202') boardRpcMissing = true;
+      return null;
+    }
+    const board = data as unknown as ProductionBoardPayload | null;
+    if (!board || !Array.isArray(board.queue)) return null;
+    return board;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchQueueDetailLegacy(): Promise<QueueDetailRow[]> {
+  const { data, error } = await supabase
+    .from('v_production_queue_detail')
+    .select('*')
+    .order('queue_position');
+  if (error) throw error;
+  const rows = (data || []) as QueueDetailRow[];
+  const orderIds = rows.map((r) => r.order_id).filter(Boolean);
+  if (orderIds.length === 0) return rows;
+
+  // PERF (25/11/2026): as duas leituras de apoio (adiantamento da OP e
+  // status do PV) são independentes e saem juntas, em paralelo.
+  const CHUNK = 200;
+  const chunked = (ids: string[]): string[][] => {
+    const out: string[][] = [];
+    for (let i = 0; i < ids.length; i += CHUNK) out.push(ids.slice(i, i + CHUNK));
+    return out;
+  };
+  const saleOrderIds = [...new Set(rows.map((r) => r.sale_order_id).filter(Boolean))] as string[];
+  const [aheadChunks, saleChunks] = await Promise.all([
+    Promise.all(chunked(orderIds).map(async (chunk) => {
+      const { data: aheadRows, error: aheadErr } = await supabase
+        .from('orders')
+        .select('id, is_ahead_of_schedule, sale_order_item_id')
+        .in('id', chunk);
+      if (aheadErr) throw aheadErr;
+      return aheadRows || [];
+    })),
+    Promise.all(chunked(saleOrderIds).map(async (chunk) => {
+      const { data: saleRows, error: saleErr } = await supabase
+        .from('sale_orders')
+        .select('id, status, deleted_at')
+        .in('id', chunk);
+      if (saleErr) throw saleErr;
+      return saleRows || [];
+    })),
+  ]);
+  return mergeQueueDetail(
+    rows,
+    aheadChunks.flat() as BoardOrderRow[],
+    saleChunks.flat() as BoardSaleOrderRow[],
+  );
+}
+
 export function useProductionQueueDetail() {
   const refetchInterval = useEngineRefetchInterval();
+  const qc = useQueryClient();
   return useQuery({
     queryKey: ['production_queue_detail'],
     refetchInterval,
     refetchIntervalInBackground: false,
     retry: shouldRetryProductionQueue,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('v_production_queue_detail')
-        .select('*')
-        .order('queue_position');
-      if (error) throw error;
-      const rows = (data || []) as QueueDetailRow[];
-      const orderIds = rows.map((r) => r.order_id).filter(Boolean);
-      if (orderIds.length === 0) return rows;
-
-      // PERF (25/11/2026): as duas leituras de apoio (adiantamento da OP e
-      // status do PV) são independentes. Antes rodavam em SÉRIE depois da view
-      // (3 idas encadeadas); agora as duas saem juntas, em paralelo.
-      const CHUNK = 200;
-      const chunked = (ids: string[]): string[][] => {
-        const out: string[][] = [];
-        for (let i = 0; i < ids.length; i += CHUNK) out.push(ids.slice(i, i + CHUNK));
-        return out;
-      };
-      const saleOrderIds = [...new Set(rows.map((r) => r.sale_order_id).filter(Boolean))] as string[];
-      const [aheadChunks, saleChunks] = await Promise.all([
-        Promise.all(chunked(orderIds).map(async (chunk) => {
-          const { data: aheadRows, error: aheadErr } = await supabase
-            .from('orders')
-            .select('id, is_ahead_of_schedule, sale_order_item_id')
-            .in('id', chunk);
-          if (aheadErr) throw aheadErr;
-          return aheadRows || [];
-        })),
-        Promise.all(chunked(saleOrderIds).map(async (chunk) => {
-          const { data: saleRows, error: saleErr } = await supabase
-            .from('sale_orders')
-            .select('id, status, deleted_at')
-            .in('id', chunk);
-          if (saleErr) throw saleErr;
-          return saleRows || [];
-        })),
-      ]);
-
-      const aheadById = new Map<string, boolean>();
-      const itemById = new Map<string, string | null>();
-      for (const row of aheadChunks.flat()) {
-        aheadById.set(row.id, !!row.is_ahead_of_schedule);
-        itemById.set(row.id, (row as { sale_order_item_id?: string | null }).sale_order_item_id ?? null);
+      const board = await fetchProductionBoard();
+      if (board) {
+        const visible = mergeQueueDetail(board.queue, board.orders || [], board.sale_orders || []);
+        seedBoardCaches(qc, visible, board);
+        return visible;
       }
-      const saleOrderStatus = new Map<string, { status: string | null; deletedAt: string | null }>();
-      for (const row of saleChunks.flat()) {
-        saleOrderStatus.set(row.id, { status: row.status, deletedAt: row.deleted_at });
-      }
-
-      return rows
-        .filter((r) => queueRowVisibleOperationally({
-          orderStatus: r.order_status,
-          saleOrderStatus: r.sale_order_id ? saleOrderStatus.get(r.sale_order_id)?.status : null,
-          saleOrderDeletedAt: r.sale_order_id ? saleOrderStatus.get(r.sale_order_id)?.deletedAt : null,
-        }))
-        .map((r) => ({
-          ...r,
-          is_ahead_of_schedule: aheadById.get(r.order_id) ?? false,
-          sale_order_item_id: itemById.get(r.order_id) ?? null,
-          sale_order_status: r.sale_order_id ? saleOrderStatus.get(r.sale_order_id)?.status ?? null : null,
-        }));
+      return fetchQueueDetailLegacy();
     },
   });
 }
