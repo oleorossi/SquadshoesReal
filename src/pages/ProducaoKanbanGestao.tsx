@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -222,7 +222,8 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
   // secundário está ativo, senão o operador não vê o estado ligado.
   const [toolsOpen, setToolsOpen] = useState(false);
 
-  const [search, setSearch] = useState('');
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get('q') || searchParams.get('search') || '');
   // PADRÃO 'filtrar' (decisão do dono 2026-07-26): buscar deve deixar no quadro
   // SÓ as OPs que casam — inclusive escondendo os setores que ficaram vazios,
   // senão no celular se navega por telas em branco. 'destacar' (anel + resto

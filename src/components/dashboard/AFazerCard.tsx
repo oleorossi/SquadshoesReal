@@ -50,11 +50,16 @@ export function AFazerCard() {
       {!isLoading && preview.length > 0 && (
         <ul className="mt-3 space-y-2">
           {preview.map((item) => (
-            <li key={item.item_key} className="flex items-start gap-2 text-sm leading-snug">
-              <ListChecks className={`mt-0.5 h-4 w-4 shrink-0 ${PILL[item.prioridade]}`} />
-              <span className="min-w-0">
-                <span className="font-medium">{item.descricao}</span>
-              </span>
+            <li key={item.item_key}>
+              <button
+                type="button"
+                className={`flex w-full items-start gap-2 text-left text-sm leading-snug ${item.link ? 'cursor-pointer hover:underline' : 'cursor-default'}`}
+                onClick={() => item.link && navigate(item.link)}
+                disabled={!item.link}
+              >
+                <ListChecks className={`mt-0.5 h-4 w-4 shrink-0 ${PILL[item.prioridade]}`} />
+                <span className="min-w-0 font-medium">{item.descricao}</span>
+              </button>
             </li>
           ))}
         </ul>

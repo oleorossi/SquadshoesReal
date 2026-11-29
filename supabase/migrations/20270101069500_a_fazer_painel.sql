@@ -126,7 +126,7 @@ items AS (
         || ' vence em ' || to_char(p.delivery_deadline, 'DD/MM') || '.'
     END AS descricao,
     p.order_number AS ref_label,
-    '/sales?q=' || p.order_number AS link,
+    '/sales?pv=' || p.id::text AS link,
     'Prazo de entrega em ' || to_char(p.delivery_deadline, 'DD/MM/YYYY')
       || ' · status ' || p.status AS porque,
     CASE WHEN p.days_vs_deadline > 0 THEN 10 ELSE 40 END AS sort_w,
@@ -149,7 +149,7 @@ items AS (
       || to_char(min(o.cabedal_preproduction_at), 'DD/MM')
       || '. Costura do cabedal e aviamento continuam travados.',
     p.order_number,
-    '/sales?q=' || p.order_number,
+    '/sales?pv=' || p.id::text,
     count(*)::text || ' ' || CASE WHEN count(*) = 1 THEN 'OP' ELSE 'OPs' END
       || ' de pré-produção ainda Reservado.',
     15,
@@ -160,7 +160,7 @@ items AS (
    AND o.deleted_at IS NULL
    AND o.cabedal_preproduction_at IS NOT NULL
   WHERE p.status = 'Aprovado'
-  GROUP BY p.order_number, p.days_vs_deadline
+  GROUP BY p.id, p.order_number, p.days_vs_deadline
 
   UNION ALL
 
@@ -281,7 +281,7 @@ items AS (
       || (CURRENT_DATE - min(o.created_at)::date)
       || ' dias sem apontamento em nenhum setor.',
     p.order_number,
-    '/producao/kanban?q=' || p.order_number,
+    '/producao/kanban/gestao?q=' || p.order_number,
     'Nenhum setor com estágio iniciado. Pedido ' || p.status || '.',
     16,
     jsonb_build_object('days', (CURRENT_DATE - min(o.created_at)::date))
@@ -311,7 +311,7 @@ items AS (
       || ' está no ' || string_agg(DISTINCT p.order_number, ', ')
       || ' com tira, mas ainda sem família no cadastro.',
     coalesce(nullif(ts.code, ''), ts.name),
-    '/fichas-tecnicas?q=' || replace(coalesce(nullif(ts.code, ''), ts.name), ' ', '%20'),
+    '/fichas-tecnicas?ref=' || ts.id::text,
     'Sem família o estoque e a produção interna de tira não se agrupam pela cor.',
     60,
     jsonb_build_object('sheet_id', ts.id)
@@ -351,7 +351,7 @@ items AS (
       || private.fmt_br_money(sum(amount - coalesce(amount_received, 0)))
       || '. O recebimento continua só nos lançamentos avulsos.',
     count(*)::text || ' títulos',
-    '/financeiro',
+    '/financeiro?tab=receivable&status=overdue',
     'De ' || (SELECT count(*) FROM accounts_receivable a2
               WHERE a2.status IN ('pending', 'open', 'parcial', 'partial'))::text
       || ' títulos pendentes ('
@@ -427,7 +427,7 @@ items AS (
         || to_char(p.delivery_deadline, 'DD/MM') || '.'
     END,
     p.order_number,
-    '/sales?q=' || p.order_number,
+    '/sales?pv=' || p.id::text,
     CASE WHEN p.command_phase = 'failed' THEN 'A promoção para produção falhou.' ELSE 'Status Rascunho.' END,
     35,
     jsonb_build_object('sale_order_id', p.id, 'command_phase', p.command_phase)

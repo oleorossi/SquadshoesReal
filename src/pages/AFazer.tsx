@@ -31,9 +31,24 @@ function AFazerRow({ item }: { item: AFazerItem }) {
   const navigate = useNavigate();
   const act = useActOnAFazer();
   const busy = act.isPending && act.variables?.itemKey === item.item_key;
+  const open = () => {
+    if (item.link) navigate(item.link);
+  };
 
   return (
-    <article className={`rounded-md px-4 py-3 ${PRIORIDADE_TONE[item.prioridade]}`}>
+    <article
+      className={`rounded-md px-4 py-3 ${PRIORIDADE_TONE[item.prioridade]} ${item.link ? 'cursor-pointer hover:brightness-[0.98]' : ''}`}
+      onClick={item.link ? open : undefined}
+      onKeyDown={item.link ? (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          open();
+        }
+      } : undefined}
+      role={item.link ? 'link' : undefined}
+      tabIndex={item.link ? 0 : undefined}
+      aria-label={item.link ? `Abrir ${item.ref_label ?? item.categoria}` : undefined}
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -47,13 +62,17 @@ function AFazerRow({ item }: { item: AFazerItem }) {
             <p className="text-xs text-muted-foreground leading-snug">{item.porque}</p>
           )}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div
+          className="flex shrink-0 flex-wrap items-center gap-1.5"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
           {item.link && (
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => navigate(item.link!)}
+              onClick={open}
             >
               Abrir
               <ArrowRight className="h-3.5 w-3.5" />

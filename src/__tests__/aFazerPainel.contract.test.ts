@@ -39,6 +39,17 @@ describe('painel A fazer — contrato da migration 69500', () => {
     expect(sql).toMatch(/volta na manhã seguinte/);
   });
 
+  it('abre o registro certo, não só a lista da tela', () => {
+    expect(sql).toMatch(/\/sales\?pv='/);
+    expect(sql).toMatch(/\/purchase-orders\?q='/);
+    expect(sql).toMatch(/&open='/);
+    expect(sql).toMatch(/\/atelie\?view=tiras&pedido='/);
+    expect(sql).toMatch(/\/producao\/kanban\/gestao\?q='/);
+    expect(sql).toMatch(/\/fichas-tecnicas\?ref='/);
+    expect(sql).toMatch(/\/ajuste-estoque'/);
+    expect(sql).toMatch(/\/financeiro\?tab=receivable&status=overdue'/);
+  });
+
   it('não gera OC, não toca flags do motor e não mexe em lote ou PV', () => {
     expect(sql).not.toMatch(/auto_purchase_orders_enabled/);
     expect(sql).not.toMatch(/INSERT INTO public\.purchase_orders/);
