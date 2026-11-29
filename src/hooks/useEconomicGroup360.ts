@@ -199,7 +199,7 @@ export function useEconomicGroupAR(id: string | undefined) {
       const clientIds = (clients || []).map((c: any) => c.id);
       if (clientIds.length === 0) return [];
       const [{ data, error }, entRes] = await Promise.all([
-        (supabase as any)
+        supabase
           .from('accounts_receivable')
           .select('id, sale_order_id, client_id, client_name, description, due_date, amount, amount_received, status, payment_date, installment_number, total_installments')
           .in('client_id', clientIds)
@@ -209,7 +209,7 @@ export function useEconomicGroupAR(id: string | undefined) {
       if (error) throw error;
       if (entRes.error) throw entRes.error;
       const entries = (entRes.data || []) as FinancialEntryLike[];
-      return (data || []).map((row: any) => {
+      return (data || []).map((row) => {
         const refs = [row.sale_order_id, row.id];
         return {
           ...row,

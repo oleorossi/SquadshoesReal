@@ -1084,12 +1084,13 @@ export default function Finance() {
     if (isTitleReceived(r) || r.status === 'cancelled') return;
     try {
       await recordRecebimentoForTitle(r, format(todayMidnight(), 'yyyy-MM-dd'));
-    } catch (error: any) {
-      if (String(error?.message || '').includes('Already processed')) {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error ?? '');
+      if (message.includes('Already processed')) {
         toast.info('Conta já estava recebida.');
         return;
       }
-      toast.error(error?.message || 'Falha ao registrar recebimento.');
+      toast.error(message || 'Falha ao registrar recebimento.');
       return;
     }
     qc.invalidateQueries({ queryKey: ['accounts_receivable'] });

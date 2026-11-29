@@ -119,10 +119,13 @@ function useOrderFlowAudit() {
       const fgReceipts = fgrRes.data ?? [];
       const wipEntries = wipRes.data ?? [];
       const receiptEntries = (entRes.data || []) as FinancialEntryLike[];
-      const arEntries = (arRes.data ?? []).map((row: any) => ({
-        ...row,
-        amount_received: receivedAmountFor(receiptEntries, [row.sale_order_id, row.id]),
-      }));
+      const arEntries = (arRes.data ?? []).map((row) => {
+        const title = row as { id: string; sale_order_id: string | null; amount: number; amount_received: number | null; status: string };
+        return {
+          ...title,
+          amount_received: receivedAmountFor(receiptEntries, [title.sale_order_id, title.id]),
+        };
+      });
       const cogsEntries = cogsRes.data ?? [];
       const stages = stagesRes.data ?? [];
 
