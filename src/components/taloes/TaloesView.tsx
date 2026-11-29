@@ -4,9 +4,11 @@ import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { LancamentoTalao } from '@/components/taloes/LancamentoTalao';
 import {
-  canonicalStage, codigoTalao, faltaTotal, parseCodigoTalao, pedidoCliente, resumoPorSetor, setorAtual,
+  canonicalStage, codigoTalao, faltaTotal, fotosFaltando, parseCodigoTalao, resumoPorSetor, setorAtual,
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
+import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
+import { itensDestaque } from '@/components/taloes/itensDestaque';
 
 export interface TaloesViewProps {
   ops: TalaoOp[];
@@ -33,6 +35,7 @@ export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy,
   const [erroBusca, setErroBusca] = useState<string | null>(null);
 
   const resumo = useMemo(() => resumoPorSetor(ops), [ops]);
+  const semFoto = useMemo(() => fotosFaltando(ops), [ops]);
   const totalTaloes = ops.reduce((s, o) => s + o.lots.length, 0);
   const totalPares = ops.reduce((s, o) => s + o.quantity, 0);
 
@@ -84,6 +87,14 @@ export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy,
       </div>
       {erroBusca && <div role="alert" className="rounded-md bg-red-500/10 p-2 text-sm text-red-600">{erroBusca}</div>}
       {aviso && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-600">{aviso}</div>}
+      {semFoto.length > 0 && (
+        <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-600">
+          {semFoto.some((f) => f.motivo === 'sem_foto')
+            ? 'Falta foto da sandália em: '
+            : 'Cor sem foto específica (a ficha usa a foto da ref): '}
+          {semFoto.map((f) => `${f.ref} ${f.color}`).join(' · ')}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(420px,40%)]">
         {/* Painel de lançamento: no celular sobe para o topo quando há talão aberto */}
@@ -130,12 +141,11 @@ export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy,
             {opsVisiveis.map((op) => (
               <article key={op.order_id} className="rounded-lg border border-border bg-card p-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
-                    <span className="font-mono font-bold">{op.op}</span>
-                    <span className="ml-2 text-sm text-muted-foreground">
-                      {op.pv}{pedidoCliente(op) ? ` · Ped. cliente ${pedidoCliente(op)}` : ''}
-                      {op.client ? ` · ${op.client}` : ''} · {op.ref} {op.color} · {op.quantity} p
-                    </span>
+                  <div className="min-w-0">
+                    <DestaqueCodigos size="sm" items={itensDestaque(op)} />
+                    <div className="mt-1 text-sm text-muted-foreground">
+                      {op.client ? `${op.client} · ` : ''}{op.quantity} p
+                    </div>
                   </div>
                   <div className="flex items-center gap-2">
                     {op.wait_reason && <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-600">{op.wait_reason}</span>}
@@ -158,7 +168,7 @@ export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy,
                         <button key={l.id} type="button" onClick={() => abrir(op, l)}
                           data-codigo={codigoTalao(op.op, l.n)}
                           className={`min-h-14 rounded-md border px-2 py-1.5 text-left ${ativo ? 'border-primary ring-2 ring-primary/40' : 'border-border'} ${parcial ? 'bg-emerald-500/10' : 'bg-background'}`}>
-                          <div className="font-mono text-sm font-bold">{codigoTalao(op.op, l.n)}</div>
+                          <div className="inline-block rounded border-2 border-foreground bg-destructive px-1.5 py-0.5 font-mono text-sm font-extrabold leading-none text-destructive-foreground">{codigoTalao(op.op, l.n)}</div>
                           <div className="text-[11px] text-muted-foreground">{s ?? 'concluído'}</div>
                           <div className="text-[11px]">{s ? `falta ${f}/${l.quantity}` : `${l.quantity} p`}</div>
                         </button>

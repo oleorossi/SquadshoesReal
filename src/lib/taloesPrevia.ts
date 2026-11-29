@@ -4,7 +4,7 @@
  * no banco (cutover); esta simulação existe para o Leonardo ver o fluxo.
  */
 import {
-  FLUXO_SETORES, canonicalStage, doneFor, simularTaloes, validarLancamento,
+  FLUXO_SETORES, canonicalStage, doneFor, resolveTalaoPhoto, simularTaloes, validarLancamento,
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import type { ItemOsTalao, OsTaloes } from '@/lib/taloesOs';
@@ -98,6 +98,15 @@ const SEED: Seed[] = [
   },
 ];
 
+
+/** Fotos reais da ficha técnica em 29/11/2026. Nenhuma cor aberta tem foto específica. */
+const FOTOS_REF: Record<string, string> = {
+  SP143: 'https://ssvxfoybzmjlypnipqzn.supabase.co/storage/v1/object/public/reference-images/1791732464731-rm6lh2n0pvn.png',
+  INL01: 'https://cknbzfqvqwqdhajspazn.supabase.co/storage/v1/object/public/reference-images/1795093736749-ugqg4ih6cs.png',
+  I90: 'https://ssvxfoybzmjlypnipqzn.supabase.co/storage/v1/object/public/reference-images/1788114070046-21zxqft2nxp.JPG',
+  I701: 'https://ssvxfoybzmjlypnipqzn.supabase.co/storage/v1/object/public/reference-images/1788111302400-oy0zglswnn.png',
+};
+
 function stagesFor(qty: number) {
   return FLUXO_SETORES.map((name, i) => ({
     name, order: i + 1, status: 'pendente', processed: 0, total: qty,
@@ -122,6 +131,7 @@ export function opsPrevia(): TalaoOp[] {
     motor_position: i + 1,
     wait_reason: null,
     stages: stagesFor(s.quantity),
+    photo: resolveTalaoPhoto({ sheetImageUrl: FOTOS_REF[s.ref] ?? null }),
   }));
 }
 

@@ -3,8 +3,10 @@ import { CheckCircle, Printer, Truck } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { codigoTalao, parseCodigoTalao, pedidoCliente } from '@/lib/taloes';
-import { rotuloItemOs, totaisOs, type OsTaloes, type ItemOsTalao } from '@/lib/taloesOs';
+import { codigoTalao, parseCodigoTalao } from '@/lib/taloes';
+import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
+import { itensDestaque } from '@/components/taloes/itensDestaque';
+import { totaisOs, type OsTaloes, type ItemOsTalao } from '@/lib/taloesOs';
 import type { Talao, TalaoOp } from '@/lib/taloes';
 
 export interface RemessaOsTaloesProps {
@@ -92,10 +94,8 @@ export function RemessaOsTaloes({ ops, osList, prestadores, onEnviar, onReceber,
                 <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5">
                   <input type="checkbox" checked={sel.has(talao.id)} onChange={() => toggle(talao.id)} aria-label={`Incluir ${codigoTalao(op.op, talao.n)} na OS`} />
                   <div className="min-w-0 flex-1">
-                    <div className="font-mono text-sm font-bold">{codigoTalao(op.op, talao.n)}</div>
-                    <div className="truncate text-[11px] text-muted-foreground">
-                      {op.pv}{pedidoCliente(op) ? ` · Ped. cliente ${pedidoCliente(op)}` : ''} · {op.ref} {op.color} · {talao.quantity} p
-                    </div>
+                    <DestaqueCodigos size="sm" items={itensDestaque(op, codigoTalao(op.op, talao.n))} />
+                    <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{talao.quantity} p</div>
                   </div>
                 </label>
               </li>
@@ -178,8 +178,8 @@ function PainelOs({ os, onReceber, onImprimir }: { os: OsTaloes; onReceber: (id:
         {os.itens.map((i) => (
           <li key={i.lotId} className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2 py-2">
             <div className="min-w-0">
-              <div className="font-mono text-sm font-bold">{codigoTalao(i.op, i.n)}</div>
-              <div className="truncate text-[11px] text-muted-foreground">{rotuloItemOs(i)} · {i.quantity} p</div>
+              <DestaqueCodigos size="sm" items={itensDestaque(i, codigoTalao(i.op, i.n))} />
+              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{i.quantity} p</div>
             </div>
             {i.status === 'retornado' ? (
               <span className="shrink-0 text-xs font-semibold text-emerald-600">voltou</span>
