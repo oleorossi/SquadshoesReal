@@ -46,6 +46,21 @@ export interface AtelierStrapShortage {
   napa_unit_price: number | null;
   napa_supplier_name: string | null;
   napa_in_purchase_m?: number | null;
+  color_id?: string | null;
+  finished_sku?: string | null;
+  finished_stock_m?: number | null;
+  in_stock_m?: number | null;
+  napa_required_m?: number | null;
+  demand_ids?: string[];
+  details?: Array<{
+    sale_order_id: string;
+    order_number: string;
+    client_name: string | null;
+    ficha: string | null;
+    demand_id: string;
+    needed_m: number;
+    shortage_m: number;
+  }>;
 }
 
 export interface AtelierStrapJob {
@@ -122,6 +137,23 @@ function mapShortage(row: Record<string, unknown>): AtelierStrapShortage {
     napa_unit_price: numOrNull(row.napa_unit_price),
     napa_supplier_name: row.napa_supplier_name != null ? String(row.napa_supplier_name) : null,
     napa_in_purchase_m: numOrNull(row.napa_in_purchase_m),
+    color_id: row.color_id != null ? String(row.color_id) : null,
+    finished_sku: row.finished_sku != null ? String(row.finished_sku) : null,
+    finished_stock_m: numOrNull(row.finished_stock_m),
+    in_stock_m: numOrNull(row.in_stock_m),
+    napa_required_m: numOrNull(row.napa_required_m),
+    demand_ids: Array.isArray(row.demand_ids) ? row.demand_ids.map(String) : [],
+    details: Array.isArray(row.details)
+      ? (row.details as Array<Record<string, unknown>>).map((d) => ({
+          sale_order_id: String(d.sale_order_id ?? ''),
+          order_number: String(d.order_number ?? ''),
+          client_name: d.client_name != null ? String(d.client_name) : null,
+          ficha: d.ficha != null ? String(d.ficha) : null,
+          demand_id: String(d.demand_id ?? ''),
+          needed_m: num(d.needed_m),
+          shortage_m: num(d.shortage_m),
+        }))
+      : [],
   };
 }
 
@@ -266,6 +298,37 @@ export function useRegisterAtelierStrapProduced() {
     onSuccess: () => {
       invalidateAtelierStraps(qc);
       toast.success('Tira produzida: napa debitada e tira entrou no estoque.');
+    },
+    onError: (err: unknown) => toast.error(errMsg(err)),
+  });
+}
+
+/** Produção interna por família+cor: napa resolvida + SKU canônico, sem gerar OC. */
+export function useRegisterAtelierInternalStrapProduced() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      groupId: string;
+      colorId: string;
+      strapM: number;
+      napaProductId: string;
+      napaM: number;
+      demandIds?: string[] | null;
+    }) => {
+      const { data, error } = await db.rpc('register_atelier_internal_strap_produced', {
+        p_group_id: input.groupId,
+        p_color_id: input.colorId,
+        p_strap_m: input.strapM,
+        p_napa_product_id: input.napaProductId,
+        p_napa_m: input.napaM,
+        p_demand_ids: input.demandIds ?? null,
+      });
+      if (error) throw error;
+      return data as Record<string, unknown>;
+    },
+    onSuccess: () => {
+      invalidateAtelierStraps(qc);
+      toast.success('Tira produzida: napa debitada, entrada no SKU canônico e demandas atendidas. Nenhuma OC gerada.');
     },
     onError: (err: unknown) => toast.error(errMsg(err)),
   });
