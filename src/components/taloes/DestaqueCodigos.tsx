@@ -1,5 +1,5 @@
 /**
- * Destaque dos números que o chão lê: ped. cliente, nosso PV, OP e talão.
+ * Destaque do que o chão lê: ped. cliente, nosso PV, OP, talão, referência e cor.
  * Fundo destructive (vermelho da marca) e texto claro, com borda forte
  * para continuar legível se a cor falhar ( paleta / daltonismo ).
  */

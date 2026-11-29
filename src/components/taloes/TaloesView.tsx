@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { LancamentoTalao } from '@/components/taloes/LancamentoTalao';
 import {
-  canonicalStage, codigoTalao, faltaTotal, fotosFaltando, parseCodigoTalao, pedidoCliente, resumoPorSetor, setorAtual,
+  canonicalStage, codigoTalao, faltaTotal, fotosFaltando, parseCodigoTalao, resumoPorSetor, setorAtual,
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
+import { itensDestaque } from '@/components/taloes/itensDestaque';
 
 export interface TaloesViewProps {
   ops: TalaoOp[];
@@ -141,13 +142,9 @@ export function TaloesView({ ops, onLancar, onImprimirOp, onImprimirCorte, busy,
               <article key={op.order_id} className="rounded-lg border border-border bg-card p-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="min-w-0">
-                    <DestaqueCodigos size="sm" items={[
-                      { label: 'Ped. cliente', value: pedidoCliente(op) },
-                      { label: 'Nosso pedido', value: op.pv },
-                      { label: 'OP', value: op.op },
-                    ]} />
+                    <DestaqueCodigos size="sm" items={itensDestaque(op)} />
                     <div className="mt-1 text-sm text-muted-foreground">
-                      {op.client ? `${op.client} · ` : ''}{op.ref} {op.color} · {op.quantity} p
+                      {op.client ? `${op.client} · ` : ''}{op.quantity} p
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

@@ -13,6 +13,8 @@ describe('FichasTalaoPrint — opção B com foto', () => {
     expect(container.querySelector('[data-destaque="Nosso pedido"]')?.textContent).toContain('PV-00255');
     expect(container.querySelector('[data-destaque="OP"]')?.textContent).toContain('OP-2026-06203');
     expect(container.querySelector('[data-destaque="Talão"]')?.textContent).toContain('06203-T01');
+    expect(container.querySelector('[data-destaque="Referência"]')?.textContent).toContain('SP143');
+    expect(container.querySelector('[data-destaque="Cor"]')?.textContent).toContain('OFF WHITE');
     expect(screen.getByAltText(/SP143 OFF WHITE/)).toHaveAttribute('src', expect.stringContaining('1791732464731-rm6lh2n0pvn.png'));
     expect(container.querySelector('[data-foto-talao="fallback"]')).toBeTruthy();
     expect(screen.getByText('06203-T01-09')).toBeTruthy();

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { codigoTalao, pedidoCliente, type TalaoOp } from '@/lib/taloes';
+import { codigoTalao, type TalaoOp } from '@/lib/taloes';
 import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
+import { itensDestaque } from '@/components/taloes/itensDestaque';
 import { casamentoTalao, resumoCasamento, type OsTaloes, type StatusComponente } from '@/lib/taloesOs';
 
 interface Props {
@@ -57,19 +58,12 @@ export function CasamentoMontagem({ ops, osList, aviso }: Props) {
         {lista.map((c) => (
           <li key={c.talao.id} className={`rounded-lg border p-3 ${c.completo ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-border bg-card'}`}>
             <div className="flex items-start justify-between gap-2">
-              <DestaqueCodigos size="sm" items={[
-                { label: 'Ped. cliente', value: pedidoCliente(c.op) },
-                { label: 'Nosso pedido', value: c.op.pv },
-                { label: 'OP', value: c.op.op },
-                { label: 'Talão', value: codigoTalao(c.op.op, c.talao.n) },
-              ]} />
+              <DestaqueCodigos size="sm" items={itensDestaque(c.op, codigoTalao(c.op.op, c.talao.n))} />
               <span className={`shrink-0 text-xs font-semibold ${c.completo ? 'text-emerald-600' : 'text-amber-600'}`}>
                 {c.completo ? 'Talão completo' : 'Aguardando componente'}
               </span>
             </div>
-            <div className="mt-1 text-[11px] text-muted-foreground">
-              {c.op.ref} {c.op.color} · {c.talao.quantity} p
-            </div>
+            <div className="mt-1 text-[11px] text-muted-foreground">{c.talao.quantity} p</div>
             <div className="mt-2 grid grid-cols-3 gap-1.5">
               <Peca nome="Palmilha" status={c.palmilha} />
               <Peca nome="Solado" status={c.solado} />

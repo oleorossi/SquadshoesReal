@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import type { CSSProperties } from 'react';
 import { codigoTalao, pedidoCliente, qrTalao, sortSizes } from '@/lib/taloes';
+import { itensDestaque } from '@/components/taloes/itensDestaque';
 import { DestaqueCodigosPrint } from '@/components/taloes/DestaqueCodigosPrintWork';
 import { qrOs, totaisOs, type OsTaloes } from '@/lib/taloesOs';
 
@@ -47,13 +48,8 @@ export function FichaOsTaloesPrint({ os }: { os: OsTaloes }) {
                   <QRCodeSVG value={qrTalao(i.op, i.n)} size={64} />
                 </td>
                 <td style={cell}>
-                  <DestaqueCodigosPrint size="sm" items={[
-                    { label: 'Ped. cliente', value: oc },
-                    { label: 'Nosso pedido', value: i.pv },
-                    { label: 'OP', value: i.op },
-                    { label: 'Talão', value: codigoTalao(i.op, i.n) },
-                  ]} />
-                  <div style={{ marginTop: 4 }}>{i.client ?? ''}{i.client ? ' · ' : ''}{i.ref} {i.color}</div>
+                  <DestaqueCodigosPrint size="sm" items={itensDestaque({ ...i, pedido_cliente: oc }, codigoTalao(i.op, i.n))} />
+                  <div style={{ marginTop: 4 }}>{i.client ?? ''}</div>
                 </td>
                 <td style={cell}>{sizes.map((s) => `${s}:${i.grade[s]}`).join('  ')}</td>
                 <td style={{ ...cell, textAlign: 'center', fontWeight: 700 }}>{i.quantity}</td>

@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Printer } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import {
-  canonicalStage, codigoTalao, faltaOp, faltaTalao, pedidoCliente, sortSizes, validarLancamento,
+  canonicalStage, codigoTalao, faltaOp, faltaTalao, sortSizes, validarLancamento,
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
+import { itensDestaque } from '@/components/taloes/itensDestaque';
 
 interface Props {
   op: TalaoOp;
@@ -43,13 +44,8 @@ export function LancamentoTalao({ op, talao, stage, onStageChange, onLancar, onI
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="text-[11px] uppercase tracking-widest text-muted-foreground">Talão {talao.n} de {op.lots.length}{op.client ? ` · ${op.client}` : ''}</div>
-          <DestaqueCodigos size="lg" className="mt-1.5" items={[
-            { label: 'Ped. cliente', value: pedidoCliente(op) },
-            { label: 'Nosso pedido', value: op.pv },
-            { label: 'OP', value: op.op },
-            { label: 'Talão', value: codigoTalao(op.op, talao.n) },
-          ]} />
-          <div className="mt-1.5 text-sm text-muted-foreground">{op.ref} · {op.color} · {talao.quantity} pares</div>
+          <DestaqueCodigos size="lg" className="mt-1.5" items={itensDestaque(op, codigoTalao(op.op, talao.n))} />
+          <div className="mt-1.5 text-sm text-muted-foreground">{talao.quantity} pares</div>
         </div>
         {onImprimir && (
           <Button variant="outline" size="sm" onClick={onImprimir} className="h-10">

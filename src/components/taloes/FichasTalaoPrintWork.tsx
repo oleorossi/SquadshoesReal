@@ -4,6 +4,7 @@ import {
   codigoTalao, codigoTicket, fotoTalao, gradeTotal, pedidoCliente, qrTalao, qrTicket, sortSizes,
   type Grade, type TalaoOp,
 } from '@/lib/taloes';
+import { itensDestaque } from '@/components/taloes/itensDestaque';
 import { DestaqueCodigosPrint } from '@/components/taloes/DestaqueCodigosPrintWork';
 
 /** Print: cores fixas em estilo inline (A4 precisa de tom garantido, não tema). */
@@ -67,12 +68,7 @@ export function FichasTalaoPrint({ op, somenteTalao }: { op: TalaoOp; somenteTal
                   Squadshoes · ficha do talão (substitui a ficha de operador)
                 </div>
                 <div style={{ marginTop: 6 }}>
-                  <DestaqueCodigosPrint size="lg" items={[
-                    { label: 'Ped. cliente', value: pedidoCliente(op) },
-                    { label: 'Nosso pedido', value: op.pv },
-                    { label: 'OP', value: op.op },
-                    { label: 'Talão', value: codigoTalao(op.op, l.n) },
-                  ]} />
+                  <DestaqueCodigosPrint size="lg" items={itensDestaque(op, codigoTalao(op.op, l.n))} />
                 </div>
                 <div style={{ fontSize: 12, marginTop: 6 }}>
                   Talão <b>{l.n} de {op.lots.length}</b>
@@ -87,10 +83,9 @@ export function FichasTalaoPrint({ op, somenteTalao }: { op: TalaoOp; somenteTal
             <div style={{ display: 'flex', gap: 10, marginTop: 8, alignItems: 'center', border: `2px solid ${INK}`, padding: 7 }}>
               <FotoSandalia op={op} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, fontSize: 15 }}>
-                  <div><div style={{ fontSize: 10, letterSpacing: 0.8 }}>REF</div><b>{op.ref ?? '—'}</b></div>
-                  <div><div style={{ fontSize: 10, letterSpacing: 0.8 }}>COR</div><b>{op.color ?? '—'}</b></div>
-                  <div><div style={{ fontSize: 10, letterSpacing: 0.8 }}>PARES</div><b>{l.quantity}</b></div>
+                <div>
+                  <div style={{ fontSize: 10, letterSpacing: 0.8 }}>PARES DESTE TALÃO</div>
+                  <div style={{ fontSize: 36, fontWeight: 800, lineHeight: 0.95 }}>{l.quantity}</div>
                 </div>
                 {photo.match === 'fallback' && (
                   <div style={{ fontSize: 10, marginTop: 8, fontWeight: 700 }}>
