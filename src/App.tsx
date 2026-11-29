@@ -890,6 +890,10 @@ const router = createBrowserRouter([
           </Suspense>
         ),
       },
+      {
+        path: "a-fazer",
+        lazy: () => import("./pages/AFazer").then(m => ({ Component: m.default })),
+      },
       // ── Produção remodelada (2026-07-12): rotas diretas ────────────────────
       {
         // Fila diária passou a viver em Motor › Plano e agenda › Fila do dia.

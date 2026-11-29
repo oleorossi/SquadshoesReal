@@ -49,6 +49,7 @@ export interface NavigationHub {
 // ════════════════════════════════════════════════════════════════════════
 export const navigationCatalog: NavigationResource[] = [
   // Início
+  { path: '/a-fazer', label: 'A fazer', group: 'Início', icon: ListChecks, surfaces: ['command'], preload: () => import('@/pages/AFazer') },
   { path: '/dashboard', label: 'Painel', group: 'Início', icon: LayoutDashboard, surfaces: ['command'], preload: () => import('@/pages/Dashboard') },
 
   // Comercial — hub landing = /comercial (ComercialDashboard)
@@ -192,7 +193,10 @@ export function getNavigationResource(path: string): NavigationResource | undefi
   return resourcesByPath.get(path);
 }
 
-/** Atalho fixo no topo da sidebar. É o mesmo formato dos outros recursos. */
+/** Atalhos fixos no topo da sidebar: A fazer (com badge) e o Painel. */
+export const topItems = [resource('/a-fazer'), resource('/dashboard')];
+
+/** Compat: o Painel continua sendo o atalho principal de entrada. */
 export const topItem = resource('/dashboard');
 
 /**
@@ -359,6 +363,7 @@ export const secondaryRoutes: NavigationResource[] = navigationCatalog.filter(
     && !item.surfaces.includes('hub-child')
     && !SYSTEM_PATHS.has(item.path)
     && item.path !== '/dashboard'
+    && item.path !== '/a-fazer'
     && !item.surfaces.includes('hidden')
     && item.surfaces.some((s) => s === 'command' || s === 'hub-shortcut' || s === 'quick-action'),
 );

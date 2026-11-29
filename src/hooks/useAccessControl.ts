@@ -20,6 +20,7 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/compras/entrada-nf': 'financeiro',
   '/references': 'produtos',
   '/dashboard': 'dashboard',
+  '/a-fazer': 'dashboard',
   '/pcp': 'producao',
   // Deep-links do hub do PCP (itens de menu/Cmd+K apontam direto pra aba)
   '/pcp?tab=setores': 'producao',

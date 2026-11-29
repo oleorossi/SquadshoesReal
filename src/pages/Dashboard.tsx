@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { getDashboardPeriodRange, PERIOD_OPTIONS, type DashboardPeriod } from "@/lib/dashboardPeriod";
 import { countCriticalStock, type StockAlertProduct } from "@/lib/stockAlerts";
 import { EditorialPageHeader } from "@/components/layout/EditorialPageHeader";
+import { AFazerCard } from "@/components/dashboard/AFazerCard";
 import { useAccessControl } from "@/hooks/useAccessControl";
 
 /**
@@ -261,6 +262,8 @@ export default function Dashboard() {
           </div>
         }
       />
+
+      <AFazerCard />
 
       {/* Section label antes do bloco produção */}
       <div className="flex items-baseline gap-3 pt-2">

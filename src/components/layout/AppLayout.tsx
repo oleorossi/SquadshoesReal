@@ -4,7 +4,7 @@ import {
   HUBS,
   systemItems,
   systemShortcuts,
-  topItem,
+  topItems,
   orderGroupsForRoles,
   hubHasAccessibleChild,
   getAllMenuItems,
@@ -16,6 +16,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useMenuFavorites } from '@/hooks/useMenuFavorites';
 import { useAccessControl } from '@/hooks/useAccessControl';
+import { useAFazerCount } from '@/hooks/useAFazer';
 import { useCurrentProfile, useCurrentUserRoles, ROLES } from '@/hooks/useUserManagement';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -109,6 +110,7 @@ const AppLayoutContext = createContext<boolean>(false);
 export default function AppLayout({ children, printMode = false }: { children: React.ReactNode; printMode?: boolean }) {
   const { signOut } = useAuth();
   const { isAdmin, canAccessRoute } = useAccessControl();
+  const aFazerCount = useAFazerCount();
   const approvalCountQuery = useArtisanalStrapPurchaseOrderApprovalCount(isAdmin);
   const purchaseApprovalCount = approvalCountQuery.data || 0;
   const { data: currentProfile } = useCurrentProfile();
@@ -419,37 +421,56 @@ export default function AppLayout({ children, printMode = false }: { children: R
         {/* ── Navigation ── */}
         <nav className="flex-1 overflow-y-auto py-2 scrollbar-thin">
 
-          {/* Dashboard — item fixo no topo */}
+          {/* A fazer + Painel — itens fixos no topo */}
           {isCollapsed ? (
-            <div className="px-2 pt-1 pb-2 border-b border-sidebar-border/40 mb-1">
-              <Tooltip delayDuration={0}>
-                <TooltipTrigger asChild>
-                  <NavLink
-                    to={topItem.path}
-                    className={({ isActive }) => collapsedItemClass(isActive)}
-                  >
-                    {({ isActive }) => <topItem.icon className={navIconClass(isActive)} weight={isActive ? 'bold' : 'regular'} />}
-                  </NavLink>
-                </TooltipTrigger>
-                <TooltipContent side="right" sideOffset={8} className="text-xs font-medium">
-                  {topItem.label}
-                </TooltipContent>
-              </Tooltip>
+            <div className="px-2 pt-1 pb-2 border-b border-sidebar-border/40 mb-1 space-y-1">
+              {topItems.filter((item) => canAccessRoute(item.path)).map((item) => (
+                <Tooltip key={item.path} delayDuration={0}>
+                  <TooltipTrigger asChild>
+                    <NavLink
+                      to={item.path}
+                      className={({ isActive }) => cn(collapsedItemClass(isActive), 'relative')}
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <item.icon className={navIconClass(isActive)} weight={isActive ? 'bold' : 'regular'} />
+                          {item.path === '/a-fazer' && aFazerCount > 0 && (
+                            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-0.5 rounded-full bg-primary text-primary-foreground text-[9px] font-semibold leading-4 text-center">
+                              {aFazerCount > 99 ? '99+' : aFazerCount}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" sideOffset={8} className="text-xs font-medium">
+                    {item.label}{item.path === '/a-fazer' && aFazerCount > 0 ? ` (${aFazerCount})` : ''}
+                  </TooltipContent>
+                </Tooltip>
+              ))}
             </div>
           ) : (
             <div className="px-2 pb-2 border-b border-sidebar-border/40 mb-1">
               <p className={sectionLabelClass}>Painel</p>
-              <NavLink
-                to={topItem.path}
-                className={({ isActive }) => navItemClass(isActive)}
-              >
-                {({ isActive }) => (
-                  <div className="flex items-center gap-3 min-w-0">
-                    <topItem.icon className={navIconClass(isActive)} weight={isActive ? 'bold' : 'regular'} />
-                    <span className="truncate">{topItem.label}</span>
-                  </div>
-                )}
-              </NavLink>
+              {topItems.filter((item) => canAccessRoute(item.path)).map((item) => (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  className={({ isActive }) => navItemClass(isActive)}
+                >
+                  {({ isActive }) => (
+                    <div className="flex items-center gap-3 min-w-0 w-full">
+                      <item.icon className={navIconClass(isActive)} weight={isActive ? 'bold' : 'regular'} />
+                      <span className="truncate">{item.label}</span>
+                      {item.path === '/a-fazer' && aFazerCount > 0 && (
+                        <span className="ml-auto shrink-0 min-w-5 h-5 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold leading-5 text-center">
+                          {aFazerCount > 99 ? '99+' : aFazerCount}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </NavLink>
+              ))}
             </div>
           )}
 

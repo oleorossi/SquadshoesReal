@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { House as Home, Factory, Package, ShoppingCart, DotsThree as MoreHorizontal, X, Star, Lightning as Zap } from '@phosphor-icons/react';
+import { House as Home, Factory, Package, ShoppingCart, DotsThree as MoreHorizontal, X, Star, Lightning as Zap, ListChecks } from '@phosphor-icons/react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
@@ -17,6 +17,7 @@ import { searchScreens } from '@/lib/screenSearch';
 import { SearchInput } from '@/components/ui/search-input';
 
 const PRIMARY_ITEMS = [
+  { icon: ListChecks,   label: 'A fazer',  path: '/a-fazer' },
   { icon: Home,         label: 'Painel',   path: '/dashboard' },
   { icon: ShoppingCart, label: 'Vendas',   path: '/sales' },
   // Primários fixos nesta onda — path de trabalho, não o hub.
