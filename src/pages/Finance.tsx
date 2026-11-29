@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { buildRecebimentoEntry } from '@/lib/financialReceipts';
 import { useUrlTabState } from '@/hooks/useUrlTabState';
 import { useCan } from '@/hooks/useAccessControl';
 import { CurrencyDollar as DollarSign, TrendUp as TrendingUp, TrendDown as TrendingDown, Warning as AlertTriangle, Plus, PencilSimple as Pencil, Trash as Trash2, CheckCircle, ArrowCounterClockwise as Undo2, Clock, CircleNotch as Loader2, FileText, Buildings as Building2, ChartBar as BarChart3, Calculator, Bank as Landmark, FileArrowUp as FileUp, FileArrowDown as FileDown, UserCheck, MagnifyingGlass, Percent, ArrowsClockwise as RefreshCw } from '@phosphor-icons/react';
@@ -92,8 +93,9 @@ function currentMonthPeriod(): string {
   return format(todayMidnight(), 'yyyy-MM');
 }
 
-function getEffectiveStatus(status: string, dueDate: string | null | undefined) {
+function getEffectiveStatus(status: string, dueDate: string | null | undefined, settledAs?: 'received' | 'paid') {
   if (status === 'paid' || status === 'received' || status === 'cancelled') return status;
+  if (settledAs) return settledAs;
   if (dueDate && isBefore(parseISO(dueDate), todayMidnight())) return 'overdue';
   return status;
 }
@@ -901,28 +903,35 @@ export default function Finance() {
       toast.error(`${ok} excluída(s), ${failed} falha(s)${reason ? ` — ${reason}` : ''}`);
     } else toast.success(`${ok} conta(s) excluída(s)`);
   };
+
+  const isTitleReceived = (r: AccountReceivable) =>
+    Number(r.amount_received || 0) >= Number(r.amount || 0) - 0.005 || r.status === 'received';
+
+  const recordRecebimentoForTitle = async (r: AccountReceivable, entryDate: string) => {
+    if (isTitleReceived(r) || r.status === 'cancelled') throw new Error('Already processed');
+    const remaining = Math.max(0, Number(r.amount) - Number(r.amount_received || 0));
+    if (remaining <= 0) throw new Error('Already processed');
+    const { error } = await supabase.from('financial_entries').insert(buildRecebimentoEntry({
+      amount: remaining,
+      entryDate,
+      description: `Recebimento — ${r.description || r.client_name || r.id}`,
+      referenceId: r.sale_order_id || r.id,
+    }));
+    if (error) throw error;
+  };
+
   const handleBulkMarkReceived = async () => {
     const todayStr = format(todayMidnight(), 'yyyy-MM-dd');
     const candidates = Array.from(selectedReceivables)
       .map(id => receivables.find(x => x.id === id))
-      .filter((r): r is AccountReceivable => !!r && r.status !== 'received' && r.status !== 'cancelled');
+      .filter((r): r is AccountReceivable => !!r && !isTitleReceived(r) && r.status !== 'cancelled');
     setSelectedReceivables(new Set());
     if (candidates.length === 0) return;
-    // Use direct Supabase call with atomic-claim predicate to prevent
-    // concurrent bulk/single receives from overwriting already-processed rows.
     const results = await Promise.allSettled(
-      candidates.map(async r => {
-        const { data, error } = await supabase
-          .from('accounts_receivable')
-          .update({ status: 'received', amount_received: r.amount, payment_date: todayStr, updated_at: new Date().toISOString() })
-          .eq('id', r.id)
-          .not('status', 'in', '(received,cancelled)')
-          .select('id');
-        if (error) throw error;
-        if (!data || data.length === 0) throw new Error('Already processed');
-      })
+      candidates.map(async r => { await recordRecebimentoForTitle(r, todayStr); })
     );
     qc.invalidateQueries({ queryKey: ['accounts_receivable'] });
+    qc.invalidateQueries({ queryKey: ['financial_entries'] });
     invalidateFinanceDerivedQueries(qc);
     const failed = results.filter(r => r.status === 'rejected').length;
     const ok = results.filter(r => r.status === 'fulfilled').length;
@@ -1072,18 +1081,21 @@ export default function Finance() {
     toast.success('Conta marcada como paga.');
   };
   const markReceived = async (r: AccountReceivable) => {
-    if (r.status === 'received' || r.status === 'cancelled') return;
-    const { data: claimed, error } = await supabase
-      .from('accounts_receivable')
-      .update({ status: 'received', amount_received: r.amount, payment_date: format(todayMidnight(), 'yyyy-MM-dd') })
-      .eq('id', r.id)
-      .not('status', 'in', '(received,cancelled)')
-      .select('id');
-    if (error) { toast.error(error.message); return; }
-    if (!claimed?.length) { toast.info('Conta já estava recebida.'); return; }
+    if (isTitleReceived(r) || r.status === 'cancelled') return;
+    try {
+      await recordRecebimentoForTitle(r, format(todayMidnight(), 'yyyy-MM-dd'));
+    } catch (error: any) {
+      if (String(error?.message || '').includes('Already processed')) {
+        toast.info('Conta já estava recebida.');
+        return;
+      }
+      toast.error(error?.message || 'Falha ao registrar recebimento.');
+      return;
+    }
     qc.invalidateQueries({ queryKey: ['accounts_receivable'] });
+    qc.invalidateQueries({ queryKey: ['financial_entries'] });
     invalidateFinanceDerivedQueries(qc);
-    toast.success('Conta marcada como recebida.');
+    toast.success('Recebimento lançado em financial_entries.');
   };
 
   return (
@@ -1211,7 +1223,7 @@ export default function Finance() {
                   r.client_name, r.description, r.client_cnpj, r.category, r.notes,
                 ));
                 if (receivableStatusFilter.length > 0) filteredR = filteredR.filter(r =>
-                  receivableStatusFilter.includes(getEffectiveStatus(r.status, r.due_date))
+                  receivableStatusFilter.includes(getEffectiveStatus(r.status, r.due_date, isTitleReceived(r) ? 'received' : undefined))
                 );
                 if (receivableDateFrom) filteredR = filteredR.filter(r => r.due_date >= receivableDateFrom);
                 if (receivableDateTo) filteredR = filteredR.filter(r => r.due_date <= receivableDateTo);
@@ -1590,7 +1602,7 @@ export default function Finance() {
                               <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">Nenhuma conta a receber</TableCell></TableRow>
                             )
                           ) : receivableSort.sortData(filteredR).map(r => {
-                            const eff = getEffectiveStatus(r.status, r.due_date);
+                            const eff = getEffectiveStatus(r.status, r.due_date, isTitleReceived(r) ? 'received' : undefined);
                             const cfg = statusConfig[eff] || statusConfig.pending;
                             return (
                               <TableRow key={r.id} className="cursor-pointer hover:bg-muted/50 transition-colors" data-state={selectedReceivables.has(r.id) ? 'selected' : undefined}
@@ -1602,7 +1614,7 @@ export default function Finance() {
                                   /* F11 (audit): paridade c/ Contas a Pagar — destaque
                                      vencimentos próximos (≤5d) em âmbar, vencidos em destrutivo. */
                                   eff === 'overdue' ? 'text-destructive font-medium'
-                                  : isDueSoon(r.due_date, r.status) ? 'text-amber-600 dark:text-amber-400 font-medium'
+                                  : isDueSoon(r.due_date, isTitleReceived(r) ? 'received' : r.status) ? 'text-amber-600 dark:text-amber-400 font-medium'
                                   : ''
                                 }>
                                   {format(parseISO(r.due_date), 'dd/MM/yyyy')}
@@ -1617,7 +1629,7 @@ export default function Finance() {
                                   title={
                                     r.total_installments > 1
                                       ? `Parcela ${r.installment_number} de ${r.total_installments}${
-                                          r.status !== 'received' && r.status !== 'cancelled'
+                                          !isTitleReceived(r) && r.status !== 'cancelled'
                                             ? ` · ${Math.max(0, r.total_installments - r.installment_number)} restante(s)`
                                             : ''
                                         }`
@@ -1638,10 +1650,10 @@ export default function Finance() {
                                       </AlertDialog>
                                     )}
                                     {/* Espelho do estorno da AP — mesmo beco sem saída do lado a receber. */}
-                                    {r.status === 'received' && (
+                                    {isTitleReceived(r) && (
                                       <AlertDialog>
                                         <AlertDialogTrigger asChild><Button size="icon" variant="ghost" className="h-7 w-7" title="Estornar recebimento" aria-label="Estornar recebimento"><Undo2 className="h-3.5 w-3.5 text-amber-600" /></Button></AlertDialogTrigger>
-                                        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Estornar recebimento?</AlertDialogTitle><AlertDialogDescription>A conta de {fmt(r.amount)} volta para "À Vencer", com o valor recebido zerado e a data de pagamento apagada. O reconhecimento de CMV do PV vinculado é recalculado.</AlertDialogDescription></AlertDialogHeader>
+                                        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Estornar recebimento?</AlertDialogTitle><AlertDialogDescription>O lançamento de recebimento de {fmt(r.amount)} em financial_entries será estornado. A conta volta a aparecer em aberto.</AlertDialogDescription></AlertDialogHeader>
                                           <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => reverseReceivable.mutate(r.id)}>Estornar</AlertDialogAction></AlertDialogFooter>
                                         </AlertDialogContent>
                                       </AlertDialog>

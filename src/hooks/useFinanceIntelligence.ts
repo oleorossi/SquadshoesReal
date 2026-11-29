@@ -3,6 +3,14 @@ import { supabase } from '@/integrations/supabase/client';
 import { addDays, format, parseISO, startOfMonth, endOfMonth, subMonths, isAfter, isBefore } from 'date-fns';
 import { openBalanceOf, sumOpenBalance } from '@/lib/ledgerBalance';
 import { percentageOf, sumOpenDueInPeriod, sumRealizedInPeriod } from '@/lib/financeMath';
+import {
+  FINANCIAL_ENTRIES_SELECT,
+  lastReceiptDateFor,
+  receivedAmountFor,
+  sumRecebido,
+  sumReceita,
+  type FinancialEntryLike,
+} from '@/lib/financialReceipts';
 
 export type DREInventoryMonth = {
   period: string;
@@ -74,10 +82,9 @@ export function useCashFlowProjection(daysAhead: 30 | 60 | 90 = 90) {
       const endDate = addDays(now, daysAhead);
       const endStr = format(endDate, 'yyyy-MM-dd');
 
-      // accounts_receivable is the canonical projection source — syncFinancialRecords
-      // creates an AR row for every Aprovado/Em Produção PV, so querying sale_orders
-      // separately would double-count the same revenue.
-      const [banksRes, payRes, recRes] = await Promise.all([
+      // Títulos em aberto alimentam a projeção; o já recebido vem de financial_entries
+      // (t197s1494), não de AR.amount_received.
+      const [banksRes, payRes, recRes, entRes] = await Promise.all([
         supabase.from('bank_accounts').select('current_balance').eq('active', true),
         supabase
           .from('accounts_payable')
@@ -86,13 +93,24 @@ export function useCashFlowProjection(daysAhead: 30 | 60 | 90 = 90) {
           .lte('due_date', endStr),
         supabase
           .from('accounts_receivable')
-          .select('due_date, amount, amount_received, status')
+          .select('id, due_date, amount, amount_received, status, sale_order_id')
           .neq('status', 'cancelled')
           .lte('due_date', endStr),
+        supabase
+          .from('financial_entries')
+          .select(FINANCIAL_ENTRIES_SELECT)
+          .eq('type', 'receita'),
       ]);
       if (banksRes.error) throw banksRes.error;
       if (payRes.error) throw payRes.error;
       if (recRes.error) throw recRes.error;
+      if (entRes.error) throw entRes.error;
+
+      const receiptEntries = (entRes.data || []) as FinancialEntryLike[];
+      const receivables = (recRes.data || []).map((row) => {
+        const refs = [row.sale_order_id, row.id];
+        return { ...row, amount_received: receivedAmountFor(receiptEntries, refs) };
+      });
 
       const initialBalance = (banksRes.data || []).reduce(
         (s, b) => s + Number(b.current_balance || 0),
@@ -115,8 +133,8 @@ export function useCashFlowProjection(daysAhead: 30 | 60 | 90 = 90) {
         if (point) point.outflow += remaining;
       });
 
-      // Inflow: pending receivables
-      (recRes.data || []).forEach((r) => {
+      // Inflow: títulos ainda em aberto (saldo desconta recebido em financial_entries)
+      receivables.forEach((r) => {
         const remaining = openBalanceOf(r, 'receivable');
         if (remaining <= 0) return;
         const due = r.due_date >= todayStr ? r.due_date : todayStr;
@@ -172,7 +190,10 @@ export function useCashFlowProjection(daysAhead: 30 | 60 | 90 = 90) {
  * Motor ÚNICO `dreByCash`: tudo reconhecido pela data em que o dinheiro entra/sai,
  * NÃO por competência (due_date). Antes existiam 2 DREs irreconciliáveis — uma por
  * caixa (DRETab, não-montada) e esta por competência. Agora há uma só, por caixa:
- *   • Receita  = accounts_receivable.amount_received na data payment_date (entrou caixa)
+ *   • Receita  = financial_entries type=receita ativos (faturamento/avulso/cancel NF)
+ *                na entry_date. Recebido de caixa (reference_type=recebimento) é
+ *                métrica à parte e não entra nesta linha, para não duplicar.
+ *                (t197s1494: AR.amount_received deixou de ser canônico)
  *   • CMV      = AP material/MOD/frete pagos na data payment_date (transitório — o
  *                grupo 3 troca por CMV reconhecido proporcional ao recebimento)
  *   • Desp.Op  = demais AP pagas na data payment_date
@@ -196,14 +217,13 @@ export function useDREAuto(monthsBack: number = 6) {
       const endDate = format(endOfMonth(now), 'yyyy-MM-dd');
 
       const [recRes, payRes, factRes, cmvRes, companyRes] = await Promise.all([
-        // Receita por CAIXA: linhas com recebimento na janela (payment_date).
+        // Receita canônica: lançamentos em financial_entries (t197s1494).
         supabase
-          .from('accounts_receivable')
-          .select('payment_date, amount_received, status')
-          .gte('payment_date', startDate)
-          .lte('payment_date', endDate)
-          .gt('amount_received', 0)
-          .neq('status', 'cancelled'),
+          .from('financial_entries')
+          .select(FINANCIAL_ENTRIES_SELECT)
+          .eq('type', 'receita')
+          .gte('entry_date', startDate)
+          .lte('entry_date', endDate),
         // Despesas por CAIXA: linhas pagas na janela (payment_date).
         supabase
           .from('accounts_payable')
@@ -248,7 +268,7 @@ export function useDREAuto(monthsBack: number = 6) {
       // amount_paid, 0 linha de CMV reconhecido. A UI usa isto pra dizer o que
       // falta lançar em vez de renderizar a tabela zerada.
       const origemVazia = {
-        recebimentos: (recRes.data || []).length === 0,
+        recebimentos: sumReceita((recRes.data || []) as FinancialEntryLike[], startDate, endDate) === 0 && sumRecebido((recRes.data || []) as FinancialEntryLike[], startDate, endDate) === 0,
         pagamentos: (payRes.data || []).length === 0,
         cmv: ((cmvRes?.data as any[]) || []).length === 0,
       };
@@ -281,11 +301,13 @@ export function useDREAuto(monthsBack: number = 6) {
         };
       }
 
-      // Receitas: caixa recebido (amount_received) na data payment_date.
+      // Receitas: lançamentos ativos de financial_entries (não é AR.amount_received).
       (recRes.data || []).forEach((r) => {
-        if (!r.payment_date) return;
-        const m = r.payment_date.substring(0, 7);
-        if (months[m]) months[m].receita += Number(r.amount_received || 0);
+        const date = (r as FinancialEntryLike).entry_date;
+        if (!date) return;
+        const m = String(date).substring(0, 7);
+        if (!months[m]) return;
+        months[m].receita += sumReceita([r as FinancialEntryLike]);
       });
 
       // CMV reconhecido por caixa (cash matching) — proporcional ao recebimento.
@@ -500,7 +522,7 @@ export function useFinanceAlerts() {
       const next7 = format(addDays(now, 7), 'yyyy-MM-dd');
       const next30 = format(addDays(now, 30), 'yyyy-MM-dd');
 
-      const [banksRes, payRes, recRes] = await Promise.all([
+      const [banksRes, payRes, recRes, entRes] = await Promise.all([
         supabase.from('bank_accounts').select('current_balance').eq('active', true),
         supabase
           // Sem o embed `suppliers(name)`: era o único motivo de ESTA query
@@ -514,13 +536,24 @@ export function useFinanceAlerts() {
           .lte('due_date', next30),
         supabase
           .from('accounts_receivable')
-          .select('id, due_date, amount, amount_received, status, client_name')
-          .neq('status', 'cancelled')
-          .neq('status', 'received'),
+          .select('id, due_date, amount, amount_received, status, client_name, sale_order_id')
+          .neq('status', 'cancelled'),
+        supabase
+          .from('financial_entries')
+          .select(FINANCIAL_ENTRIES_SELECT)
+          .eq('type', 'receita'),
       ]);
       if (banksRes.error) throw banksRes.error;
       if (payRes.error) throw payRes.error;
       if (recRes.error) throw recRes.error;
+      if (entRes.error) throw entRes.error;
+
+      const receiptEntries = (entRes.data || []) as FinancialEntryLike[];
+      const recs = (recRes.data || []).map((row) => {
+        const refs = [row.sale_order_id, row.id];
+        const received = receivedAmountFor(receiptEntries, refs);
+        return { ...row, amount_received: received };
+      }).filter((row) => openBalanceOf(row, 'receivable') > 0);
 
       const bankCount = (banksRes.data || []).length;
       const balance = (banksRes.data || []).reduce(
@@ -569,7 +602,7 @@ export function useFinanceAlerts() {
       }
 
       // 3. Recebíveis Vencidos & Inadimplência crônica
-      const overdueRecs = (recRes.data || []).filter((r) => {
+      const overdueRecs = recs.filter((r) => {
         return r.due_date < todayStr;
       });
 
@@ -689,7 +722,7 @@ export function useFinanceKPIs() {
       const lastMonthStart = format(startOfMonth(subMonths(now, 1)), 'yyyy-MM-dd');
       const lastMonthEnd = format(endOfMonth(subMonths(now, 1)), 'yyyy-MM-dd');
 
-      const [banksRes, payRes, recRes] = await Promise.all([
+      const [banksRes, payRes, recRes, entRes] = await Promise.all([
         supabase.from('bank_accounts').select('current_balance').eq('active', true),
         supabase
           .from('accounts_payable')
@@ -697,28 +730,41 @@ export function useFinanceKPIs() {
           .neq('status', 'cancelled'),
         supabase
           .from('accounts_receivable')
-          .select('due_date, payment_date, amount, amount_received, status')
+          .select('due_date, payment_date, amount, amount_received, status, sale_order_id, id')
           .neq('status', 'cancelled'),
+        supabase
+          .from('financial_entries')
+          .select(FINANCIAL_ENTRIES_SELECT)
+          .eq('type', 'receita'),
       ]);
       if (banksRes.error) throw banksRes.error;
       if (payRes.error) throw payRes.error;
       if (recRes.error) throw recRes.error;
+      if (entRes.error) throw entRes.error;
 
       const banks = banksRes.data || [];
       const pays = payRes.data || [];
-      const recs = recRes.data || [];
+      const entries = (entRes.data || []) as FinancialEntryLike[];
+      const recs = (recRes.data || []).map((row) => {
+        const refs = [row.sale_order_id, row.id];
+        return {
+          ...row,
+          amount_received: receivedAmountFor(entries, refs),
+          payment_date: lastReceiptDateFor(entries, refs),
+        };
+      });
 
       const totalBalance = banks.reduce((s, b) => s + Number(b.current_balance || 0), 0);
 
       const totalPayable = sumOpenBalance(pays, 'payable');
       const totalReceivable = sumOpenBalance(recs, 'receivable');
 
-      // "Receita/Despesa do mês" é REALIZADO em regime de caixa. Valores com
-      // vencimento no mês ficam em campos de previsão separados — misturar os
-      // dois fazia um título ainda não recebido aparecer como receita efetiva.
-      const monthRevenue = sumRealizedInPeriod(recs, 'receivable', monthStart, monthEnd);
+      // Receita do mês: lançamentos de financial_entries (não AR.amount_received).
+      // Recebido (caixa) fica em sumRecebido; a linha de receita não mistura os dois.
+      const monthRevenue = sumReceita(entries, monthStart, monthEnd);
+      const monthReceived = sumRecebido(entries, monthStart, monthEnd);
       const monthExpenses = sumRealizedInPeriod(pays, 'payable', monthStart, monthEnd);
-      const lastMonthRevenue = sumRealizedInPeriod(recs, 'receivable', lastMonthStart, lastMonthEnd);
+      const lastMonthRevenue = sumReceita(entries, lastMonthStart, lastMonthEnd);
       const monthReceivableForecast = sumOpenDueInPeriod(recs, 'receivable', monthStart, monthEnd);
       const monthPayableForecast = sumOpenDueInPeriod(pays, 'payable', monthStart, monthEnd);
 
@@ -734,6 +780,7 @@ export function useFinanceKPIs() {
         totalReceivable,
         netPosition: totalBalance + totalReceivable - totalPayable,
         monthRevenue,
+        monthReceived,
         monthExpenses,
         monthResult: monthRevenue - monthExpenses,
         monthReceivableForecast,

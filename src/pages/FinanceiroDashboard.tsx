@@ -33,6 +33,7 @@ import { NetMarginChart } from '@/components/finance/NetMarginChart';
 import { useMissingARSaleOrders, useReconcileMissingAR, isReconciliavel } from '@/hooks/useReconcileMissingAR';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
+import { FINANCIAL_ENTRIES_SELECT, receivedAmountFor, type FinancialEntryLike } from '@/lib/financialReceipts';
 
 const fmt = (v: number) =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -45,27 +46,33 @@ function useFinancialOverview() {
       const today = todayISO();
       const nextWeek = todayPlusDaysISO(7);
 
-      const [payRes, recRes, bankRes] = await Promise.all([
+      const [payRes, recRes, bankRes, entRes] = await Promise.all([
         supabase.from('accounts_payable').select('id, due_date, amount, amount_paid, status, description').neq('status', 'cancelled'),
-        supabase.from('accounts_receivable').select('id, due_date, amount, amount_received, status, client_name').neq('status', 'cancelled'),
+        supabase.from('accounts_receivable').select('id, due_date, amount, amount_received, status, client_name, sale_order_id').neq('status', 'cancelled'),
         supabase.from('bank_accounts').select('id, name, bank_name, current_balance').eq('active', true),
+        supabase.from('financial_entries').select(FINANCIAL_ENTRIES_SELECT).eq('type', 'receita'),
       ]);
+      if (entRes.error) throw entRes.error;
 
       const pays = payRes.data || [];
-      const recs = recRes.data || [];
+      const entries = (entRes.data || []) as FinancialEntryLike[];
+      const recs = (recRes.data || []).map((r) => {
+        const received = receivedAmountFor(entries, [r.sale_order_id, r.id]);
+        return { ...r, amount_received: received };
+      });
       const banks = bankRes.data || [];
 
       const totalBalance = banks.reduce((s, b) => s + Number(b.current_balance || 0), 0);
       const totalPayable = pays
         .filter(p => p.status !== 'paid')
         .reduce((s, p) => s + Math.max(0, Number(p.amount) - Number(p.amount_paid || 0)), 0);
-      const totalReceivable = recs
-        .filter(r => r.status !== 'received')
+      const openRecs = recs.filter(r => Number(r.amount) - Number(r.amount_received || 0) > 0.005);
+      const totalReceivable = openRecs
         .reduce((s, r) => s + Math.max(0, Number(r.amount) - Number(r.amount_received || 0)), 0);
       const netPosition = totalBalance + totalReceivable - totalPayable;
 
       const overduePayables = pays.filter(p => p.status !== 'paid' && p.due_date < today);
-      const overdueReceivables = recs.filter(r => r.status !== 'received' && r.due_date < today);
+      const overdueReceivables = openRecs.filter(r => r.due_date < today);
       const upcomingPayables = pays
         .filter(p => p.status !== 'paid' && p.due_date >= today && p.due_date <= nextWeek)
         .sort((a, b) => a.due_date.localeCompare(b.due_date))

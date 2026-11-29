@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { sanitizeUuidFields } from '@/lib/utils';
 import { invalidateFinanceDerivedQueries } from '@/lib/financeQueryInvalidation';
 import { fetchFinancialRows } from '@/lib/financialPagination';
+import { FINANCIAL_ENTRIES_SELECT, lastReceiptDateFor, receivedAmountFor, type FinancialEntryLike } from '@/lib/financialReceipts';
 
 export type AccountPayable = {
   id: string;
@@ -74,12 +75,26 @@ export function useAccountsReceivable(enabled = true) {
     gcTime: 5 * 60 * 1000,
     enabled,
     queryFn: async () => {
-      const rows = await fetchFinancialRows<AccountReceivable>((from, to) => supabase
-        .from('accounts_receivable')
-        .select('*, sale_orders(order_number, client_name)', { count: 'exact' })
-        .order('id', { ascending: true })
-        .range(from, to));
-      return rows.sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id.localeCompare(b.id));
+      const [rows, entriesRes] = await Promise.all([
+        fetchFinancialRows<AccountReceivable>((from, to) => supabase
+          .from('accounts_receivable')
+          .select('*, sale_orders(order_number, client_name)', { count: 'exact' })
+          .order('id', { ascending: true })
+          .range(from, to)),
+        supabase.from('financial_entries').select(FINANCIAL_ENTRIES_SELECT).eq('type', 'receita'),
+      ]);
+      if (entriesRes.error) throw entriesRes.error;
+      const entries = (entriesRes.data || []) as FinancialEntryLike[];
+      return rows
+        .map((row) => {
+          const refs = [row.sale_order_id, row.id];
+          return {
+            ...row,
+            amount_received: receivedAmountFor(entries, refs),
+            payment_date: lastReceiptDateFor(entries, refs) ?? row.payment_date,
+          };
+        })
+        .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id.localeCompare(b.id));
     },
   });
 }
@@ -269,28 +284,45 @@ export function useDeleteAccountReceivable() {
  * saída (delete e update recusam `status='received'`), mesma trava do trigger
  * `trg_auto_close_ar`, que reabre como 'received' se `amount_received >= amount`.
  *
- * Colateral esperado: `trg_ar_recompute_cmv` dispara em UPDATE OF status /
- * amount_received / payment_date e recalcula o reconhecimento de CMV do PV
- * vinculado. Isso é o comportamento correto de um estorno — o CMV reconhecido
- * some junto com o recebimento —, não um efeito a suprimir.
+ * O estorno canônico (t197s1494) marca o lançamento de recebimento em
+ * financial_entries como estornado. Não zera mais amount_received no título.
  */
+
 export function useReverseAccountReceivable() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { data, error } = await supabase
+      const { data: title, error: titleErr } = await supabase
         .from('accounts_receivable')
-        .update({ status: 'pending', amount_received: 0, payment_date: null })
+        .select('id, sale_order_id')
         .eq('id', id)
-        .eq('status', 'received')
+        .maybeSingle();
+      if (titleErr) throw titleErr;
+      const refs = [title?.sale_order_id, id].filter(Boolean) as string[];
+      if (refs.length === 0) throw new Error('Conta a receber não encontrada.');
+      const { data: entries, error: fetchErr } = await supabase
+        .from('financial_entries')
+        .select('id, reference_id, reference_type, status')
+        .eq('type', 'receita')
+        .eq('reference_type', 'recebimento')
+        .in('reference_id', refs)
+        .not('status', 'in', '(estornado,cancelado,cancelled)');
+      if (fetchErr) throw fetchErr;
+      if (!entries || entries.length === 0) throw new Error('Nenhum recebimento em lançamentos avulsos para estornar.');
+      const { data, error } = await supabase
+        .from('financial_entries')
+        .update({ status: 'estornado' })
+        .in('id', entries.map((row) => row.id))
+        .not('status', 'in', '(estornado,cancelado,cancelled)')
         .select('id');
       if (error) throw error;
       if (!data || data.length === 0) throw new Error('Conta não está recebida — nada a estornar.');
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['accounts_receivable'] });
+      qc.invalidateQueries({ queryKey: ['financial_entries'] });
       invalidateFinanceDerivedQueries(qc);
-      toast.success('Recebimento estornado. A conta voltou para "À Vencer".');
+      toast.success('Recebimento estornado no lançamento avulso. A conta voltou para "À Vencer".');
     },
     onError: (e: Error) => toast.error(e.message),
   });
