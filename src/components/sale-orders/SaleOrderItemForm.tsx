@@ -3014,7 +3014,7 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                       && snapshotStrap.identity_group_id !== strap.identity_group_id)
                   );
                   const readOnlyHistoricalColor = persistedLegacySnapshot
-                    || (preserveCommittedStrapSnapshot && independentReferenceBase);
+                    || preserveCommittedStrapSnapshot;
                   const identityColors = strapColorsForIdentity(
                     strapCatalog,
                     strap,
