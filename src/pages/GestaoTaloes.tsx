@@ -69,7 +69,7 @@ export default function GestaoTaloes() {
     return (
       <div className="mx-auto max-w-[1600px] p-3 lg:p-5">
         <EditorialPageHeader sectionLabel="Produção · Gestão" title="Gestão" description="Lançamentos no sistema e relatório semanal dos setores." />
-        <div role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-700">
+        <div role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-600">
           Esta tela é para o dono e o encarregado. A parte física dos talões (imprimir, bipar o QR) está em{' '}
           <Link to="/producao/taloes" className="underline">Talões</Link>.
         </div>
