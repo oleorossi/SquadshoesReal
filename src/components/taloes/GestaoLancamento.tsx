@@ -1,240 +1,313 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { CaretDown, CaretRight, Minus, Plus } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
-import { LancamentoTalaoOverlay } from '@/components/taloes/LancamentoTalaoOverlay';
-import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
-import { itensDestaque } from '@/components/taloes/itensDestaque';
 import {
-  FLUXO_SETORES,
   canonicalStage,
-  codigoTalao,
-  filtrarPendentesBusca,
-  resumoPorSetor,
+  distribuirLancamento,
   setorLancaPorNumeracao,
-  taloesPendentesDoSetor,
   type Grade,
-  type Talao,
   type TalaoOp,
 } from '@/lib/taloes';
+import {
+  diasAtraso,
+  distribuirPorTaloes,
+  numerosDaLinha,
+  saldoPorRefCor,
+  setoresDaGestao,
+  type ParteLancamento,
+  type SaldoRefCor,
+} from '@/lib/gestaoLancamento';
 
 export interface GestaoLancamentoProps {
   ops: TalaoOp[];
-  onLancar: (op: TalaoOp, talao: Talao, stage: string, sizes: Grade) => Promise<void> | void;
+  /** Grava as partes (uma por talão) — a página chama apontar_talao para cada uma. */
+  onLancar: (setor: string, linha: SaldoRefCor, partes: ParteLancamento[]) => Promise<void> | void;
   busy?: boolean;
-  bloqueio?: string | null;
   aviso?: string | null;
   setorInicial?: string | null;
   onSetor?: (setor: string) => void;
 }
 
+function somar(g: Grade): number {
+  return Object.values(g).reduce((s, v) => s + (v > 0 ? v : 0), 0);
+}
+
+function opCurta(op: string): string {
+  return op.replace(/^OP-\d{4}-/, '');
+}
+
 /**
- * Lançamento manual "como operador": escolhe o setor, vê o que falta e lança.
- * Mora na rota /producao/gestao (não na tela física dos talões).
+ * Gestão · lançar produção no sistema.
+ * Setor → ref/cor → número → quantidade. A tela mostra só o saldo que falta.
  */
-export function GestaoLancamento({
-  ops, onLancar, busy, bloqueio, aviso, setorInicial, onSetor,
-}: GestaoLancamentoProps) {
-  const [setor, setSetor] = useState<string>(setorInicial ?? '');
+export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onSetor }: GestaoLancamentoProps) {
+  const setores = useMemo(() => setoresDaGestao(ops), [ops]);
+  const [setor, setSetor] = useState<string>(setorInicial || '');
   const [busca, setBusca] = useState('');
-  const [sel, setSel] = useState<{ opId: string; lotId: string } | null>(null);
+  const [aberta, setAberta] = useState<string | null>(null);
+
   useEffect(() => {
     if (setorInicial) setSetor(setorInicial);
   }, [setorInicial]);
+  // Sem setor escolhido: começa no primeiro com saldo.
+  const faltaPorSetor = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const s of setores) m.set(s, saldoPorRefCor(ops, s).reduce((acc, r) => acc + r.total, 0));
+    return m;
+  }, [ops, setores]);
+  const setorAtivo = setor && setores.some((s) => canonicalStage(s) === canonicalStage(setor))
+    ? setores.find((s) => canonicalStage(s) === canonicalStage(setor))!
+    : (setores.find((s) => (faltaPorSetor.get(s) ?? 0) > 0) ?? setores[0] ?? '');
 
-  const resumo = useMemo(() => resumoPorSetor(ops), [ops]);
-  const presentes = useMemo(() => {
-    const nomes = new Set(ops.flatMap((o) => o.stages.map((s) => canonicalStage(s.name))));
-    const doResumo = new Set(resumo.map((r) => canonicalStage(r.setor)));
-    return FLUXO_SETORES.filter((s) => nomes.has(canonicalStage(s)) || doResumo.has(canonicalStage(s)));
-  }, [ops, resumo]);
-  const porNumeracao = presentes.filter((s) => setorLancaPorNumeracao(s));
-  const porTotal = presentes.filter((s) => !setorLancaPorNumeracao(s));
-
-  const pendentes = useMemo(
-    () => (setor ? filtrarPendentesBusca(taloesPendentesDoSetor(ops, setor), busca) : []),
-    [ops, setor, busca],
-  );
-  const grupos = useMemo(() => {
-    const map = new Map<string, typeof pendentes>();
-    for (const item of pendentes) {
-      const arr = map.get(item.op.order_id) ?? [];
-      arr.push(item);
-      map.set(item.op.order_id, arr);
-    }
-    return [...map.values()];
-  }, [pendentes]);
-
-  const selItem = sel
-    ? pendentes.find((p) => p.op.order_id === sel.opId && p.talao.id === sel.lotId) ?? null
-    : null;
-  // Se o talão saiu da lista (zerou a falta), ainda mostramos o overlay com a OP completa.
-  const selOp = selItem?.op ?? (sel ? ops.find((o) => o.order_id === sel.opId) ?? null : null);
-  const selTalao = selItem?.talao ?? (selOp && sel ? selOp.lots.find((l) => l.id === sel.lotId) ?? null : null);
+  const linhas = useMemo(() => (setorAtivo ? saldoPorRefCor(ops, setorAtivo) : []), [ops, setorAtivo]);
+  const filtradas = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    if (!q) return linhas;
+    return linhas.filter((r) =>
+      [r.ref, r.color, ...r.ops.flatMap((o) => [o.op, o.pv, o.client ?? ''])].join(' ').toLowerCase().includes(q));
+  }, [linhas, busca]);
 
   const escolher = (nome: string) => {
     setSetor(nome);
-    setSel(null);
+    setAberta(null);
     onSetor?.(nome);
-    setTimeout(() => document.getElementById('pendentes-setor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
+  const porNumeracao = setorAtivo ? setorLancaPorNumeracao(setorAtivo) : true;
+
   return (
-    <section aria-label="Lançar como operador" className="flex flex-col gap-3" data-gestao-lancamento="1">
+    <section aria-label="Lançar produção" className="flex flex-col gap-3" data-gestao-lancamento="1">
       <div>
-        <h2 className="text-lg font-semibold">Lançar como operador</h2>
+        <h2 className="text-lg font-semibold">Lançar produção</h2>
         <p className="text-sm text-muted-foreground">
-          Escolha o setor, veja os talões pendentes e lance no sistema. O que falta atualiza na hora.
-          A parte física (imprimir, bipar o QR) fica em{' '}
-          <Link to="/producao/taloes" className="underline">Talões</Link>.
+          Escolha o setor, a ref/cor e diga quanto foi feito em cada número. A tela mostra só o que falta.
         </p>
       </div>
       {aviso && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-600">{aviso}</div>}
 
-      <div className="rounded-lg border border-border bg-card p-3">
-        <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Por numeração</h3>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {porNumeracao.map((nome) => {
-            const r = resumo.find((x) => canonicalStage(x.setor) === canonicalStage(nome));
-            const on = canonicalStage(setor) === canonicalStage(nome);
+      <div>
+        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">1 · Setor</div>
+        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:px-0" role="radiogroup" aria-label="Setor">
+          {setores.map((nome) => {
+            const on = canonicalStage(nome) === canonicalStage(setorAtivo);
+            const f = faltaPorSetor.get(nome) ?? 0;
             return (
               <button
                 key={nome}
                 type="button"
-                aria-pressed={on}
+                role="radio"
+                aria-checked={on}
                 data-setor-lancar={nome}
                 onClick={() => escolher(nome)}
-                className={`min-h-16 rounded-md border p-2 text-left ${on ? 'border-primary bg-primary/5' : 'border-border bg-background'}`}
+                className={`min-h-14 shrink-0 rounded-md border px-3 py-1.5 text-left ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background'}`}
               >
-                <div className="truncate text-[11px] font-semibold uppercase tracking-wide">{nome}</div>
-                <div className="font-mono text-xl font-bold leading-tight">{r?.taloes ?? 0} <span className="text-xs font-normal text-muted-foreground">talões</span></div>
-                {r && <div className="text-[11px] text-muted-foreground">{r.pares.toLocaleString('pt-BR')} p faltam</div>}
+                <div className="whitespace-nowrap text-sm font-semibold">{nome}</div>
+                <div className={`whitespace-nowrap text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>
+                  {f > 0 ? `faltam ${f.toLocaleString('pt-BR')} p` : 'em dia'}
+                </div>
               </button>
             );
           })}
         </div>
-        {porTotal.length > 0 && (
-          <>
-            <h3 className="mb-2 mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">A partir da Costura · só o total</h3>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              {porTotal.map((nome) => {
-                const r = resumo.find((x) => canonicalStage(x.setor) === canonicalStage(nome));
-                const on = canonicalStage(setor) === canonicalStage(nome);
-                return (
-                  <button
-                    key={nome}
-                    type="button"
-                    aria-pressed={on}
-                    data-setor-lancar={nome}
-                    onClick={() => escolher(nome)}
-                    className={`min-h-16 rounded-md border p-2 text-left ${on ? 'border-primary bg-primary/5' : 'border-border bg-background'}`}
-                  >
-                    <div className="truncate text-[11px] font-semibold uppercase tracking-wide">{nome}</div>
-                    <div className="font-mono text-xl font-bold leading-tight">{r?.taloes ?? 0} <span className="text-xs font-normal text-muted-foreground">talões</span></div>
-                  </button>
-                );
-              })}
-            </div>
-          </>
+        {setores.length === 0 && (
+          <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">Nenhuma OP aberta com talões.</div>
         )}
       </div>
 
-      {!setor && (
-        <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          Escolha um setor para ver os talões pendentes e lançar.
-        </div>
-      )}
-
-      {setor && (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(420px,40%)]">
-          <div id="pendentes-setor" className="flex scroll-mt-3 flex-col gap-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <SearchInput
-                className="flex-1"
-                inputClassName="h-12 text-base lg:h-10 lg:text-sm"
-                value={busca}
-                onChange={setBusca}
-                placeholder="Buscar pedido, OP, ref, cor ou talão"
-                aria-label="Buscar talões pendentes deste setor"
-                hideHint
-              />
-              <div className="text-xs text-muted-foreground">
-                {pendentes.length} talão(ões) em {setor}
-              </div>
+      {setorAtivo && (
+        <div>
+          <div className="mb-1 flex items-end justify-between gap-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              2 · Ref / cor em {setorAtivo}
             </div>
-
-            {pendentes.length === 0 && (
-              <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
-                {busca.trim()
-                  ? `Nenhum talão pendente em ${setor} para “${busca.trim()}”.`
-                  : `Nenhum talão pendente em ${setor} no momento.`}
-              </div>
-            )}
-
-            {grupos.map((itens) => {
-              const op = itens[0].op;
-              return (
-                <article key={op.order_id} className="rounded-lg border border-border bg-card p-3">
-                  <DestaqueCodigos size="sm" items={itensDestaque(op)} />
-                  <div className="mt-1 text-sm text-muted-foreground">
-                    {op.client ? `${op.client} · ` : ''}{op.quantity} p
-                  </div>
-                  <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                    {itens.map(({ talao, falta }) => {
-                      const ativo = sel?.lotId === talao.id;
-                      return (
-                        <div key={talao.id} className="flex items-stretch gap-1.5">
-                          <button
-                            type="button"
-                            data-codigo={codigoTalao(op.op, talao.n)}
-                            onClick={() => setSel({ opId: op.order_id, lotId: talao.id })}
-                            className={`min-h-14 min-w-0 flex-1 rounded-md border px-2 py-1.5 text-left ${ativo ? 'border-primary ring-2 ring-primary/40' : 'border-border bg-background'}`}
-                          >
-                            <div className="inline-block rounded border-2 border-foreground bg-destructive px-1.5 py-0.5 font-mono text-sm font-extrabold leading-none text-destructive-foreground">
-                              {codigoTalao(op.op, talao.n)}
-                            </div>
-                            <div className="text-[11px]">{setor} · falta {falta}/{talao.quantity}</div>
-                          </button>
-                          <Button
-                            type="button"
-                            className="h-auto min-h-14 px-3"
-                            data-lancar-talao={codigoTalao(op.op, talao.n)}
-                            onClick={() => setSel({ opId: op.order_id, lotId: talao.id })}
-                          >
-                            Lançar
-                          </Button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </article>
-              );
-            })}
+            <div className="text-[11px] text-muted-foreground">{porNumeracao ? 'por número' : 'só o total'}</div>
           </div>
-
-          <div className={`${selOp && selTalao ? '' : 'hidden lg:block'}`}>
-            <div className="lg:sticky lg:top-3">
-              {selOp && selTalao ? (
-                <LancamentoTalaoOverlay
-                  op={selOp}
-                  talao={selTalao}
-                  stage={setor || selItem?.setor || ''}
-                  travarSetor
-                  busy={busy}
-                  bloqueio={bloqueio}
-                  onClose={() => setSel(null)}
-                  onStageChange={() => { /* setor travado na Gestão */ }}
-                  onLancar={(sizes) => onLancar(selOp, selTalao, setor || selItem?.setor || '', sizes)}
-                />
-              ) : (
-                <div className="hidden rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground lg:block">
-                  Toque em Lançar (ou no talão) para informar o que foi feito, número a número.
-                </div>
-              )}
+          <SearchInput
+            className="mb-2"
+            inputClassName="h-12 text-base lg:h-10 lg:text-sm"
+            value={busca}
+            onChange={setBusca}
+            placeholder="Buscar ref, cor, OP ou pedido"
+            aria-label="Buscar ref ou cor"
+            hideHint
+          />
+          {filtradas.length === 0 && (
+            <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
+              {busca.trim() ? `Nada pendente em ${setorAtivo} para “${busca.trim()}”.` : `Nada pendente em ${setorAtivo}.`}
             </div>
+          )}
+          <div className="flex flex-col gap-2">
+            {filtradas.map((linha) => (
+              <LinhaRefCor
+                key={linha.key}
+                linha={linha}
+                setor={setorAtivo}
+                porNumeracao={porNumeracao}
+                aberta={aberta === linha.key}
+                onToggle={() => setAberta((k) => (k === linha.key ? null : linha.key))}
+                busy={busy}
+                onLancar={(partes) => onLancar(setorAtivo, linha, partes)}
+              />
+            ))}
           </div>
         </div>
       )}
     </section>
+  );
+}
+
+interface LinhaProps {
+  linha: SaldoRefCor;
+  setor: string;
+  porNumeracao: boolean;
+  aberta: boolean;
+  onToggle: () => void;
+  busy?: boolean;
+  onLancar: (partes: ParteLancamento[]) => Promise<void> | void;
+}
+
+function LinhaRefCor({ linha, setor, porNumeracao, aberta, onToggle, busy, onLancar }: LinhaProps) {
+  const [qtd, setQtd] = useState<Grade>({});
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => { setQtd({}); setErro(null); }, [setor, linha.key]);
+
+  const numeros = numerosDaLinha(linha);
+  const marcado = somar(qtd);
+  const atraso = diasAtraso(linha.prazo);
+  const set = (k: string, v: number) => {
+    setErro(null);
+    setQtd((m) => ({ ...m, [k]: Math.max(0, Math.min(linha.falta[k] ?? 0, Math.trunc(v) || 0)) }));
+  };
+  const setTotal = (v: number) => { setErro(null); setQtd(distribuirLancamento(linha.falta, v)); };
+
+  const lancar = async (sizes: Grade) => {
+    try {
+      const partes = distribuirPorTaloes(linha.itens, sizes);
+      if (!partes.length) { setErro('Marque ao menos 1 par.'); return; }
+      await onLancar(partes);
+      setQtd({});
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+  };
+
+  return (
+    <article className={`rounded-lg border bg-card ${aberta ? 'border-primary' : 'border-border'}`} data-refcor={linha.key}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={aberta}
+        className="flex min-h-16 w-full items-center gap-2 p-3 text-left"
+      >
+        {aberta ? <CaretDown className="h-5 w-5 shrink-0" aria-hidden /> : <CaretRight className="h-5 w-5 shrink-0" aria-hidden />}
+        <div className="min-w-0 flex-1">
+          <div className="text-base font-bold leading-tight">{linha.ref} · {linha.color}</div>
+          <div className="truncate text-xs text-muted-foreground">
+            {linha.ops.map((o) => `${opCurta(o.op)} (${o.pv})`).join(' · ')}
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="font-mono text-lg font-bold leading-tight">{linha.total.toLocaleString('pt-BR')}</div>
+          <div className={`text-[11px] ${atraso ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {atraso ? `faltam · atrasado ${atraso} d` : 'pares faltam'}
+          </div>
+        </div>
+      </button>
+
+      {aberta && (
+        <div className="border-t border-border p-3">
+          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            3 · Quanto foi feito {porNumeracao ? 'em cada número' : '(total)'}
+          </div>
+          {porNumeracao ? (
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+              {numeros.map((k) => {
+                const f = linha.falta[k] ?? 0;
+                const m = qtd[k] ?? 0;
+                return (
+                  <div
+                    key={k}
+                    data-numero={k}
+                    className={`flex items-center gap-2 rounded-md border p-1.5 ${f === 0 ? 'border-border bg-muted/40 opacity-60' : 'border-border bg-background'}`}
+                  >
+                    <div className="w-11 text-center text-xl font-bold">{k}</div>
+                    <div className="flex-1 text-sm leading-tight">
+                      <span className="text-muted-foreground">falta </span>
+                      <span className="font-mono text-lg font-bold">{f - m}</span>
+                      {m > 0 && <div className="text-[11px] text-muted-foreground">de {f}</div>}
+                    </div>
+                    <Button type="button" variant="outline" className="h-11 w-11 p-0" disabled={!m} onClick={() => set(k, m - 1)} aria-label={`Menos 1 no ${k}`}>
+                      <Minus className="h-5 w-5" aria-hidden />
+                    </Button>
+                    <input
+                      inputMode="numeric"
+                      aria-label={`Quantidade no ${k}`}
+                      value={m || ''}
+                      placeholder="0"
+                      onChange={(e) => set(k, Number(e.target.value.replace(/\D/g, '')))}
+                      disabled={f === 0}
+                      className="h-11 w-14 rounded-md border border-border bg-background text-center font-mono text-lg font-bold"
+                    />
+                    <Button type="button" variant="outline" className="h-11 w-11 p-0" disabled={m >= f} onClick={() => set(k, m + 1)} aria-label={`Mais 1 no ${k}`}>
+                      <Plus className="h-5 w-5" aria-hidden />
+                    </Button>
+                    <Button type="button" variant="ghost" className="h-11 px-2 text-xs" disabled={f === 0 || m === f} onClick={() => set(k, f)} aria-label={`Tudo do ${k}`}>
+                      Tudo
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" className="h-12 w-12 p-0" disabled={!marcado} onClick={() => setTotal(marcado - 1)} aria-label="Menos 1 par">
+                <Minus className="h-5 w-5" aria-hidden />
+              </Button>
+              <input
+                inputMode="numeric"
+                aria-label="Total a lançar"
+                value={marcado || ''}
+                placeholder="0"
+                onChange={(e) => setTotal(Number(e.target.value.replace(/\D/g, '')))}
+                className="h-12 w-24 rounded-md border border-border bg-background text-center font-mono text-2xl font-bold"
+              />
+              <Button type="button" variant="outline" className="h-12 w-12 p-0" disabled={marcado >= linha.total} onClick={() => setTotal(marcado + 1)} aria-label="Mais 1 par">
+                <Plus className="h-5 w-5" aria-hidden />
+              </Button>
+              <div className="text-sm text-muted-foreground">falta {linha.total - marcado}</div>
+            </div>
+          )}
+
+          {erro && <div role="alert" className="mt-2 rounded-md bg-red-500/10 p-2 text-sm text-red-600">{erro}</div>}
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            A quantidade entra nos talões desta ref/cor, da OP mais atrasada para a mais nova.
+          </p>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <Button
+              type="button"
+              className="h-14 flex-1 text-base font-semibold sm:h-11"
+              disabled={!marcado || busy}
+              onClick={() => lancar(qtd)}
+            >
+              {busy ? 'Lançando…' : `Lançar ${marcado} pares`}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12 flex-1 sm:h-11"
+              disabled={busy || linha.total === 0}
+              onClick={() => {
+                if (window.confirm(`Lançar tudo que falta de ${linha.ref} · ${linha.color} em ${setor} (${linha.total} pares)?`)) {
+                  void lancar({ ...linha.falta });
+                }
+              }}
+            >
+              Lançar tudo que falta ({linha.total})
+            </Button>
+          </div>
+        </div>
+      )}
+    </article>
   );
 }

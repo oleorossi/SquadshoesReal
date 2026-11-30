@@ -32,11 +32,10 @@ const OPS: TalaoOp[] = [
 ];
 
 function renderView(initial = '/producao/taloes') {
-  const onLancar = vi.fn();
   const onImprimirSelecao = vi.fn();
   const r = render(
     <MemoryRouter initialEntries={[initial]}>
-      <TaloesView ops={OPS} onLancar={onLancar} onImprimirSelecao={onImprimirSelecao} />
+      <TaloesView ops={OPS} onImprimirSelecao={onImprimirSelecao} />
     </MemoryRouter>,
   );
   return { ...r, onImprimirSelecao };

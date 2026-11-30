@@ -5,13 +5,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SearchInput } from '@/components/ui/search-input';
-import { LancamentoTalaoOverlay } from '@/components/taloes/LancamentoTalaoOverlay';
 import {
   BotaoFiltrosTaloes, FiltrosAtivosChips, FiltrosTaloesShell,
 } from '@/components/taloes/FiltrosTaloesPanel';
 import {
   canonicalStage, codigoTalao, faltaTotal, fotosFaltando, parseCodigoTalao, resumoPorSetor, setorAtual,
-  type Grade, type Talao, type TalaoOp,
+  type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
 import { FASE_PRODUCAO_LABEL, faseProducao, type FaseProducao } from '@/lib/sectors';
@@ -25,15 +24,12 @@ import {
 
 export interface TaloesViewProps {
   ops: TalaoOp[];
-  onLancar: (op: TalaoOp, talao: Talao, stage: string, sizes: Grade) => Promise<void> | void;
   onImprimirTalao?: (op: TalaoOp, talaoN: number) => void;
   onImprimirOp?: (op: TalaoOp) => void;
   onImprimirPedido?: (pv: string) => void;
   onImprimirCorte?: () => void;
   /** Imprime os talões marcados (checkbox) ou um conjunto (pedido/OP/talões). */
   onImprimirSelecao?: (sel: SelecaoImpressao) => void;
-  busy?: boolean;
-  bloqueio?: string | null;
   aviso?: string | null;
   atualizado?: string | null;
 }
@@ -44,16 +40,15 @@ const TODOS = '__todos__';
  * Gestão + lançamento numa tela só (todos os setores).
  * Celular: vertical, empilhado. iPad paisagem e computador (lg): colunas lado a lado.
  */
-export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimirOp, onImprimirPedido, onImprimirCorte, onImprimirSelecao, busy, bloqueio, aviso, atualizado }: TaloesViewProps) {
+export function TaloesView({ ops: opsTodas, onImprimirTalao, onImprimirOp, onImprimirPedido, onImprimirCorte, onImprimirSelecao, aviso, atualizado }: TaloesViewProps) {
   const [sel, setSel] = useState<{ opId: string; lotId: string } | null>(null);
-  const [stage, setStage] = useState<string>('');
   const [erroBusca, setErroBusca] = useState<string | null>(null);
   const [marcados, setMarcados] = useState<Set<string>>(() => new Set());
   const [sheetFiltros, setSheetFiltros] = useState(false);
   const [painelFiltros, setPainelFiltros] = useState(false);
   const { busca, filtros, setBusca, setFiltros, setEstado, limpar } = useFiltrosTaloesUrl();
-  /** Checkboxes só aparecem neste modo, para o toque no talão abrir o lançamento. */
-  const [modoImpressao, setModoImpressao] = useState(false);
+  /** Talões = parte física: o checkbox de impressão fica sempre visível. Lançar produção é na Gestão. */
+  const modoImpressao = true;
 
   // Código de talão (06203-T01 / QR) não filtra — abre o talão no Enter/Abrir.
   const ehBipe = ehCodigoTalao(busca);
@@ -88,10 +83,12 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
 
   const abrir = (op: TalaoOp, t: Talao) => {
     setSel({ opId: op.order_id, lotId: t.id });
-    const atual = setorAtual(op, t);
-    setStage(filtros.setores[0] && (!atual || filtros.setores.some((s) => canonicalStage(s) === canonicalStage(atual)))
-      ? filtros.setores[0]
-      : atual ?? op.stages[0]?.name ?? 'Palmilha · Fibra');
+    const cod = codigoTalao(op.op, t.n);
+    setMarcados((curr) => {
+      const n = new Set(curr);
+      if (n.has(cod)) n.delete(cod); else n.add(cod);
+      return n;
+    });
   };
 
   const bipar = () => {
@@ -103,7 +100,10 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
     const op = opsTodas.find((o) => o.op.endsWith(p.opSuffix));
     const t = op?.lots.find((l) => l.n === p.n);
     if (!op || !t) { setErroBusca(`Talão ${busca} não encontrado nas OPs abertas.`); return; }
-    setErroBusca(null); setBusca(''); abrir(op, t);
+    setErroBusca(null); setBusca('');
+    setSel({ opId: op.order_id, lotId: t.id });
+    alternar([codigoTalao(op.op, t.n)], true);
+    setTimeout(() => document.querySelector(`[data-codigo="${codigoTalao(op.op, t.n)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   };
 
   const lotesVisiveis = (o: TalaoOp) => lotsPorOp.get(o.order_id) ?? [];
@@ -219,14 +219,6 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
               <Scissors className="mr-1 h-4 w-4" aria-hidden /> Ficha de corte da semana
             </Button>
           )}
-          <Button
-            variant={modoImpressao ? 'default' : 'outline'}
-            className="h-11 lg:h-9"
-            aria-pressed={modoImpressao}
-            onClick={() => setModoImpressao((v) => !v)}
-          >
-            {modoImpressao ? 'Saindo da seleção' : 'Selecionar para imprimir'}
-          </Button>
           {atualizado && <span className="self-center font-mono text-[11px] text-muted-foreground">{atualizado}</span>}
         </div>
       </div>
@@ -318,34 +310,12 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
       )}
 
       <div className="rounded-md border border-border bg-card p-3 text-sm text-muted-foreground">
-        Toque no talão ou em <b>Lançar</b> para apontar o que falta. A seleção para impressão fica no checkbox (modo “Selecionar para imprimir”).
-        Para lançar como operador no sistema, abra{' '}
-        <Link to="/producao/gestao" className="font-medium text-foreground underline">Gestão</Link> na barra de baixo.
+        Talões é a parte física: a ficha que acompanha os itens. Toque no talão (ou bipe o QR) para marcar e imprimir.
+        Para lançar produção, use{' '}
+        <Link to="/producao/gestao" className="font-medium text-foreground underline">Gestão</Link>.
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(420px,40%)]">
-        <div className={`${selOp && selTalao ? '' : 'hidden lg:block'} lg:order-last`}>
-          <div className="lg:sticky lg:top-3">
-            {selOp && selTalao ? (
-              <LancamentoTalaoOverlay
-                op={selOp}
-                talao={selTalao}
-                stage={stage}
-                onStageChange={setStage}
-                busy={busy}
-                bloqueio={bloqueio}
-                onClose={() => setSel(null)}
-                onImprimir={onImprimirTalao ? () => onImprimirTalao(selOp, selTalao.n) : undefined}
-                onLancar={(sizes) => onLancar(selOp, selTalao, stage, sizes)}
-              />
-            ) : (
-              <div className="hidden rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground lg:block">
-                Toque num talão (ou bipe o QR) para lançar. O contador mostra o que falta por número, no talão e na OP.
-              </div>
-            )}
-          </div>
-        </div>
-
+      <div className="grid grid-cols-1 gap-3">
         <div className="flex flex-col gap-3">
           <section aria-label="Setores" className="rounded-lg border border-border bg-card p-3">
             <div className="mb-2 flex items-baseline justify-between">
@@ -456,17 +426,7 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
                           data-marcar-talao={cod}
                         />
                         </label>
-                        ) : (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          className="h-auto min-h-14 px-2 text-xs"
-                          data-lancar-talao={cod}
-                          onClick={() => abrir(op, l)}
-                        >
-                          Lançar
-                        </Button>
-                        )}
+                        ) : null}
                         </div>
                       );
                     })}

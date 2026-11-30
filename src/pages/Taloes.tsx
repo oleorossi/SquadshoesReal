@@ -6,13 +6,13 @@ import { TaloesView } from '@/components/taloes/TaloesView';
 import { RemessaOsTaloes } from '@/components/taloes/RemessaOsTaloes';
 import { CasamentoMontagem } from '@/components/taloes/CasamentoMontagem';
 import { ImpressaoOsPrint } from '@/components/taloes/FichaOsTaloesPrintWork';
-import { useApontarTalao, useTaloesPainel } from '@/hooks/useTaloes';
+import { useTaloesPainel } from '@/hooks/useTaloes';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useEnviarOsTaloes, useOsTaloesPainel, useReceberTalaoOs } from '@/hooks/useTaloesOs';
 import { useContractors } from '@/hooks/useContractors';
 import { completarComponentes } from '@/lib/taloesComponentes';
 import {
-  aplicarEnvioLocal, aplicarLancamentoLocal, aplicarRetornoLocal,
+  aplicarEnvioLocal, aplicarRetornoLocal,
   previaCompleta, PREVIA_AVISO, PREVIA_AVISO_OS,
 } from '@/lib/taloesPrevia';
 import { codigoTalao, type TalaoOp } from '@/lib/taloes';
@@ -69,7 +69,6 @@ export default function Taloes() {
   const { data, isLoading, error, dataUpdatedAt } = useTaloesPainel(!previa);
   const { data: osRemoto = [] } = useOsTaloesPainel(!previa);
   const { data: contractors = [] } = useContractors();
-  const apontar = useApontarTalao();
   const enviarOs = useEnviarOsTaloes();
   const receberOs = useReceberTalaoOs();
   const [osImp, setOsImp] = useState<OsTaloes | null>(null);
@@ -169,7 +168,6 @@ export default function Taloes() {
           {ops.length > 0 && (
             <TaloesView
               ops={ops}
-              busy={!previa && apontar.isPending}
               aviso={previa ? PREVIA_AVISO : (pvFiltro ? `Mostrando só o pedido ${pvFiltro}.` : null)}
               atualizado={previa ? 'prévia · dados de 29/11/2026' : (dataUpdatedAt ? `atualizado ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : null)}
               onImprimirTalao={(op, talaoN) => setImp({ tipo: 'talao', op, talaoN })}
@@ -177,23 +175,6 @@ export default function Taloes() {
               onImprimirPedido={(pv) => setImp({ tipo: 'pedido', pv })}
               onImprimirCorte={() => setImp({ tipo: 'corte' })}
               onImprimirSelecao={(sel) => setImp({ tipo: 'selecao', sel })}
-              onLancar={async (op, talao, stage, sizes) => {
-                if (previa) {
-                  setSimOps((curr) => aplicarLancamentoLocal(curr, talao.id, stage, sizes));
-                  toast.success('Lançado na prévia (nada gravado)');
-                  return;
-                }
-                const r = await apontar.mutateAsync({ lotId: talao.id, stageName: stage, sizes });
-                if (r?.needs_confirmation) {
-                  const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
-                  if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) return;
-                  await apontar.mutateAsync({
-                    lotId: talao.id, stageName: stage, sizes,
-                    confirmedWarnings: (r.warnings ?? []).map((w) => w.code),
-                  });
-                }
-                toast.success('Lançado');
-              }}
             />
           )}
         </>
