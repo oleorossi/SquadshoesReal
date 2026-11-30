@@ -434,7 +434,7 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
                         <div key={l.id} className="relative flex items-stretch gap-1">
                         <button type="button" onClick={() => abrir(op, l)}
                           data-codigo={cod}
-                          className={`min-h-14 min-w-0 flex-1 rounded-md border px-2 py-1.5 text-left ${modoImpressao && marcados.has(cod) ? 'border-primary bg-primary/10 pr-10' : ativo ? 'border-primary ring-2 ring-primary/40' : 'border-border'} ${parcial && !(modoImpressao && marcados.has(cod)) ? 'bg-emerald-500/10' : !(modoImpressao && marcados.has(cod)) ? 'bg-background' : ''}`}>
+                          className={`min-h-14 min-w-0 flex-1 rounded-md border px-2 py-1.5 text-left ${modoImpressao && marcados.has(cod) ? 'border-primary bg-primary/10' : ativo ? 'border-primary ring-2 ring-primary/40' : 'border-border'} ${parcial && !(modoImpressao && marcados.has(cod)) ? 'bg-emerald-500/10' : !(modoImpressao && marcados.has(cod)) ? 'bg-background' : ''}`}>
                           <div className="inline-block rounded border-2 border-foreground bg-destructive px-1.5 py-0.5 font-mono text-sm font-extrabold leading-none text-destructive-foreground">{codigoTalao(op.op, l.n)}</div>
                           <div className="text-[11px] text-muted-foreground">{s ?? 'concluído'}</div>
                           <div className="text-[11px]">
@@ -443,6 +443,20 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
                               : (s ? `falta ${f}/${l.quantity}` : `${l.quantity} p`)}
                           </div>
                         </button>
+                        {modoImpressao ? (
+                        <label
+                          className="flex min-h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-background"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                        <Checkbox
+                          className="h-6 w-6 bg-background"
+                          checked={marcados.has(cod)}
+                          onCheckedChange={(v) => alternar([cod], v === true)}
+                          aria-label={`Marcar talão ${cod} para imprimir`}
+                          data-marcar-talao={cod}
+                        />
+                        </label>
+                        ) : (
                         <Button
                           type="button"
                           variant="secondary"
@@ -452,20 +466,6 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
                         >
                           Lançar
                         </Button>
-                        {modoImpressao && (
-                        <div
-                          className="absolute right-1 top-1 z-10 p-1"
-                          onClick={(e) => e.stopPropagation()}
-                          onPointerDown={(e) => e.stopPropagation()}
-                        >
-                        <Checkbox
-                          className="h-6 w-6 bg-background"
-                          checked={marcados.has(cod)}
-                          onCheckedChange={(v) => alternar([cod], v === true)}
-                          aria-label={`Marcar talão ${cod} para imprimir`}
-                          data-marcar-talao={cod}
-                        />
-                        </div>
                         )}
                         </div>
                       );
