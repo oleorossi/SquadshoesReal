@@ -38,12 +38,13 @@ export interface SectorBottleneck {
 // Inclui 'corte_cabedal' (não é setor de gargalo, mas é um target_sector
 // válido de service_orders — OS geradas pelo modal Consumo de Materiais do
 // PV) pra que Contractors.tsx e afins exibam o label amigável.
-export const SECTOR_LABEL: Record<SectorKey | 'corte_cabedal', string> = {
+export const SECTOR_LABEL: Record<SectorKey | 'corte_cabedal' | 'corte_tiras', string> = {
   costura: 'Costura',
   mesa: 'Aviamento',
   corte_palmilha: 'Corte Palmilha',
   corte_forracao: 'Corte Forração',
   corte_cabedal: 'Corte Cabedal',
+  corte_tiras: 'Corte de Tiras',
   silk: 'Silk',
   colagem: 'Colagem',
   montagem: 'Montagem',

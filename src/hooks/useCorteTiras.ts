@@ -69,7 +69,7 @@ async function fetchRows(): Promise<{ rows: Record<string, unknown>[]; migration
     .is('retired_at', null)
     .eq('status_ficha', 'publicada')
     .order('name');
-  if (!full.error) return { rows: (full.data ?? []) as Record<string, unknown>[], migrationPending: false };
+  if (!full.error) return { rows: (full.data ?? []) as unknown as Record<string, unknown>[], migrationPending: false };
   if (!isMissingColumn(full.error.message)) throw new Error(full.error.message);
   const base = await supabase
     .from('technical_sheets')
@@ -78,7 +78,7 @@ async function fetchRows(): Promise<{ rows: Record<string, unknown>[]; migration
     .eq('status_ficha', 'publicada')
     .order('name');
   if (base.error) throw new Error(base.error.message);
-  return { rows: (base.data ?? []) as Record<string, unknown>[], migrationPending: true };
+  return { rows: (base.data ?? []) as unknown as Record<string, unknown>[], migrationPending: true };
 }
 
 const PREVIA_REFS = new Set(['SP143']);
