@@ -32481,6 +32481,7 @@ export type Database = {
           insole_perforated: boolean
           insole_ready_made: boolean
           knife_size_ranges: Json | null
+          corte_tiras_knife_ranges: Json | null
           last_id: string | null
           lead_time_acabamento_dias: number
           lead_time_buffer_material_dias: number
@@ -32620,6 +32621,7 @@ export type Database = {
           insole_perforated?: boolean
           insole_ready_made?: boolean
           knife_size_ranges?: Json | null
+          corte_tiras_knife_ranges?: Json | null
           last_id?: string | null
           lead_time_acabamento_dias?: number
           lead_time_buffer_material_dias?: number
@@ -32759,6 +32761,7 @@ export type Database = {
           insole_perforated?: boolean
           insole_ready_made?: boolean
           knife_size_ranges?: Json | null
+          corte_tiras_knife_ranges?: Json | null
           last_id?: string | null
           lead_time_acabamento_dias?: number
           lead_time_buffer_material_dias?: number

@@ -1,0 +1,414 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowCounterClockwise, CaretRight } from '@phosphor-icons/react';
+import { Button } from '@/components/ui/button';
+import { SearchInput } from '@/components/ui/search-input';
+import { TecladoNumerico } from '@/components/taloes/TecladoNumerico';
+import { canonicalStage, codigoTalao, type Grade, type TalaoOp } from '@/lib/taloes';
+import {
+  diasAtraso, fichasFaltando, numerosDaLinha, paresPorFicha, saldoPorRefCor, setoresDaGestao,
+} from '@/lib/gestaoLancamento';
+import {
+  SETORES_CORTE, distribuirFaca, facasComuns, lembrarSetores, planejarLote, setorPorFaca, setoresLembrados,
+  type FacasDaRef, type ModoEntrada, type PlanoSetor, type RegistroLancamento,
+} from '@/lib/modoCorte';
+import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
+
+export interface ModoCorteProps {
+  ops: TalaoOp[];
+  /** Navalhas da ficha, por ref e por setor (Cabedal herda o padrão; Tiras só com cadastro próprio). */
+  facasPorRef?: Record<string, FacasDaRef | undefined>;
+  facaPadrao?: FacaBoundary[] | null;
+  onLancarLote: (planos: PlanoSetor[], refLabel: string) => Promise<void> | void;
+  ultimo?: RegistroLancamento | null;
+  onDesfazer?: () => Promise<void> | void;
+  busy?: boolean;
+  aviso?: string | null;
+  onOutrosSetores?: () => void;
+}
+
+type Teclado = { tipo: 'fichas' } | { tipo: 'num'; k: string } | { tipo: 'faca'; label: string } | null;
+
+const somar = (g: Grade) => Object.values(g).reduce((s, v) => s + (v > 0 ? v : 0), 0);
+const curto = (s: string) => s.replace('Palmilha · ', '');
+
+/** Modo corte: Fibra, Forração, Corte Cabedal e Corte de Tiras — vários setores de uma vez, fichas ou número a número. */
+export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, onDesfazer, busy, aviso, onOutrosSetores }: ModoCorteProps) {
+  const noRoteiro = useMemo(() => new Set(setoresDaGestao(ops).map(canonicalStage)), [ops]);
+  const disponiveis = SETORES_CORTE.filter((s) => noRoteiro.has(canonicalStage(s)));
+  const [escolha, setEscolha] = useState<string[] | null>(() => {
+    const lemb = setoresLembrados();
+    return lemb.length ? lemb : null;
+  });
+  // Até o operador mexer, começa no último lembrado (ou no primeiro setor de corte com OP).
+  const marcados = (escolha ?? disponiveis.slice(0, 1))
+    .filter((s) => disponiveis.some((d) => canonicalStage(d) === canonicalStage(s)));
+  const base = marcados[0] ?? '';
+
+  const [busca, setBusca] = useState('');
+  const [aberta, setAberta] = useState<string | null>(null);
+  const [modo, setModo] = useState<ModoEntrada>('fichas');
+  const [fichas, setFichas] = useState(0);
+  const [porNumero, setPorNumero] = useState<Grade>({});
+  const [porFaca, setPorFaca] = useState<Record<string, number>>({});
+  const [teclado, setTeclado] = useState<Teclado>(null);
+  const [resumo, setResumo] = useState<PlanoSetor[] | null>(null);
+
+  const limpar = () => { setFichas(0); setPorNumero({}); setPorFaca({}); setResumo(null); setTeclado(null); };
+
+  const alternarSetor = (s: string) => {
+    const curr = marcados;
+    const on = curr.some((x) => canonicalStage(x) === canonicalStage(s));
+    const next = on ? curr.filter((x) => canonicalStage(x) !== canonicalStage(s)) : [...curr, s];
+    const ord: string[] = SETORES_CORTE.filter((x) => next.some((n) => canonicalStage(n) === canonicalStage(x)));
+    lembrarSetores(ord);
+    setEscolha(ord);
+    setResumo(null);
+  };
+
+  const linhas = useMemo(() => (base ? saldoPorRefCor(ops, base) : []), [ops, base]);
+  const filtradas = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    if (!q) return linhas;
+    return linhas.filter((r) => [r.ref, r.color, ...r.ops.flatMap((o) => [o.op, o.pv, o.pedido_cliente ?? '', o.client ?? ''])]
+      .join(' ').toLowerCase().includes(q));
+  }, [linhas, busca]);
+  const linha = aberta ? linhas.find((l) => l.key === aberta) ?? null : null;
+  useEffect(() => { limpar(); }, [aberta]);
+
+  const numeros = linha ? numerosDaLinha(linha) : [];
+  const todosFaca = marcados.length > 0 && marcados.every(setorPorFaca);
+  const facas = linha && todosFaca
+    ? facasComuns(marcados, numeros, facasPorRef?.[linha.ref], facaPadrao)
+    : null;
+  const rotuloFacas = facas ? `Por navalha (${facas.map((f) => f.label).join('/')})` : 'Número a número';
+  const avisoSemNavalha = (() => {
+    if (!linha || !todosFaca || facas) return null;
+    const temTiras = marcados.some((s) => canonicalStage(s) === canonicalStage('Corte de Tiras'));
+    const temCabedal = marcados.some((s) => canonicalStage(s) === canonicalStage('Corte Cabedal'));
+    if (temTiras && temCabedal) {
+      return 'Cabedal e Tiras têm navalhas diferentes (ou Tiras ainda sem cadastro). Lance número a número, ou marque um setor de cada vez. As navalhas de Tiras se cadastram na ficha técnica, separadas do Cabedal.';
+    }
+    if (temTiras) {
+      return 'Esta ref não tem navalha de Corte de Tiras cadastrada na ficha técnica. Lance número a número, ou cadastre 1 ou 2 tamanhos (P/G ou único) na ficha.';
+    }
+    return 'Esta ref não tem faca de Corte Cabedal cadastrada: lance número a número.';
+  })();
+  const ppf = linha?.ops[0] ? paresPorFicha(linha.ops[0]) : 0;
+  const fichasFalta = linha ? fichasFaltando(linha) : 0;
+
+  const qtdNumeros: Grade = useMemo(() => {
+    if (!linha) return {};
+    if (!facas) return porNumero;
+    const out: Grade = {};
+    for (const f of facas) Object.assign(out, distribuirFaca(linha.falta, f.sizes, porFaca[f.label] ?? 0));
+    return out;
+  }, [linha, facas, porNumero, porFaca]);
+
+  const paresPorSetor = modo === 'fichas' ? fichas * ppf : somar(qtdNumeros);
+  const preparar = () => {
+    if (!linha) return;
+    setResumo(planejarLote({ ops, refKey: linha.key, setores: marcados, modo, fichas, porNumero: qtdNumeros }));
+  };
+  const confirmar = async () => {
+    if (!resumo || !linha || resumo.some((p) => p.erro)) return;
+    await onLancarLote(resumo, `${linha.ref} · ${linha.color}`);
+    limpar();
+  };
+
+  const faltaFaca = (f: KnifeBucket) => (linha ? f.sizes.reduce((s, k) => s + (linha.falta[k] ?? 0), 0) : 0);
+  const proxNumero = (k: string) => {
+    const i = numeros.indexOf(k);
+    const n = numeros.slice(i + 1).find((x) => (linha?.falta[x] ?? 0) > 0);
+    return n ?? null;
+  };
+
+  const tecladoEl = (() => {
+    if (!teclado || !linha) return null;
+    if (teclado.tipo === 'fichas') {
+      return (
+        <TecladoNumerico
+          titulo="Fichas cortadas"
+          detalhe={`1 ficha = ${ppf} pares · faltam ${fichasFalta} fichas em ${curto(base)}`}
+          valor={fichas}
+          max={fichasFalta}
+          onValor={(v) => { setFichas(v); setResumo(null); }}
+          onFechar={() => setTeclado(null)}
+          atalho={{ rotulo: '+10 talão', somar: 10 }}
+          onTudo={() => { setFichas(fichasFalta); setResumo(null); }}
+        />
+      );
+    }
+    if (teclado.tipo === 'faca' && facas) {
+      const f = facas.find((x) => x.label === teclado.label)!;
+      const max = faltaFaca(f);
+      const i = facas.indexOf(f);
+      const prox = facas[i + 1];
+      return (
+        <TecladoNumerico
+          titulo={`Faca ${f.label} · pares cortados`}
+          detalhe={`números ${f.sizes.join(', ')} · falta ${max}`}
+          valor={porFaca[f.label] ?? 0}
+          max={max}
+          onValor={(v) => { setPorFaca((m) => ({ ...m, [f.label]: v })); setResumo(null); }}
+          onFechar={() => setTeclado(null)}
+          onTudo={() => { setPorFaca((m) => ({ ...m, [f.label]: max })); setResumo(null); }}
+          onProx={prox ? () => setTeclado({ tipo: 'faca', label: prox.label }) : null}
+        />
+      );
+    }
+    if (teclado.tipo === 'num') {
+      const k = teclado.k;
+      const max = linha.falta[k] ?? 0;
+      const prox = proxNumero(k);
+      return (
+        <TecladoNumerico
+          titulo={`Nº ${k} · pares cortados`}
+          detalhe={`falta ${max} em ${curto(base)}`}
+          valor={porNumero[k] ?? 0}
+          max={max}
+          onValor={(v) => { setPorNumero((m) => ({ ...m, [k]: v })); setResumo(null); }}
+          onFechar={() => setTeclado(null)}
+          onTudo={() => { setPorNumero((m) => ({ ...m, [k]: max })); setResumo(null); }}
+          onProx={prox ? () => setTeclado({ tipo: 'num', k: prox }) : null}
+        />
+      );
+    }
+    return null;
+  })();
+
+  const listaRefs = (
+    <div className="flex flex-col gap-2">
+      <SearchInput
+        inputClassName="h-12 text-base lg:h-11"
+        value={busca}
+        onChange={setBusca}
+        placeholder="Buscar ref, cor, OP ou pedido"
+        aria-label="Buscar ref, cor, OP ou pedido"
+        hideHint
+      />
+      {filtradas.length === 0 && (
+        <div className="rounded-md border border-border bg-card p-3 text-sm text-muted-foreground">
+          {base ? `Nada pendente em ${curto(base)}.` : 'Marque um setor de corte.'}
+        </div>
+      )}
+      {filtradas.map((l) => {
+        const atraso = diasAtraso(l.prazo);
+        const on = l.key === aberta;
+        return (
+          <button
+            key={l.key}
+            type="button"
+            data-refcor={l.key}
+            aria-pressed={on}
+            onClick={() => setAberta(on ? null : l.key)}
+            className={`flex min-h-16 w-full items-center gap-2 rounded-lg border p-3 text-left ${on ? 'border-2 border-primary bg-primary/5' : 'border-border bg-card'}`}
+          >
+            <div className="min-w-0 flex-1">
+              <div className="font-bold leading-tight">{l.ref} · {l.color}</div>
+              <div className="truncate text-xs text-muted-foreground">{l.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} (${o.pv})`).join(' · ')}</div>
+            </div>
+            <div className="shrink-0 text-right">
+              <div className="font-mono font-bold">{fichasFaltando(l)} fichas</div>
+              <div className={`text-[11px] ${atraso ? 'text-destructive' : 'text-muted-foreground'}`}>
+                {l.total.toLocaleString('pt-BR')} p{atraso ? ` · atrasado ${atraso} d` : ''}
+              </div>
+            </div>
+            <CaretRight className="h-4 w-4 shrink-0 lg:hidden" aria-hidden />
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const painel = linha && (
+    <section aria-label="Lançar ref/cor" className="flex flex-col gap-3 rounded-lg border-2 border-primary bg-card p-3" data-painel-ref={linha.key}>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="text-lg font-bold leading-tight">{linha.ref} · {linha.color}</div>
+          <div className="text-xs text-muted-foreground">
+            {linha.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} · ${o.pv}`).join(' · ')} · falta {linha.total} p em {curto(base)}
+          </div>
+        </div>
+        <Button type="button" variant="ghost" className="h-10 px-2 text-sm lg:hidden" onClick={() => setAberta(null)}>Fechar</Button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="tablist" aria-label="Como lançar">
+        {([['fichas', 'Fichas'], ['numeros', rotuloFacas]] as const).map(([id, rot]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={modo === id}
+            onClick={() => { setModo(id); setResumo(null); }}
+            className={`h-12 rounded-md text-base font-semibold ${modo === id ? 'bg-primary text-primary-foreground shadow' : 'text-foreground'}`}
+          >
+            {rot}
+          </button>
+        ))}
+      </div>
+
+      {modo === 'fichas' && (
+        <div className="flex flex-col items-center gap-1 py-1" data-modo-fichas>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Fichas cortadas · 1 ficha = {ppf} pares</div>
+          <button
+            type="button"
+            aria-label="Fichas cortadas"
+            onClick={() => setTeclado({ tipo: 'fichas' })}
+            className="h-20 w-40 rounded-xl border-2 border-primary bg-background font-mono text-5xl font-bold"
+          >
+            {fichas}
+          </button>
+          <div className="text-sm text-muted-foreground">= {fichas * ppf} pares · faltam {fichasFalta} fichas · 10 fichas ≈ 1 talão</div>
+        </div>
+      )}
+
+      {modo === 'numeros' && facas && (
+        <div data-modo-faca>
+          <table className="w-full text-center text-sm">
+            <thead><tr className="text-[11px] uppercase text-muted-foreground"><th className="py-1 text-left">Faca</th><th>Falta</th><th>Cortei</th><th>Fica</th></tr></thead>
+            <tbody>
+              {facas.map((f) => {
+                const falta = faltaFaca(f);
+                const c = porFaca[f.label] ?? 0;
+                return (
+                  <tr key={f.label} className="cursor-pointer border-t border-border" onClick={() => setTeclado({ tipo: 'faca', label: f.label })} data-faca={f.label}>
+                    <td className="py-2 text-left"><div className="text-xl font-bold">{f.label}</div><div className="text-[11px] text-muted-foreground">{f.sizes.join(', ')}</div></td>
+                    <td className="font-mono text-lg font-bold">{falta}</td>
+                    <td><span className="inline-block min-w-14 rounded-md border-2 border-primary/50 px-2 py-2 font-mono text-lg font-bold">{c}</span></td>
+                    <td className="font-mono">{falta - c}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <details className="mt-2 text-xs text-muted-foreground">
+            <summary className="cursor-pointer py-1">Grade para conferência (por número)</summary>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {numeros.map((k) => <span key={k} className="rounded border border-border px-1.5 py-0.5 font-mono">{k}: {linha.falta[k] ?? 0}{qtdNumeros[k] ? ` −${qtdNumeros[k]}` : ''}</span>)}
+            </div>
+          </details>
+        </div>
+      )}
+
+      {modo === 'numeros' && !facas && (
+        <table className="w-full text-center text-sm" data-modo-numeros>
+          <thead><tr className="text-[11px] uppercase text-muted-foreground"><th className="py-1 text-left">Nº</th><th>Falta</th><th>Cortei</th><th>Fica</th><th></th></tr></thead>
+          <tbody>
+            {numeros.map((k) => {
+              const falta = linha.falta[k] ?? 0;
+              const c = porNumero[k] ?? 0;
+              return (
+                <tr key={k} className={`border-t border-border ${falta ? 'cursor-pointer' : 'opacity-50'}`} data-numero={k}
+                  onClick={() => falta && setTeclado({ tipo: 'num', k })}>
+                  <td className="py-1.5 text-left text-xl font-bold">{k}</td>
+                  <td className="font-mono text-lg font-bold">{falta}</td>
+                  <td><span className="inline-block min-w-14 rounded-md border-2 border-primary/50 px-2 py-1.5 font-mono text-lg font-bold">{c}</span></td>
+                  <td className="font-mono">{falta - c}</td>
+                  <td>
+                    <Button type="button" variant="ghost" className="h-10 px-2 text-xs" disabled={!falta || c === falta}
+                      onClick={(e) => { e.stopPropagation(); setPorNumero((m) => ({ ...m, [k]: falta })); setResumo(null); }}>Tudo</Button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {modo === 'numeros' && avisoSemNavalha && (
+        <div className="text-xs text-amber-600">{avisoSemNavalha}</div>
+      )}
+
+      {resumo && (
+        <div role="region" aria-label="Resumo antes de gravar" className="rounded-md border border-border bg-background p-2 text-sm">
+          <div className="font-semibold">Confira antes de gravar</div>
+          {resumo.map((p) => (
+            <div key={p.setor} className="mt-1.5 border-t border-border pt-1.5" data-resumo-setor={p.setor}>
+              <div className="font-semibold">{p.setor} · {p.pares} pares</div>
+              {p.erro
+                ? <div className="text-red-600">{p.erro}</div>
+                : (
+                  <ul className="text-[13px]">
+                    {p.partes.map((x) => (
+                      <li key={x.talao.id}><span className="font-mono font-bold">{codigoTalao(x.op.op, x.talao.n)}</span> · {somar(x.sizes)} p ({Object.entries(x.sizes).map(([k, v]) => `${k}:${v}`).join(' ')})</li>
+                    ))}
+                  </ul>
+                )}
+            </div>
+          ))}
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" className="h-12" onClick={() => setResumo(null)} disabled={busy}>Voltar</Button>
+            <Button type="button" className="h-12 font-semibold" onClick={confirmar} disabled={busy || resumo.some((p) => p.erro)}>
+              {busy ? 'Lançando…' : 'Confirmar e lançar'}
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+
+  return (
+    <section aria-label="Modo corte" className="flex flex-col gap-3 pb-36 lg:pb-4" data-modo-corte="1">
+      {aviso && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-600">{aviso}</div>}
+
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Setores de corte · marque um ou vários</div>
+        {onOutrosSetores && (
+          <button type="button" className="text-sm font-medium underline" onClick={onOutrosSetores}>Outros setores ▸</button>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Setores de corte">
+        {SETORES_CORTE.map((s) => {
+          const ok = noRoteiro.has(canonicalStage(s));
+          const on = marcados.some((m) => canonicalStage(m) === canonicalStage(s));
+          const falta = ok ? saldoPorRefCor(ops, s).reduce((a, r) => a + r.total, 0) : 0;
+          return (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={on}
+              disabled={!ok}
+              data-setor-corte={s}
+              onClick={() => alternarSetor(s)}
+              className={`min-h-14 rounded-lg border-2 px-3 py-1.5 text-left ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background'} ${ok ? '' : 'opacity-40'}`}
+            >
+              <div className="text-sm font-semibold">{on ? '✓ ' : ''}{curto(s)}</div>
+              <div className={`text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>{ok ? `faltam ${falta.toLocaleString('pt-BR')} p` : 'fora do roteiro'}{ok && setorPorFaca(s) ? ' · faca' : ''}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:items-start">
+        <div className={aberta ? 'hidden lg:block' : ''}>{listaRefs}</div>
+        <div className={aberta ? '' : 'hidden lg:block'}>
+          {painel ?? (
+            <div className="hidden rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground lg:block">
+              Escolha uma ref/cor à esquerda.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {(linha || ultimo) && (
+        <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-background/95 p-2 backdrop-blur md:bottom-0 lg:sticky lg:bottom-0 lg:rounded-lg lg:border" data-rodape-corte>
+          {ultimo && (
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+              <span className="min-w-0 truncate">Último: <b>{ultimo.refLabel}</b> · {ultimo.itens.reduce((s, i) => s + somar(i.sizes), 0)} p · {ultimo.quando}</span>
+              {onDesfazer && (
+                <Button type="button" variant="outline" className="h-9 shrink-0 px-3" disabled={busy} onClick={() => { void onDesfazer(); }}>
+                  <ArrowCounterClockwise className="mr-1 h-4 w-4" aria-hidden /> Desfazer
+                </Button>
+              )}
+            </div>
+          )}
+          {linha && !resumo && (
+            <Button type="button" className="h-14 w-full text-base font-semibold" disabled={!paresPorSetor || busy || !marcados.length} onClick={preparar}>
+              Lançar {paresPorSetor} pares · {marcados.length} {marcados.length === 1 ? 'setor' : 'setores'}
+            </Button>
+          )}
+        </div>
+      )}
+      {tecladoEl}
+    </section>
+  );
+}

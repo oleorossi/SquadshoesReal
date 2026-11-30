@@ -3,6 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { GestaoLancamento } from '@/components/taloes/GestaoLancamento';
+import { ModoCorte } from '@/components/taloes/ModoCorte';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import { useKnifeFacasDefault } from '@/hooks/useKnifeFacasDefault';
+import { estornarLocal, type FacasDaRef, type PlanoSetor, type RegistroLancamento } from '@/lib/modoCorte';
+import { codigoTalao } from '@/lib/taloes';
+import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
 import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
 import { useApontarTalao, useTaloesPainel } from '@/hooks/useTaloes';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
@@ -45,6 +52,97 @@ export default function GestaoTaloes() {
   const [setorLancar, setSetorLancar] = useState(setorUrl);
   const [lancando, setLancando] = useState(false);
   const [relAberto, setRelAberto] = useState(params.get('rel') === '1');
+  const [modoCorte, setModoCorte] = useState(() => {
+    try { return localStorage.getItem('gestao.modo') !== 'outros'; } catch { return true; }
+  });
+  const trocarModo = (corte: boolean) => {
+    setModoCorte(corte);
+    try { localStorage.setItem('gestao.modo', corte ? 'corte' : 'outros'); } catch { /* sem storage */ }
+  };
+  const [ultimo, setUltimo] = useState<RegistroLancamento | null>(null);
+
+  // Navalhas por setor: Cabedal usa knife_size_ranges (null = padrão global);
+  // Tiras usa corte_tiras_knife_ranges (null = por número; não herda o Cabedal).
+  const { data: facaPadraoRemoto } = useKnifeFacasDefault();
+  const facaPadrao: FacaBoundary[] | null = previa
+    ? [{ label: 'P', upTo: '35' }, { label: 'M', upTo: '37' }, { label: 'G', upTo: null }]
+    : (facaPadraoRemoto ?? null);
+  const refs = useMemo(() => [...new Set(opsTodas.map((o) => o.ref).filter(Boolean) as string[])].sort(), [opsTodas]);
+  const { data: facasPorRef } = useQuery({
+    queryKey: ['gestao-facas-ref', refs],
+    enabled: !previa && refs.length > 0,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const q = supabase as unknown as { from: (t: string) => { select: (c: string) => { in: (c: string, v: string[]) => PromiseLike<{ data: Record<string, unknown>[] | null; error: { message: string } | null }> } } };
+      const full = await q.from('technical_sheets').select('name, knife_size_ranges, corte_tiras_knife_ranges').in('name', refs);
+      const missing = !!full.error && /corte_tiras_knife_ranges|does not exist|schema cache/i.test(full.error.message);
+      const rows = !full.error
+        ? (full.data ?? [])
+        : missing
+          ? ((await q.from('technical_sheets').select('name, knife_size_ranges').in('name', refs)).data ?? [])
+          : (() => { throw new Error(full.error!.message); })();
+      const out: Record<string, FacasDaRef> = {};
+      for (const r of rows) {
+        const name = String(r.name ?? '');
+        out[name] = {
+          cabedal: Array.isArray(r.knife_size_ranges) ? r.knife_size_ranges as KnifeBucket[] : null,
+          tiras: Array.isArray(r.corte_tiras_knife_ranges) ? r.corte_tiras_knife_ranges as KnifeBucket[] : null,
+        };
+      }
+      return out;
+    },
+  });
+
+  const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const lancarLote = async (planos: PlanoSetor[], refLabel: string) => {
+    const itens: RegistroLancamento['itens'] = [];
+    if (previa) {
+      setSimOps((curr) => planos.reduce((acc, pl) => pl.partes.reduce((a, p) => aplicarLancamentoLocal(a, p.talao.id, pl.setor, p.sizes), acc), curr));
+      for (const pl of planos) for (const p of pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
+      setUltimo({ quando: hora(), refLabel, itens });
+      toast.success(`Lançado na prévia: ${refLabel} em ${planos.length} setor(es) (nada gravado)`);
+      return;
+    }
+    setLancando(true);
+    try {
+      for (const pl of planos) {
+        for (const p of pl.partes) {
+          let r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes });
+          if (r?.needs_confirmation) {
+            const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
+            if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) throw new Error('Lançamento interrompido. O que já entrou pode ser desfeito.');
+            r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
+          }
+          itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
+        }
+      }
+      toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}`);
+    } finally {
+      setLancando(false);
+      if (itens.length) setUltimo({ quando: hora(), refLabel, itens });
+    }
+  };
+  const desfazer = async () => {
+    if (!ultimo) return;
+    if (!window.confirm(`Desfazer o último lançamento (${ultimo.refLabel})?`)) return;
+    if (previa) {
+      setSimOps((curr) => ultimo.itens.reduce((acc, i) => estornarLocal(acc, i.lotId, i.setor, i.sizes), curr));
+      setUltimo(null);
+      toast.success('Desfeito na prévia (nada gravado)');
+      return;
+    }
+    setLancando(true);
+    try {
+      for (const i of [...ultimo.itens].reverse()) {
+        const neg = Object.fromEntries(Object.entries(i.sizes).map(([k, v]) => [k, -v]));
+        await apontar.mutateAsync({ lotId: i.lotId, stageName: i.setor, sizes: neg });
+      }
+      setUltimo(null);
+      toast.success('Último lançamento desfeito');
+    } finally {
+      setLancando(false);
+    }
+  };
   const filtroSetor = setorRel === '__todos__' ? null : setorRel;
 
   useEffect(() => {
@@ -84,7 +182,7 @@ export default function GestaoTaloes() {
       <EditorialPageHeader
         sectionLabel="Produção · Gestão"
         title="Gestão"
-        description="Lance a produção de cada setor por ref, cor e número. A tela mostra só o que falta."
+        description="Lance o que foi feito. A tela mostra só o que falta."
       />
       {error && !previa && (
         <div role="alert" className="mb-3 rounded-md bg-red-500/10 p-3 text-sm text-red-600">
@@ -94,6 +192,21 @@ export default function GestaoTaloes() {
       {isLoading && !previa && <div className="mb-3 text-sm text-muted-foreground">Carregando…</div>}
 
       <div id="lancar-producao" className="mb-6 scroll-mt-3">
+        {modoCorte ? (
+          <ModoCorte
+            ops={opsTodas}
+            facasPorRef={facasPorRef}
+            facaPadrao={facaPadrao}
+            busy={!previa && (apontar.isPending || lancando)}
+            aviso={previa ? PREVIA_AVISO : null}
+            onLancarLote={lancarLote}
+            ultimo={ultimo}
+            onDesfazer={desfazer}
+            onOutrosSetores={() => trocarModo(false)}
+          />
+        ) : (
+        <>
+        <button type="button" className="mb-2 text-sm font-medium underline" onClick={() => trocarModo(true)}>◂ Voltar ao Modo corte</button>
         <GestaoLancamento
           ops={opsTodas}
           setorInicial={setorLancar}
@@ -129,6 +242,8 @@ export default function GestaoTaloes() {
             if (feitos < total) throw new Error(`Lançados ${feitos} de ${total} pares. Confira o saldo antes de lançar de novo.`);
           }}
         />
+        </>
+        )}
       </div>
 
       <details className="rounded-lg border border-border bg-card p-3" open={relAberto} onToggle={(e) => setRelAberto((e.target as HTMLDetailsElement).open)}>

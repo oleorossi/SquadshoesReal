@@ -95,6 +95,9 @@ interface OperationsTabProps {
   /** Propaga cada edição das facas pro FORM da ficha (fonte única de verdade),
    *  pra o "Salvar" geral persistir — sem isso a faca era sobrescrita por null. */
   onKnifeSizeRangesChange?: (v: KnifeBucket[] | null) => void;
+  /** Navalhas do Corte de Tiras (balancim) — separadas do Cabedal. NULL = por número. */
+  corteTirasKnifeRanges?: KnifeBucket[] | null;
+  onCorteTirasKnifeRangesChange?: (v: KnifeBucket[] | null) => void;
 }
 
 export function OperationsTab({
@@ -126,6 +129,8 @@ export function OperationsTab({
   sheetSizes = '',
   knifeSizeRanges = null,
   onKnifeSizeRangesChange,
+  corteTirasKnifeRanges,
+  onCorteTirasKnifeRangesChange,
 }: OperationsTabProps) {
   const { data: operations = [], isLoading } = useBomOperations(sheetId);
   const { data: costPolicy } = useCostPolicies();
@@ -183,6 +188,7 @@ export function OperationsTab({
   // technical_sheets.knife_size_ranges (JSONB). NULL = sem cadastro, ficha
   // de Cabedal mostra sizes individuais.
   const [knifeRanges, setKnifeRanges] = useState<KnifeBucket[] | null>(knifeSizeRanges);
+  const [tirasRanges, setTirasRanges] = useState<KnifeBucket[] | null>(corteTirasKnifeRanges ?? null);
 
   const totalTimeMin = operations.reduce((s, op: any) => s + Number(op.standard_time_minutes || 0), 0);
   const totalMODCost = operations.reduce((s, op: any) => s + Number(op.cost_per_pair || 0), 0);
@@ -250,6 +256,7 @@ export function OperationsTab({
          finishing_capacity_per_day: capAcabamento,
          expedition_capacity_per_day: capExpedicao,
          knife_size_ranges: knifeRanges,
+         corte_tiras_knife_ranges: tirasRanges,
       };
       // A persistência pertence ao chamador. Antes este componente gravava
       // diretamente e depois disparava useUpdateSheet sem await, duplicando o
@@ -335,8 +342,20 @@ export function OperationsTab({
     <div className="space-y-6">
       <KnifeSizeRangesEditor
         sheetSizes={sheetSizes}
+        titulo="Navalhas do balancim · Corte Cabedal"
+        maxFacas={3}
         value={knifeRanges}
         onChange={(v) => { setKnifeRanges(v); onKnifeSizeRangesChange?.(v); }}
+      />
+      <KnifeSizeRangesEditor
+        sheetSizes={sheetSizes}
+        ancora="navalhas-corte-tiras"
+        titulo="Navalhas do balancim · Corte de Tiras"
+        descricao={<>Geralmente 1 ou 2 tamanhos (ex.: <strong>P/G</strong> ou <strong>único</strong>), separado do Cabedal. O talão e a Gestão do Corte de Tiras lançam por estes tamanhos; a grade por número fica só para conferência. Sem cadastro, o setor lança número a número.</>}
+        semPadraoGlobal
+        maxFacas={2}
+        value={tirasRanges}
+        onChange={(v) => { setTirasRanges(v); onCorteTirasKnifeRangesChange?.(v); }}
       />
 
       {/* Card "Configuração de Capacidade & Lead Times" (Tempo de Montagem /

@@ -22,7 +22,37 @@ describe('FichasTalaoPrint — opção B com foto', () => {
     expect(screen.getByText('06203-T01-09')).toBeTruthy();
     expect(screen.getByText(/09 · Montagem/)).toBeTruthy();
     expect(screen.getByText(/03 · Corte de Tiras · Preparação/)).toBeTruthy();
-    expect(screen.getByText(/FRENTE · TIRA OVERLOCK 5MM · 30 cm\/par/)).toBeTruthy();
+    expect(screen.getByText(/FRENTE TIRA OVERLOCK 5MM 30 cm\/par/)).toBeTruthy();
+    const tiras = container.querySelector('[data-navalha="Corte de Tiras"]');
+    expect(tiras?.getAttribute('data-navalha-vazia')).toBe('1');
+    expect(tiras?.textContent).toMatch(/número a número/);
+  });
+
+  it('talão de Tiras e de Cabedal mostram os tamanhos do próprio setor', () => {
+    const base = opsPrevia().find((o) => o.op === 'OP-2026-06203')!;
+    const idx = base.stages.findIndex((st) => st.name === 'Corte de Tiras');
+    const stages = [
+      ...base.stages.slice(0, idx),
+      { name: 'Corte Cabedal', order: idx + 1, status: 'pendente', processed: 0, total: base.quantity },
+      ...base.stages.slice(idx),
+    ];
+    const op: TalaoOp = {
+      ...base,
+      stages,
+      facasTiras: [
+        { label: 'P', sizes: ['34', '35', '36'] },
+        { label: 'G', sizes: ['37', '38', '39', '40'] },
+      ],
+    };
+    const { container } = render(<FichasTalaoPrint op={op} somenteTalao={1} />);
+    const tiras = container.querySelector('[data-navalha="Corte de Tiras"]');
+    expect(tiras?.textContent).toMatch(/P/);
+    expect(tiras?.textContent).toMatch(/G/);
+    expect(tiras?.textContent).not.toMatch(/\bM\b/);
+    const cabedal = container.querySelector('[data-navalha="Corte Cabedal"]');
+    expect(cabedal?.textContent).toMatch(/P/);
+    expect(cabedal?.textContent).toMatch(/M/);
+    expect(cabedal?.textContent).toMatch(/G/);
   });
 
   it('mostra aviso visível quando a ref/cor não tem foto', () => {

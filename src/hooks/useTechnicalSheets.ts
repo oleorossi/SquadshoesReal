@@ -227,6 +227,8 @@ export type SheetFormData = {
     *  `code` (2026-06-12) = código físico da faca — opcional e retrocompatível
     *  (JSONB livre, ranges antigos sem o campo seguem válidos; sem migration). */
    knife_size_ranges?: Array<{ label: string; sizes: string[]; code?: string }> | null;
+   /** Navalhas do Corte de Tiras (balancim), separadas do Cabedal. NULL = por número. */
+   corte_tiras_knife_ranges?: Array<{ label: string; sizes: string[]; code?: string }> | null;
    /** Faixas P/M/G PRÓPRIAS do setor de Aviamento (segmento independente das
     *  facas de Corte Cabedal). Agrega numerações por faixa na ficha de operador
     *  de Aviamento. NULL = herda padrão global aviamento_pmg_default; [] = sem
@@ -287,6 +289,7 @@ export const emptySheetForm: SheetFormData = {
    box_weight_kg: null,
    ncm: null,
    knife_size_ranges: null,
+   corte_tiras_knife_ranges: null,
   aviamento_size_ranges: null,
   component_consumption_sectors: {
     fibra: 'Corte Fibra',
@@ -767,11 +770,25 @@ export function useUpdateSheet() {
       // Se RLS bloquear silently (admin do client sem role admin no DB), data
       // fica []. Antes esse caso passava por "sucesso" e o user via toast verde
       // sem nada ter sido salvo.
-      const { data: updated, error } = await (supabase as any)
+      type UpdateResult = { data: TechnicalSheetCacheRow[] | null; error: { message: string; code?: string } | null };
+      const sheetsTable = supabase as unknown as {
+        from: (t: string) => { update: (b: Record<string, unknown>) => { eq: (c: string, v: string) => { select: (c: string) => PromiseLike<UpdateResult> } } };
+      };
+      const runUpdate = async (body: Record<string, unknown>) => sheetsTable
         .from('technical_sheets')
-        .update(payload)
+        .update(body)
         .eq('id', id)
         .select('*');
+      let { data: updated, error } = await runUpdate(payload);
+      if (error && /corte_tiras_knife_ranges/i.test(String(error.message)) && /does not exist|schema cache|column/i.test(String(error.message))) {
+        if (payload.corte_tiras_knife_ranges != null) {
+          throw new Error(
+            'As navalhas do Corte de Tiras ainda não podem ser gravadas: a migração não foi aplicada. Elas entram depois da aprovação, junto com o merge.',
+          );
+        }
+        const { corte_tiras_knife_ranges: _omit, ...rest } = payload as Record<string, unknown>;
+        ({ data: updated, error } = await runUpdate(rest));
+      }
       if (error) {
         console.error('[useUpdateSheet] erro Supabase:', { id, payload, error });
         throw new Error(

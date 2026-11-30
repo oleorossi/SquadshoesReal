@@ -4784,6 +4784,8 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
             // 0 fichas persistiam). (PV-00142, 2026-06-17.)
             knifeSizeRanges={Array.isArray((form as any).knife_size_ranges) ? ((form as any).knife_size_ranges as any[]) : null}
             onKnifeSizeRangesChange={(v) => updateField('knife_size_ranges' as any, v)}
+            corteTirasKnifeRanges={Array.isArray(form.corte_tiras_knife_ranges) ? form.corte_tiras_knife_ranges : null}
+            onCorteTirasKnifeRangesChange={(v) => updateField('corte_tiras_knife_ranges', v)}
           />
         </TabsContent>
 

@@ -64,6 +64,10 @@ export interface TalaoOp {
     consumption?: number | null;
     consumption_per_size?: Record<string, number> | null;
   }> | null;
+  /** Navalhas do Corte Cabedal já resolvidas (null = por número). */
+  facasCabedal?: Array<{ label: string; sizes: string[]; code?: string }> | null;
+  /** Navalhas do Corte de Tiras (cadastro próprio; null = por número, sem herdar o Cabedal). */
+  facasTiras?: Array<{ label: string; sizes: string[]; code?: string }> | null;
 }
 
 export type TalaoPhotoMatch = 'exact' | 'fallback' | 'missing';

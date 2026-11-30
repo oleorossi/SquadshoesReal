@@ -83,12 +83,6 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
 
   return (
     <section aria-label="Lançar produção" className="flex flex-col gap-3" data-gestao-lancamento="1">
-      <div>
-        <h2 className="text-lg font-semibold">Lançar produção</h2>
-        <p className="text-sm text-muted-foreground">
-          Escolha o setor, a ref/cor e diga quanto foi feito em cada número. A tela mostra só o que falta.
-        </p>
-      </div>
       {aviso && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-600">{aviso}</div>}
 
       <div>

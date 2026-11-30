@@ -66,6 +66,43 @@ export const FOLHA_A4: CSSProperties = {
   fontFamily: 'Inter, Arial, sans-serif',
 };
 
+
+function isCorteCabedal(name: string): boolean {
+  return name === 'Corte Cabedal';
+}
+
+/** Tamanhos de navalha do próprio setor no ticket (a grade do talão fica para conferência). */
+function NavalhasTicket({
+  setor, buckets, grade, extra,
+}: {
+  setor: string;
+  buckets?: Array<{ label: string; sizes: string[]; code?: string }> | null;
+  grade: Grade;
+  /** Texto curto na mesma linha (ex.: partes/tiras da ficha). */
+  extra?: string | null;
+}) {
+  if (!buckets?.length) {
+    return (
+      <div style={{ fontSize: 9, marginTop: 1, flexShrink: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} data-navalha={setor} data-navalha-vazia="1">
+        <b>Navalha:</b> sem cadastro · lançar número a número{extra ? ` · ${extra}` : ''}
+      </div>
+    );
+  }
+  return (
+    <div style={{ fontSize: 9, marginTop: 1, lineHeight: 1.15, flexShrink: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} data-navalha={setor}>
+      <span style={{ fontWeight: 700 }}>Navalhas: </span>
+      {buckets.map((b, i) => {
+        const pares = b.sizes.reduce((sum, k) => sum + (grade[k] ?? 0), 0);
+        const faixa = b.sizes.length > 1 ? `${b.sizes[0]}–${b.sizes[b.sizes.length - 1]}` : b.sizes[0];
+        return (
+          <span key={b.label}>{i ? ' · ' : ''}<b>{b.label}</b> {pares}p ({faixa})</span>
+        );
+      })}
+      {extra ? <span> · {extra}</span> : null}
+    </div>
+  );
+}
+
 export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
   const stages = op.stages.length ? op.stages.slice().sort((a, b) => a.order - b.order).map((s) => s.name) : [];
   const photo = fotoTalao(op);
@@ -160,23 +197,27 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
               <QRCodeSVG value={qrTicket(op.op, l.n, i + 1)} size={qrTicketPx} />
             </div>
             <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column' }}>
-              <div style={{ fontWeight: 800, fontSize: 12, background: INK, color: '#fff', padding: '2px 6px', alignSelf: 'flex-start', maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', printColorAdjust: 'exact' } as CSSProperties}>
+              <div style={{ flexShrink: 0, fontWeight: 800, fontSize: 12, background: INK, color: '#fff', padding: '2px 6px', alignSelf: 'flex-start', maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', printColorAdjust: 'exact' } as CSSProperties}>
                 {String(i + 1).padStart(2, '0')} · {s}{isSetorPreparacao(s) ? ' · Preparação' : ''}
               </div>
-              <div style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: 18, marginTop: 2, whiteSpace: 'nowrap' }}>{codigoTicket(op.op, l.n, i + 1)}</div>
-              <div style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div style={{ flexShrink: 0, fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: rows >= 7 ? 15 : 18, marginTop: rows >= 7 ? 0 : 2, whiteSpace: 'nowrap', lineHeight: 1.1 }}>{codigoTicket(op.op, l.n, i + 1)}</div>
+              <div style={{ flexShrink: 0, fontSize: rows >= 7 ? 10 : 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {op.ref} {op.color} · <b>{l.quantity} p</b>{pedidoCliente(op) ? ` · Ped. ${pedidoCliente(op)}` : ''} · {op.pv}
               </div>
-              {isCorteDeTiras(s) && (op.tirasCorte?.length ? (
-                <div style={{ fontSize: 9, marginTop: 1, lineHeight: 1.2 }}>
-                  {op.tirasCorte.map((p) => (
-                    <div key={p.label}>{p.label}{p.group_name ? ` · ${p.group_name}` : ''}{p.consumption != null ? ` · ${p.consumption} cm/par` : ''}</div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ fontSize: 9, marginTop: 1 }}>Máquina de tiras · partes na ficha técnica</div>
-              ))}
-              <div style={{ fontSize: 12, marginTop: 'auto', whiteSpace: 'nowrap' }}>Qtd ______ Operador ____________ Data ___/___</div>
+              {isCorteCabedal(s) && (
+                <NavalhasTicket setor="Corte Cabedal" buckets={op.facasCabedal} grade={l.grade} />
+              )}
+              {isCorteDeTiras(s) && (
+                <NavalhasTicket
+                  setor="Corte de Tiras"
+                  buckets={op.facasTiras}
+                  grade={l.grade}
+                  extra={op.tirasCorte?.length
+                    ? op.tirasCorte.map((p) => `${p.label}${p.group_name ? ` ${p.group_name}` : ''}${p.consumption != null ? ` ${p.consumption} cm/par` : ''}`).join(' · ')
+                    : 'máquina de tiras'}
+                />
+              )}
+              <div style={{ flexShrink: 0, fontSize: 12, marginTop: 'auto', whiteSpace: 'nowrap' }}>Qtd ______ Operador ____________ Data ___/___</div>
             </div>
           </div>
         ))}
