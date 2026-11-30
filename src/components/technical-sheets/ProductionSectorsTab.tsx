@@ -279,7 +279,7 @@ export function ProductionSectorsTab({
           </span>
           <Button
             size="sm"
-            onClick={() => onSave(localSectors, localSteps, isCorteTirasActive ? localTirasParts : localTirasParts)}
+            onClick={() => onSave(localSectors, localSteps, localTirasParts)}
             disabled={saving}
             className="gap-1"
           >

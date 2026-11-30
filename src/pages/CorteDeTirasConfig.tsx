@@ -5,10 +5,11 @@ import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import { Switch } from '@/components/ui/switch';
 import { useCorteTirasConfig } from '@/hooks/useCorteTiras';
 import { partsFromStrapColors, summarizeParts, type CorteTirasPart } from '@/lib/corteTiras';
+import { searchMatchesAllTerms } from '@/lib/searchUtils';
 import { cn } from '@/lib/utils';
 
 type Filtro = 'todas' | 'sugeridas' | 'marcadas';
@@ -20,11 +21,10 @@ export default function CorteDeTirasConfig() {
   const [draftParts, setDraftParts] = useState<Record<string, CorteTirasPart[]>>({});
 
   const lista = useMemo(() => {
-    const q = busca.trim().toLowerCase();
     return refs.filter((r) => {
       if (filtro === 'sugeridas' && !r.suggested) return false;
       if (filtro === 'marcadas' && !r.requires_corte_tiras) return false;
-      if (q && !`${r.name} ${r.code ?? ''}`.toLowerCase().includes(q)) return false;
+      if (busca.trim() && !searchMatchesAllTerms(busca, r.name, r.code ?? '')) return false;
       return true;
     });
   }, [refs, busca, filtro]);
@@ -62,11 +62,13 @@ export default function CorteDeTirasConfig() {
       {error && <div className="text-sm text-destructive">{error.message}</div>}
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <Input
+        <SearchInput
           value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar referência…"
-          className="lg:max-w-xs"
+          onChange={setBusca}
+          placeholder="Buscar por referência…"
+          resultCount={lista.length}
+          totalCount={filtro === 'sugeridas' ? sugeridas : filtro === 'marcadas' ? marcadas : refs.length}
+          className="lg:max-w-xs flex-1"
         />
         <div className="flex flex-wrap gap-1.5">
           {([
