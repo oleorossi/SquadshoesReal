@@ -14,6 +14,7 @@ import {
   parseReturnTo,
   stripReturnTo,
   withReturnTo,
+  destinationAfterClosingLinkedModal,
 } from '@/lib/avisoHref';
 
 describe('parseReturnTo', () => {
@@ -131,5 +132,27 @@ describe('matchAtelierJobForAviso', () => {
   it('casa por referência e cor quando o item não veio', () => {
     const hit = matchAtelierJobForAviso(lots, { ref: 'SP143', cor: 'OFF WHITE' });
     expect(hit?.job.id).toBe('j3');
+  });
+});
+
+
+describe('destinationAfterClosingLinkedModal', () => {
+  it('volta para A fazer quando a OC foi aberta por um aviso', () => {
+    expect(destinationAfterClosingLinkedModal('po-1', '/a-fazer')).toEqual({
+      type: 'return',
+      href: '/a-fazer',
+    });
+  });
+
+  it('tira o open da URL quando não há returnTo', () => {
+    expect(destinationAfterClosingLinkedModal('po-1', null)).toEqual({ type: 'clear-open' });
+  });
+
+  it('só fecha quando o modal não veio do parâmetro open', () => {
+    expect(destinationAfterClosingLinkedModal(null, '/a-fazer')).toEqual({ type: 'close' });
+  });
+
+  it('recusa returnTo externo', () => {
+    expect(destinationAfterClosingLinkedModal('po-1', 'https://evil.test')).toEqual({ type: 'clear-open' });
   });
 });

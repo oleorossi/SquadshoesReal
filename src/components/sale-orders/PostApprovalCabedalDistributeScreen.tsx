@@ -10,6 +10,7 @@ import {
   Handshake,
   CheckCircle,
   Scissors,
+  X,
 } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -274,7 +275,7 @@ export function PostApprovalCabedalDistributeScreen({
   const loading = syncing || isLoading || !draftsReady;
 
   return (
-    <div className="fixed inset-0 z-modal flex flex-col bg-background">
+    <div className="fixed inset-0 z-modal flex flex-col bg-background pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-6">
         <div className="min-w-0 space-y-0.5">
           <p className="eyebrow text-muted-foreground">Aprovação · Prep. cabedal</p>
@@ -286,8 +287,11 @@ export function PostApprovalCabedalDistributeScreen({
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={onDone} disabled={savePlan.isPending}>
+          <Button variant="outline" onClick={onDone} disabled={savePlan.isPending} className="min-h-11">
             Pular (resolvo depois)
+          </Button>
+          <Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" onClick={onDone} disabled={savePlan.isPending} aria-label="Fechar">
+            <X className="h-5 w-5" aria-hidden="true" />
           </Button>
           <Button onClick={() => void handleConfirm()} disabled={loading || savePlan.isPending || Boolean(syncError)}>
             {savePlan.isPending ? (

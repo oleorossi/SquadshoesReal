@@ -209,7 +209,7 @@ export function BiparFardoView({
       )}
 
       {scanning && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-foreground text-background">
+        <div className="fixed inset-0 z-50 flex flex-col bg-foreground text-background pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
           <div className="flex items-center justify-between px-4 py-3">
             <p className="text-base font-semibold">Aponte para o Code128</p>
             <button type="button" onClick={onStopScan} className="flex h-12 items-center gap-2 rounded-lg px-3 text-base font-semibold">
@@ -232,7 +232,7 @@ export function BiparFardoView({
       )}
 
       {picking && result && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-background">
+        <div className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
           <div className="flex items-center gap-2 border-b border-border px-4 py-3">
             <button type="button" onClick={onClosePicker} className="flex h-12 w-12 items-center justify-center rounded-lg">
               <X className="h-6 w-6" />

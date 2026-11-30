@@ -406,7 +406,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
                   <ModeToggle className="h-8 w-8 text-sidebar-muted hover:text-sidebar-foreground hover:bg-sidebar-accent" />
                   <NotificationBell key="sidebar-mobile-notif" className="h-8 w-8" />
                   {mobile && (
-                    <Button variant="ghost" size="icon" aria-label="Fechar menu lateral" className="shrink-0 md:hidden h-8 w-8 text-sidebar-muted" onClick={() => setMobileOpen(false)}>
+                    <Button variant="ghost" size="icon" aria-label="Fechar menu lateral" className="shrink-0 md:hidden h-11 w-11 text-sidebar-muted" onClick={() => setMobileOpen(false)}>
                       <X className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   )}
@@ -919,11 +919,11 @@ export default function AppLayout({ children, printMode = false }: { children: R
               'md:hidden sticky top-0 z-30 border-b border-border/50 h-14 flex items-center px-4 gap-2 bg-background safe-top box-content',
               printMode && 'print:hidden'
             )}>
-              <Button variant="ghost" size="icon" aria-label="Abrir menu lateral" className="h-9 w-9 shrink-0" onClick={() => setMobileOpen(true)}>
+              <Button variant="ghost" size="icon" aria-label="Abrir menu lateral" className="h-11 w-11 shrink-0" onClick={() => setMobileOpen(true)}>
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </Button>
               {!isDashboard && (
-                <Button variant="ghost" size="icon" aria-label="Voltar para a tela anterior" className="h-9 w-9 shrink-0 -ml-1" onClick={() => navigate(-1)}>
+                <Button variant="ghost" size="icon" aria-label="Voltar para a tela anterior" className="h-11 w-11 shrink-0 -ml-1" onClick={() => navigate(-1)}>
                   <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                 </Button>
               )}

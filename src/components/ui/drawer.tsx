@@ -1,7 +1,9 @@
 import * as React from "react";
+import { X } from "@phosphor-icons/react";
 import { Drawer as DrawerPrimitive } from "vaul";
 
 import { cn } from "@/lib/utils";
+import { modalCloseButtonClassName } from "@/components/ui/modal-close-button";
 
 const Drawer = ({ shouldScaleBackground = true, ...props }: React.ComponentProps<typeof DrawerPrimitive.Root>) => (
   <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} {...props} />
@@ -31,13 +33,21 @@ const DrawerContent = React.forwardRef<
     <DrawerPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-modal mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background",
+        "fixed inset-x-0 bottom-0 z-modal mt-24 flex h-auto max-h-[calc(100dvh-env(safe-area-inset-top,0px))] flex-col rounded-t-[10px] border bg-background pb-[env(safe-area-inset-bottom,0px)]",
         className,
       )}
       {...props}
     >
-      <div className="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted" />
-      {children}
+      <div className="relative shrink-0">
+        <div className="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted" />
+        <DrawerPrimitive.Close aria-label="Fechar painel" className={cn(modalCloseButtonClassName, "absolute right-2 top-2")}>
+          <X className="h-5 w-5" aria-hidden="true" />
+          <span className="sr-only">Fechar</span>
+        </DrawerPrimitive.Close>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {children}
+      </div>
     </DrawerPrimitive.Content>
   </DrawerPortal>
 ));

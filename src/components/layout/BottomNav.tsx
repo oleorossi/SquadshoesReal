@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { House as Home, Factory, Package, ShoppingCart, DotsThree as MoreHorizontal, X, Star, Lightning as Zap, ListChecks } from '@phosphor-icons/react';
+import { House as Home, Factory, Package, ShoppingCart, DotsThree as MoreHorizontal, X, Star, Lightning as Zap, ListChecks, ChartBar } from '@phosphor-icons/react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
@@ -17,7 +17,9 @@ import { searchScreens } from '@/lib/screenSearch';
 import { SearchInput } from '@/components/ui/search-input';
 
 const PRIMARY_ITEMS = [
-  { icon: ListChecks,   label: 'A fazer',  path: '/a-fazer' },
+  // Gestão = relatório semanal dos setores (aba Gerenciamento dos Talões).
+  // "A fazer" sai da barra e fica no menu Mais (e no sino da barra de cima).
+  { icon: ChartBar,     label: 'Gestão',   path: '/producao/taloes?aba=gerenciamento' },
   { icon: Home,         label: 'Painel',   path: '/dashboard' },
   { icon: ShoppingCart, label: 'Vendas',   path: '/sales' },
   // Primários fixos nesta onda — path de trabalho, não o hub.
@@ -25,13 +27,31 @@ const PRIMARY_ITEMS = [
   { icon: Package,      label: 'Estoque',  path: '/estoque' },
 ];
 
+function pathOnly(path: string): string {
+  return path.split('?')[0];
+}
+
+function pathMatches(currentPathname: string, currentSearch: string, itemPath: string): boolean {
+  const [pathname, qs] = itemPath.split('?');
+  if (currentPathname !== pathname) {
+    return pathname !== '/dashboard' && !qs && currentPathname.startsWith(`${pathname}/`);
+  }
+  if (!qs) return true;
+  const want = new URLSearchParams(qs);
+  const have = new URLSearchParams(currentSearch);
+  for (const [key, value] of want) {
+    if (have.get(key) !== value) return false;
+  }
+  return true;
+}
+
 export function BottomNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const [moreOpen, setMoreOpen] = useState(false);
   const [maisQuery, setMaisQuery] = useState('');
   const { canAccessRoute } = useAccessControl();
-  const primaryItems = useMemo(() => PRIMARY_ITEMS.filter(i => canAccessRoute(i.path)), [canAccessRoute]);
+  const primaryItems = useMemo(() => PRIMARY_ITEMS.filter(i => canAccessRoute(pathOnly(i.path))), [canAccessRoute]);
   const { data: currentRoles = [] } = useCurrentUserRoles();
   const roleNames = useMemo(() => currentRoles.map(role => role.role), [currentRoles]);
 
@@ -149,9 +169,7 @@ export function BottomNav() {
     };
   }, [moreOpen]);
 
-  const isActive = (path: string) =>
-    location.pathname === path ||
-    (path !== '/dashboard' && location.pathname.startsWith(path + '/'));
+  const isActive = (path: string) => pathMatches(location.pathname, location.search, path);
 
   // Ativo = tipografia/ícone primary + barra 3px, SEM wash de fundo
   // (mesma gramática da sidebar flutuante).
@@ -193,7 +211,7 @@ export function BottomNav() {
               ref={closeBtnRef}
               onClick={() => setMoreOpen(false)}
               aria-label="Fechar menu"
-              className="h-9 w-9 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground"
+              className="h-11 w-11 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -216,7 +234,26 @@ export function BottomNav() {
             />
           </div>
           <div className="px-4 pb-4 space-y-4 max-h-[60vh] overflow-y-auto">
-            {!hasMaisResults && (
+            {(!maisQuery.trim() || (screenHits?.has('/a-fazer') ?? false)) && canAccessRoute('/a-fazer') && (
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  <ListChecks className="h-3 w-3" />
+                  Pendências
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => { navigate('/a-fazer'); setMoreOpen(false); }}
+                    className={tileClass(isActive('/a-fazer'))}
+                  >
+                    <span className={tileBarClass(isActive('/a-fazer'))} aria-hidden="true" />
+                    <ListChecks className="h-4 w-4" weight={isActive('/a-fazer') ? 'bold' : 'regular'} />
+                    <span className="leading-none text-center">A fazer</span>
+                  </button>
+                </div>
+              </div>
+            )}
+            {!hasMaisResults && !(canAccessRoute('/a-fazer') && (!maisQuery.trim() || (screenHits?.has('/a-fazer') ?? false))) && (
               <p className="py-6 text-center text-sm text-muted-foreground">
                 Nenhuma tela encontrada para “{maisQuery.trim()}”.
               </p>

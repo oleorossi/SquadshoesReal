@@ -4,6 +4,7 @@ import { X } from '@phosphor-icons/react';
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { ModalCloseAnchor, modalCloseButtonClassName } from "@/components/ui/modal-close-button";
 
 const Sheet = SheetPrimitive.Root;
 
@@ -33,7 +34,7 @@ SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 const sheetVariants = cva(
   // max-h-dvh (não screen/100vh): no mobile o vh inclui a barra do browser e a
   // borda inferior do sheet (botões) ficaria escondida sob ela.
-  "fixed z-modal gap-4 max-h-dvh overflow-y-auto bg-background p-6 transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:duration-300",
+  "fixed z-modal flex flex-col gap-4 max-h-dvh overflow-y-auto overscroll-contain bg-background p-6 pt-[max(1.5rem,env(safe-area-inset-top,0px))] pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:duration-300",
   {
     variants: {
       side: {
@@ -60,11 +61,13 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Con
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
+        <ModalCloseAnchor>
+          <SheetPrimitive.Close aria-label="Fechar painel" className={modalCloseButtonClassName}>
+            <X className="h-5 w-5" aria-hidden="true" />
+            <span className="sr-only">Fechar</span>
+          </SheetPrimitive.Close>
+        </ModalCloseAnchor>
         {children}
-        <SheetPrimitive.Close aria-label="Fechar painel" className="absolute right-4 top-4 p-2 -m-2 rounded-sm opacity-70 ring-offset-background transition-opacity data-[state=open]:bg-secondary hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">
-          <X className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">Fechar</span>
-        </SheetPrimitive.Close>
       </SheetPrimitive.Content>
     </SheetPortal>
   ),

@@ -3,6 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from '@phosphor-icons/react';
 
 import { cn } from "@/lib/utils";
+import { ModalCloseAnchor, modalCloseButtonClassName } from "@/components/ui/modal-close-button";
 
 const Dialog = DialogPrimitive.Root;
 
@@ -79,7 +80,10 @@ const DialogContent = React.forwardRef<
         // Sem zoom/slide animations excessivas — só fade.
         // max-h em dvh (não vh): no mobile o vh inclui a barra do browser e o
         // rodapé do dialog (botões de confirmação) ficaria escondido sob ela.
-        "fixed left-[50%] top-[50%] z-modal grid w-[95vw] max-w-3xl translate-x-[-50%] translate-y-[-50%] gap-2.5 sm:gap-3 border-[2px] border-foreground bg-background p-3 sm:p-4 duration-150 max-h-[90dvh] overflow-y-auto data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 rounded-sm",
+        // flex-col (não grid): o X sticky fica fora do fluxo de rolagem.
+        // overflow-y-auto no próprio painel + âncora sticky no topo: o botão
+        // Fechar permanece visível no iPhone mesmo com conteúdo longo.
+        "fixed left-[50%] top-[50%] z-modal flex flex-col w-[95vw] max-w-3xl translate-x-[-50%] translate-y-[-50%] gap-2.5 sm:gap-3 border-[2px] border-foreground bg-background p-3 sm:p-4 duration-150 max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] overflow-y-auto overscroll-contain data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 rounded-sm",
         className,
       )}
       onKeyDown={(e) => {
@@ -88,13 +92,15 @@ const DialogContent = React.forwardRef<
       }}
       {...props}
     >
-      {children}
       {!hideCloseButton && (
-        <DialogPrimitive.Close aria-label="Fechar diálogo" className="absolute right-4 top-4 p-2 -m-2 rounded-sm opacity-70 ring-offset-background transition-opacity data-[state=open]:bg-accent data-[state=open]:text-muted-foreground hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">
-          <X className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">Fechar</span>
-        </DialogPrimitive.Close>
+        <ModalCloseAnchor>
+          <DialogPrimitive.Close aria-label="Fechar diálogo" className={modalCloseButtonClassName}>
+            <X className="h-5 w-5" aria-hidden="true" />
+            <span className="sr-only">Fechar</span>
+          </DialogPrimitive.Close>
+        </ModalCloseAnchor>
       )}
+      {children}
     </DialogPrimitive.Content>
   </DialogPortal>
 ));
