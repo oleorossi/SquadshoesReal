@@ -144,3 +144,71 @@ export function diasAtraso(prazo: string | null, hoje = new Date()): number {
   const d = Math.floor((hoje.getTime() - p.getTime()) / 86_400_000);
   return d > 0 ? d : 0;
 }
+
+/* ───────────── Lançar por fichas ─────────────
+ * 1 ficha = 1 unidade da grade da OP (ex.: INL01 1×27, 2×28, 2×29, 2×30, 1×31..35 = 12 pares).
+ * No banco: sale_order_items.fichas = quantidade da OP / pares por ficha (OP-06226: 588 p = 49 fichas).
+ * Um talão costuma ter 10 fichas (120 p); o último pode ter menos.
+ */
+
+function mdc(a: number, b: number): number {
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+
+/** Grade de 1 ficha da OP (grade da OP dividida pelo MDC). Vazio se não der para saber. */
+export function gradeFicha(op: Pick<TalaoOp, 'grade' | 'lots'>): Grade {
+  const fonte: Grade = op.grade && Object.keys(op.grade).length ? op.grade : (op.lots[0]?.grade ?? {});
+  const vals = Object.entries(fonte).filter(([k, v]) => !k.startsWith('_') && Number(v) > 0);
+  if (!vals.length) return {};
+  const g = vals.reduce((acc, [, v]) => mdc(acc, Math.trunc(Number(v))), 0);
+  if (!g) return {};
+  const out: Grade = {};
+  for (const [k, v] of vals) out[k] = Math.trunc(Number(v)) / g;
+  return out;
+}
+
+export function paresPorFicha(op: Pick<TalaoOp, 'grade' | 'lots'>): number {
+  return somar(gradeFicha(op));
+}
+
+/** Fichas inteiras que ainda faltam neste talão, no setor. */
+export function fichasRestantesItem(it: ItemSaldo): number {
+  const f = gradeFicha(it.op);
+  const keys = Object.keys(f);
+  if (!keys.length) return 0;
+  return Math.min(...keys.map((k) => Math.floor((it.falta[k] ?? 0) / f[k])));
+}
+
+export function fichasFaltando(row: SaldoRefCor): number {
+  return row.itens.reduce((s, it) => s + fichasRestantesItem(it), 0);
+}
+
+/**
+ * N fichas cortadas → pares por número em cada talão, OP mais atrasada primeiro.
+ * Completa um talão antes de passar para o próximo. Erro se pedir mais fichas que as que faltam.
+ */
+export function distribuirFichas(itens: ItemSaldo[], fichas: number): ParteLancamento[] {
+  let resto = Math.max(0, Math.trunc(Number(fichas) || 0));
+  const total = itens.reduce((s, it) => s + fichasRestantesItem(it), 0);
+  if (resto > total) throw new Error(`${resto} fichas passa o que falta (${total} fichas).`);
+  const out: ParteLancamento[] = [];
+  for (const it of itens) {
+    if (resto <= 0) break;
+    const n = Math.min(resto, fichasRestantesItem(it));
+    if (n <= 0) continue;
+    const f = gradeFicha(it.op);
+    const sizes: Grade = {};
+    for (const [k, v] of Object.entries(f)) sizes[k] = v * n;
+    out.push({ op: it.op, talao: it.talao, sizes });
+    resto -= n;
+  }
+  return out;
+}
+
+/** Soma por número das partes (para o resumo antes de gravar). */
+export function somaPorNumero(partes: ParteLancamento[]): Grade {
+  const out: Grade = {};
+  for (const p of partes) for (const [k, v] of Object.entries(p.sizes)) out[k] = (out[k] ?? 0) + v;
+  return out;
+}
