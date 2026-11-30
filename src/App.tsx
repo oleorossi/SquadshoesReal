@@ -991,6 +991,11 @@ const router = createBrowserRouter([
          element: <TechnicalSheets />,
        },
        {
+         // Corte de Tiras: o dono marca quais refs (e partes) vão à máquina de tiras.
+         path: "engenharia/corte-de-tiras",
+         lazy: () => import("./pages/CorteDeTirasConfig").then(m => ({ Component: m.default })),
+       },
+       {
          // Fichas ainda não publicadas (rascunho / em revisão / validada).
          path: "engenharia/fichas-rascunho",
          element: <FichasEmRascunhoPage />,

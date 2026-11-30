@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { DIAS_SEMANA, type RelatorioSemanalTaloes } from '@/lib/taloesRelatorio';
+import { FASE_PRODUCAO_LABEL, faseProducao, type FaseProducao } from '@/lib/sectors';
 
 const page: CSSProperties = { fontFamily: 'system-ui, sans-serif', color: '#111', padding: 12 };
 const cell: CSSProperties = { border: '1px solid #111', padding: '4px 6px', textAlign: 'right' };
@@ -26,7 +27,16 @@ export function GerenciamentoTaloesPrint({ rel }: { rel: RelatorioSemanalTaloes 
           </tr>
         </thead>
         <tbody>
-          {rel.setores.map((s) => (
+          {(['preparacao', 'costura', 'montagem', 'finalizacao', 'expedicao'] as FaseProducao[]).flatMap((fase) => {
+            const rows = rel.setores.filter((s) => faseProducao(s.setor) === fase);
+            if (!rows.length) return [];
+            return [
+              <tr key={`fase-${fase}`}>
+                <td colSpan={12} style={{ ...cell, textAlign: 'left', fontWeight: 800, background: '#eee' }}>
+                  {FASE_PRODUCAO_LABEL[fase]}{fase === 'preparacao' ? ' · corte (palmilha, cabedal e tiras)' : ''}
+                </td>
+              </tr>,
+              ...rows.map((s) => (
             <tr key={s.setor}>
               <td style={{ ...cell, textAlign: 'left' }}>{s.setor}</td>
               {DIAS_SEMANA.map((d) => <td key={d} style={cell}>{s.lancados[d] || ''}</td>)}
@@ -37,7 +47,9 @@ export function GerenciamentoTaloesPrint({ rel }: { rel: RelatorioSemanalTaloes 
               <td style={cell}>{s.taloes_concluidos}</td>
               <td style={cell}>{s.pares_falta}</td>
             </tr>
-          ))}
+              )),
+            ];
+          })}
         </tbody>
       </table>
       <div style={{ marginTop: 16, fontSize: 13, fontWeight: 700 }}>O que falta por OP / pedido</div>

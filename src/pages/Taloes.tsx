@@ -10,6 +10,7 @@ import { CasamentoMontagem } from '@/components/taloes/CasamentoMontagem';
 import { FichaOsTaloesPrint } from '@/components/taloes/FichaOsTaloesPrintWork';
 import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
 import { useApontarTalao, useTaloesPainel } from '@/hooks/useTaloes';
+import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useEnviarOsTaloes, useOsTaloesPainel, useReceberTalaoOs } from '@/hooks/useTaloesOs';
 import { useContractors } from '@/hooks/useContractors';
 import { useAccessControl } from '@/hooks/useAccessControl';
@@ -71,10 +72,11 @@ export default function Taloes() {
   const [simOps, setSimOps] = useState<TalaoOp[]>(() => seed.ops);
   const [simOs, setSimOs] = useState<OsTaloes[]>(() => seed.osList);
 
-  const opsTodas = useMemo(() => {
+  const opsBase = useMemo(() => {
     if (previa) return simOps;
     return completarComponentes(data ?? [], osRemoto);
   }, [previa, simOps, data, osRemoto]);
+  const opsTodas = useTaloesTirasCorte(opsBase, !previa);
 
   const osList = previa ? simOs : osRemoto;
   const ops = useMemo(

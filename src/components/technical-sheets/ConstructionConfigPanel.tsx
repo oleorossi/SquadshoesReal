@@ -445,7 +445,7 @@ export function ConstructionConfigPanel({
           onClick={() => selectModel('tiras')}
           icon={<span className="text-sm">🪢</span>}
           title="Tiras / Sandália"
-          subtitle="Sem corte de cabedal. Palmilha e forração cortadas internamente. Tiras/aviamentos montados no Aviamento. Sandália de tiras, rasteirinha, mule, tamanco."
+          subtitle="Sem corte de cabedal no balancinho. Palmilha e forração cortadas internamente. O corte na máquina de tiras é o setor Corte de Tiras (você marca na ficha). O Aviamento continua para a montagem das tiras. Sandália de tiras, rasteirinha, mule, tamanco."
           routing={routingLabel('tiras', hasSilk, requires_sewing)}
         >
           <div className="space-y-2">

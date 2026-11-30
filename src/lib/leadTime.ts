@@ -117,6 +117,9 @@ export const SECTOR_CONFIG: Record<SectorKey, {
   // de corte + LT de corte pra o Record<SectorKey, …> fechar; o motor de gargalo
   // não trata este setor como bottleneck.
   corte_cabedal:  { capField: 'cutting_capacity_per_day',   ltField: 'lead_time_corte_dias',      hardFallbackDays: 2 },
+  // Máquina de tiras (grupo paralelo 'corte'). Sem coluna própria ainda —
+  // reusa capacidade e lead time de corte, como o Corte Cabedal.
+  corte_tiras:    { capField: 'cutting_capacity_per_day',   ltField: 'lead_time_corte_dias',      hardFallbackDays: 2 },
   // Costura dividida em dois setores paralelos (migration 20261001120000).
   // Cada um tem capacidade própria, com fallback pra coluna antiga enquanto as
   // fichas não forem recadastradas — a migration já copiou o valor, o fallback

@@ -37,6 +37,7 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
     const engenharia = HUBS.find((hub) => hub.path === '/engenharia');
     expect(engenharia?.children.map((child) => child.path)).toEqual([
       '/fichas-tecnicas',
+      '/engenharia/corte-de-tiras',
       '/engenharia/fichas-rascunho',
       '/engenharia/materiais-base',
       '/escalonamento',

@@ -55,7 +55,7 @@ describe('salvamento da rota de produção da ficha técnica', () => {
     expect(usage).toContain('saving={updateSheet.isPending}');
     // Componente extraído na Fase 2 — contrato lê o arquivo dedicado.
     expect(productionSectorsTab).toContain('export function ProductionSectorsTab(');
-    expect(productionSectorsTab).toContain('onSave(localSectors, localSteps)');
+    expect(productionSectorsTab).toContain('onSave(localSectors, localSteps, localTirasParts)');
     expect(productionSectorsTab).toContain('disabled={saving}');
     expect(productionSectorsTab).not.toContain('onChangeAviamentoSteps');
   });

@@ -57,6 +57,13 @@ export interface TalaoOp {
   lots: Talao[];
   /** Foto da sandália (ref/cor da ficha técnica). Ausente = aviso na ficha. */
   photo?: TalaoPhoto | null;
+  /** Partes/tiras do Corte de Tiras (consumo na ficha impressa). */
+  tirasCorte?: Array<{
+    label: string;
+    group_name?: string | null;
+    consumption?: number | null;
+    consumption_per_size?: Record<string, number> | null;
+  }> | null;
 }
 
 export type TalaoPhotoMatch = 'exact' | 'fallback' | 'missing';
@@ -74,8 +81,9 @@ export const TALAO_PADRAO = 120;
 export const FLUXO_SETORES = [
   'Palmilha · Fibra',
   'Palmilha · Forração',
-  'Acabamento Palmilha',
   'Corte Cabedal',
+  'Corte de Tiras',
+  'Acabamento Palmilha',
   'Costura Cabedal',
   'Aviamento',
   'Silk',
@@ -106,6 +114,8 @@ const SETOR_CANONICO: Record<string, string> = {
   'palmilha forracao': 'Palmilha · Forração',
   'forracao': 'Palmilha · Forração',
   'corte cabedal': 'Corte Cabedal',
+  'corte de tiras': 'Corte de Tiras',
+  'corte tiras': 'Corte de Tiras',
   'costura': 'Acabamento Palmilha',
   'costura palmilha': 'Acabamento Palmilha',
   'acabamento palmilha': 'Acabamento Palmilha',

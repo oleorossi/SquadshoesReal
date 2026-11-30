@@ -4728,12 +4728,18 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
              sectors={sheet.production_sectors || ['Corte Fibra', 'Corte Forração', 'Acabamento Palmilha', 'Costura Cabedal', 'Colagem', 'Montagem', 'Solagem', 'Acabamento', 'Expedição']}
              insoleReadyMade={(sheet as any).insole_ready_made === true}
              aviamentoSteps={Array.isArray((sheet as any).aviamento_steps) ? ((sheet as any).aviamento_steps as string[]) : []}
-             onSave={(sectors: string[], steps: string[]) => {
+             strapColors={form.strap_colors || sheet.strap_colors}
+             corteTirasParts={Array.isArray(sheet.corte_tiras_parts) ? sheet.corte_tiras_parts : []}
+             onSave={(sectors: string[], steps: string[], tirasParts) => {
                const routingData: Partial<SheetFormData> & {
                  production_sectors: string[];
                  aviamento_steps?: string[];
+                 requires_corte_tiras?: boolean;
+                 corte_tiras_parts?: unknown;
                } = {
                  production_sectors: sectors,
+                 requires_corte_tiras: sectors.includes('Corte de Tiras'),
+                 corte_tiras_parts: tirasParts ?? [],
                  ...(sectors.includes('Aviamento') ? { aviamento_steps: steps } : {}),
                };
                updateSheet.mutate({

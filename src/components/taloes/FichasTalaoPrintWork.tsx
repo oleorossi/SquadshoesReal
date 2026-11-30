@@ -6,6 +6,8 @@ import {
 } from '@/lib/taloes';
 import { itensDestaque } from '@/components/taloes/itensDestaque';
 import { DestaqueCodigosPrint } from '@/components/taloes/DestaqueCodigosPrintWork';
+import { formatPartConsumption, isCorteDeTiras, type CorteTirasPart } from '@/lib/corteTiras';
+import { isSetorPreparacao } from '@/lib/sectors';
 
 /** Print: cores fixas em estilo inline (A4 precisa de tom garantido, não tema). */
 const INK = '#000';
@@ -124,10 +126,19 @@ export function FichasTalaoPrint({ op, somenteTalao }: { op: TalaoOp; somenteTal
                   <QRCodeSVG value={qrTicket(op.op, l.n, i + 1)} size={52} />
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontWeight: 800, fontSize: 10, background: INK, color: '#fff', padding: '1px 5px', display: 'inline-block' }}>
-                      {String(i + 1).padStart(2, '0')} · {s}
+                      {String(i + 1).padStart(2, '0')} · {s}{isSetorPreparacao(s) ? ' · Preparação' : ''}
                     </div>
                     <div style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 13, marginTop: 3, whiteSpace: 'nowrap' }}>{codigoTicket(op.op, l.n, i + 1)}</div>
                     <div style={{ fontSize: 9, whiteSpace: 'nowrap' }}>{op.ref} {op.color} · {l.quantity} p{pedidoCliente(op) ? ` · ${pedidoCliente(op)}` : ''}</div>
+                    {isCorteDeTiras(s) && (op.tirasCorte?.length ? (
+                      <div style={{ fontSize: 8, marginTop: 3, lineHeight: 1.25 }}>
+                        {op.tirasCorte.map((p) => (
+                          <div key={p.label}>{p.label}{p.group_name ? ` · ${p.group_name}` : ''}{p.consumption != null ? ` · ${p.consumption} cm/par` : ''}</div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 8, marginTop: 3 }}>Máquina de tiras · partes na ficha técnica</div>
+                    ))}
                     <div style={{ fontSize: 10, marginTop: 5, whiteSpace: 'nowrap' }}>Qtd ____ Op. ______ Data __/__</div>
                   </div>
                 </div>
@@ -151,6 +162,7 @@ export function FichaCorteSemanaPrint({ ops, titulo }: { ops: TalaoOp[]; titulo:
     <section style={page}>
       <div style={{ fontSize: 11, letterSpacing: 2 }}>SQUADSHOES · FICHA DE CORTE AGRUPADA DA SEMANA</div>
       <div style={{ fontSize: 26, fontWeight: 800 }}>{titulo}</div>
+      <div style={{ fontSize: 11, marginTop: 4, fontWeight: 700 }}>PREPARAÇÃO · corte de palmilha, cabedal (balancinho) e tiras (máquina), no mesmo grupo.</div>
       {[...grupos.entries()].map(([ref, list]) => {
         const sizes = sortSizes([...new Set(list.flatMap((o) => Object.keys(o.grade ?? {})))]);
         const tot: Grade = {};
@@ -167,6 +179,23 @@ export function FichaCorteSemanaPrint({ ops, titulo }: { ops: TalaoOp[]; titulo:
                 <tr style={{ background: INK, color: '#fff' }}><td style={{ ...cell, textAlign: 'left' }}><b>CORTAR</b></td>{sizes.map((s) => <td key={s} style={cell}><b>{tot[s] || ''}</b></td>)}<td style={cell}><b>{gradeTotal(tot)}</b></td></tr>
               </tbody>
             </table>
+            {list.some((o) => o.stages.some((st) => isCorteDeTiras(st.name)) || (o.tirasCorte?.length ?? 0) > 0) && (
+              <div style={{ marginTop: 6, border: `1px solid ${INK}`, padding: 6 }}>
+                <div style={{ fontWeight: 800, fontSize: 12 }}>PREPARAÇÃO · CORTE DE TIRAS · máquina de tiras (junto com o Corte Cabedal / balancinho)</div>
+                {list.map((o) => {
+                  const parts = (o.tirasCorte ?? []) as CorteTirasPart[];
+                  if (!o.stages.some((st) => isCorteDeTiras(st.name)) && !parts.length) return null;
+                  return (
+                    <div key={o.order_id} style={{ fontSize: 11, marginTop: 3 }}>
+                      <b>{o.op}</b> {o.color} · {o.lots.length} talões
+                      {parts.length
+                        ? parts.map((p) => ` · ${p.label}${p.group_name ? ` (${p.group_name})` : ''} — ${formatPartConsumption(p)}`).join('')
+                        : ' · marcar as partes na ficha técnica'}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         );
       })}

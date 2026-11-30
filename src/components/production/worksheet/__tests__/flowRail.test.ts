@@ -18,11 +18,14 @@ describe('trilho de etapas das fichas', () => {
     expect(flowRailStep('Corte Cabedal')).toBe(3);
     expect(flowRailLabel(3)).toBe('C.CAB');
 
-    expect(flowRailStep('Costura Cabedal')).toBe(5);
-    expect(flowRailLabel(5)).toBe('CS.CAB');
+    expect(flowRailStep('Corte de Tiras')).toBe(4);
+    expect(flowRailLabel(4)).toBe('C.TIR');
 
-    expect(flowRailStep('Aviamento')).toBe(6);
-    expect(flowRailLabel(6)).toBe('AVIA');
+    expect(flowRailStep('Costura Cabedal')).toBe(6);
+    expect(flowRailLabel(6)).toBe('CS.CAB');
+
+    expect(flowRailStep('Aviamento')).toBe(7);
+    expect(flowRailLabel(7)).toBe('AVIA');
   });
 
   it('aceita aliases usados no header (Palmilha, Mesa, Expedicao)', () => {
@@ -35,14 +38,14 @@ describe('trilho de etapas das fichas', () => {
     expect(flowRailStep('Palmilha · Forração')).toBe(2);
     expect(flowRailLabel(2)).toBe('C.FOR');
 
-    expect(flowRailStep('Acabamento Palmilha')).toBe(4);
-    expect(flowRailStep('Costura Palmilha')).toBe(4);
-    expect(flowRailLabel(4)).toBe('CS.PLM');
+    expect(flowRailStep('Acabamento Palmilha')).toBe(5);
+    expect(flowRailStep('Costura Palmilha')).toBe(5);
+    expect(flowRailLabel(5)).toBe('CS.PLM');
 
-    expect(flowRailStep('Mesa')).toBe(6);
-    expect(flowRailStep('Expedicao')).toBe(12);
-    expect(flowRailStep('Expedição')).toBe(12);
-    expect(flowRailLabel(12)).toBe('EXP');
+    expect(flowRailStep('Mesa')).toBe(7);
+    expect(flowRailStep('Expedicao')).toBe(13);
+    expect(flowRailStep('Expedição')).toBe(13);
+    expect(flowRailLabel(13)).toBe('EXP');
   });
 
   it('mapeia a cadeia inteira na ordem de SECTOR_FLOW', () => {
@@ -50,15 +53,16 @@ describe('trilho de etapas das fichas', () => {
       'Palmilha · Fibra': 1,
       'Palmilha · Forração': 2,
       'Corte Cabedal': 3,
-      'Acabamento Palmilha': 4,
-      'Costura Cabedal': 5,
-      Aviamento: 6,
-      Silk: 7,
-      Colagem: 8,
-      Montagem: 9,
-      Solagem: 10,
-      Acabamento: 11,
-      Expedição: 12,
+      'Corte de Tiras': 4,
+      'Acabamento Palmilha': 5,
+      'Costura Cabedal': 6,
+      Aviamento: 7,
+      Silk: 8,
+      Colagem: 9,
+      Montagem: 10,
+      Solagem: 11,
+      Acabamento: 12,
+      Expedição: 13,
     };
     for (const [name, step] of Object.entries(expected)) {
       expect(flowRailStep(name)).toBe(step);
@@ -71,8 +75,9 @@ describe('trilho de etapas das fichas', () => {
   });
 
   it('mantém as cores de CS.CAB e AVIA (não desloca a paleta)', () => {
-    expect(flowRailColor(5)).toBe('#7c3aed');
-    expect(flowRailColor(6)).toBe('#d97706');
-    expect(flowRailColor(12)).toBe('#475569');
+    expect(flowRailColor(4)).toBe('#c2410c');
+    expect(flowRailColor(6)).toBe('#7c3aed');
+    expect(flowRailColor(7)).toBe('#d97706');
+    expect(flowRailColor(13)).toBe('#475569');
   });
 });

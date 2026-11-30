@@ -10,6 +10,7 @@ describe('canonicalStageOrder', () => {
     expect(canonicalStageOrder('Corte Fibra')).toBe(1);
     expect(canonicalStageOrder('Corte Palmilha')).toBe(1);
     expect(canonicalStageOrder('Corte Forração')).toBe(2);
+    expect(canonicalStageOrder('Corte de Tiras')).toBe(2);
     expect(canonicalStageOrder('Acabamento Palmilha')).toBe(3);
     expect(canonicalStageOrder('Costura')).toBe(3);
     expect(canonicalStageOrder('Costura Cabedal')).toBe(4);
