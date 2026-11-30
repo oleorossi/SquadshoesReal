@@ -17,7 +17,7 @@ import { Panel } from '@/components/ui/panel';
 import { EmptyState } from '@/components/ui/empty-state';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
 import { narrowPostgrestRelation } from '@/lib/narrowPostgrestClient';
-import { FINANCIAL_ENTRIES_SELECT, receivedAmountFor, type FinancialEntryLike } from '@/lib/financialReceipts';
+import { FINANCIAL_ENTRIES_SELECT, overlayReceivableReceipts, type FinancialEntryLike } from '@/lib/financialReceipts';
 
 type StepStatus = 'ok' | 'warning' | 'error' | 'pending';
 
@@ -119,13 +119,10 @@ function useOrderFlowAudit() {
       const fgReceipts = fgrRes.data ?? [];
       const wipEntries = wipRes.data ?? [];
       const receiptEntries = (entRes.data || []) as FinancialEntryLike[];
-      const arEntries = (arRes.data ?? []).map((row) => {
-        const title = row as { id: string; sale_order_id: string | null; amount: number; amount_received: number | null; status: string };
-        return {
-          ...title,
-          amount_received: receivedAmountFor(receiptEntries, [title.sale_order_id, title.id]),
-        };
-      });
+      const arEntries = overlayReceivableReceipts(
+        (arRes.data ?? []) as Array<{ id: string; sale_order_id: string | null; amount: number; amount_received: number | null; status: string }>,
+        receiptEntries,
+      );
       const cogsEntries = cogsRes.data ?? [];
       const stages = stagesRes.data ?? [];
 

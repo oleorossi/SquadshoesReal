@@ -3,7 +3,10 @@ import {
   buildRecebimentoEntry,
   isRecebimentoEntry,
   isReceitaRecognitionEntry,
+  overlayReceivableReceipts,
   receivedAmountFor,
+  receiptRefsForTitle,
+  singletonSaleOrderIds,
   sumRecebido,
   sumReceita,
 } from '../financialReceipts';
@@ -65,6 +68,31 @@ describe('financialReceipts — canônico em financial_entries', () => {
   it('soma recebido só das referências do título/PV', () => {
     expect(receivedAmountFor([recebimento, { ...recebimento, reference_id: 'pv-x', amount: 99 }], ['pv-1'])).toBe(400);
     expect(receivedAmountFor([recebimento], ['ar-1'])).toBe(0);
+  });
+
+  it('não reparte um recebimento do PV entre as parcelas — cada título só conta o que é dele', () => {
+    const titles = [
+      { id: 'ar-1', sale_order_id: 'pv-1', amount: 500 },
+      { id: 'ar-2', sale_order_id: 'pv-1', amount: 500 },
+    ];
+    const singleton = singletonSaleOrderIds(titles);
+    expect(singleton.has('pv-1')).toBe(false);
+    expect(receiptRefsForTitle(titles[0], singleton)).toEqual(['ar-1']);
+    const paidFirst = overlayReceivableReceipts(titles, [
+      { ...recebimento, reference_id: 'ar-1', amount: 500 },
+    ]);
+    expect(paidFirst[0].amount_received).toBe(500);
+    expect(paidFirst[1].amount_received).toBe(0);
+    const legacyShared = overlayReceivableReceipts(titles, [recebimento]);
+    expect(legacyShared[0].amount_received).toBe(0);
+    expect(legacyShared[1].amount_received).toBe(0);
+  });
+
+  it('recibo legado keyed pelo PV ainda conta quando o PV tem um único título', () => {
+    const titles = [{ id: 'ar-1', sale_order_id: 'pv-1', amount: 400 }];
+    const overlaid = overlayReceivableReceipts(titles, [recebimento]);
+    expect(overlaid[0].amount_received).toBe(400);
+    expect(overlaid[0].payment_date).toBe('2026-11-29');
   });
 
   it('monta o lançamento oficial de recebimento', () => {

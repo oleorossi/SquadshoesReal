@@ -921,7 +921,7 @@ export default function Finance() {
       amount: remaining,
       entryDate,
       description: `Recebimento — ${r.description || r.client_name || r.id}`,
-      referenceId: r.sale_order_id || r.id,
+      referenceId: r.id,
     }));
     if (error) throw error;
   };

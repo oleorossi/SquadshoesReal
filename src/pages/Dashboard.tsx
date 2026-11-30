@@ -15,7 +15,7 @@ import { countCriticalStock, type StockAlertProduct } from "@/lib/stockAlerts";
 import { EditorialPageHeader } from "@/components/layout/EditorialPageHeader";
 import { AFazerCard } from "@/components/dashboard/AFazerCard";
 import { useAccessControl } from "@/hooks/useAccessControl";
-import { FINANCIAL_ENTRIES_SELECT, receivedAmountFor, type FinancialEntryLike } from "@/lib/financialReceipts";
+import { FINANCIAL_ENTRIES_SELECT, overlayReceivableReceipts, type FinancialEntryLike } from "@/lib/financialReceipts";
 
 /**
  * OEE global = média de (disponibilidade × performance) dos setores, ponderada
@@ -185,10 +185,9 @@ export default function Dashboard() {
 
       let receivable = 0;
       let receivableOverdue = 0;
-      (receivableRows || []).forEach((r: any) => {
+      overlayReceivableReceipts(receivableRows || [], receiptEntries).forEach((r) => {
         if (r.status === 'cancelled' || r.status === 'cancelado') return;
-        const received = receivedAmountFor(receiptEntries, [r.sale_order_id, r.id]);
-        const remaining = Math.max(0, Number(r.amount || 0) - received);
+        const remaining = Math.max(0, Number(r.amount || 0) - Number(r.amount_received || 0));
         if (remaining <= 0) return;
         receivable += remaining;
         if (r.due_date && r.due_date < todayIso) receivableOverdue += 1;

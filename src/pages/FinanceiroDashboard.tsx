@@ -33,7 +33,7 @@ import { NetMarginChart } from '@/components/finance/NetMarginChart';
 import { useMissingARSaleOrders, useReconcileMissingAR, isReconciliavel } from '@/hooks/useReconcileMissingAR';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
-import { FINANCIAL_ENTRIES_SELECT, receivedAmountFor, type FinancialEntryLike } from '@/lib/financialReceipts';
+import { FINANCIAL_ENTRIES_SELECT, overlayReceivableReceipts, type FinancialEntryLike } from '@/lib/financialReceipts';
 
 const fmt = (v: number) =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -56,10 +56,7 @@ function useFinancialOverview() {
 
       const pays = payRes.data || [];
       const entries = (entRes.data || []) as FinancialEntryLike[];
-      const recs = (recRes.data || []).map((r) => {
-        const received = receivedAmountFor(entries, [r.sale_order_id, r.id]);
-        return { ...r, amount_received: received };
-      });
+      const recs = overlayReceivableReceipts(recRes.data || [], entries);
       const banks = bankRes.data || [];
 
       const totalBalance = banks.reduce((s, b) => s + Number(b.current_balance || 0), 0);

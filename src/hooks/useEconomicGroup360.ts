@@ -8,7 +8,7 @@
  */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { FINANCIAL_ENTRIES_SELECT, lastReceiptDateFor, receivedAmountFor, type FinancialEntryLike } from '@/lib/financialReceipts';
+import { FINANCIAL_ENTRIES_SELECT, overlayReceivableReceipts, type FinancialEntryLike } from '@/lib/financialReceipts';
 import { toast } from 'sonner';
 
 // ─── Tipos ──────────────────────────────────────────────────────────────
@@ -209,14 +209,7 @@ export function useEconomicGroupAR(id: string | undefined) {
       if (error) throw error;
       if (entRes.error) throw entRes.error;
       const entries = (entRes.data || []) as FinancialEntryLike[];
-      return (data || []).map((row) => {
-        const refs = [row.sale_order_id, row.id];
-        return {
-          ...row,
-          amount_received: receivedAmountFor(entries, refs),
-          payment_date: lastReceiptDateFor(entries, refs) ?? row.payment_date,
-        };
-      });
+      return overlayReceivableReceipts(data || [], entries);
     },
   });
 }

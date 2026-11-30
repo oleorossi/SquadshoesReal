@@ -283,7 +283,7 @@ export default function BankReconciliationTab() {
           amount: match.amount,
           entryDate: paymentDate,
           description: `Recebimento (conciliação) — ${cur.description || cur.client_name || cur.id}`,
-          referenceId: cur.sale_order_id || cur.id,
+          referenceId: cur.id,
           notes: 't197s1494: recebimento canônico via conciliação bancária',
         }));
         if (error) throw error;

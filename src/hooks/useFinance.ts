@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { sanitizeUuidFields } from '@/lib/utils';
 import { invalidateFinanceDerivedQueries } from '@/lib/financeQueryInvalidation';
 import { fetchFinancialRows } from '@/lib/financialPagination';
-import { FINANCIAL_ENTRIES_SELECT, lastReceiptDateFor, receivedAmountFor, type FinancialEntryLike } from '@/lib/financialReceipts';
+import { FINANCIAL_ENTRIES_SELECT, overlayReceivableReceipts, type FinancialEntryLike } from '@/lib/financialReceipts';
 
 export type AccountPayable = {
   id: string;
@@ -85,15 +85,7 @@ export function useAccountsReceivable(enabled = true) {
       ]);
       if (entriesRes.error) throw entriesRes.error;
       const entries = (entriesRes.data || []) as FinancialEntryLike[];
-      return rows
-        .map((row) => {
-          const refs = [row.sale_order_id, row.id];
-          return {
-            ...row,
-            amount_received: receivedAmountFor(entries, refs),
-            payment_date: lastReceiptDateFor(entries, refs) ?? row.payment_date,
-          };
-        })
+      return overlayReceivableReceipts(rows, entries)
         .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id.localeCompare(b.id));
     },
   });
@@ -260,6 +252,19 @@ export function useDeleteAccountReceivable() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
+      const refs = await receiptRefsForStoredTitle(id);
+      const { data: receipts, error: receiptErr } = await supabase
+        .from('financial_entries')
+        .select('id')
+        .eq('type', 'receita')
+        .eq('reference_type', 'recebimento')
+        .in('reference_id', refs)
+        .not('status', 'in', '(estornado,cancelado,cancelled)')
+        .limit(1);
+      if (receiptErr) throw receiptErr;
+      if (receipts && receipts.length > 0) {
+        throw new Error('Conta já recebida ou cancelada não pode ser excluída. Estorne o recebimento antes de excluir.');
+      }
       // Refuse to hard-delete received/cancelled AR rows to preserve the audit trail.
       const { data, error } = await supabase
         .from('accounts_receivable')
@@ -288,18 +293,31 @@ export function useDeleteAccountReceivable() {
  * financial_entries como estornado. Não zera mais amount_received no título.
  */
 
+async function receiptRefsForStoredTitle(id: string): Promise<string[]> {
+  const { data: title, error: titleErr } = await supabase
+    .from('accounts_receivable')
+    .select('id, sale_order_id')
+    .eq('id', id)
+    .maybeSingle();
+  if (titleErr) throw titleErr;
+  if (!title?.id) throw new Error('Conta a receber não encontrada.');
+  const refs = [title.id];
+  if (title.sale_order_id) {
+    const { count, error: countErr } = await supabase
+      .from('accounts_receivable')
+      .select('id', { count: 'exact', head: true })
+      .eq('sale_order_id', title.sale_order_id);
+    if (countErr) throw countErr;
+    if ((count ?? 0) <= 1) refs.push(title.sale_order_id);
+  }
+  return refs;
+}
+
 export function useReverseAccountReceivable() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { data: title, error: titleErr } = await supabase
-        .from('accounts_receivable')
-        .select('id, sale_order_id')
-        .eq('id', id)
-        .maybeSingle();
-      if (titleErr) throw titleErr;
-      const refs = [title?.sale_order_id, id].filter(Boolean) as string[];
-      if (refs.length === 0) throw new Error('Conta a receber não encontrada.');
+      const refs = await receiptRefsForStoredTitle(id);
       const { data: entries, error: fetchErr } = await supabase
         .from('financial_entries')
         .select('id, reference_id, reference_type, status')

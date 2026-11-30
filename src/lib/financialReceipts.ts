@@ -9,6 +9,11 @@
  *  • Recebido = lançamentos type=receita ativos com reference_type/category
  *               de recebimento (baixa de caixa). Não se soma junto da receita
  *               de faturamento, para não duplicar o DRE quando os dois existem.
+ *
+ * O `reference_id` do recebimento é o id do TÍTULO (`accounts_receivable.id`),
+ * não o do PV. Parcelas do mesmo PV não compartilham o lançamento. Recibos
+ * antigos gravados com `sale_order_id` só entram no título quando aquele PV
+ * tem uma única parcela na lista (legado 1:1).
  */
 
 export const ACTIVE_REVENUE_STATUSES = new Set([
@@ -125,6 +130,54 @@ export function receiptsForReference(
   const ids = new Set(referenceIds.filter((id): id is string => !!id).map((id) => String(id)));
   if (ids.size === 0) return [];
   return entries.filter((entry) => isRecebimentoEntry(entry) && entry.reference_id && ids.has(String(entry.reference_id)));
+}
+
+export type ReceivableTitleRef = {
+  id: string;
+  sale_order_id?: string | null;
+  payment_date?: string | null;
+};
+
+/** PVs com exatamente um título nesta lista — recibo legado keyed pelo PV pode ir pra esse título. */
+export function singletonSaleOrderIds(titles: ReceivableTitleRef[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const title of titles) {
+    const saleOrderId = title.sale_order_id;
+    if (!saleOrderId) continue;
+    counts.set(saleOrderId, (counts.get(saleOrderId) ?? 0) + 1);
+  }
+  const unique = new Set<string>();
+  for (const [saleOrderId, count] of counts) {
+    if (count === 1) unique.add(saleOrderId);
+  }
+  return unique;
+}
+
+export function receiptRefsForTitle(
+  title: ReceivableTitleRef,
+  singletonPvs: Set<string>,
+): string[] {
+  const refs = [title.id];
+  if (title.sale_order_id && singletonPvs.has(title.sale_order_id)) {
+    refs.push(title.sale_order_id);
+  }
+  return refs;
+}
+
+/** Espelha amount_received/payment_date a partir dos lançamentos, por título — não por PV. */
+export function overlayReceivableReceipts<T extends ReceivableTitleRef>(
+  titles: T[],
+  entries: FinancialEntryLike[],
+): Array<T & { amount_received: number; payment_date: string | null }> {
+  const singletonPvs = singletonSaleOrderIds(titles);
+  return titles.map((title) => {
+    const refs = receiptRefsForTitle(title, singletonPvs);
+    return {
+      ...title,
+      amount_received: receivedAmountFor(entries, refs),
+      payment_date: lastReceiptDateFor(entries, refs) ?? title.payment_date ?? null,
+    };
+  });
 }
 
 export function receivedAmountFor(

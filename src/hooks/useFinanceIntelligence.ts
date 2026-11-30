@@ -5,8 +5,7 @@ import { openBalanceOf, sumOpenBalance } from '@/lib/ledgerBalance';
 import { percentageOf, sumOpenDueInPeriod, sumRealizedInPeriod } from '@/lib/financeMath';
 import {
   FINANCIAL_ENTRIES_SELECT,
-  lastReceiptDateFor,
-  receivedAmountFor,
+  overlayReceivableReceipts,
   sumRecebido,
   sumReceita,
   type FinancialEntryLike,
@@ -107,10 +106,7 @@ export function useCashFlowProjection(daysAhead: 30 | 60 | 90 = 90) {
       if (entRes.error) throw entRes.error;
 
       const receiptEntries = (entRes.data || []) as FinancialEntryLike[];
-      const receivables = (recRes.data || []).map((row) => {
-        const refs = [row.sale_order_id, row.id];
-        return { ...row, amount_received: receivedAmountFor(receiptEntries, refs) };
-      });
+      const receivables = overlayReceivableReceipts(recRes.data || [], receiptEntries);
 
       const initialBalance = (banksRes.data || []).reduce(
         (s, b) => s + Number(b.current_balance || 0),
@@ -549,11 +545,8 @@ export function useFinanceAlerts() {
       if (entRes.error) throw entRes.error;
 
       const receiptEntries = (entRes.data || []) as FinancialEntryLike[];
-      const recs = (recRes.data || []).map((row) => {
-        const refs = [row.sale_order_id, row.id];
-        const received = receivedAmountFor(receiptEntries, refs);
-        return { ...row, amount_received: received };
-      }).filter((row) => openBalanceOf(row, 'receivable') > 0);
+      const recs = overlayReceivableReceipts(recRes.data || [], receiptEntries)
+        .filter((row) => openBalanceOf(row, 'receivable') > 0);
 
       const bankCount = (banksRes.data || []).length;
       const balance = (banksRes.data || []).reduce(
@@ -745,14 +738,7 @@ export function useFinanceKPIs() {
       const banks = banksRes.data || [];
       const pays = payRes.data || [];
       const entries = (entRes.data || []) as FinancialEntryLike[];
-      const recs = (recRes.data || []).map((row) => {
-        const refs = [row.sale_order_id, row.id];
-        return {
-          ...row,
-          amount_received: receivedAmountFor(entries, refs),
-          payment_date: lastReceiptDateFor(entries, refs),
-        };
-      });
+      const recs = overlayReceivableReceipts(recRes.data || [], entries);
 
       const totalBalance = banks.reduce((s, b) => s + Number(b.current_balance || 0), 0);
 
