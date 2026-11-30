@@ -1,0 +1,223 @@
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { FichaCorteSemanaPrint, FolhaTalaoA4 } from '@/components/taloes/FichasTalaoPrintWork';
+import { useTaloesPainel } from '@/hooks/useTaloes';
+import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
+import { previaCompleta } from '@/lib/taloesPrevia';
+import { CSS_IMPRESSAO_TALOES, lerSelecaoDaUrl, resolverSelecao, type TalaoParaImprimir } from '@/lib/taloesImpressao';
+import type { TalaoOp } from '@/lib/taloes';
+
+
+function nomeArquivo(params: URLSearchParams, itens: TalaoParaImprimir[]): string {
+  const pvs = params.get('pv');
+  if (pvs) return `taloes-${pvs.replace(/,/g, '_')}.pdf`;
+  if (itens.length === 1) return `talao-${itens[0].codigo}.pdf`;
+  const ops = [...new Set(itens.map((i) => i.op.op.replace(/^OP-\d{4}-/, '')))];
+  return `taloes-OP-${ops.join('_')}.pdf`.slice(0, 120);
+}
+
+/** Espera as fotos das sandálias carregarem (senão a folha sai sem imagem). */
+async function esperarImagens(root: HTMLElement | null): Promise<void> {
+  if (!root) return;
+  const imgs = [...root.querySelectorAll('img')];
+  await Promise.all(imgs.map((img) => (img.complete ? Promise.resolve() : new Promise<void>((r) => {
+    img.addEventListener('load', () => r(), { once: true });
+    img.addEventListener('error', () => r(), { once: true });
+    setTimeout(r, 8000);
+  }))));
+}
+
+/** Troca a URL das fotos por data: URL (o render em foreignObject não busca imagem externa). */
+async function embutirFotos(folhas: HTMLElement[]): Promise<void> {
+  const cache = new Map<string, Promise<string | null>>();
+  const toData = (url: string) => {
+    if (!cache.has(url)) {
+      cache.set(url, fetch(url, { mode: 'cors' })
+        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+        .then((b) => new Promise<string>((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(b); }))
+        .catch(() => null));
+    }
+    return cache.get(url)!;
+  };
+  const imgs = folhas.flatMap((f) => [...f.querySelectorAll('img')]).filter((i) => i.src && !i.src.startsWith('data:'));
+  await Promise.all(imgs.map(async (img) => {
+    const d = await toData(img.src);
+    if (d) {
+      img.src = d;
+      await img.decode().catch(() => undefined);
+    }
+  }));
+}
+
+/**
+ * Janela dedicada de impressão dos talões — fora do layout do app (sem sidebar,
+ * sem barra inferior do celular). Só lê: não grava nada no banco.
+ *
+ *   /producao/taloes/imprimir?pv=PV-00250          → pedido inteiro
+ *   /producao/taloes/imprimir?op=OP-2026-06199      → OP inteira
+ *   /producao/taloes/imprimir?talao=06199-T02,…     → talões escolhidos
+ *   &tipo=corte → ficha de corte da semana · &auto=1 → abre o diálogo de impressão
+ */
+export default function ImprimirTaloes() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const previa = params.get('previa') === '1';
+  const tipo = params.get('tipo') === 'corte' ? 'corte' : 'taloes';
+  const auto = params.get('auto') === '1';
+
+  const { data, isLoading, error } = useTaloesPainel(!previa);
+  const base = useMemo<TalaoOp[]>(() => (previa ? previaCompleta().ops : (data ?? [])), [previa, data]);
+  const ops = useTaloesTirasCorte(base, !previa);
+  const sel = useMemo(() => lerSelecaoDaUrl(params), [params]);
+  const itens = useMemo(() => resolverSelecao(ops, sel), [ops, sel]);
+  const opsCorte = useMemo(() => {
+    if (!sel.pvs?.length && !sel.ops?.length && !sel.taloes?.length) return ops;
+    const ids = new Set(itens.map((i) => i.op.order_id));
+    return ops.filter((o) => ids.has(o.order_id));
+  }, [ops, itens, sel]);
+
+  // Celular: a folha A4 (794 px) é reduzida na TELA para caber na largura; no papel é 100%.
+  const [escala, setEscala] = useState(1);
+  useEffect(() => {
+    const medir = () => setEscala(Math.min(1, (window.innerWidth - 16) / 826));
+    medir();
+    window.addEventListener('resize', medir);
+    return () => window.removeEventListener('resize', medir);
+  }, []);
+  const [pronto, setPronto] = useState(false);
+  const [gerandoPdf, setGerandoPdf] = useState<string | null>(null);
+  const [autoFeito, setAutoFeito] = useState(false);
+  const carregando = !previa && isLoading;
+  const vazio = !carregando && (tipo === 'corte' ? opsCorte.length === 0 : itens.length === 0);
+
+  useEffect(() => {
+    const alvo = tipo === 'corte' ? 'Ficha de corte' : (sel.pvs?.join(', ') || (itens.length === 1 ? itens[0].codigo : `${itens.length} talões`));
+    const antes = document.title;
+    document.title = `Talões · ${alvo}`;
+    return () => { document.title = antes; };
+  }, [tipo, sel.pvs, itens]);
+
+  useEffect(() => {
+    if (carregando || vazio) return;
+    let vivo = true;
+    setPronto(false);
+    void esperarImagens(document.querySelector('.impressao-folhas') as HTMLElement | null).then(() => { if (vivo) setPronto(true); });
+    return () => { vivo = false; };
+  }, [carregando, vazio, itens, opsCorte]);
+
+  useEffect(() => {
+    if (!auto || !pronto || autoFeito) return;
+    setAutoFeito(true);
+    setTimeout(() => window.print(), 150);
+  }, [auto, pronto, autoFeito]);
+
+  const voltar = useCallback(() => {
+    if (window.opener && !window.opener.closed) { window.close(); return; }
+    if (window.history.length > 1) navigate(-1);
+    else navigate('/producao/taloes');
+  }, [navigate]);
+
+  const baixarPdf = useCallback(async () => {
+    const folhas = [...document.querySelectorAll<HTMLElement>('.impressao-folhas .folha-talao, .impressao-folhas .folha-impressao')];
+    if (!folhas.length) return;
+    let fixBaseline: HTMLStyleElement | null = null;
+    try {
+      setGerandoPdf(`Gerando PDF… 0/${folhas.length}`);
+      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
+      await embutirFotos(folhas);
+      // html2canvas mede a linha de base do texto no documento REAL com um <img>; o
+      // preflight do Tailwind (img { display: block }) quebra essa medida e o texto sai
+      // deslocado para baixo. Só durante a captura.
+      fixBaseline = document.createElement('style');
+      fixBaseline.textContent = 'img { display: inline-block; }';
+      document.head.appendChild(fixBaseline);
+      for (let i = 0; i < folhas.length; i += 1) {
+        setGerandoPdf(`Gerando PDF… ${i + 1}/${folhas.length}`);
+        const canvas = await html2canvas(folhas[i], {
+          scale: ios ? 1.5 : 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          logging: false,
+          onclone: (doc) => {
+            // A redução de tela do celular não pode ir para o PDF.
+            const st = doc.createElement('style');
+            st.textContent = '.impressao-folhas { zoom: 1 !important; }';
+            doc.head.appendChild(st);
+          },
+        });
+        const img = canvas.toDataURL('image/jpeg', 0.9);
+        if (i > 0) pdf.addPage('a4', 'portrait');
+        const h = Math.min(297, (canvas.height / canvas.width) * 210);
+        pdf.addImage(img, 'JPEG', 0, 0, 210, h);
+      }
+      pdf.save(nomeArquivo(params, itens));
+    } catch (e) {
+      window.alert(`Não foi possível gerar o PDF: ${(e as Error).message}. Use "Imprimir" e escolha "Salvar como PDF".`);
+    } finally {
+      fixBaseline?.remove();
+      setGerandoPdf(null);
+    }
+  }, [params, itens]);
+
+  const resumo = tipo === 'corte'
+    ? `Ficha de corte · ${opsCorte.length} OP(s)`
+    : `${itens.length} talão(ões) · ${itens.length} folha(s) A4 · ${itens.reduce((s, i) => s + i.talao.quantity, 0).toLocaleString('pt-BR')} pares`;
+
+  return (
+    <div className="min-h-screen bg-white text-black">
+      <style>{CSS_IMPRESSAO_TALOES}</style>
+      <div
+        className="impressao-barra sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-neutral-300 bg-white px-3 py-2"
+        style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}
+      >
+        <button type="button" onClick={voltar} className="min-h-11 rounded-md border border-neutral-400 px-3 text-sm font-medium">
+          ← Voltar
+        </button>
+        <div className="min-w-0 flex-1 text-sm">
+          <div className="font-semibold">Impressão de talões{previa ? ' · prévia' : ''}</div>
+          <div className="text-xs leading-tight text-neutral-600">
+            {carregando ? 'Carregando talões…' : vazio ? 'Nada para imprimir' : resumo}
+            {sel.pvs?.length ? ` · ${sel.pvs.join(', ')}` : ''}
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={carregando || vazio || !!gerandoPdf}
+          onClick={() => window.print()}
+          className="min-h-11 rounded-md bg-black px-4 text-sm font-semibold text-white disabled:opacity-40"
+          data-acao="imprimir"
+        >
+          Imprimir
+        </button>
+        <button
+          type="button"
+          disabled={carregando || vazio || !!gerandoPdf}
+          onClick={() => void baixarPdf()}
+          className="min-h-11 rounded-md border border-black px-4 text-sm font-semibold disabled:opacity-40"
+          data-acao="baixar-pdf"
+        >
+          {gerandoPdf ?? 'Baixar PDF'}
+        </button>
+      </div>
+      {error && !previa && (
+        <div role="alert" className="impressao-barra m-3 rounded-md bg-red-100 p-3 text-sm text-red-700">
+          Não foi possível carregar os talões: {(error as Error).message}
+        </div>
+      )}
+      {vazio && !error && (
+        <div className="impressao-barra m-3 rounded-md border border-neutral-300 p-4 text-sm">
+          Nenhum talão encontrado para esta seleção. Volte para a lista e marque os pedidos, OPs ou talões.
+        </div>
+      )}
+      {!carregando && !vazio && (
+        <div className="impressao-folhas" style={{ '--escala-folha': escala } as CSSProperties}>
+          {tipo === 'corte'
+            ? <div className="folha-impressao"><FichaCorteSemanaPrint ops={opsCorte} titulo="Corte · talões abertos" /></div>
+            : itens.map((i) => <FolhaTalaoA4 key={i.talao.id} op={i.op} talao={i.talao} />)}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -2,12 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
-import { Button } from '@/components/ui/button';
 import { TaloesView } from '@/components/taloes/TaloesView';
-import { FichaCorteSemanaPrint, FichasTalaoPrint } from '@/components/taloes/FichasTalaoPrintWork';
 import { RemessaOsTaloes } from '@/components/taloes/RemessaOsTaloes';
 import { CasamentoMontagem } from '@/components/taloes/CasamentoMontagem';
-import { FichaOsTaloesPrint } from '@/components/taloes/FichaOsTaloesPrintWork';
+import { ImpressaoOsPrint } from '@/components/taloes/FichaOsTaloesPrintWork';
 import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
 import { useApontarTalao, useTaloesPainel } from '@/hooks/useTaloes';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
@@ -22,17 +20,23 @@ import {
   aplicarEnvioLocal, aplicarLancamentoLocal, aplicarRetornoLocal,
   previaCompleta, PREVIA_AVISO, PREVIA_AVISO_OS,
 } from '@/lib/taloesPrevia';
-import type { TalaoOp } from '@/lib/taloes';
+import { codigoTalao, type TalaoOp } from '@/lib/taloes';
+import { abrirJanelaImpressao, urlImpressao, type SelecaoImpressao } from '@/lib/taloesImpressao';
 import type { OsTaloes } from '@/lib/taloesOs';
 
 type Aba = 'chao' | 'os' | 'montagem' | 'gerenciamento';
+/**
+ * Talões, OP, pedido e ficha de corte abrem a JANELA DEDICADA de impressão
+ * (/producao/taloes/imprimir) — 1 talão = 1 folha A4, sem a UI do app.
+ * Só a OS do prestador ainda imprime aqui, num painel isolado da UI.
+ */
 type Impressao =
   | { tipo: 'talao'; op: TalaoOp; talaoN: number }
   | { tipo: 'op'; op: TalaoOp }
   | { tipo: 'pedido'; pv: string }
+  | { tipo: 'selecao'; sel: SelecaoImpressao }
   | { tipo: 'corte' }
-  | { tipo: 'os'; os: OsTaloes }
-  | null;
+  | { tipo: 'os'; os: OsTaloes };
 
 const PRESTADORES_PREVIA = [
   { id: 'previa-patricia', name: 'PATRÍCIA' },
@@ -65,7 +69,7 @@ export default function Taloes() {
   const apontar = useApontarTalao();
   const enviarOs = useEnviarOsTaloes();
   const receberOs = useReceberTalaoOs();
-  const [imp, setImp] = useState<Impressao>(null);
+  const [osImp, setOsImp] = useState<OsTaloes | null>(null);
   const [autoPrintFeito, setAutoPrintFeito] = useState(false);
 
   const seed = useMemo(() => (previa ? previaCompleta() : { ops: [] as TalaoOp[], osList: [] as OsTaloes[] }), [previa]);
@@ -98,33 +102,35 @@ export default function Taloes() {
   const remoto = useTaloesRelatorio(weekStart, opsTodas, filtroSetor, !previa && (podeGerenciar || aba === 'gerenciamento'));
   const relatorio = relatorioPrevia ?? remoto.data ?? null;
 
+  /** Abre a janela de impressão (só lê; nada é gravado ao imprimir). */
+  const setImp = (imp: Impressao) => {
+    if (imp.tipo === 'os') { setOsImp(imp.os); return; }
+    const extra: Record<string, string> = previa ? { previa: '1' } : {};
+    const sel: SelecaoImpressao =
+      imp.tipo === 'talao' ? { taloes: [codigoTalao(imp.op.op, imp.talaoN)] }
+      : imp.tipo === 'op' ? { ops: [imp.op.op] }
+      : imp.tipo === 'pedido' ? { pvs: [imp.pv] }
+      : imp.tipo === 'selecao' ? imp.sel
+      : {};
+    if (imp.tipo === 'corte') {
+      extra.tipo = 'corte';
+      if (pvFiltro) sel.pvs = [pvFiltro];
+    }
+    abrirJanelaImpressao(urlImpressao(sel, extra));
+  };
+
+  // Link "Fichas dos talões" do pedido (?pv=…&imprimir=pedido): vai direto para a impressão do pedido.
   useEffect(() => {
     if (autoPrintFeito || previa) return;
     if (params.get('imprimir') !== 'pedido' || !pvFiltro) return;
-    if (!ops.length) return;
-    setImp({ tipo: 'pedido', pv: pvFiltro });
     setAutoPrintFeito(true);
     const n = new URLSearchParams(params);
     n.delete('imprimir');
     setParams(n, { replace: true });
-  }, [autoPrintFeito, previa, params, pvFiltro, ops.length, setParams]);
+    window.location.assign(urlImpressao({ pvs: [pvFiltro] }));
+  }, [autoPrintFeito, previa, params, pvFiltro, setParams]);
 
-  if (imp) {
-    const opsPedido = imp.tipo === 'pedido' ? opsTodas.filter((o) => o.pv === imp.pv) : [];
-    return (
-      <div className="p-3">
-        <div className="mb-3 flex gap-2 print:hidden">
-          <Button onClick={() => window.print()}>Imprimir</Button>
-          <Button variant="outline" onClick={() => setImp(null)}>Voltar</Button>
-        </div>
-        {imp.tipo === 'talao' && <FichasTalaoPrint op={imp.op} somenteTalao={imp.talaoN} />}
-        {imp.tipo === 'op' && <FichasTalaoPrint op={imp.op} />}
-        {imp.tipo === 'pedido' && opsPedido.map((op) => <FichasTalaoPrint key={op.order_id} op={op} />)}
-        {imp.tipo === 'corte' && <FichaCorteSemanaPrint ops={opsTodas} titulo="Corte · talões abertos" />}
-        {imp.tipo === 'os' && <FichaOsTaloesPrint os={imp.os} />}
-      </div>
-    );
-  }
+  if (osImp) return <ImpressaoOsPrint os={osImp} onVoltar={() => setOsImp(null)} />;
 
   const abas: { id: Aba; label: string }[] = [
     { id: 'chao', label: 'Chão de fábrica' },
@@ -179,6 +185,7 @@ export default function Taloes() {
               onImprimirOp={(op) => setImp({ tipo: 'op', op })}
               onImprimirPedido={(pv) => setImp({ tipo: 'pedido', pv })}
               onImprimirCorte={() => setImp({ tipo: 'corte' })}
+              onImprimirSelecao={(sel) => setImp({ tipo: 'selecao', sel })}
               onLancar={async (op, talao, stage, sizes) => {
                 if (previa) {
                   setSimOps((curr) => aplicarLancamentoLocal(curr, talao.id, stage, sizes));

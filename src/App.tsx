@@ -122,6 +122,8 @@ const PCPHub = lazy(() => import("./pages/PCPHub"));
 const ProducaoCorteLookahead = lazy(() => import("./pages/ProducaoCorteLookahead"));
 const ProducaoKanban = lazy(() => import("./pages/ProducaoKanban"));
 const ProducaoKanbanGestao = lazy(() => import("./pages/ProducaoKanbanGestao"));
+// Janela só de impressão dos talões (fora do AppLayout: nada da UI vaza para a folha).
+const ImprimirTaloes = lazy(() => import("./pages/ImprimirTaloesPrintWork"));
 const ProducaoEstouro = lazy(() => import("./pages/ProducaoEstouro"));
 const MotorProducao = lazy(() => import("./pages/MotorProducao"));
 const ProducaoApontamento = lazy(() => import("./pages/Setores"));
@@ -824,6 +826,22 @@ const router = createBrowserRouter([
         <Suspense fallback={<PageLoader />}>
           <RouteGuard>
             <ProducaoKanbanGestao />
+          </RouteGuard>
+        </Suspense>
+      </ProtectedRoute>
+    ),
+    errorElement: <RouteErrorFallback />,
+  },
+  {
+    // Impressão dos talões — janela dedicada, sem sidebar nem barra inferior do
+    // celular (antes a UI do app saía dentro da folha e 1 talão virava 9 páginas).
+    // Permissão herda de /producao/taloes pelo prefixo (módulo produção).
+    path: "/producao/taloes/imprimir",
+    element: (
+      <ProtectedRoute>
+        <Suspense fallback={<PageLoader />}>
+          <RouteGuard>
+            <ImprimirTaloes />
           </RouteGuard>
         </Suspense>
       </ProtectedRoute>

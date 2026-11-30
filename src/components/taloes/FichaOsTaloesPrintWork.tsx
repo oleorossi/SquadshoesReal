@@ -1,12 +1,14 @@
 import { QRCodeSVG } from 'qrcode.react';
 import type { CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { CSS_IMPRESSAO_TALOES } from '@/lib/taloesImpressao';
 import { codigoTalao, pedidoCliente, qrTalao, sortSizes } from '@/lib/taloes';
 import { itensDestaque } from '@/components/taloes/itensDestaque';
 import { DestaqueCodigosPrint } from '@/components/taloes/DestaqueCodigosPrintWork';
 import { qrOs, totaisOs, type OsTaloes } from '@/lib/taloesOs';
 
 const INK = '#000';
-const page: CSSProperties = { width: '190mm', minHeight: '270mm', padding: '6mm', color: INK, background: '#fff', pageBreakAfter: 'always', fontFamily: 'Inter, Arial, sans-serif' };
+const page: CSSProperties = { width: '194mm', boxSizing: 'border-box', color: INK, background: '#fff', fontFamily: 'Inter, Arial, sans-serif' };
 const cell: CSSProperties = { border: `1px solid ${INK}`, padding: '4px 6px', fontSize: 11 };
 
 /** Ficha impressa da OS: lista dos talões, QR de cada um e nº de pedido do cliente. */
@@ -69,5 +71,26 @@ export function FichaOsTaloesPrint({ os }: { os: OsTaloes }) {
         <div>Conferido na volta (fábrica)<br />Nome ______  Ass. ______  Data __/__</div>
       </div>
     </section>
+  );
+}
+
+/** Impressão da OS isolada da UI do app (portal no body; o resto da página some no papel). */
+export function ImpressaoOsPrint({ os, onVoltar }: { os: OsTaloes; onVoltar: () => void }) {
+  return createPortal(
+    <div id="impressao-os" className="fixed inset-0 z-[200] overflow-auto bg-white text-black">
+      <style>{`${CSS_IMPRESSAO_TALOES}
+@media print {
+  body > *:not(#impressao-os) { display: none !important; }
+  #impressao-os { position: static !important; overflow: visible !important; }
+}`}</style>
+      <div className="impressao-barra sticky top-0 z-10 flex gap-2 border-b border-neutral-300 bg-white p-2" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+        <button type="button" className="min-h-11 rounded-md border border-neutral-400 px-3 text-sm font-medium" onClick={onVoltar}>← Voltar</button>
+        <button type="button" className="min-h-11 rounded-md bg-black px-4 text-sm font-semibold text-white" onClick={() => window.print()}>Imprimir</button>
+      </div>
+      <div className="impressao-folhas">
+        <div className="folha-impressao"><FichaOsTaloesPrint os={os} /></div>
+      </div>
+    </div>,
+    document.body,
   );
 }

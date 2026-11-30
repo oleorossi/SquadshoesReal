@@ -2,7 +2,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import type { CSSProperties } from 'react';
 import {
   codigoTalao, codigoTicket, fotoTalao, gradeTotal, pedidoCliente, qrTalao, qrTicket, sortSizes,
-  type Grade, type TalaoOp,
+  type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import { itensDestaque } from '@/components/taloes/itensDestaque';
 import { DestaqueCodigosPrint } from '@/components/taloes/DestaqueCodigosPrintWork';
@@ -11,13 +11,13 @@ import { isSetorPreparacao } from '@/lib/sectors';
 
 /** Print: cores fixas em estilo inline (A4 precisa de tom garantido, não tema). */
 const INK = '#000';
-const page: CSSProperties = { width: '190mm', minHeight: '270mm', padding: '6mm', color: INK, background: '#fff', pageBreakAfter: 'always', fontFamily: 'Inter, Arial, sans-serif' };
+const page: CSSProperties = { width: '194mm', boxSizing: 'border-box', color: INK, background: '#fff', fontFamily: 'Inter, Arial, sans-serif' };
 const cell: CSSProperties = { border: `1px solid ${INK}`, padding: '4px 6px', textAlign: 'center' };
 
 function FotoSandalia({ op }: { op: TalaoOp }) {
   const photo = fotoTalao(op);
   const box: CSSProperties = {
-    width: 110, height: 146, flexShrink: 0, border: `2px solid ${INK}`,
+    width: '46mm', height: '56mm', flexShrink: 0, border: `2px solid ${INK}`,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     position: 'relative', background: '#fff', overflow: 'hidden',
   };
@@ -25,8 +25,8 @@ function FotoSandalia({ op }: { op: TalaoOp }) {
     return (
       <div style={box} data-foto-talao="missing">
         <div style={{ textAlign: 'center', padding: 6 }}>
-          <div style={{ fontWeight: 800, fontSize: 11, letterSpacing: 0.4 }}>SEM FOTO</div>
-          <div style={{ fontSize: 9, marginTop: 4, lineHeight: 1.3 }}>
+          <div style={{ fontWeight: 800, fontSize: 14, letterSpacing: 0.4 }}>SEM FOTO</div>
+          <div style={{ fontSize: 10, marginTop: 4, lineHeight: 1.3 }}>
             Cadastre a imagem da ref{op.ref ? ` ${op.ref}` : ''}{op.color ? ` / ${op.color}` : ''} na ficha técnica
           </div>
         </div>
@@ -37,6 +37,7 @@ function FotoSandalia({ op }: { op: TalaoOp }) {
     <div style={box} data-foto-talao={photo.match}>
       <img
         src={photo.url}
+        crossOrigin="anonymous"
         alt={`${op.ref ?? 'ref'} ${op.color ?? ''}`.trim()}
         style={{ width: '100%', height: '100%', objectFit: 'contain', printColorAdjust: 'exact' } as CSSProperties}
       />
@@ -44,7 +45,7 @@ function FotoSandalia({ op }: { op: TalaoOp }) {
         <div
           style={{
             position: 'absolute', top: 0, left: 0, background: INK, color: '#fff',
-            fontSize: 8, fontWeight: 800, letterSpacing: 0.8, padding: '2px 5px',
+            fontSize: 9, fontWeight: 800, letterSpacing: 0.8, padding: '2px 5px',
           }}
         >
           FOTO DA REF.
@@ -54,99 +55,142 @@ function FotoSandalia({ op }: { op: TalaoOp }) {
   );
 }
 
-export function FichasTalaoPrint({ op, somenteTalao }: { op: TalaoOp; somenteTalao?: number }) {
+/**
+ * Uma folha A4 retrato por talão (194 × 281 mm úteis, margem de 8 mm).
+ * Altura fixa + overflow escondido: o talão nunca vaza para uma 2ª página.
+ * A quebra de página fica na classe `.folha-talao` (CSS da tela de impressão).
+ */
+export const FOLHA_A4: CSSProperties = {
+  width: '194mm', height: '281mm', boxSizing: 'border-box', overflow: 'hidden',
+  display: 'flex', flexDirection: 'column', color: INK, background: '#fff',
+  fontFamily: 'Inter, Arial, sans-serif',
+};
+
+export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
   const stages = op.stages.length ? op.stages.slice().sort((a, b) => a.order - b.order).map((s) => s.name) : [];
   const photo = fotoTalao(op);
+  const sizes = sortSizes(Object.keys(l.grade));
+  const codigo = codigoTalao(op.op, l.n);
+  const rows = Math.max(1, Math.ceil(stages.length / 2));
+  const qrTicketPx = rows >= 6 ? 58 : 72;
+  return (
+    <section className="folha-talao" style={FOLHA_A4} data-ficha-talao={codigo}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '4mm' }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontSize: 10, letterSpacing: 1.6, textTransform: 'uppercase' }}>
+            Squadshoes · ficha do talão (substitui a ficha de operador)
+          </div>
+          <div style={{ marginTop: '2mm' }}>
+            <DestaqueCodigosPrint size="lg" items={itensDestaque(op, codigo)} />
+          </div>
+        </div>
+        <div style={{ textAlign: 'center', flexShrink: 0 }}>
+          <QRCodeSVG value={qrTalao(op.op, l.n)} size={112} />
+          <div style={{ fontFamily: 'monospace', fontSize: 8, marginTop: 2, whiteSpace: 'nowrap' }}>{qrTalao(op.op, l.n)}</div>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: '4mm', marginTop: '3mm', border: `2px solid ${INK}`, padding: '2.5mm' }}>
+        <FotoSandalia op={op} />
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2mm' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: '6mm' }}>
+            <div>
+              <div style={{ fontSize: 10, letterSpacing: 0.8, fontWeight: 700 }}>PARES DESTE TALÃO</div>
+              <div style={{ fontSize: 52, fontWeight: 800, lineHeight: 0.95 }}>{l.quantity}</div>
+            </div>
+            <div style={{ fontSize: 13, lineHeight: 1.35 }}>
+              <div>Talão <b>{l.n} de {op.lots.length}</b> · OP com {op.quantity} pares</div>
+              {op.client && <div style={{ fontWeight: 700 }}>{op.client}</div>}
+              <div>Semana fat. {op.billing_week ?? '—'} · prazo {op.deadline ? new Date(op.deadline + 'T12:00').toLocaleDateString('pt-BR') : '—'}</div>
+            </div>
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 17 }}>
+            <thead>
+              <tr>
+                <th style={{ ...cell, background: INK, color: '#fff', printColorAdjust: 'exact' } as CSSProperties}>Nº</th>
+                {sizes.map((s) => <th key={s} style={{ ...cell, background: INK, color: '#fff', printColorAdjust: 'exact' } as CSSProperties}>{s}</th>)}
+                <th style={{ ...cell, background: INK, color: '#fff', printColorAdjust: 'exact' } as CSSProperties}>TOTAL</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style={{ ...cell, fontSize: 12 }}>Pares</td>
+                {sizes.map((s) => <td key={s} style={cell}><b>{l.grade[s]}</b></td>)}
+                <td style={cell}><b>{l.quantity}</b></td>
+              </tr>
+            </tbody>
+          </table>
+          {photo.match === 'fallback' && (
+            <div style={{ fontSize: 10, fontWeight: 700 }}>
+              A cor {op.color} não tem foto específica no cadastro — exibindo a foto da referência {op.ref}.
+            </div>
+          )}
+          {photo.match === 'missing' && (
+            <div style={{ fontSize: 10, fontWeight: 700 }}>
+              Sem foto da sandália para {op.ref} {op.color}. O operador precisa da imagem na ficha técnica.
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div style={{ fontSize: 10, margin: '2.5mm 0 1.5mm', lineHeight: 1.35, display: 'flex', gap: 6, alignItems: 'center' }}>
+        <span style={{ fontSize: 14 }} aria-hidden>✂</span>
+        <span>
+          Destaque o ticket do seu setor na linha tracejada, preencha quantidade, operador e data e bipe o QR do ticket.
+          O mesmo talão segue na ida e na volta do cabedal; palmilha, solado e cabedal casam na Montagem por <b>{codigo}</b>.
+        </span>
+      </div>
+
+      <div
+        style={{
+          flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr',
+          gridTemplateRows: `repeat(${rows}, 1fr)`, borderTop: `1.5px dashed ${INK}`, borderLeft: `1.5px dashed ${INK}`,
+        }}
+      >
+        {stages.map((s, i) => (
+          <div
+            key={s}
+            data-ticket={codigoTicket(op.op, l.n, i + 1)}
+            style={{
+              borderRight: `1.5px dashed ${INK}`, borderBottom: `1.5px dashed ${INK}`,
+              padding: '2mm 2.5mm', display: 'flex', gap: '3mm', minHeight: 0, overflow: 'hidden',
+            }}
+          >
+            <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <QRCodeSVG value={qrTicket(op.op, l.n, i + 1)} size={qrTicketPx} />
+            </div>
+            <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column' }}>
+              <div style={{ fontWeight: 800, fontSize: 12, background: INK, color: '#fff', padding: '2px 6px', alignSelf: 'flex-start', maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', printColorAdjust: 'exact' } as CSSProperties}>
+                {String(i + 1).padStart(2, '0')} · {s}{isSetorPreparacao(s) ? ' · Preparação' : ''}
+              </div>
+              <div style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: 18, marginTop: 2, whiteSpace: 'nowrap' }}>{codigoTicket(op.op, l.n, i + 1)}</div>
+              <div style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {op.ref} {op.color} · <b>{l.quantity} p</b>{pedidoCliente(op) ? ` · Ped. ${pedidoCliente(op)}` : ''} · {op.pv}
+              </div>
+              {isCorteDeTiras(s) && (op.tirasCorte?.length ? (
+                <div style={{ fontSize: 9, marginTop: 1, lineHeight: 1.2 }}>
+                  {op.tirasCorte.map((p) => (
+                    <div key={p.label}>{p.label}{p.group_name ? ` · ${p.group_name}` : ''}{p.consumption != null ? ` · ${p.consumption} cm/par` : ''}</div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ fontSize: 9, marginTop: 1 }}>Máquina de tiras · partes na ficha técnica</div>
+              ))}
+              <div style={{ fontSize: 12, marginTop: 'auto', whiteSpace: 'nowrap' }}>Qtd ______ Operador ____________ Data ___/___</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Folhas de uma OP (ou só de um talão). 1 talão = 1 folha A4. */
+export function FichasTalaoPrint({ op, somenteTalao }: { op: TalaoOp; somenteTalao?: number }) {
   const lots = somenteTalao ? op.lots.filter((l) => l.n === somenteTalao) : op.lots;
   return (
     <>
-      {lots.map((l) => {
-        const sizes = sortSizes(Object.keys(l.grade));
-        return (
-          <section key={l.id} style={page} data-ficha-talao={codigoTalao(op.op, l.n)}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: 10, letterSpacing: 1.6, textTransform: 'uppercase' }}>
-                  Squadshoes · ficha do talão (substitui a ficha de operador)
-                </div>
-                <div style={{ marginTop: 6 }}>
-                  <DestaqueCodigosPrint size="lg" items={itensDestaque(op, codigoTalao(op.op, l.n))} />
-                </div>
-                <div style={{ fontSize: 12, marginTop: 6 }}>
-                  Talão <b>{l.n} de {op.lots.length}</b>
-                  {op.client ? ` · ${op.client}` : ''} · Semana fat. {op.billing_week ?? '—'} · prazo {op.deadline ? new Date(op.deadline + 'T12:00').toLocaleDateString('pt-BR') : '—'}
-                </div>
-              </div>
-              <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                <QRCodeSVG value={qrTalao(op.op, l.n)} size={108} />
-                <div style={{ fontFamily: 'monospace', fontSize: 8, marginTop: 2, whiteSpace: 'nowrap' }}>{qrTalao(op.op, l.n)}</div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 8, alignItems: 'center', border: `2px solid ${INK}`, padding: 7 }}>
-              <FotoSandalia op={op} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div>
-                  <div style={{ fontSize: 10, letterSpacing: 0.8 }}>PARES DESTE TALÃO</div>
-                  <div style={{ fontSize: 36, fontWeight: 800, lineHeight: 0.95 }}>{l.quantity}</div>
-                </div>
-                {photo.match === 'fallback' && (
-                  <div style={{ fontSize: 10, marginTop: 8, fontWeight: 700 }}>
-                    A cor {op.color} não tem foto específica no cadastro — exibindo a foto da referência {op.ref}.
-                  </div>
-                )}
-                {photo.match === 'missing' && (
-                  <div style={{ fontSize: 10, marginTop: 8, fontWeight: 700 }}>
-                    Sem foto da sandália para {op.ref} {op.color}. O operador precisa da imagem na ficha técnica.
-                  </div>
-                )}
-              </div>
-            </div>
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8, fontSize: 16 }}>
-              <thead>
-                <tr>
-                  <th style={{ ...cell, background: INK, color: '#fff' }}>Nº</th>
-                  {sizes.map((s) => <th key={s} style={{ ...cell, background: INK, color: '#fff' }}>{s}</th>)}
-                  <th style={{ ...cell, background: INK, color: '#fff' }}>TOTAL</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td style={cell}>Pares</td>
-                  {sizes.map((s) => <td key={s} style={cell}><b>{l.grade[s]}</b></td>)}
-                  <td style={cell}><b>{l.quantity}</b></td>
-                </tr>
-              </tbody>
-            </table>
-            <div style={{ fontSize: 10, margin: '7px 0 5px', lineHeight: 1.35 }}>
-              Cada setor destaca o ticket, preenche operador/data e bipa o QR do ticket. O mesmo talão segue na ida e na volta do cabedal. Palmilha, solado e cabedal casam na Montagem por {codigoTalao(op.op, l.n)}.
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)' }}>
-              {stages.map((s, i) => (
-                <div key={s} style={{ border: '1px dashed #444', padding: '6px 7px', minHeight: 86, display: 'flex', gap: 6 }}>
-                  <QRCodeSVG value={qrTicket(op.op, l.n, i + 1)} size={52} />
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontWeight: 800, fontSize: 10, background: INK, color: '#fff', padding: '1px 5px', display: 'inline-block' }}>
-                      {String(i + 1).padStart(2, '0')} · {s}{isSetorPreparacao(s) ? ' · Preparação' : ''}
-                    </div>
-                    <div style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 13, marginTop: 3, whiteSpace: 'nowrap' }}>{codigoTicket(op.op, l.n, i + 1)}</div>
-                    <div style={{ fontSize: 9, whiteSpace: 'nowrap' }}>{op.ref} {op.color} · {l.quantity} p{pedidoCliente(op) ? ` · ${pedidoCliente(op)}` : ''}</div>
-                    {isCorteDeTiras(s) && (op.tirasCorte?.length ? (
-                      <div style={{ fontSize: 8, marginTop: 3, lineHeight: 1.25 }}>
-                        {op.tirasCorte.map((p) => (
-                          <div key={p.label}>{p.label}{p.group_name ? ` · ${p.group_name}` : ''}{p.consumption != null ? ` · ${p.consumption} cm/par` : ''}</div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 8, marginTop: 3 }}>Máquina de tiras · partes na ficha técnica</div>
-                    ))}
-                    <div style={{ fontSize: 10, marginTop: 5, whiteSpace: 'nowrap' }}>Qtd ____ Op. ______ Data __/__</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        );
-      })}
+      {lots.map((l) => <FolhaTalaoA4 key={l.id} op={op} talao={l} />)}
     </>
   );
 }
