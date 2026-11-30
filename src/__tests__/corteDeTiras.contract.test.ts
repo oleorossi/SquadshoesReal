@@ -56,3 +56,24 @@ describe('setor Corte de Tiras', () => {
     expect(read('src/lib/taloesPrevia.ts')).toContain('TIRAS_SP143');
   });
 });
+
+describe('Corte de Tiras — rota da OP (71400)', () => {
+  const rotaMig = migs.find((n) => n.includes('corte_tiras_rota_na_op'));
+
+  it('persiste o setor na rota da ficha quando a flag liga, inclusive rota vazia', () => {
+    expect(rotaMig).toBe('20270101071400_corte_tiras_rota_na_op.sql');
+    const sql = read(`supabase/migrations/${rotaMig}`);
+    expect(sql).toContain('with_corte_tiras_if_required');
+    expect(sql).toContain('default_route_with_corte_tiras');
+    expect(sql).toContain('UPDATE OF production_sectors, requires_corte_tiras');
+    expect(sql).toContain('v_sectors := public.with_corte_tiras_if_required(v_sectors, v_item.reference_id)');
+    expect(sql).toContain('v_item.reference_id');
+    expect(sql).toContain('v_op.reference_id');
+    expect(sql).toContain('v_order.reference_id');
+    expect(sql).toContain("SET requires_corte_tiras = requires_corte_tiras");
+    expect(sql).not.toContain('PV-00249');
+    expect(sql).not.toContain('PV-00251');
+    expect(sql).not.toContain('LOTE-00004');
+    expect(sql.toLowerCase()).not.toContain('update public.order_stages');
+  });
+});

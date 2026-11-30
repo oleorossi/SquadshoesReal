@@ -5,6 +5,7 @@ import {
   formatPartConsumption,
   isCorteDeTiras,
   partsFromStrapColors,
+  sheetHasCorteDeTiras,
   summarizeParts,
 } from '@/lib/corteTiras';
 import { faseProducao, isSetorPreparacao } from '@/lib/sectors';
@@ -25,6 +26,12 @@ describe('Corte de Tiras', () => {
     ]);
     expect(applyCorteTirasToSectors(on, false)).toEqual(base);
     expect(applyCorteTirasToSectors(on, true)).toEqual(on);
+  });
+
+  it('em rota vazia a marcação ainda coloca o setor — senão a OP nova nasce sem a etapa', () => {
+    expect(applyCorteTirasToSectors([], true)).toEqual([CORTE_DE_TIRAS]);
+    expect(sheetHasCorteDeTiras({ requires_corte_tiras: true, production_sectors: [] })).toBe(true);
+    expect(sheetHasCorteDeTiras({ requires_corte_tiras: false, production_sectors: [] })).toBe(false);
   });
 
   it('monta partes a partir das tiras da ficha, sem marcar sozinho se já houver rascunho', () => {
