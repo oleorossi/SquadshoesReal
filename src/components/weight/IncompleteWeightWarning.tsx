@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Warning as AlertTriangle, CaretDown as ChevronDown, CaretRight as ChevronRight, ArrowSquareOut as ExternalLink } from '@phosphor-icons/react';
-import { Link } from 'react-router-dom';
+import { AvisoLink } from '@/components/ui/aviso-link';
+import { avisoFichaHref } from '@/lib/avisoHref';
 import type { IncompleteWeightItem } from '@/hooks/useSaleOrderWeight';
 
 interface Props {
@@ -94,18 +95,19 @@ export function IncompleteWeightWarning({ items, scope, compact = false }: Props
                     sem estimativa
                   </span>
                 )}
-                <Link
-                  to={`/fichas-tecnicas?ref=${it.reference_id}`}
-                  className={`inline-flex items-center gap-0.5 ${
+                <AvisoLink
+                  to={avisoFichaHref({ sheetId: it.reference_id, tab: 'production', focus: 'peso' })}
+                  chevron={false}
+                  aria-label={`Editar ficha técnica e cadastrar o peso de ${it.code ?? 'esta referência'}`}
+                  className={`inline-flex w-auto min-h-11 items-center gap-0.5 hover:bg-transparent ${
                     tone === 'emerald'
                       ? 'text-emerald-700 hover:text-emerald-900 dark:text-emerald-400 dark:hover:text-emerald-200'
                       : 'text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200'
                   }`}
-                  title="Editar ficha técnica"
                 >
                   <ExternalLink className="h-3 w-3" />
                   editar
-                </Link>
+                </AvisoLink>
               </li>
             );
           })}

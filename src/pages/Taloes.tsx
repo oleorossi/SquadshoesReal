@@ -48,6 +48,9 @@ export default function Taloes() {
   const { isAdmin, roles } = useAccessControl();
   const podeGerenciar = podeVerGerenciamentoTaloes(roles, isAdmin);
   const abaRaw = (params.get('aba') as Aba) || 'chao';
+  const focoOp = params.get('op');
+  const focoTalao = params.get('talao');
+  const acaoUrl = params.get('acao');
   const aba: Aba = abaRaw === 'gerenciamento' && !podeGerenciar && !previa ? 'chao' : abaRaw;
   const setAba = (next: Aba) => {
     const n = new URLSearchParams(params);
@@ -200,6 +203,9 @@ export default function Taloes() {
           ops={ops}
           osList={osList}
           prestadores={prestadores}
+          focoOp={focoOp}
+          focoTalao={focoTalao}
+          acao={acaoUrl}
           aviso={previa ? PREVIA_AVISO_OS : (prestadores.length === 0 ? 'Cadastre um prestador ativo para emitir a OS.' : null)}
           onImprimirOs={(os) => setImp({ tipo: 'os', os })}
           onEnviar={(prestador, lotIds) => {

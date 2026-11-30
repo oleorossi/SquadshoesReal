@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle, Printer, Truck } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
@@ -19,16 +19,50 @@ export interface RemessaOsTaloesProps {
   onReceber: (lotId: string) => void;
   onImprimirOs?: (os: OsTaloes) => void;
   aviso?: string | null;
+  /** Deep link: OP e número do talão para posicionar a remessa/retorno. */
+  focoOp?: string | null;
+  focoTalao?: string | null;
+  acao?: string | null;
 }
 
 /** Remessa/retorno: uma OS com os talões escolhidos. Mesmo fluxo no celular, iPad e computador. */
-export function RemessaOsTaloes({ ops, osList, prestadores, onEnviar, onReceber, onImprimirOs, aviso }: RemessaOsTaloesProps) {
+export function RemessaOsTaloes({ ops, osList, prestadores, onEnviar, onReceber, onImprimirOs, aviso, focoOp, focoTalao, acao: _acao }: RemessaOsTaloesProps) {
   const [prestadorId, setPrestadorId] = useState(prestadores[0]?.id ?? '');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [osFoco, setOsFoco] = useState<string | null>(osList[0]?.id ?? null);
   const [busca, setBusca] = useState('');
+  const [focoAplicado, setFocoAplicado] = useState(false);
+
+  useEffect(() => {
+    if (focoAplicado) return;
+    const op = (focoOp ?? '').trim();
+    const n = Number(focoTalao);
+    if (!op && !Number.isFinite(n)) return;
+    const hit = osList
+      .flatMap((o) => o.itens.map((i) => ({ os: o, item: i })))
+      .find(({ item }) => {
+        const opOk = !op || item.op === op || item.op.endsWith(op) || codigoTalao(item.op, item.n).startsWith(op);
+        const nOk = !focoTalao || item.n === n;
+        return opOk && nOk;
+      });
+    if (hit) {
+      setOsFoco(hit.os.id);
+      setBusca(codigoTalao(hit.item.op, hit.item.n));
+      setFocoAplicado(true);
+      return;
+    }
+    if (op) {
+      const aEnviarHit = ops.flatMap((o) => o.lots.map((lot) => ({ op: o, talao: lot })))
+        .find(({ op: o, talao }) => o.op === op || o.op.endsWith(op) || (Number.isFinite(n) && talao.n === n && o.op === op));
+      if (aEnviarHit) {
+        setSel(new Set([aEnviarHit.talao.id]));
+        setFocoAplicado(true);
+      }
+    }
+  }, [focoOp, focoTalao, focoAplicado, ops, osList]);
 
   const jaNaRua = useMemo(() => {
+
     const s = new Set<string>();
     for (const os of osList) for (const i of os.itens) if (i.status !== 'a_enviar') s.add(i.lotId);
     return s;

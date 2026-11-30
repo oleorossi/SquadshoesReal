@@ -119,6 +119,8 @@ interface Props {
   modo: Modo;
   searchQuery?: string;
   lateOnly?: boolean;
+  corInicial?: string;
+  setorInicial?: string;
   onPedidoChange: (orderNumber: string) => void;
   onModoChange: (modo: Modo) => void;
   onSearchQueryChange?: (value: string) => void;
@@ -812,6 +814,8 @@ export function AtelierOperacao({
   modo,
   searchQuery = '',
   lateOnly: lateOnlyProp = false,
+  corInicial = '',
+  setorInicial = '',
   onPedidoChange,
   onModoChange,
   onSearchQueryChange,
@@ -826,8 +830,10 @@ export function AtelierOperacao({
   const optionsFor = (sectorName: string) => contractorRecords
     .filter((c) => atelierContractorCanTake(c, sectorName, contractorSectors))
     .map((c) => ({ id: c.id, name: c.name }));
-  const [color, setColor] = useState('');
-  const [sector, setSector] = useState<'' | 'costura_cabedal' | 'aviamento'>('');
+  const [color, setColor] = useState(corInicial);
+  const [sector, setSector] = useState<'' | 'costura_cabedal' | 'aviamento'>(
+    setorInicial === 'aviamento' || setorInicial === 'costura_cabedal' ? setorInicial : '',
+  );
   const [executionMode, setExecutionMode] = useState<'' | AtelierExecutionMode>('');
   const lateOnly = lateOnlyProp;
   const setLateOnly = (value: boolean | ((prev: boolean) => boolean)) => {

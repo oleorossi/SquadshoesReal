@@ -266,6 +266,8 @@ export function FilaView() {
   const pedido = params.get('pedido') ?? '';
   const searchQuery = params.get('q') ?? '';
   const lateOnly = params.get('atrasados') === '1';
+  const corFiltro = params.get('cor') ?? '';
+  const setorFiltro = params.get('setor') ?? '';
   const orderJobs = useAtelierOrderJobs(pedido);
   const boardLots = useMemo(
     () => supplementAtelierLotsWithOrderJobs(lots, orderJobs.data ?? []),
@@ -296,6 +298,8 @@ export function FilaView() {
         modo={modo}
         searchQuery={searchQuery}
         lateOnly={lateOnly}
+        corInicial={corFiltro}
+        setorInicial={setorFiltro}
         onPedidoChange={(orderNumber) => setParam('pedido', orderNumber)}
         onModoChange={(next) => setParam('modo', next === 'quadro' ? '' : next)}
         onSearchQueryChange={(value) => setParam('q', value)}

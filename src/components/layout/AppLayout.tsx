@@ -34,6 +34,7 @@ import { useNavOrder, reorderKeys } from '@/hooks/useNavOrder';
 import { NavigationAuditWatcher } from './NavigationAuditWatcher';
 import { DiagnosticsFab } from '@/components/DiagnosticsFab';
 import InboundAllocationHost from '@/components/inventory/InboundAllocationHost';
+import { AvisoVoltar } from '@/components/ui/aviso-voltar';
 import { useArtisanalStrapPurchaseOrderApprovalCount } from '@/hooks/useArtisanalStraps';
 
 export function QuickActionsFAB() {
@@ -971,6 +972,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
                   troca de aba via ?tab=/?sub=/?modo= remontaria a página inteira)
                   pra re-disparar o keyframe `page-enter` a cada navegação. */}
               <div key={location.pathname} className="page-enter">
+                <AvisoVoltar />
                 {children}
               </div>
             </main>

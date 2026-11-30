@@ -1,8 +1,9 @@
 import { Hourglass, Lock, LockOpen, Printer, ListChecks } from '@phosphor-icons/react';
-import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { AvisoLink } from '@/components/ui/aviso-link';
 import { cn } from '@/lib/utils';
-import { atelierFilaHref, humanizeAtelierBlockReason } from '@/lib/atelierBoard';
+import { humanizeAtelierBlockReason } from '@/lib/atelierBoard';
+import { avisoAtelieFromHold, avisoAtelieHref } from '@/lib/avisoHref';
 import type { AtelierProductionHoldLine } from '@/lib/atelierProductionHold';
 import {
   CABEDAL_DOWNSTREAM_STAGES,
@@ -131,24 +132,40 @@ export function SaleOrderCabedalHoldPanel({
       <ul className="mt-3 divide-y divide-border/60 rounded-md border border-border bg-card">
         {items.map((item) => {
           const hasOp = withOp.has(item.itemId);
+          const hold = holds.find((line) => line.itemId === item.itemId);
+          const href = avisoAtelieFromHold({
+            orderNumber,
+            referenceCode: hold?.referenceCode ?? item.label.split(' · ')[0],
+            color: hold?.color ?? item.label.split(' · ').slice(1).join(' · '),
+            itemId: item.itemId,
+            reason: item.reason,
+          });
           return (
-            <li key={item.itemId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
-              <div className="min-w-0">
-                <span className="font-medium text-foreground">{item.label}</span>
-                <p className="leading-snug text-orange-700 dark:text-orange-300">
-                  {humanizeAtelierBlockReason(item.reason)}
-                </p>
-              </div>
-              <span
-                className={cn(
-                  'shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold',
-                  hasOp
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    : 'border-border bg-muted text-muted-foreground',
-                )}
+            <li key={item.itemId}>
+              <AvisoLink
+                to={href}
+                aria-label={`Resolver ${item.label}: ${humanizeAtelierBlockReason(item.reason)}`}
+                className="flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
               >
-                {hasOp ? 'Ordem gerada' : 'Sem ordem ainda'}
-              </span>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-medium text-foreground">{item.label}</span>
+                    <p className="leading-snug text-orange-700 dark:text-orange-300">
+                      {humanizeAtelierBlockReason(item.reason)}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      'shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold',
+                      hasOp
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-border bg-muted text-muted-foreground',
+                    )}
+                  >
+                    {hasOp ? 'Ordem gerada' : 'Sem ordem ainda'}
+                  </span>
+                </div>
+              </AvisoLink>
             </li>
           );
         })}
@@ -156,12 +173,14 @@ export function SaleOrderCabedalHoldPanel({
 
       {orderNumber ? (
         <div className="mt-2">
-          <Link
-            to={atelierFilaHref(orderNumber)}
-            className="text-xs font-medium text-foreground underline underline-offset-2 hover:text-primary"
+          <AvisoLink
+            to={avisoAtelieHref({ tab: 'receber', pedido: orderNumber, acao: 'receber' })}
+            chevron={false}
+            aria-label="Abrir o recebimento deste pedido no Ateliê"
+            className="inline-flex w-auto min-h-11 text-xs font-medium text-foreground underline underline-offset-2 hover:bg-transparent hover:text-primary"
           >
-            Abrir na fila do Ateliê
-          </Link>
+            Abrir o recebimento no Ateliê
+          </AvisoLink>
         </div>
       ) : null}
     </section>
