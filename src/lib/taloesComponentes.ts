@@ -9,8 +9,9 @@ export const CABEDAL_PRESTADOR_SETOR = 'Costura Cabedal';
 const ROTEIRO_ORDEM = [
   'Palmilha · Fibra',
   'Palmilha · Forração',
-  'Acabamento Palmilha',
   'Corte Cabedal',
+  'Corte de Tiras',
+  'Acabamento Palmilha',
   'Costura Cabedal',
   'Aviamento',
   'Silk',

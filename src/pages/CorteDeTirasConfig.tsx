@@ -37,7 +37,7 @@ export default function CorteDeTirasConfig() {
       <EditorialPageHeader
         sectionLabel="ENGENHARIA · PRODUÇÃO"
         title="Corte de Tiras"
-        description="Máquina de cortar tiras habilitadas, separada do Corte Cabedal (balancinho). Você marca as referências; a mesma ficha pode ter uma parte em cada setor."
+        description="Setor de preparação, no mesmo grupo do Corte Cabedal (balancinho). Aqui entra o que é cortado na máquina de tiras. Você marca as referências; a mesma ficha pode ter uma parte em cada setor."
         actions={
           <Button variant="outline" asChild className="gap-2">
             <Link to="/fichas-tecnicas">

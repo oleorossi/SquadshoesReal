@@ -50,15 +50,19 @@ const STAGE_GROUPS = [
   {
     key: 'preparacao' as const,
     label: 'PREPARAÇÃO',
-    short: 'Corte / Aviamento',
-    sectors: ['Corte Palmilha', 'Corte Forração', 'Aviamento'],
+    short: 'Corte / Cabedal / Tiras',
+    sectors: [
+      'Corte Palmilha', 'Corte Fibra', 'Palmilha · Fibra',
+      'Corte Forração', 'Palmilha · Forração',
+      'Corte Cabedal', 'Corte de Tiras',
+    ],
     colorVar: '--stage-cut-fg',
   },
   {
     key: 'costura' as const,
     label: 'COSTURA',
-    short: 'Costura / Silk',
-    sectors: ['Costura', 'Silk'],
+    short: 'Costura / Silk / Aviamento',
+    sectors: ['Costura', 'Acabamento Palmilha', 'Costura Cabedal', 'Aviamento', 'Silk'],
     colorVar: '--stage-sew-fg',
   },
   {

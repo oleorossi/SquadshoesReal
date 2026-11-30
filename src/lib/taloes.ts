@@ -81,9 +81,9 @@ export const TALAO_PADRAO = 120;
 export const FLUXO_SETORES = [
   'Palmilha · Fibra',
   'Palmilha · Forração',
-  'Acabamento Palmilha',
   'Corte Cabedal',
   'Corte de Tiras',
+  'Acabamento Palmilha',
   'Costura Cabedal',
   'Aviamento',
   'Silk',

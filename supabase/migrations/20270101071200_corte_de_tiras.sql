@@ -27,7 +27,9 @@ BEGIN
   END IF;
 END $$;
 
--- 2) Cadastro do setor (paralelo ao grupo "corte", apontamento por numeração)
+-- 2) Cadastro do setor. parallel_group 'corte' é a fase de PREPARAÇÃO,
+--    o mesmo grupo e a mesma posição do Corte Cabedal (balancinho).
+--    Apontamento por numeração.
 INSERT INTO public.sector_settings (
   sector, flow_order, enabled, parallel_group,
   daily_capacity_pairs, point_by_size, point_by_size_mode, start_offset_days
@@ -132,6 +134,26 @@ AS $function$
   END;
 $function$;
 
+-- 3b) Classifica Corte de Tiras como setor de PREPARAÇÃO/corte,
+--     junto com o Corte Cabedal (fila unificada e travas pós-corte).
+CREATE OR REPLACE FUNCTION public.corte_cut_kind_from_stage(p_stage text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path TO 'public'
+AS $$
+  SELECT CASE public.canonical_stage_name(trim(coalesce(p_stage, '')))
+    WHEN 'Corte Cabedal' THEN 'cabedal'
+    WHEN 'Palmilha · Fibra' THEN 'fibra'
+    WHEN 'Corte Fibra' THEN 'fibra'
+    WHEN 'Corte Palmilha' THEN 'fibra'
+    WHEN 'Palmilha · Forração' THEN 'forracao'
+    WHEN 'Corte Forração' THEN 'forracao'
+    WHEN 'Corte de Tiras' THEN 'tiras'
+    ELSE NULL
+  END;
+$$;
+
 -- 4) Normalização da rota da ficha: inclui o setor na whitelist e
 --    sincroniza com requires_corte_tiras (não reescreve rota vazia =
 --    "todos os setores padrão"; não mexe em order_stages).
@@ -196,7 +218,81 @@ BEGIN
 END;
 $function$;
 
--- 5) RPC para o dono marcar/desmarcar (invoker + RLS). Não toca em OPs.
+-- 5) RPC para o dono marcar/desmarcar (invoker + RLS).
+--    Ao marcar, inclui a etapa nas OPs abertas da referência que ainda
+--    não passaram da Preparação/corte. Não recalcula cronograma, não
+--    muda status do pedido nem da OP. Exclui só o pedido de teste PV-00264.
+CREATE OR REPLACE FUNCTION public.add_corte_tiras_stage_to_open_ops(p_sheet_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_count integer := 0;
+  v_prev text;
+BEGIN
+  IF p_sheet_id IS NULL THEN
+    RAISE EXCEPTION 'ficha obrigatória';
+  END IF;
+
+  v_prev := pg_catalog.current_setting('app.order_stage_command_internal', true);
+  PERFORM pg_catalog.set_config('app.order_stage_command_internal', '1', true);
+
+  INSERT INTO public.order_stages (
+    order_id, stage_name, stage_order, status, quantity_total, quantity_processed
+  )
+  SELECT o.id,
+         'Corte de Tiras',
+         public.canonical_stage_order('Corte de Tiras'),
+         'pendente',
+         COALESCE(o.quantity, 0),
+         0
+    FROM public.orders o
+    JOIN public.sale_orders so ON so.id = o.sale_order_id
+   WHERE o.reference_id = p_sheet_id
+     AND o.deleted_at IS NULL
+     AND so.order_number IS DISTINCT FROM 'PV-00264'
+     AND lower(o.status) NOT LIKE 'cancel%'
+     AND lower(o.status) NOT LIKE 'conclu%'
+     AND lower(o.status) NOT LIKE 'finaliz%'
+     AND NOT EXISTS (
+       SELECT 1
+         FROM public.order_stages os
+        WHERE os.order_id = o.id
+          AND public.canonical_stage_name(os.stage_name) = 'Corte de Tiras'
+     )
+     AND NOT EXISTS (
+       SELECT 1
+         FROM public.order_stages os
+        WHERE os.order_id = o.id
+          AND public.canonical_stage_order(os.stage_name) > 2
+          AND (
+            os.status IS DISTINCT FROM 'pendente'
+            OR COALESCE(os.quantity_processed, 0) > 0
+            OR os.started_at IS NOT NULL
+            OR os.completed_at IS NOT NULL
+          )
+     )
+  ON CONFLICT (order_id, stage_name) DO NOTHING;
+
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+
+  PERFORM pg_catalog.set_config(
+    'app.order_stage_command_internal',
+    COALESCE(v_prev, ''),
+    true
+  );
+  RETURN v_count;
+END;
+$function$;
+
+COMMENT ON FUNCTION public.add_corte_tiras_stage_to_open_ops(uuid) IS
+  'Inclui a etapa Corte de Tiras (pendente) nas OPs abertas da ficha que ainda não passaram da Preparação/corte. Não recalcula cronograma, não altera status do PV/OP. Exclui apenas PV-00264.';
+
+REVOKE ALL ON FUNCTION public.add_corte_tiras_stage_to_open_ops(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.add_corte_tiras_stage_to_open_ops(uuid) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.set_corte_tiras_config(
   p_sheet_id uuid,
   p_enabled boolean,
@@ -227,12 +323,17 @@ BEGIN
   IF v_row.id IS NULL THEN
     RAISE EXCEPTION 'Ficha não encontrada ou sem permissão para alterar';
   END IF;
+
+  IF p_enabled THEN
+    PERFORM public.add_corte_tiras_stage_to_open_ops(p_sheet_id);
+  END IF;
+
   RETURN v_row;
 END;
 $function$;
 
 COMMENT ON FUNCTION public.set_corte_tiras_config(uuid, boolean, jsonb) IS
-  'Marca se a referência (e quais partes) passam por Corte de Tiras. Não altera order_stages de OPs já existentes.';
+  'Marca se a referência (e quais partes) passam por Corte de Tiras. Ao marcar, inclui a etapa nas OPs abertas que ainda não passaram da Preparação/corte, exceto PV-00264. Não muda status do pedido.';
 
 REVOKE ALL ON FUNCTION public.set_corte_tiras_config(uuid, boolean, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.set_corte_tiras_config(uuid, boolean, jsonb) TO authenticated;

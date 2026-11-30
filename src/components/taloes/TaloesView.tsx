@@ -9,6 +9,7 @@ import {
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
+import { FASE_PRODUCAO_LABEL, faseProducao, type FaseProducao } from '@/lib/sectors';
 import { itensDestaque } from '@/components/taloes/itensDestaque';
 
 export interface TaloesViewProps {
@@ -162,11 +163,25 @@ export function TaloesView({ ops, onLancar, onImprimirTalao, onImprimirOp, onImp
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
               <SetorTile nome="Todos" taloes={totalTaloes} pares={null} on={setor === TODOS} onClick={() => setSetor(TODOS)} />
-              {resumo.map((r) => (
-                <SetorTile key={r.setor} nome={r.setor} taloes={r.taloes} pares={r.pares} andamento={r.emAndamento}
-                  on={canonicalStage(setor) === canonicalStage(r.setor)} onClick={() => setSetor(r.setor)} />
-              ))}
             </div>
+            {(['preparacao', 'costura', 'montagem', 'finalizacao', 'expedicao'] as FaseProducao[]).map((fase) => {
+              const rows = resumo.filter((r) => faseProducao(r.setor) === fase);
+              if (!rows.length) return null;
+              return (
+                <div key={fase} className="mt-3">
+                  <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {FASE_PRODUCAO_LABEL[fase]}
+                    {fase === 'preparacao' ? ' · corte (palmilha, cabedal e tiras)' : ''}
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+                    {rows.map((r) => (
+                      <SetorTile key={r.setor} nome={r.setor} taloes={r.taloes} pares={r.pares} andamento={r.emAndamento}
+                        on={canonicalStage(setor) === canonicalStage(r.setor)} onClick={() => setSetor(r.setor)} />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </section>
 
           <section aria-label="Talões por OP" className="flex flex-col gap-2">

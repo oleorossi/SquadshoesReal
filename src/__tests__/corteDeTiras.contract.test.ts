@@ -25,10 +25,17 @@ describe('setor Corte de Tiras', () => {
     expect(sql).toContain("WHEN 'Corte de Tiras' THEN 2");
     expect(sql).toContain("'corte_tiras'::public.production_stage_enum");
     expect(sql).toContain("'Corte de Tiras', 16, true, 'corte'");
+    expect(sql).toContain("WHEN 'Corte de Tiras' THEN 'tiras'");
     expect(sql).toContain("v_canonical text[] := ARRAY[");
     expect(sql).toContain("'Corte Cabedal', 'Corte de Tiras'");
     expect(sql).toContain('set_corte_tiras_config');
+    expect(sql).toContain('add_corte_tiras_stage_to_open_ops');
     expect(sql).toContain('SECURITY INVOKER');
+    expect(sql).toContain("so.order_number IS DISTINCT FROM 'PV-00264'");
+    expect(sql).not.toContain('PV-00249');
+    expect(sql).not.toContain('PV-00251');
+    expect(sql).not.toContain('LOTE-00004');
+    expect(sql).toContain('INSERT INTO public.order_stages');
     expect(sql.toLowerCase()).not.toContain('update public.order_stages');
     expect(sql.toLowerCase()).not.toContain('set requires_corte_tiras = true');
   });
@@ -36,6 +43,9 @@ describe('setor Corte de Tiras', () => {
   it('aparece no fluxo, na ficha, no menu e no talão', () => {
     expect(read('src/lib/sectors.ts')).toContain("corte_tiras:      'Corte de Tiras'");
     expect(read('src/lib/taloes.ts')).toContain("'Corte de Tiras'");
+    expect(read('src/lib/sectors.ts')).toContain("corte_tiras: 'preparacao'");
+    expect(read('src/components/orders/OrdersKanbanBoard.tsx')).toContain("'Corte de Tiras'");
+    expect(read('src/lib/taloesComponentes.ts')).toMatch(/'Corte Cabedal',[\s\n]+'Corte de Tiras'/);
     expect(read('src/lib/consumptionSector.ts')).toContain("'Corte de Tiras'");
     expect(read('src/components/production/worksheet/stageOrder.ts')).toContain("'Corte de Tiras': 2");
     expect(read('src/components/technical-sheets/ProductionSectorsTab.tsx')).toContain("{ name: 'Corte de Tiras',   order: 2 }");

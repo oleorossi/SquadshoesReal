@@ -19,7 +19,7 @@ describe('FichasTalaoPrint — opção B com foto', () => {
     expect(container.querySelector('[data-foto-talao="fallback"]')).toBeTruthy();
     expect(screen.getByText('06203-T01-09')).toBeTruthy();
     expect(screen.getByText(/09 · Montagem/)).toBeTruthy();
-    expect(screen.getByText(/03 · Corte de Tiras/)).toBeTruthy();
+    expect(screen.getByText(/03 · Corte de Tiras · Preparação/)).toBeTruthy();
     expect(screen.getByText(/FRENTE · TIRA OVERLOCK 5MM · 30 cm\/par/)).toBeTruthy();
   });
 

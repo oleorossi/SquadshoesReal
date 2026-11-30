@@ -148,7 +148,7 @@ export const SECTOR_FLOW: string[] = [
  * 2026-07-29). Setor sem grupo é sequencial: só arranca quando o nível anterior
  * entrega.
  *
- *   Palmilha · Fibra ‖ Palmilha · Forração ‖ Corte Cabedal ‖ Corte de Tiras  → grupo 'corte'
+ *   Palmilha · Fibra ‖ Palmilha · Forração ‖ Corte Cabedal ‖ Corte de Tiras  → grupo 'corte' (fase PREPARAÇÃO)
  *   Acabamento Palmilha ‖ Costura Cabedal ‖ Aviamento     → grupo 'costura_aviamento'
  *   Silk → Colagem → Montagem → Solagem → Acabamento → Expedição   (sequenciais)
  *
@@ -205,4 +205,47 @@ export function parallelGroupsFromSettings(
     acc[s.sector] = s.parallel_group;
     return acc;
   }, {});
+}
+
+/** Macro-fase do setor. 'corte' (parallel_group) é a fase de Preparação. */
+export type FaseProducao = 'preparacao' | 'costura' | 'montagem' | 'finalizacao' | 'expedicao';
+
+export const FASE_PRODUCAO_LABEL: Record<FaseProducao, string> = {
+  preparacao: 'Preparação',
+  costura: 'Costura',
+  montagem: 'Montagem',
+  finalizacao: 'Finalização',
+  expedicao: 'Expedição',
+};
+
+const FASE_ORDER: FaseProducao[] = ['preparacao', 'costura', 'montagem', 'finalizacao', 'expedicao'];
+
+const FASE_BY_KEY: Record<string, FaseProducao> = {
+  corte_palmilha: 'preparacao',
+  corte_forracao: 'preparacao',
+  corte_cabedal: 'preparacao',
+  corte_tiras: 'preparacao',
+  corte: 'preparacao',
+  costura_palmilha: 'costura',
+  costura_cabedal: 'costura',
+  costura: 'costura',
+  mesa: 'costura',
+  silk: 'costura',
+  colagem: 'montagem',
+  montagem: 'montagem',
+  solagem: 'finalizacao',
+  acabamento: 'finalizacao',
+  expedicao: 'expedicao',
+};
+
+export function faseProducao(setor: string): FaseProducao {
+  return FASE_BY_KEY[normalizeSector(setor)] ?? 'costura';
+}
+
+export function isSetorPreparacao(setor: string): boolean {
+  return faseProducao(setor) === 'preparacao';
+}
+
+export function ordemFaseProducao(fase: FaseProducao): number {
+  return FASE_ORDER.indexOf(fase);
 }

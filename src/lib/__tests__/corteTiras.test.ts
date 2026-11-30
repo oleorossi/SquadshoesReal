@@ -7,6 +7,7 @@ import {
   partsFromStrapColors,
   summarizeParts,
 } from '@/lib/corteTiras';
+import { faseProducao, isSetorPreparacao } from '@/lib/sectors';
 
 describe('Corte de Tiras', () => {
   it('reconhece grafias do setor', () => {
@@ -39,5 +40,14 @@ describe('Corte de Tiras', () => {
     expect(summarizeParts(kept)).toContain('FRENTE');
     expect(summarizeParts(kept)).not.toContain('TRASEIRA');
     expect(formatPartConsumption(fresh[0])).toBe('30 cm/par');
+  });
+
+  it('classifica Corte de Tiras como Preparação, junto com o Corte Cabedal', () => {
+    expect(isSetorPreparacao('Corte de Tiras')).toBe(true);
+    expect(isSetorPreparacao('Corte Cabedal')).toBe(true);
+    expect(isSetorPreparacao('Palmilha · Fibra')).toBe(true);
+    expect(isSetorPreparacao('Aviamento')).toBe(false);
+    expect(faseProducao('Corte de Tiras')).toBe('preparacao');
+    expect(faseProducao('Aviamento')).toBe('costura');
   });
 });

@@ -6,6 +6,7 @@ import type { TalaoOp } from '@/lib/taloes';
 import { roteiroDasOps } from '@/lib/taloesComponentes';
 import { csvRelatorioSemanal, DIAS_SEMANA, semanaAnterior, semanaSeguinte, type RelatorioSemanalTaloes } from '@/lib/taloesRelatorio';
 import { GerenciamentoTaloesPrint } from '@/components/taloes/GerenciamentoTaloesPrintWork';
+import { FASE_PRODUCAO_LABEL, faseProducao, type FaseProducao } from '@/lib/sectors';
 
 interface Props {
   ops: TalaoOp[];
@@ -21,6 +22,12 @@ interface Props {
 export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeekStart, setor, onSetor }: Props) {
   const [imp, setImp] = useState(false);
   const setoresFiltro = useMemo(() => roteiroDasOps(ops), [ops]);
+  const setoresPorFase = useMemo(() => {
+    const fases: FaseProducao[] = ['preparacao', 'costura', 'montagem', 'finalizacao', 'expedicao'];
+    return fases
+      .map((fase) => ({ fase, rows: rel?.setores.filter((s) => faseProducao(s.setor) === fase) ?? [] }))
+      .filter((g) => g.rows.length > 0);
+  }, [rel]);
 
   const baixarCsv = () => {
     if (!rel) return;
@@ -114,7 +121,13 @@ export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeek
                   </tr>
                 </thead>
                 <tbody>
-                  {rel.setores.map((s) => (
+                  {setoresPorFase.flatMap((g) => [
+                    <tr key={`fase-${g.fase}`} className="bg-muted/50">
+                      <td colSpan={12} className="py-1.5 pr-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        {FASE_PRODUCAO_LABEL[g.fase]}{g.fase === 'preparacao' ? ' · corte (palmilha, cabedal e tiras)' : ''}
+                      </td>
+                    </tr>,
+                    ...g.rows.map((s) => (
                     <tr key={s.setor} className="border-b border-border/60">
                       <td className="py-2 pr-2 font-medium">{s.setor}</td>
                       {DIAS_SEMANA.map((d) => <td key={d} className="px-1 py-2 text-right font-mono">{s.lancados[d] || '—'}</td>)}
@@ -125,12 +138,18 @@ export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeek
                       <td className="px-1 py-2 text-right font-mono">{s.taloes_concluidos}</td>
                       <td className="px-1 py-2 text-right font-mono">{s.pares_falta}</td>
                     </tr>
-                  ))}
+                    )),
+                  ])}
                 </tbody>
               </table>
             </div>
             <div className="flex flex-col gap-2 lg:hidden">
-              {rel.setores.map((s) => (
+              {setoresPorFase.map((g) => (
+                <div key={g.fase} className="space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {FASE_PRODUCAO_LABEL[g.fase]}{g.fase === 'preparacao' ? ' · corte (palmilha, cabedal e tiras)' : ''}
+                  </div>
+                  {g.rows.map((s) => (
                 <article key={s.setor} className="rounded-md border border-border bg-background p-3">
                   <div className="font-semibold">{s.setor}</div>
                   <div className="mt-2 grid grid-cols-4 gap-1 text-center text-xs">
@@ -148,6 +167,8 @@ export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeek
                     <div>Falta {s.pares_falta} p</div>
                   </div>
                 </article>
+              ))}
+                </div>
               ))}
             </div>
           </section>
