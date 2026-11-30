@@ -38,10 +38,22 @@ describe('impressão, abas reais e gerenciamento', () => {
   });
 
   it('lista tem busca parcial por pedido e checkboxes para imprimir só os marcados', () => {
-    expect(VIEW).toContain('filtrarOpsPorBusca');
+    expect(VIEW).toContain('buscarOps');
     expect(VIEW).toContain('data-marcar-talao');
     expect(VIEW).toContain('data-marcar-op');
     expect(VIEW).toContain('Selecionados');
+  });
+
+  it('busca tolera typo e tem filtros combináveis refletidos na URL', () => {
+    expect(VIEW).toContain('Você quis dizer');
+    expect(VIEW).toContain('aplicarFiltros');
+    expect(VIEW).toContain('useFiltrosTaloesUrl');
+    expect(VIEW).toContain('Marcar os {codigosVisiveis.length} listados');
+    const BUSCA = read('src/lib/taloesBusca.ts');
+    expect(BUSCA).toContain('distanciaEdicao');
+    expect(BUSCA).toContain('f_cor');
+    expect(BUSCA).toContain('f_tam');
+    expect(BUSCA).not.toMatch(/supabase|rpc\(/i);
   });
 
   it('Ficha do card imprime só o talão aberto', () => {

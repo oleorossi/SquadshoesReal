@@ -6,13 +6,21 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { SearchInput } from '@/components/ui/search-input';
 import { LancamentoTalao } from '@/components/taloes/LancamentoTalao';
 import {
+  BotaoFiltrosTaloes, FiltrosAtivosChips, FiltrosTaloesShell,
+} from '@/components/taloes/FiltrosTaloesPanel';
+import {
   canonicalStage, codigoTalao, faltaTotal, fotosFaltando, parseCodigoTalao, resumoPorSetor, setorAtual,
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
 import { FASE_PRODUCAO_LABEL, faseProducao, type FaseProducao } from '@/lib/sectors';
 import { itensDestaque } from '@/components/taloes/itensDestaque';
-import { compactarSelecao, ehCodigoTalao, filtrarOpsPorBusca, type SelecaoImpressao } from '@/lib/taloesImpressao';
+import { compactarSelecao, ehCodigoTalao, type SelecaoImpressao } from '@/lib/taloesImpressao';
+import { useFiltrosTaloesUrl } from '@/hooks/useFiltrosTaloesUrl';
+import {
+  aplicarFiltros, aplicarSugestaoNoTermo, buscarOps, contarFiltrosAtivos, filtrosVazios,
+  opcoesFiltros, paresDoFiltroTamanho, rotuloCampoBusca,
+} from '@/lib/taloesBusca';
 
 export interface TaloesViewProps {
   ops: TalaoOp[];
@@ -36,36 +44,57 @@ const TODOS = '__todos__';
  * Celular: vertical, empilhado. iPad paisagem e computador (lg): colunas lado a lado.
  */
 export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimirOp, onImprimirPedido, onImprimirCorte, onImprimirSelecao, busy, bloqueio, aviso, atualizado }: TaloesViewProps) {
-  const [setor, setSetor] = useState<string>(TODOS);
   const [sel, setSel] = useState<{ opId: string; lotId: string } | null>(null);
   const [stage, setStage] = useState<string>('');
-  const [busca, setBusca] = useState('');
   const [erroBusca, setErroBusca] = useState<string | null>(null);
-  /** Talões marcados para imprimir (códigos 06199-T02). */
   const [marcados, setMarcados] = useState<Set<string>>(() => new Set());
+  const [sheetFiltros, setSheetFiltros] = useState(false);
+  const [painelFiltros, setPainelFiltros] = useState(false);
+  const { busca, filtros, setBusca, setFiltros, setEstado, limpar } = useFiltrosTaloesUrl();
 
-  // Busca parcial: "250" mostra só o PV-00250 (e o pedido do cliente que contém 250).
   // Código de talão (06203-T01 / QR) não filtra — abre o talão no Enter/Abrir.
-  const filtrando = busca.trim() !== '' && !ehCodigoTalao(busca);
-  const ops = useMemo(() => (filtrando ? filtrarOpsPorBusca(opsTodas, busca) : opsTodas), [filtrando, opsTodas, busca]);
+  const ehBipe = ehCodigoTalao(busca);
+  const resultadoBusca = useMemo(
+    () => (busca.trim() && !ehBipe ? buscarOps(opsTodas, busca) : { ops: opsTodas, modo: 'livre' as const, sugestoes: [] }),
+    [opsTodas, busca, ehBipe],
+  );
+  const filtrandoBusca = resultadoBusca.modo !== 'livre';
+  const nFiltros = contarFiltrosAtivos(filtros);
+  const filtrando = filtrandoBusca || nFiltros > 0;
 
-  const resumo = useMemo(() => resumoPorSetor(ops), [ops]);
+  const filtradas = useMemo(
+    () => aplicarFiltros(resultadoBusca.ops, filtros),
+    [resultadoBusca.ops, filtros],
+  );
+  const ops = useMemo(() => filtradas.map((x) => x.op), [filtradas]);
+  const lotsPorOp = useMemo(() => new Map(filtradas.map((x) => [x.op.order_id, x.lots])), [filtradas]);
+
+  const opsParaContagemSetor = useMemo(
+    () => aplicarFiltros(resultadoBusca.ops, { ...filtros, setores: [] }).flatMap((x) => x.lots.length ? [{ ...x.op, lots: x.lots }] : []),
+    [resultadoBusca.ops, filtros],
+  );
+  const resumo = useMemo(() => resumoPorSetor(opsParaContagemSetor), [opsParaContagemSetor]);
   const semFoto = useMemo(() => fotosFaltando(ops), [ops]);
-  const totalTaloes = ops.reduce((s, o) => s + o.lots.length, 0);
-  const totalPares = ops.reduce((s, o) => s + o.quantity, 0);
+  const totalTaloes = filtradas.reduce((s, x) => s + x.lots.length, 0);
+  const totalPares = filtradas.reduce((s, x) => s + x.lots.reduce((a, l) => a + (filtros.tamanhos.length ? paresDoFiltroTamanho(l, filtros.tamanhos) : l.quantity), 0), 0);
+
+  const opcoes = useMemo(() => opcoesFiltros(resultadoBusca.ops, filtros), [resultadoBusca.ops, filtros]);
 
   const selOp = sel ? opsTodas.find((o) => o.order_id === sel.opId) ?? null : null;
   const selTalao = selOp && sel ? selOp.lots.find((l) => l.id === sel.lotId) ?? null : null;
 
   const abrir = (op: TalaoOp, t: Talao) => {
     setSel({ opId: op.order_id, lotId: t.id });
-    setStage(setor !== TODOS ? setor : setorAtual(op, t) ?? op.stages[0]?.name ?? 'Palmilha · Fibra');
+    const atual = setorAtual(op, t);
+    setStage(filtros.setores[0] && (!atual || filtros.setores.some((s) => canonicalStage(s) === canonicalStage(atual)))
+      ? filtros.setores[0]
+      : atual ?? op.stages[0]?.name ?? 'Palmilha · Fibra');
   };
 
   const bipar = () => {
     const p = parseCodigoTalao(busca);
-    if (!p || !ehCodigoTalao(busca)) {
-      setErroBusca(ops.length ? null : `Nenhum pedido, OP ou talão com "${busca}".`);
+    if (!p || !ehBipe) {
+      setErroBusca(filtradas.length || !busca.trim() ? null : `Nenhum pedido, OP ou talão com "${busca}".`);
       return;
     }
     const op = opsTodas.find((o) => o.op.endsWith(p.opSuffix));
@@ -74,11 +103,8 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
     setErroBusca(null); setBusca(''); abrir(op, t);
   };
 
-  const opsVisiveis = setor === TODOS
-    ? ops
-    : ops.filter((o) => o.lots.some((l) => canonicalStage(setorAtual(o, l)) === canonicalStage(setor)));
-
-  const lotesVisiveis = (o: TalaoOp) => o.lots.filter((l) => setor === TODOS || canonicalStage(setorAtual(o, l)) === canonicalStage(setor));
+  const lotesVisiveis = (o: TalaoOp) => lotsPorOp.get(o.order_id) ?? [];
+  const opsVisiveis = ops;
   const codigosVisiveis = opsVisiveis.flatMap((o) => lotesVisiveis(o).map((l) => codigoTalao(o.op, l.n)));
   const alternar = (codigos: string[], on: boolean) => setMarcados((curr) => {
     const n = new Set(curr);
@@ -92,6 +118,38 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
   const marcadosLista = opsTodas.flatMap((o) => o.lots.map((l) => ({ c: codigoTalao(o.op, l.n), q: l.quantity }))).filter((x) => marcados.has(x.c));
   const imprimirMarcados = () => onImprimirSelecao?.(compactarSelecao(opsTodas, marcados));
 
+  const setorAtivo = filtros.setores.length === 1 ? filtros.setores[0] : (filtros.setores.length ? null : TODOS);
+  const setSetorTile = (nome: string) => {
+    if (nome === TODOS) setFiltros({ ...filtros, setores: [] });
+    else {
+      const on = filtros.setores.some((s) => canonicalStage(s) === canonicalStage(nome));
+      setFiltros({
+        ...filtros,
+        setores: on
+          ? filtros.setores.filter((s) => canonicalStage(s) !== canonicalStage(nome))
+          : [...filtros.setores, nome],
+      });
+    }
+  };
+
+  const aceitarSugestao = (texto: string) => {
+    setErroBusca(null);
+    setEstado(aplicarSugestaoNoTermo(busca, texto), filtros, true);
+  };
+
+  const limparTudo = () => {
+    setErroBusca(null);
+    limpar();
+  };
+
+  const abrirFiltros = () => {
+    if (typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches) {
+      setPainelFiltros((v) => !v);
+    } else {
+      setSheetFiltros(true);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
@@ -102,13 +160,16 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
             value={busca}
             onChange={(v) => { setBusca(v); setErroBusca(null); }}
             onKeyDown={(e) => { if (e.key === 'Enter') bipar(); }}
-            placeholder="Buscar pedido (250), ped. cliente, OP, ref… ou bipar talão"
-            aria-label="Buscar pedido, OP ou referência, ou bipar código do talão"
+            placeholder="Buscar cor, pedido, tamanho, OP, ref… ou bipar talão"
+            aria-label="Buscar cor, pedido, tamanho, OP ou referência, ou bipar código do talão"
+            resultCount={filtrandoBusca ? opsVisiveis.length : undefined}
+            totalCount={filtrandoBusca ? opsTodas.length : undefined}
             hideHint
           />
           <Button className="h-12 lg:h-10" onClick={bipar}>Abrir</Button>
         </div>
         <div className="flex flex-wrap gap-2">
+          <BotaoFiltrosTaloes n={nFiltros} aberto={painelFiltros || sheetFiltros} onClick={abrirFiltros} />
           {(onImprimirTalao || onImprimirOp || onImprimirPedido || onImprimirSelecao) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -127,7 +188,7 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
                   disabled={!codigosVisiveis.length || !onImprimirSelecao}
                   onSelect={() => onImprimirSelecao?.({ taloes: codigosVisiveis })}
                 >
-                  Todos os listados ({codigosVisiveis.length} talões){filtrando ? ` · "${busca.trim()}"` : ''}
+                  Todos os listados ({codigosVisiveis.length} talões){filtrando ? ' · com filtro' : ''}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={!selOp || !selTalao || !onImprimirTalao}
@@ -158,6 +219,46 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
           {atualizado && <span className="self-center font-mono text-[11px] text-muted-foreground">{atualizado}</span>}
         </div>
       </div>
+
+      <FiltrosAtivosChips filtros={filtros} onChange={setFiltros} onLimpar={limparTudo} />
+      <FiltrosTaloesShell
+        sheetAberto={sheetFiltros}
+        onSheetAberto={setSheetFiltros}
+        painelAberto={painelFiltros}
+        filtros={filtros}
+        opcoes={opcoes}
+        onChange={setFiltros}
+        onLimpar={limparTudo}
+      />
+
+      {resultadoBusca.sugestoes.length > 0 && (
+        <div
+          role="status"
+          data-sugestao-busca
+          className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+        >
+          {resultadoBusca.modo === 'fuzzy'
+            ? <>Nenhum resultado exato para <b>“{busca.trim()}”</b>. Mostrando o que mais se parece.</>
+            : <>Nenhuma OP aberta com <b>“{busca.trim()}”</b>.</>}
+          {' '}
+          {resultadoBusca.sugestoes.map((s, i) => (
+            <span key={`${s.campo}:${s.texto}`}>
+              {i === 0 ? 'Você quis dizer ' : ' ou '}
+              <button
+                type="button"
+                className="font-semibold underline"
+                data-sugestao-texto={s.texto}
+                onClick={() => aceitarSugestao(s.texto)}
+              >
+                {s.texto}
+              </button>
+              <span className="text-muted-foreground"> ({rotuloCampoBusca(s.campo)})</span>
+              {i === resultadoBusca.sugestoes.length - 1 ? '?' : ''}
+            </span>
+          ))}
+        </div>
+      )}
+
       {(filtrando || marcadosLista.length > 0) && (
         <div
           className="sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-lg border-2 border-primary bg-card p-2 shadow-sm"
@@ -166,10 +267,19 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
           <div className="min-w-0 flex-1 text-sm">
             {marcadosLista.length > 0
               ? <><b>{marcadosLista.length} talões marcados</b> · {marcadosLista.reduce((s, x) => s + x.q, 0).toLocaleString('pt-BR')} pares · {marcadosLista.length} folha(s) A4</>
-              : <>Busca <b>“{busca.trim()}”</b>: {opsVisiveis.length} OP(s) · {codigosVisiveis.length} talões. Marque o que vai imprimir.</>}
+              : (
+                <>
+                  {filtrandoBusca ? <>Busca <b>“{busca.trim()}”</b>{resultadoBusca.modo === 'fuzzy' ? ' (aproximada)' : ''}: </> : <>Filtros: </>}
+                  {opsVisiveis.length} OP(s) · {codigosVisiveis.length} talões
+                  {filtros.tamanhos.length > 0 && (
+                    <> · nº {filtros.tamanhos.join(', ')}: {totalPares.toLocaleString('pt-BR')} pares</>
+                  )}
+                  . Marque o que vai imprimir.
+                </>
+              )}
           </div>
           {codigosVisiveis.length > 0 && estado(codigosVisiveis) !== true && (
-            <Button variant="outline" className="h-11 lg:h-9" onClick={() => alternar(codigosVisiveis, true)}>
+            <Button variant="outline" className="h-11 lg:h-9" onClick={() => alternar(codigosVisiveis, true)} data-marcar-listados>
               Marcar os {codigosVisiveis.length} listados
             </Button>
           )}
@@ -229,7 +339,7 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
               <span className="text-xs text-muted-foreground">{totalTaloes} talões · {totalPares.toLocaleString('pt-BR')} pares</span>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-              <SetorTile nome="Todos" taloes={totalTaloes} pares={null} on={setor === TODOS} onClick={() => setSetor(TODOS)} />
+              <SetorTile nome="Todos" taloes={opsParaContagemSetor.reduce((s, o) => s + o.lots.length, 0)} pares={null} on={setorAtivo === TODOS} onClick={() => setSetorTile(TODOS)} />
             </div>
             {(['preparacao', 'costura', 'montagem', 'finalizacao', 'expedicao'] as FaseProducao[]).map((fase) => {
               const rows = resumo.filter((r) => faseProducao(r.setor) === fase);
@@ -243,7 +353,7 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
                     {rows.map((r) => (
                       <SetorTile key={r.setor} nome={r.setor} taloes={r.taloes} pares={r.pares} andamento={r.emAndamento}
-                        on={canonicalStage(setor) === canonicalStage(r.setor)} onClick={() => setSetor(r.setor)} />
+                        on={filtros.setores.some((s) => canonicalStage(s) === canonicalStage(r.setor))} onClick={() => setSetorTile(r.setor)} />
                     ))}
                   </div>
                 </div>
@@ -254,7 +364,8 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
           <section aria-label="Talões por OP" className="flex flex-col gap-2">
             {filtrando && opsVisiveis.length === 0 && (
               <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
-                Nenhuma OP aberta com talões para “{busca.trim()}”. Busque pelo nº do pedido (ex.: 250), pedido do cliente, OP ou referência.
+                Nenhuma OP aberta com talões para {filtrandoBusca ? `“${busca.trim()}”` : 'esses filtros'}.
+                {!nFiltros ? ' Busque pela cor (mesmo com typo), nº do pedido, tamanho, OP ou referência, ou abra os filtros.' : ' Tente limpar um dos filtros.'}
               </div>
             )}
             {opsVisiveis.map((op) => (
@@ -276,7 +387,10 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
                         <button
                           type="button"
                           className="ml-2 underline"
-                          onClick={() => alternar(opsTodas.filter((o) => o.pv === op.pv).flatMap((o) => o.lots.map((l) => codigoTalao(o.op, l.n))), true)}
+                          onClick={() => alternar(
+                            opsVisiveis.filter((o) => o.pv === op.pv).flatMap((o) => lotesVisiveis(o).map((l) => codigoTalao(o.op, l.n))),
+                            true,
+                          )}
                         >
                           marcar pedido {op.pv} inteiro
                         </button>
@@ -284,31 +398,24 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
                     </div>
                   </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {op.wait_reason && <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-600">{op.wait_reason}</span>}
-                    {onImprimirOp && (
-                      <Button variant="ghost" size="sm" className="h-9" onClick={() => onImprimirOp(op)} aria-label={`Imprimir fichas dos talões da ${op.op}`}>
-                        <Printer className="h-4 w-4" aria-hidden />
-                      </Button>
-                    )}
-                  </div>
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                  {lotesVisiveis(op)
-                    .map((l) => {
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+                    {lotesVisiveis(op).map((l) => {
                       const s = setorAtual(op, l);
                       const f = s ? faltaTotal(l, s) : 0;
-                      const ativo = sel?.lotId === l.id;
-                      const parcial = s && f < l.quantity;
                       const cod = codigoTalao(op.op, l.n);
+                      const paresTam = filtros.tamanhos.length ? paresDoFiltroTamanho(l, filtros.tamanhos) : null;
                       return (
                         <div key={l.id} className="relative">
                         <button type="button" onClick={() => abrir(op, l)}
-                          data-codigo={cod}
-                          className={`min-h-14 w-full rounded-md border px-2 py-1.5 pr-9 text-left ${marcados.has(cod) ? 'border-primary bg-primary/10' : ativo ? 'border-primary ring-2 ring-primary/40' : 'border-border'} ${parcial && !marcados.has(cod) ? 'bg-emerald-500/10' : !marcados.has(cod) ? 'bg-background' : ''}`}>
-                          <div className="inline-block rounded border-2 border-foreground bg-destructive px-1.5 py-0.5 font-mono text-sm font-extrabold leading-none text-destructive-foreground">{codigoTalao(op.op, l.n)}</div>
+                          className="min-h-16 w-full rounded-md border border-border bg-background p-2 pr-8 text-left hover:border-primary">
+                          <div className="font-mono text-sm font-semibold">{cod}</div>
                           <div className="text-[11px] text-muted-foreground">{s ?? 'concluído'}</div>
-                          <div className="text-[11px]">{s ? `falta ${f}/${l.quantity}` : `${l.quantity} p`}</div>
+                          <div className="text-[11px]">
+                            {paresTam != null
+                              ? `nº ${filtros.tamanhos.join(', ')}: ${paresTam} p`
+                              : (s ? `falta ${f}/${l.quantity}` : `${l.quantity} p`)}
+                          </div>
                         </button>
                         <Checkbox
                           className="absolute right-2 top-2 h-6 w-6 bg-background"
