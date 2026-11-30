@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  codigoTalao, codigoTicket, faltaTalao, fotosFaltando, parseCodigoTalao, pedidoCliente,
-  qrTicket, resolveTalaoPhoto, resumoPorSetor, rotuloOpPvPedido,
-  simularTaloes, splitGradeIntoTaloes, validarLancamento, type Talao, type TalaoOp,
+  codigoTalao, codigoTicket, distribuirLancamento, faltaTalao, filtrarPendentesBusca,
+  fotosFaltando, parseCodigoTalao, pedidoCliente,
+  qrTicket, resolveTalaoPhoto, resumoPorSetor, rotuloOpPvPedido, setorLancaPorNumeracao,
+  simularTaloes, splitGradeIntoTaloes, taloesPendentesDoSetor, validarLancamento,
+  type Talao, type TalaoOp,
 } from '@/lib/taloes';
 
 const SP143_OW = { '34': 100, '35': 100, '36': 200, '37': 300, '38': 200, '39': 200, '40': 100 };
@@ -140,5 +142,56 @@ describe('foto da sandália e ticket destacável', () => {
       { ref: 'SP143', color: 'NATURAL', pv: 'PV-00255', op: 'OP-2026-06202', motivo: 'sem_foto_da_cor' },
       { ref: 'ZZ', color: 'PRETO', pv: 'PV-X', op: 'OP-X', motivo: 'sem_foto' },
     ]);
+  });
+});
+
+describe('setor de lançamento e pendentes', () => {
+  it('Preparação lança por numeração; a partir da Costura, só o total', () => {
+    expect(setorLancaPorNumeracao('Palmilha · Fibra')).toBe(true);
+    expect(setorLancaPorNumeracao('Palmilha · Forração')).toBe(true);
+    expect(setorLancaPorNumeracao('Corte Cabedal')).toBe(true);
+    expect(setorLancaPorNumeracao('Corte de Tiras')).toBe(true);
+    expect(setorLancaPorNumeracao('Acabamento Palmilha')).toBe(true);
+    expect(setorLancaPorNumeracao('Costura Cabedal')).toBe(false);
+    expect(setorLancaPorNumeracao('Aviamento')).toBe(false);
+    expect(setorLancaPorNumeracao('Montagem')).toBe(false);
+  });
+
+  it('reparte o total do que falta da menor numeração para a maior', () => {
+    expect(distribuirLancamento({ '34': 2, '35': 3, '36': 5 }, 4)).toEqual({ '34': 2, '35': 2 });
+    expect(distribuirLancamento({ '34': 2, '35': 3 }, 20)).toEqual({ '34': 2, '35': 3 });
+    expect(distribuirLancamento({ '34': 2 }, 0)).toEqual({});
+  });
+
+  it('lista só os talões que estão no setor agora e filtra pela busca', () => {
+    const grade = { '34': 10, '35': 10 };
+    const talao = (id: string, n: number, done: Talao['done']): Talao => ({
+      id, n, quantity: 20, status: 'pending', sector: null, grade, done,
+    });
+    const stages = [
+      { name: 'Palmilha · Fibra', order: 1, status: null, total: 20, processed: 0 },
+      { name: 'Corte Cabedal', order: 2, status: null, total: 20, processed: 0 },
+    ];
+    const base: Omit<TalaoOp, 'lots' | 'order_id' | 'op' | 'ref' | 'color'> = {
+      pv: 'PV-00250', pedido_cliente: '999', client: 'Cliente X', quantity: 20,
+      grade, status: 'Em Produção', billing_week: null, deadline: null,
+      motor_position: 1, wait_reason: null, stages, photo: { url: null, match: 'missing', source: null },
+    };
+    const opA: TalaoOp = {
+      ...base, order_id: 'a', op: 'OP-2026-06227', ref: 'I701', color: 'CHAMPAGNE',
+      lots: [talao('t1', 1, {})],
+    };
+    const opB: TalaoOp = {
+      ...base, order_id: 'b', op: 'OP-2026-06203', pv: 'PV-00255', ref: 'SP143', color: 'OFF WHITE',
+      lots: [talao('t2', 1, { 'Palmilha · Fibra': { '34': 10, '35': 10 } })],
+    };
+    const fibra = taloesPendentesDoSetor([opA, opB], 'Palmilha · Fibra');
+    expect(fibra.map((x) => x.op.op)).toEqual(['OP-2026-06227']);
+    const cabedal = taloesPendentesDoSetor([opA, opB], 'Corte Cabedal');
+    expect(cabedal.map((x) => x.op.op)).toEqual(['OP-2026-06203']);
+    expect(filtrarPendentesBusca(fibra, 'champagne').map((x) => x.op.ref)).toEqual(['I701']);
+    expect(filtrarPendentesBusca(fibra, '250').map((x) => x.op.pv)).toEqual(['PV-00250']);
+    expect(filtrarPendentesBusca(fibra, '06227-T01')).toHaveLength(1);
+    expect(filtrarPendentesBusca(fibra, 'SP143')).toHaveLength(0);
   });
 });

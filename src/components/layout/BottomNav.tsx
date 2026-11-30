@@ -17,14 +17,13 @@ import { searchScreens } from '@/lib/screenSearch';
 import { SearchInput } from '@/components/ui/search-input';
 
 const PRIMARY_ITEMS = [
-  // Gestão = relatório semanal dos setores (aba Gerenciamento dos Talões).
-  // "A fazer" sai da barra e fica no menu Mais (e no sino da barra de cima).
-  { icon: ChartBar,     label: 'Gestão',   path: '/producao/taloes?aba=gerenciamento' },
+  // Gestão e Talões são funções separadas, cada uma com ícone na barra.
+  // Estoque sai da barra e fica no menu Mais (e no hub Materiais).
+  { icon: ChartBar,     label: 'Gestão',   path: '/producao/gestao' },
+  { icon: ListChecks,   label: 'Talões',   path: '/producao/taloes' },
   { icon: Home,         label: 'Painel',   path: '/dashboard' },
   { icon: ShoppingCart, label: 'Vendas',   path: '/sales' },
-  // Primários fixos nesta onda — path de trabalho, não o hub.
   { icon: Factory,      label: 'Produção', path: '/motor' },
-  { icon: Package,      label: 'Estoque',  path: '/estoque' },
 ];
 
 function pathOnly(path: string): string {
@@ -250,6 +249,17 @@ export function BottomNav() {
                     <ListChecks className="h-4 w-4" weight={isActive('/a-fazer') ? 'bold' : 'regular'} />
                     <span className="leading-none text-center">A fazer</span>
                   </button>
+                  {canAccessRoute('/estoque') && (
+                    <button
+                      type="button"
+                      onClick={() => { navigate('/estoque'); setMoreOpen(false); }}
+                      className={tileClass(isActive('/estoque'))}
+                    >
+                      <span className={tileBarClass(isActive('/estoque'))} aria-hidden="true" />
+                      <Package className="h-4 w-4" weight={isActive('/estoque') ? 'bold' : 'regular'} />
+                      <span className="leading-none text-center">Estoque</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}

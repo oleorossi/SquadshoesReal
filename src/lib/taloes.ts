@@ -376,3 +376,66 @@ export function simularTaloes(op: Omit<TalaoOp, 'lots'>, size = TALAO_PADRAO): T
   }));
   return { ...op, lots };
 }
+
+/** Setores que lançam par a par, por numeração (Preparação). A partir da Costura, só o total. */
+const SETORES_POR_NUMERACAO = new Set([
+  'palmilha fibra',
+  'palmilha forracao',
+  'corte cabedal',
+  'corte de tiras',
+  'acabamento palmilha',
+]);
+
+export function setorLancaPorNumeracao(stage: string): boolean {
+  return SETORES_POR_NUMERACAO.has(canonicalStage(stage));
+}
+
+/** Reparte um total do que falta, da menor numeração para a maior (lançamento por total). */
+export function distribuirLancamento(falta: Grade, total: number): Grade {
+  const out: Grade = {};
+  let rest = Math.max(0, Math.trunc(Number(total) || 0));
+  for (const k of sortSizes(Object.keys(falta))) {
+    if (rest <= 0) break;
+    const take = Math.min(falta[k] ?? 0, rest);
+    if (take > 0) {
+      out[k] = take;
+      rest -= take;
+    }
+  }
+  return out;
+}
+
+export interface TalaoPendente {
+  op: TalaoOp;
+  talao: Talao;
+  setor: string;
+  falta: number;
+}
+
+/** Talões que estão neste setor agora (etapa atual com falta). */
+export function taloesPendentesDoSetor(ops: TalaoOp[], setor: string): TalaoPendente[] {
+  const key = canonicalStage(setor);
+  const out: TalaoPendente[] = [];
+  for (const op of ops) {
+    for (const talao of op.lots) {
+      const atual = setorAtual(op, talao);
+      if (!atual || canonicalStage(atual) !== key) continue;
+      out.push({ op, talao, setor: atual, falta: faltaTotal(talao, atual) });
+    }
+  }
+  return out;
+}
+
+/** Busca simples de pendentes (pedido, OP, ref, cor, cliente, código do talão). */
+export function filtrarPendentesBusca(itens: TalaoPendente[], busca: string): TalaoPendente[] {
+  const q = busca.trim().toLowerCase();
+  if (!q) return itens;
+  const compact = q.replace(/[\s.\-_/]/g, '');
+  return itens.filter(({ op, talao }) => {
+    const hay = [op.op, op.pv, op.pedido_cliente, op.client, op.ref, op.color, codigoTalao(op.op, talao.n)]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(q) || hay.replace(/[\s.\-_/]/g, '').includes(compact);
+  });
+}

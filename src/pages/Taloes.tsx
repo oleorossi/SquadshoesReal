@@ -1,21 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { TaloesView } from '@/components/taloes/TaloesView';
 import { RemessaOsTaloes } from '@/components/taloes/RemessaOsTaloes';
 import { CasamentoMontagem } from '@/components/taloes/CasamentoMontagem';
 import { ImpressaoOsPrint } from '@/components/taloes/FichaOsTaloesPrintWork';
-import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
 import { useApontarTalao, useTaloesPainel } from '@/hooks/useTaloes';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useEnviarOsTaloes, useOsTaloesPainel, useReceberTalaoOs } from '@/hooks/useTaloesOs';
 import { useContractors } from '@/hooks/useContractors';
-import { useAccessControl } from '@/hooks/useAccessControl';
-import { completarComponentes, podeVerGerenciamentoTaloes } from '@/lib/taloesComponentes';
-import { montarRelatorioSemanal } from '@/lib/taloesRelatorio';
-import { weekStartISO } from '@/lib/purchaseProjectionWeekly';
-import { useTaloesRelatorio } from '@/hooks/useTaloesRelatorio';
+import { completarComponentes } from '@/lib/taloesComponentes';
 import {
   aplicarEnvioLocal, aplicarLancamentoLocal, aplicarRetornoLocal,
   previaCompleta, PREVIA_AVISO, PREVIA_AVISO_OS,
@@ -24,7 +19,7 @@ import { codigoTalao, type TalaoOp } from '@/lib/taloes';
 import { abrirJanelaImpressao, urlImpressao, type SelecaoImpressao } from '@/lib/taloesImpressao';
 import type { OsTaloes } from '@/lib/taloesOs';
 
-type Aba = 'chao' | 'os' | 'montagem' | 'gerenciamento';
+type Aba = 'chao' | 'os' | 'montagem';
 /**
  * Talões, OP, pedido e ficha de corte abrem a JANELA DEDICADA de impressão
  * (/producao/taloes/imprimir) — 1 talão = 1 folha A4, sem a UI do app.
@@ -50,18 +45,26 @@ export default function Taloes() {
   const [params, setParams] = useSearchParams();
   const previa = params.get('previa') === '1';
   const pvFiltro = params.get('pv');
-  const { isAdmin, roles } = useAccessControl();
-  const podeGerenciar = podeVerGerenciamentoTaloes(roles, isAdmin);
-  const abaRaw = (params.get('aba') as Aba) || 'chao';
+  const navigate = useNavigate();
+  const abaRaw = (params.get('aba') as Aba | 'gerenciamento') || 'chao';
   const focoOp = params.get('op');
   const focoTalao = params.get('talao');
   const acaoUrl = params.get('acao');
-  const aba: Aba = abaRaw === 'gerenciamento' && !podeGerenciar && !previa ? 'chao' : abaRaw;
+  const aba: Aba = abaRaw === 'gerenciamento' ? 'chao' : abaRaw;
   const setAba = (next: Aba) => {
     const n = new URLSearchParams(params);
     n.set('aba', next);
     setParams(n, { replace: true });
   };
+
+  // A Gestão virou rota própria (/producao/gestao). Links antigos da aba seguem funcionando.
+  useEffect(() => {
+    if (abaRaw !== 'gerenciamento') return;
+    const n = new URLSearchParams(params);
+    n.delete('aba');
+    const qs = n.toString();
+    navigate(`/producao/gestao${qs ? `?${qs}` : ''}`, { replace: true });
+  }, [abaRaw, navigate, params]);
 
   const { data, isLoading, error, dataUpdatedAt } = useTaloesPainel(!previa);
   const { data: osRemoto = [] } = useOsTaloesPainel(!previa);
@@ -90,17 +93,6 @@ export default function Taloes() {
   const prestadores = previa
     ? PRESTADORES_PREVIA
     : contractors.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name || c.trade_name || 'Prestador' }));
-
-  const [weekStart, setWeekStart] = useState(() => weekStartISO(new Date()));
-  const [setorRel, setSetorRel] = useState('__todos__');
-  const filtroSetor = setorRel === '__todos__' ? null : setorRel;
-  const relatorioPrevia = useMemo(() => {
-    if (!previa) return null;
-    const capacidades = opsTodas.flatMap((o) => o.stages.map((s) => ({ setor: s.name, meta_dia: 600 })));
-    return montarRelatorioSemanal({ weekStart, ops: opsTodas, pointings: [], capacidades, setorFiltro: filtroSetor });
-  }, [previa, opsTodas, weekStart, filtroSetor]);
-  const remoto = useTaloesRelatorio(weekStart, opsTodas, filtroSetor, !previa && (podeGerenciar || aba === 'gerenciamento'));
-  const relatorio = relatorioPrevia ?? remoto.data ?? null;
 
   /** Abre a janela de impressão (só lê; nada é gravado ao imprimir). */
   const setImp = (imp: Impressao) => {
@@ -136,7 +128,6 @@ export default function Taloes() {
     { id: 'chao', label: 'Chão de fábrica' },
     { id: 'os', label: 'Remessa · OS' },
     { id: 'montagem', label: 'Montagem' },
-    ...(podeGerenciar || previa ? [{ id: 'gerenciamento' as const, label: 'Gerenciamento' }] : []),
   ];
 
   return (
@@ -144,7 +135,7 @@ export default function Taloes() {
       <EditorialPageHeader
         sectionLabel="Produção · Chão de fábrica"
         title="Talões"
-        description="Lançamento, remessa ao prestador (uma OS com os talões escolhidos), casamento na Montagem e relatório semanal para o dono e o encarregado — o mesmo fluxo no celular, iPad e computador."
+        description="Parte física e fixa: imprimir talões, bipar o QR e acompanhar a remessa. Os lançamentos no sistema ficam em Gestão."
       />
       <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Visões de talões">
         {abas.map(({ id, label }) => (
@@ -241,18 +232,6 @@ export default function Taloes() {
       )}
       {aba === 'montagem' && (
         <CasamentoMontagem ops={ops} osList={osList} aviso={previa ? PREVIA_AVISO : null} />
-      )}
-      {aba === 'gerenciamento' && (podeGerenciar || previa) && (
-        <GerenciamentoTaloes
-          ops={opsTodas}
-          rel={relatorio}
-          loading={remoto.isLoading}
-          erro={remoto.error ? (remoto.error as Error).message : null}
-          weekStart={weekStart}
-          onWeekStart={setWeekStart}
-          setor={setorRel}
-          onSetor={setSetorRel}
-        />
       )}
     </div>
   );
