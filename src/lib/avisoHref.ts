@@ -276,7 +276,7 @@ export function matchAtelierJobForAviso<TLot extends AvisoLotBase>(
 
   const rows: AvisoJobCandidate<JobOf<TLot>, TLot>[] = [];
   for (const lot of lots) {
-    for (const job of lot.jobs ?? []) {
+    for (const job of (lot.jobs ?? []) as ReadonlyArray<JobOf<TLot>>) {
       rows.push({ lot, job });
     }
   }
