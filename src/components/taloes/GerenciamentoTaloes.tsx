@@ -17,9 +17,11 @@ interface Props {
   onWeekStart: (week: string) => void;
   setor: string;
   onSetor: (setor: string) => void;
+  /** Atalho: escolhe o setor no módulo de lançamento (mesma página). */
+  onLancarSetor?: (setor: string) => void;
 }
 
-export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeekStart, setor, onSetor }: Props) {
+export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeekStart, setor, onSetor, onLancarSetor }: Props) {
   const [imp, setImp] = useState(false);
   const setoresFiltro = useMemo(() => roteiroDasOps(ops), [ops]);
   const setoresPorFase = useMemo(() => {
@@ -118,6 +120,7 @@ export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeek
                     <th className="px-1 py-2 text-right">Abertos</th>
                     <th className="px-1 py-2 text-right">Concluídos</th>
                     <th className="px-1 py-2 text-right">Falta</th>
+                    {onLancarSetor && <th className="px-1 py-2 text-right print:hidden">Lançar</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -137,6 +140,13 @@ export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeek
                       <td className="px-1 py-2 text-right font-mono">{s.taloes_abertos}</td>
                       <td className="px-1 py-2 text-right font-mono">{s.taloes_concluidos}</td>
                       <td className="px-1 py-2 text-right font-mono">{s.pares_falta}</td>
+                      {onLancarSetor && (
+                        <td className="px-1 py-2 text-right print:hidden">
+                          <Button variant="outline" size="sm" className="h-9" onClick={() => onLancarSetor(s.setor)}>
+                            Lançar
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                     )),
                   ])}
@@ -166,6 +176,11 @@ export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeek
                     <div>Abertos {s.taloes_abertos} · concl. {s.taloes_concluidos}</div>
                     <div>Falta {s.pares_falta} p</div>
                   </div>
+                  {onLancarSetor && (
+                    <Button variant="outline" className="mt-2 h-11 w-full print:hidden" onClick={() => onLancarSetor(s.setor)}>
+                      Lançar neste setor
+                    </Button>
+                  )}
                 </article>
               ))}
                 </div>
@@ -189,6 +204,7 @@ export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeek
                       <th className="py-2 text-right">Falta</th>
                       <th className="py-2 text-right">Prazo</th>
                       <th className="py-2 text-right">Atraso</th>
+                      {onLancarSetor && <th className="py-2 text-right print:hidden">Lançar</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -202,6 +218,11 @@ export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeek
                         <td className="py-2 text-right font-mono font-bold">{r.pares_falta}</td>
                         <td className="py-2 text-right font-mono">{r.prazo ?? '—'}</td>
                         <td className={`py-2 text-right font-mono ${r.atraso_dias ? 'text-destructive font-bold' : ''}`}>{r.atraso_dias ? `${r.atraso_dias} d` : '—'}</td>
+                      {onLancarSetor && (
+                        <td className="py-2 text-right print:hidden">
+                          <Button variant="ghost" size="sm" className="h-9" onClick={() => onLancarSetor(r.setor)}>Lançar</Button>
+                        </td>
+                      )}
                       </tr>
                     ))}
                   </tbody>
@@ -217,6 +238,11 @@ export function GerenciamentoTaloes({ ops, rel, loading, erro, weekStart, onWeek
                   <div className={`text-sm ${r.atraso_dias ? 'text-destructive' : 'text-muted-foreground'}`}>
                     Prazo {r.prazo ?? '—'}{r.atraso_dias ? ` · atrasado ${r.atraso_dias} d` : ''}
                   </div>
+                  {onLancarSetor && (
+                    <Button variant="outline" className="mt-2 h-11 w-full" onClick={() => onLancarSetor(r.setor)}>
+                      Lançar neste setor
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>

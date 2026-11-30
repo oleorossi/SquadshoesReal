@@ -920,9 +920,14 @@ const router = createBrowserRouter([
         lazy: () => import("./pages/AFazer").then(m => ({ Component: m.default })),
       },
       {
-        // Talões (modelo B): gestão de todos os setores + lançamento por talão
+        // Talões: parte física (imprimir, bipar QR, remessa).
         path: "producao/taloes",
         lazy: () => import("./pages/Taloes").then(m => ({ Component: m.default })),
+      },
+      {
+        // Gestão: lançamentos no sistema + relatório semanal (rota própria).
+        path: "producao/gestao",
+        lazy: () => import("./pages/GestaoTaloes").then(m => ({ Component: m.default })),
       },
       // ── Produção remodelada (2026-07-12): rotas diretas ────────────────────
       {

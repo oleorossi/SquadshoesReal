@@ -66,8 +66,11 @@ describe('impressão, abas reais e gerenciamento', () => {
     expect(PAGE).toContain('completarComponentes');
     expect(PAGE).not.toContain('depois da aprovação');
     expect(PAGE).not.toContain('só para as OPs novas');
-    expect(PAGE).toContain("id: 'gerenciamento'");
-    expect(PAGE).toContain('podeVerGerenciamentoTaloes');
+    expect(PAGE).toContain('/producao/gestao');
+    expect(PAGE).toContain("abaRaw !== 'gerenciamento'");
+    expect(read('src/pages/GestaoTaloes.tsx')).toContain('podeVerGerenciamentoTaloes');
+    expect(read('src/pages/GestaoTaloes.tsx')).toContain('GestaoLancamento');
+    expect(read('src/App.tsx')).toContain('path: "producao/gestao"');
   });
 
   it('Pedidos aponta Fichas dos talões para a ficha nova e renomeia o legado', () => {

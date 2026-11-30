@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Printer, Scissors, X } from '@phosphor-icons/react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SearchInput } from '@/components/ui/search-input';
-import { LancamentoTalao } from '@/components/taloes/LancamentoTalao';
+import { LancamentoTalaoOverlay } from '@/components/taloes/LancamentoTalaoOverlay';
 import {
   BotaoFiltrosTaloes, FiltrosAtivosChips, FiltrosTaloesShell,
 } from '@/components/taloes/FiltrosTaloesPanel';
@@ -51,6 +52,8 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
   const [sheetFiltros, setSheetFiltros] = useState(false);
   const [painelFiltros, setPainelFiltros] = useState(false);
   const { busca, filtros, setBusca, setFiltros, setEstado, limpar } = useFiltrosTaloesUrl();
+  /** Checkboxes só aparecem neste modo, para o toque no talão abrir o lançamento. */
+  const [modoImpressao, setModoImpressao] = useState(false);
 
   // Código de talão (06203-T01 / QR) não filtra — abre o talão no Enter/Abrir.
   const ehBipe = ehCodigoTalao(busca);
@@ -216,6 +219,14 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
               <Scissors className="mr-1 h-4 w-4" aria-hidden /> Ficha de corte da semana
             </Button>
           )}
+          <Button
+            variant={modoImpressao ? 'default' : 'outline'}
+            className="h-11 lg:h-9"
+            aria-pressed={modoImpressao}
+            onClick={() => setModoImpressao((v) => !v)}
+          >
+            {modoImpressao ? 'Saindo da seleção' : 'Selecionar para imprimir'}
+          </Button>
           {atualizado && <span className="self-center font-mono text-[11px] text-muted-foreground">{atualizado}</span>}
         </div>
       </div>
@@ -306,24 +317,27 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
         </div>
       )}
 
+      <div className="rounded-md border border-border bg-card p-3 text-sm text-muted-foreground">
+        Toque no talão ou em <b>Lançar</b> para apontar o que falta. A seleção para impressão fica no checkbox (modo “Selecionar para imprimir”).
+        Para lançar como operador no sistema, abra{' '}
+        <Link to="/producao/gestao" className="font-medium text-foreground underline">Gestão</Link> na barra de baixo.
+      </div>
+
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(420px,40%)]">
-        {/* Painel de lançamento: no celular sobe para o topo quando há talão aberto */}
-        <div className={`${selTalao ? 'order-first' : 'hidden'} lg:order-last lg:block`}>
+        <div className={`${selOp && selTalao ? '' : 'hidden lg:block'} lg:order-last`}>
           <div className="lg:sticky lg:top-3">
             {selOp && selTalao ? (
-              <>
-                <button type="button" onClick={() => setSel(null)} className="mb-2 text-sm text-muted-foreground underline lg:hidden">← Voltar à lista</button>
-                <LancamentoTalao
-                  op={selOp}
-                  talao={selTalao}
-                  stage={stage}
-                  onStageChange={setStage}
-                  busy={busy}
-                  bloqueio={bloqueio}
-                  onImprimir={onImprimirTalao ? () => onImprimirTalao(selOp, selTalao.n) : undefined}
-                  onLancar={(sizes) => onLancar(selOp, selTalao, stage, sizes)}
-                />
-              </>
+              <LancamentoTalaoOverlay
+                op={selOp}
+                talao={selTalao}
+                stage={stage}
+                onStageChange={setStage}
+                busy={busy}
+                bloqueio={bloqueio}
+                onClose={() => setSel(null)}
+                onImprimir={onImprimirTalao ? () => onImprimirTalao(selOp, selTalao.n) : undefined}
+                onLancar={(sizes) => onLancar(selOp, selTalao, stage, sizes)}
+              />
             ) : (
               <div className="hidden rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground lg:block">
                 Toque num talão (ou bipe o QR) para lançar. O contador mostra o que falta por número, no talão e na OP.
@@ -332,7 +346,7 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
           </div>
         </div>
 
-        <div className={`flex flex-col gap-3 ${selTalao ? 'hidden lg:flex' : ''}`}>
+        <div className="flex flex-col gap-3">
           <section aria-label="Setores" className="rounded-lg border border-border bg-card p-3">
             <div className="mb-2 flex items-baseline justify-between">
               <h2 className="text-sm font-semibold uppercase tracking-wide">Todos os setores</h2>
@@ -372,18 +386,26 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
               <article key={op.order_id} className="rounded-lg border border-border bg-card p-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="flex min-w-0 items-start gap-2">
+                    {modoImpressao && (
+                    <div
+                      className="relative z-10 mt-1 shrink-0 p-1"
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
                     <Checkbox
-                      className="mt-1 h-6 w-6"
+                      className="h-6 w-6"
                       checked={estado(lotesVisiveis(op).map((l) => codigoTalao(op.op, l.n)))}
                       onCheckedChange={(v) => alternar(lotesVisiveis(op).map((l) => codigoTalao(op.op, l.n)), v === true)}
                       aria-label={`Marcar todos os talões da ${op.op} para imprimir`}
                       data-marcar-op={op.op}
                     />
+                    </div>
+                    )}
                   <div className="min-w-0">
                     <DestaqueCodigos size="sm" items={itensDestaque(op)} />
                     <div className="mt-1 text-sm text-muted-foreground">
                       {op.client ? `${op.client} · ` : ''}{op.quantity} p
-                      {onImprimirSelecao && (
+                      {modoImpressao && onImprimirSelecao && (
                         <button
                           type="button"
                           className="ml-2 underline"
@@ -399,17 +421,21 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
                   </div>
                   </div>
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
-                    {lotesVisiveis(op).map((l) => {
+                <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {lotesVisiveis(op)
+                    .map((l) => {
                       const s = setorAtual(op, l);
                       const f = s ? faltaTotal(l, s) : 0;
                       const cod = codigoTalao(op.op, l.n);
+                      const ativo = sel?.lotId === l.id;
+                      const parcial = !!s && f < l.quantity;
                       const paresTam = filtros.tamanhos.length ? paresDoFiltroTamanho(l, filtros.tamanhos) : null;
                       return (
-                        <div key={l.id} className="relative">
+                        <div key={l.id} className="relative flex items-stretch gap-1">
                         <button type="button" onClick={() => abrir(op, l)}
-                          className="min-h-16 w-full rounded-md border border-border bg-background p-2 pr-8 text-left hover:border-primary">
-                          <div className="font-mono text-sm font-semibold">{cod}</div>
+                          data-codigo={cod}
+                          className={`min-h-14 min-w-0 flex-1 rounded-md border px-2 py-1.5 text-left ${modoImpressao && marcados.has(cod) ? 'border-primary bg-primary/10' : ativo ? 'border-primary ring-2 ring-primary/40' : 'border-border'} ${parcial && !(modoImpressao && marcados.has(cod)) ? 'bg-emerald-500/10' : !(modoImpressao && marcados.has(cod)) ? 'bg-background' : ''}`}>
+                          <div className="inline-block rounded border-2 border-foreground bg-destructive px-1.5 py-0.5 font-mono text-sm font-extrabold leading-none text-destructive-foreground">{codigoTalao(op.op, l.n)}</div>
                           <div className="text-[11px] text-muted-foreground">{s ?? 'concluído'}</div>
                           <div className="text-[11px]">
                             {paresTam != null
@@ -417,13 +443,30 @@ export function TaloesView({ ops: opsTodas, onLancar, onImprimirTalao, onImprimi
                               : (s ? `falta ${f}/${l.quantity}` : `${l.quantity} p`)}
                           </div>
                         </button>
+                        {modoImpressao ? (
+                        <label
+                          className="flex min-h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-background"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                         <Checkbox
-                          className="absolute right-2 top-2 h-6 w-6 bg-background"
+                          className="h-6 w-6 bg-background"
                           checked={marcados.has(cod)}
                           onCheckedChange={(v) => alternar([cod], v === true)}
                           aria-label={`Marcar talão ${cod} para imprimir`}
                           data-marcar-talao={cod}
                         />
+                        </label>
+                        ) : (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="h-auto min-h-14 px-2 text-xs"
+                          data-lancar-talao={cod}
+                          onClick={() => abrir(op, l)}
+                        >
+                          Lançar
+                        </Button>
+                        )}
                         </div>
                       );
                     })}

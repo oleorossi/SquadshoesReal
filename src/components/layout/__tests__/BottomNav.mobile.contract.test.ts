@@ -9,21 +9,29 @@ const src = readFileSync(
 );
 
 describe('BottomNav no celular', () => {
-  it('a barra primária tem Gestão no lugar de A fazer', () => {
+  it('a barra primária tem Gestão e Talões; Estoque vai para o Mais', () => {
     const primary = src.slice(src.indexOf('const PRIMARY_ITEMS'), src.indexOf('function pathOnly'));
     expect(primary).toContain("label: 'Gestão'");
-    expect(primary).toContain("/producao/taloes?aba=gerenciamento");
+    expect(primary).toContain("/producao/gestao");
+    expect(primary).toContain("label: 'Talões'");
+    expect(primary).toContain("/producao/taloes");
+    expect(primary).not.toContain('?aba=gerenciamento');
     expect(primary).not.toContain("label: 'A fazer'");
+    expect(primary).not.toContain("label: 'Estoque'");
     expect(primary).toContain("label: 'Painel'");
     expect(primary).toContain("label: 'Vendas'");
     expect(primary).toContain("label: 'Produção'");
-    expect(primary).toContain("label: 'Estoque'");
   });
 
   it('A fazer permanece no menu Mais', () => {
     expect(src).toContain("navigate('/a-fazer')");
     expect(src).toContain('A fazer');
     expect(src).toContain("canAccessRoute('/a-fazer')");
+  });
+
+  it('Estoque aparece no menu Mais depois de sair da barra', () => {
+    expect(src).toContain("navigate('/estoque')");
+    expect(src).toContain("canAccessRoute('/estoque')");
   });
 
   it('o fechar do menu Mais tem alvo de toque de 44px', () => {

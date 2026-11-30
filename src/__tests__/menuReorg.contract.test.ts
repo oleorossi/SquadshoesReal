@@ -21,6 +21,7 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
       '/motor',
       '/producao/kanban',
       '/producao/taloes',
+      '/producao/gestao',
       '/producao/apontamento',
       '/terceirizados',
       '/producao/corte-lookahead',
