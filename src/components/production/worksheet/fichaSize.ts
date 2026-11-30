@@ -159,9 +159,11 @@ function pairsToClose(total: number): { add: number; corrugado: number } | null 
 }
 
 /**
- * NULL quando a grade fecha em fichas inteiras de 12, 15 ou 18.
- * Grade vazia com quantidade zero não é pedido ainda. Qualquer `exact: false`
- * de resolveFicha é inválido.
+ * NULL quando a grade pode ser salva. A quantidade deve fechar em fichas
+ * inteiras de 12, 15 ou 18 (total múltiplo, ou curva-base × N). Cada
+ * numeração NÃO precisa dividir o nº de fichas — isso só habilita a curva
+ * "Por Ficha" em resolveFicha (exact:true). Grade vazia com quantidade zero
+ * ainda não é pedido.
  */
 export function fichaGradeBlockMessage(input: {
   totalPairs: number;
@@ -174,6 +176,14 @@ export function fichaGradeBlockMessage(input: {
   if (total <= 0 && sum <= 0) return null;
   const resolved = resolveFicha(total, grid);
   if (resolved.exact) return null;
+  // a) curva-base 12/15/18 e quantidade múltipla (mesmo se a tela ainda mostra exact:false).
+  if (CORRUGADOS.some((c) => c === sum) && total % sum === 0) {
+    return null;
+  }
+  // b) Total múltiplo de 12/15/18 com a grade somando o total (numeração irregular ok).
+  if (sum === total && CORRUGADOS.some((c) => total % c === 0 && total / c >= 1)) {
+    return null;
+  }
 
   const who = input.label ? ` de ${input.label}` : '';
   const curve = sum > 0 ? ` Grade ${gradeText(grid)}.` : ' Sem grade por numeração.';

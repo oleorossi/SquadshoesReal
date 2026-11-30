@@ -178,14 +178,19 @@ describe('resolveFicha', () => {
       totalPairs: 13,
       grade: { '34': 2, '35': 3, '36': 4, '37': 4 },
     })).toMatch(/Faltam 2 pares para fechar em 15/);
+    // Total 120 é múltiplo de 12: numeração irregular também é válida para salvar.
     expect(fichaGradeBlockMessage({
       totalPairs: 120,
       grade: { '35': 11, '36': 29, '37': 40, '38': 20, '39': 20 },
       label: 'OFF WHITE',
-    })).toMatch(/35 \(11\)/);
+    })).toBeNull();
     expect(fichaGradeBlockMessage({
       totalPairs: 120,
       grade: { '35': 10, '36': 30, '37': 40, '38': 20, '39': 20 },
+    })).toBeNull();
+    expect(fichaGradeBlockMessage({
+      totalPairs: 240,
+      grade: { '34': 24, '35': 24, '36': 48, '37': 48, '38': 36, '39': 36, '40': 24 },
     })).toBeNull();
     expect(fichaGradeBlockMessage({ totalPairs: 0, grade: {} })).toBeNull();
   });
