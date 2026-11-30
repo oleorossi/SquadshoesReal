@@ -474,6 +474,10 @@ const EXEMPT_FROM_MENU = [
     reason: 'Modo dedicado alcançado pelo botão do Kanban — herda navegação e permissão de /producao/kanban',
   },
   {
+    re: /^\/producao\/gestao\/historico$/,
+    reason: 'Histórico de lançamentos + Operadores de corte — só administrador, alcançado pelo botão da Gestão (/producao/gestao); o banco também exige admin',
+  },
+  {
     re: /^\/producao\/taloes\/imprimir$/,
     reason: 'Janela só de impressão dos talões, aberta pelo botão Imprimir de /producao/taloes — herda permissão de /producao/taloes',
   },

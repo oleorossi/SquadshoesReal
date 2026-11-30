@@ -143,6 +143,8 @@ export function planejarLote(args: {
 
 /** O que foi gravado num lançamento (para Desfazer). */
 export interface RegistroLancamento {
+  /** Lote gravado no banco (Desfazer do operador exige o lote do próprio último lançamento). */
+  batchId?: string;
   quando: string;
   refLabel: string;
   itens: { lotId: string; codigo: string; setor: string; sizes: Grade }[];
