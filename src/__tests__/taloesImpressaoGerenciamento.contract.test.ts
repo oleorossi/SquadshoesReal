@@ -16,8 +16,32 @@ describe('impressão, abas reais e gerenciamento', () => {
     expect(VIEW).toContain('Este pedido');
     expect(VIEW).toContain('onImprimirTalao');
     expect(PAGE).toContain("tipo: 'talao'");
-    expect(PAGE).toContain('somenteTalao');
     expect(PAGE).toContain("tipo: 'pedido'");
+    expect(PAGE).toContain("tipo: 'selecao'");
+  });
+
+  it('imprime numa janela dedicada, fora do layout do app (sem barra inferior/sidebar na folha)', () => {
+    const APP = read('src/App.tsx');
+    const IMP = read('src/pages/ImprimirTaloesPrintWork.tsx');
+    const LIB = read('src/lib/taloesImpressao.ts');
+    expect(PAGE).toContain('abrirJanelaImpressao(urlImpressao(');
+    expect(PAGE).not.toContain('<FichasTalaoPrint');
+    expect(APP).toContain('path: "/producao/taloes/imprimir"');
+    const rota = APP.indexOf('path: "/producao/taloes/imprimir"');
+    const layout = APP.indexOf('<AppLayout>');
+    expect(rota).toBeGreaterThan(-1);
+    expect(rota).toBeLessThan(layout);
+    expect(LIB).toContain('size: A4 portrait');
+    expect(LIB).toContain('.folha-talao + .folha-talao');
+    expect(IMP).toContain('Baixar PDF');
+    expect(IMP).toContain('FolhaTalaoA4');
+  });
+
+  it('lista tem busca parcial por pedido e checkboxes para imprimir só os marcados', () => {
+    expect(VIEW).toContain('filtrarOpsPorBusca');
+    expect(VIEW).toContain('data-marcar-talao');
+    expect(VIEW).toContain('data-marcar-op');
+    expect(VIEW).toContain('Selecionados');
   });
 
   it('Ficha do card imprime só o talão aberto', () => {

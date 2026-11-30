@@ -8,7 +8,9 @@ describe('FichasTalaoPrint — opção B com foto', () => {
   it('imprime a foto da sandália, o ped. cliente e o QR do ticket', () => {
     const op = opsPrevia().find((o) => o.op === 'OP-2026-06203')!;
     const { container } = render(<FichasTalaoPrint op={op} somenteTalao={1} />);
-    expect(screen.getByText('06203-T01')).toBeTruthy();
+    expect(screen.getAllByText('06203-T01').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('.folha-talao').length).toBe(1);
+    expect(container.querySelectorAll('[data-ticket]').length).toBe(op.stages.length);
     expect(container.querySelector('[data-destaque="Ped. cliente"]')?.textContent).toContain('306187');
     expect(container.querySelector('[data-destaque="Nosso pedido"]')?.textContent).toContain('PV-00255');
     expect(container.querySelector('[data-destaque="OP"]')?.textContent).toContain('OP-2026-06203');
