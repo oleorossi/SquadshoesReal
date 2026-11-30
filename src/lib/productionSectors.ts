@@ -116,7 +116,6 @@ const LEGACY_ALIASES: Record<string, MicroSectorId | MacroSectorId> = {
   'corte de tiras': 'corte',
   'corte tiras': 'corte',
   'preparação': 'corte',
-  'preparacao': 'corte',
 };
 
 /** Normaliza qualquer string usada em telas/dados para um id canônico. */
