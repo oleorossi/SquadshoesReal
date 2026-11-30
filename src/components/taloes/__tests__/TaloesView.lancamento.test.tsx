@@ -9,32 +9,21 @@ function wrap(ui: React.ReactElement) {
   return render(<MemoryRouter>{ui}</MemoryRouter>);
 }
 
-describe('TaloesView — toque no talão vs checkbox', () => {
-  it('tocar no talão ou em Lançar abre o lançamento, sem marcar para impressão', () => {
-    const ops = opsPrevia();
-    const op = ops[0];
-    const talao = op.lots[0];
-    const cod = codigoTalao(op.op, talao.n);
-    wrap(<TaloesView ops={ops} onLancar={vi.fn()} onImprimirSelecao={vi.fn()} />);
-
-    expect(screen.queryByRole('checkbox', { name: new RegExp(`Marcar talão ${cod}`) })).toBeNull();
-    fireEvent.click(screen.getByTestId ? screen.getAllByRole('button', { name: 'Lançar' })[0] : screen.getAllByRole('button', { name: 'Lançar' })[0]);
-    expect(screen.getByRole('dialog', { name: 'Lançamento do talão' })).toBeTruthy();
-    expect(screen.getByLabelText('Fechar lançamento')).toBeTruthy();
-    expect(screen.queryByText(/talões marcados/i)).toBeNull();
+describe('TaloesView — parte física (sem lançamento)', () => {
+  it('não tem botão Lançar nem painel de lançamento; aponta para a Gestão', () => {
+    wrap(<TaloesView ops={opsPrevia()} onImprimirSelecao={vi.fn()} />);
+    expect(screen.queryAllByRole('button', { name: 'Lançar' })).toHaveLength(0);
+    expect(screen.queryByRole('dialog', { name: 'Lançamento do talão' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Gestão' }).getAttribute('href')).toBe('/producao/gestao');
   });
 
-  it('o checkbox só aparece no modo Selecionar para imprimir e não abre o lançamento', () => {
+  it('tocar no talão marca para imprimir', () => {
     const ops = opsPrevia();
-    const op = ops[0];
-    const talao = op.lots[0];
-    const cod = codigoTalao(op.op, talao.n);
-    wrap(<TaloesView ops={ops} onLancar={vi.fn()} onImprimirSelecao={vi.fn()} />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar para imprimir' }));
+    const cod = codigoTalao(ops[0].op, ops[0].lots[0].n);
+    wrap(<TaloesView ops={ops} onImprimirSelecao={vi.fn()} />);
+    fireEvent.click(document.querySelector(`[data-codigo="${cod}"]`) as HTMLElement);
+    expect(screen.getByText(/1 talões marcados/i)).toBeTruthy();
     const box = screen.getByRole('checkbox', { name: `Marcar talão ${cod} para imprimir` });
-    fireEvent.click(box);
-    expect(screen.getByText(/1 talões marcados|1 talão marcado/i)).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Lançamento do talão' })).toBeNull();
+    expect(box.getAttribute('data-state')).toBe('checked');
   });
 });

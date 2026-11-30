@@ -1,33 +1,41 @@
 import { MemoryRouter } from 'react-router-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { GestaoLancamento } from '@/components/taloes/GestaoLancamento';
 import { opsPrevia } from '@/lib/taloesPrevia';
-import { faltaTotal, setorAtual } from '@/lib/taloes';
 
 function wrap(ui: React.ReactElement) {
   return render(<MemoryRouter>{ui}</MemoryRouter>);
 }
 
-describe('GestaoLancamento', () => {
-  it('escolhe o setor, lista os pendentes e abre o lançamento por numeração', () => {
-    const ops = opsPrevia();
+describe('GestaoLancamento (setor → ref/cor → número → quantidade)', () => {
+  it('mostra todos os setores e lança 60 pares no nº 34 do INL01 ROSADO na Fibra', async () => {
     const onLancar = vi.fn();
-    wrap(<GestaoLancamento ops={ops} onLancar={onLancar} />);
+    wrap(<GestaoLancamento ops={opsPrevia()} onLancar={onLancar} />);
 
-    expect(screen.getByRole('heading', { name: 'Lançar como operador' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Palmilha · Fibra/i }));
+    expect(screen.getByRole('radio', { name: /Palmilha · Forração/ })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /Acabamento Palmilha/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /Palmilha · Fibra/ }));
 
-    const fibra = ops.flatMap((op) => op.lots.map((l) => ({ op, l }))).filter(({ op, l }) => setorAtual(op, l) === 'Palmilha · Fibra');
-    expect(fibra.length).toBeGreaterThan(0);
-    const { op, l } = fibra[0];
-    const falta = faltaTotal(l, 'Palmilha · Fibra');
-    expect(screen.getAllByText(new RegExp(`${op.op.replace(/^OP-\d{4}-/, '')}-T${String(l.n).padStart(2, '0')}`)).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /INL01 · ROSADO/ }));
+    const card = document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement;
+    const input = within(card).getByLabelText('Quantidade no 34');
+    fireEvent.change(input, { target: { value: '60' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'Lançar 60 pares' }));
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Lançar' })[0]);
-    expect(screen.getByRole('dialog', { name: 'Lançamento do talão' })).toBeTruthy();
-    expect(screen.getByLabelText('Fechar lançamento')).toBeTruthy();
-    expect(screen.getAllByText(/feito/i).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: new RegExp(`Lançar tudo que falta \\(${falta}\\)`) })).toBeTruthy();
+    expect(onLancar).toHaveBeenCalledTimes(1);
+    const [setor, linha, partes] = onLancar.mock.calls[0];
+    expect(setor).toBe('Palmilha · Fibra');
+    expect(linha.key).toBe('INL01|ROSADO');
+    expect(partes.reduce((s: number, p: { sizes: Record<string, number> }) => s + (p.sizes['34'] ?? 0), 0)).toBe(60);
+  });
+
+  it('não deixa passar do que falta no número', () => {
+    wrap(<GestaoLancamento ops={opsPrevia()} onLancar={vi.fn()} setorInicial="Palmilha · Fibra" />);
+    fireEvent.click(screen.getByRole('button', { name: /INL01 · ROSADO/ }));
+    const card = document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement;
+    const input = within(card).getByLabelText('Quantidade no 34') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '999' } });
+    expect(input.value).toBe('75');
   });
 });

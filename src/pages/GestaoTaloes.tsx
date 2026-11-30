@@ -17,7 +17,7 @@ import type { TalaoOp } from '@/lib/taloes';
 import type { OsTaloes } from '@/lib/taloesOs';
 
 /**
- * Gestão: lançamentos no sistema (como operador) + relatório semanal.
+ * Gestão: lançar produção por setor → ref/cor → número (relatório semanal recolhido).
  * Rota própria (/producao/gestao), separada da parte física dos talões.
  */
 export default function GestaoTaloes() {
@@ -43,6 +43,8 @@ export default function GestaoTaloes() {
   const [weekStart, setWeekStart] = useState(() => weekStartISO(new Date()));
   const [setorRel, setSetorRel] = useState('__todos__');
   const [setorLancar, setSetorLancar] = useState(setorUrl);
+  const [lancando, setLancando] = useState(false);
+  const [relAberto, setRelAberto] = useState(params.get('rel') === '1');
   const filtroSetor = setorRel === '__todos__' ? null : setorRel;
 
   useEffect(() => {
@@ -62,7 +64,7 @@ export default function GestaoTaloes() {
     const capacidades = opsTodas.flatMap((o) => o.stages.map((s) => ({ setor: s.name, meta_dia: 600 })));
     return montarRelatorioSemanal({ weekStart, ops: opsTodas, pointings: [], capacidades, setorFiltro: filtroSetor });
   }, [previa, opsTodas, weekStart, filtroSetor]);
-  const remoto = useTaloesRelatorio(weekStart, opsTodas, filtroSetor, !previa && (podeGerenciar || previa));
+  const remoto = useTaloesRelatorio(weekStart, opsTodas, filtroSetor, !previa && podeGerenciar && relAberto);
   const relatorio = relatorioPrevia ?? remoto.data ?? null;
 
   if (!podeGerenciar && !previa) {
@@ -82,7 +84,7 @@ export default function GestaoTaloes() {
       <EditorialPageHeader
         sectionLabel="Produção · Gestão"
         title="Gestão"
-        description="Lançamentos no próprio sistema, número a número, e o relatório semanal para o dono e o encarregado. A parte física (imprimir, bipar o QR, tickets) fica em Talões."
+        description="Lance a produção de cada setor por ref, cor e número. A tela mostra só o que falta."
       />
       {error && !previa && (
         <div role="alert" className="mb-3 rounded-md bg-red-500/10 p-3 text-sm text-red-600">
@@ -91,33 +93,48 @@ export default function GestaoTaloes() {
       )}
       {isLoading && !previa && <div className="mb-3 text-sm text-muted-foreground">Carregando…</div>}
 
-      <div id="lancar-como-operador" className="mb-8">
+      <div id="lancar-producao" className="mb-6 scroll-mt-3">
         <GestaoLancamento
           ops={opsTodas}
           setorInicial={setorLancar}
           onSetor={setSetorLancarUrl}
-          busy={!previa && apontar.isPending}
+          busy={!previa && (apontar.isPending || lancando)}
           aviso={previa ? PREVIA_AVISO : null}
-          onLancar={async (op, talao, stage, sizes) => {
+          onLancar={async (setor, linha, partes) => {
+            const total = partes.reduce((s, p) => s + Object.values(p.sizes).reduce((a, b) => a + b, 0), 0);
             if (previa) {
-              setSimOps((curr) => aplicarLancamentoLocal(curr, talao.id, stage, sizes));
-              toast.success('Lançado na prévia (nada gravado)');
+              setSimOps((curr) => partes.reduce((acc, p) => aplicarLancamentoLocal(acc, p.talao.id, setor, p.sizes), curr));
+              toast.success(`Lançado na prévia: ${total} pares de ${linha.ref} · ${linha.color} (nada gravado)`);
               return;
             }
-            const r = await apontar.mutateAsync({ lotId: talao.id, stageName: stage, sizes });
-            if (r?.needs_confirmation) {
-              const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
-              if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) return;
-              await apontar.mutateAsync({
-                lotId: talao.id, stageName: stage, sizes,
-                confirmedWarnings: (r.warnings ?? []).map((w) => w.code),
-              });
+            setLancando(true);
+            let feitos = 0;
+            try {
+              for (const p of partes) {
+                const r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: setor, sizes: p.sizes });
+                if (r?.needs_confirmation) {
+                  const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
+                  if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) break;
+                  await apontar.mutateAsync({
+                    lotId: p.talao.id, stageName: setor, sizes: p.sizes,
+                    confirmedWarnings: (r.warnings ?? []).map((w) => w.code),
+                  });
+                }
+                feitos += Object.values(p.sizes).reduce((a, b) => a + b, 0);
+              }
+            } finally {
+              setLancando(false);
             }
-            toast.success('Lançado');
+            if (feitos > 0) toast.success(`Lançado: ${feitos} pares de ${linha.ref} · ${linha.color} em ${setor}`);
+            if (feitos < total) throw new Error(`Lançados ${feitos} de ${total} pares. Confira o saldo antes de lançar de novo.`);
           }}
         />
       </div>
 
+      <details className="rounded-lg border border-border bg-card p-3" open={relAberto} onToggle={(e) => setRelAberto((e.target as HTMLDetailsElement).open)}>
+        <summary className="min-h-11 cursor-pointer select-none py-2 text-base font-semibold">Relatório semanal (por setor e por OP)</summary>
+        {relAberto && (
+          <div className="mt-3">
       <GerenciamentoTaloes
         ops={opsTodas}
         rel={relatorio}
@@ -127,8 +144,14 @@ export default function GestaoTaloes() {
         onWeekStart={setWeekStart}
         setor={setorRel}
         onSetor={setSetorRel}
-        onLancarSetor={setSetorLancarUrl}
+        onLancarSetor={(setor) => {
+          setSetorLancarUrl(setor);
+          document.getElementById('lancar-producao')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
       />
+          </div>
+        )}
+      </details>
     </div>
   );
 }
