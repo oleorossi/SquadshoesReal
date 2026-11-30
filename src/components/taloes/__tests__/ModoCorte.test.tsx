@@ -1,0 +1,79 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ModoCorte } from '@/components/taloes/ModoCorte';
+import { opsPrevia } from '@/lib/taloesPrevia';
+
+const PADRAO = [{ label: 'P', upTo: '35' }, { label: 'M', upTo: '37' }, { label: 'G', upTo: null }];
+
+describe('ModoCorte', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('mostra só setores de corte e os dois modos com igual destaque', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    const grupo = screen.getByRole('group', { name: 'Setores de corte' });
+    expect(within(grupo).getAllByRole('button')).toHaveLength(4);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    expect(screen.getByRole('tab', { name: 'Fichas' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Número a número' })).toBeTruthy();
+  });
+
+  it('número a número com teclado + vários setores → resumo → grava', async () => {
+    const onLancarLote = vi.fn();
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
+    fireEvent.click(document.querySelector('[data-numero="34"]') as HTMLElement);
+    const tec = screen.getByRole('dialog', { name: /Teclado · Nº 34/ });
+    fireEvent.click(within(tec).getByRole('button', { name: '6' }));
+    fireEvent.click(within(tec).getByRole('button', { name: '0' }));
+    fireEvent.click(within(tec).getByRole('button', { name: /Próx/ }));
+    expect(screen.getByRole('dialog', { name: /Teclado · Nº 35/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar teclado' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lançar 60 pares · 2 setores' }));
+    const resumo = screen.getByRole('region', { name: 'Resumo antes de gravar' });
+    expect(resumo.querySelectorAll('[data-resumo-setor]')).toHaveLength(2);
+    fireEvent.click(within(resumo).getByRole('button', { name: 'Confirmar e lançar' }));
+    expect(onLancarLote).toHaveBeenCalledTimes(1);
+    expect(onLancarLote.mock.calls[0][0]).toHaveLength(2);
+  });
+
+  it('Corte de Tiras sem cadastro lança número a número (não herda P/M/G)', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-setor-corte="Corte de Tiras"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
+    expect(screen.getByRole('tab', { name: 'Número a número' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
+    expect(document.querySelector('[data-numero="34"]')).toBeTruthy();
+    expect(screen.getByText(/não tem navalha de Corte de Tiras cadastrada/)).toBeTruthy();
+  });
+
+  it('Corte de Tiras com P/G cadastrado lança por navalha', () => {
+    render(
+      <ModoCorte
+        ops={opsPrevia()}
+        onLancarLote={vi.fn()}
+        facaPadrao={PADRAO}
+        facasPorRef={{
+          SP143: { tiras: [{ label: 'P', sizes: ['34', '35', '36'] }, { label: 'G', sizes: ['37', '38', '39', '40'] }] },
+        }}
+      />,
+    );
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-setor-corte="Corte de Tiras"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('tab', { name: 'Por navalha (P/G)' }));
+    expect(document.querySelector('[data-faca="P"]')).toBeTruthy();
+    expect(document.querySelector('[data-faca="G"]')).toBeTruthy();
+    expect(document.querySelector('[data-faca="M"]')).toBeFalsy();
+  });
+
+  it('mostra Desfazer do último lançamento', () => {
+    const onDesfazer = vi.fn();
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} onDesfazer={onDesfazer}
+      ultimo={{ quando: '14:32', refLabel: 'INL01 · ROSADO', itens: [{ lotId: 'x', codigo: '06199-T01', setor: 'Palmilha · Fibra', sizes: { '34': 10 } }] }} />);
+    fireEvent.click(screen.getByRole('button', { name: /Desfazer/ }));
+    expect(onDesfazer).toHaveBeenCalled();
+  });
+});

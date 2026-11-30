@@ -55,4 +55,14 @@ describe('setor Corte de Tiras', () => {
     expect(read('src/components/taloes/FichasTalaoPrintWork.tsx')).toContain('isCorteDeTiras');
     expect(read('src/lib/taloesPrevia.ts')).toContain('TIRAS_SP143');
   });
+  it('migração de navalhas de Tiras existe e não preenche nenhuma ficha', () => {
+    const mig = migs.find((n) => n.includes('navalhas_corte_tiras'));
+    expect(mig).toBe('20270101071400_navalhas_corte_tiras.sql');
+    const sql = read(`supabase/migrations/${mig}`);
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS corte_tiras_knife_ranges jsonb');
+    expect(sql.toLowerCase()).not.toContain('update public.technical_sheets');
+    expect(sql.toLowerCase()).not.toContain('set corte_tiras_knife_ranges');
+    expect(read('src/components/technical-sheets/OperationsTab.tsx')).toContain('Navalhas do balancim · Corte de Tiras');
+    expect(read('src/components/taloes/FichasTalaoPrintWork.tsx')).toContain('data-navalha');
+  });
 });

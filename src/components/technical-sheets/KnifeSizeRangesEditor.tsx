@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Plus, X, Knife, FloppyDisk, DownloadSimple } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,13 +24,26 @@ interface Props {
    *  (numeração individual); array com itens = faca própria desta referência. */
   value: KnifeBucket[] | null | undefined;
   onChange: (next: KnifeBucket[] | null) => void;
+  /** Título do bloco (padrão: Facas de Corte Cabedal). */
+  titulo?: string;
+  /** Texto explicativo (substitui o padrão do Cabedal). */
+  descricao?: ReactNode;
+  /** Âncora do bloco. */
+  ancora?: string;
+  /**
+   * Sem padrão global (ex.: navalhas do Corte de Tiras, que variam por ref):
+   * não herda, não salva/aplica padrão; vazio = lança por número.
+   */
+  semPadraoGlobal?: boolean;
+  /** Limite de facas/navalhas (Tiras: 1 ou 2; Cabedal: até 3). */
+  maxFacas?: number;
 }
 
 type Mode = 'inherit' | 'custom' | 'none';
 const REST = '__rest__';
 
-const modeFromValue = (v: KnifeBucket[] | null | undefined): Mode =>
-  v == null ? 'inherit' : (Array.isArray(v) && v.length === 0 ? 'none' : 'custom');
+const modeFromValue = (v: KnifeBucket[] | null | undefined, semPadrao = false): Mode =>
+  v == null ? (semPadrao ? 'none' : 'inherit') : (Array.isArray(v) && v.length === 0 ? 'none' : 'custom');
 
 /**
  * Editor de Facas de Corte Cabedal (P/M/G) por referência, com PADRÃO GLOBAL
@@ -43,14 +56,14 @@ const modeFromValue = (v: KnifeBucket[] | null | undefined): Mode =>
  *
  * O motor de Corte Cabedal soma as numerações por faca. (User 2026-06-16.)
  */
-export function KnifeSizeRangesEditor({ sheetSizes, value, onChange }: Props) {
+export function KnifeSizeRangesEditor({ sheetSizes, value, onChange, titulo, descricao, ancora, semPadraoGlobal = false, maxFacas }: Props) {
   const allSizes = useMemo(() => parseSizes(sheetSizes), [sheetSizes]);
   const { data: defaultBoundaries } = useKnifeFacasDefault();
   const saveDefault = useSaveKnifeFacasDefault();
 
-  const [mode, setMode] = useState<Mode>(() => modeFromValue(value));
+  const [mode, setMode] = useState<Mode>(() => modeFromValue(value, semPadraoGlobal));
   const [boundaries, setBoundaries] = useState<FacaBoundary[]>(() =>
-    modeFromValue(value) === 'custom' ? boundariesFromBuckets(value as KnifeBucket[]) : [],
+    modeFromValue(value, semPadraoGlobal) === 'custom' ? boundariesFromBuckets(value as KnifeBucket[]) : [],
   );
 
   // Evita resync do nosso próprio "eco" (onChange → value volta) — só resincroniza
@@ -62,7 +75,7 @@ export function KnifeSizeRangesEditor({ sheetSizes, value, onChange }: Props) {
   };
   useEffect(() => {
     if (JSON.stringify(value ?? null) === lastEmitted.current) return;
-    const m = modeFromValue(value);
+    const m = modeFromValue(value, semPadraoGlobal);
     setMode(m);
     if (m === 'custom') setBoundaries(boundariesFromBuckets(value as KnifeBucket[]));
   }, [value]);
@@ -76,13 +89,13 @@ export function KnifeSizeRangesEditor({ sheetSizes, value, onChange }: Props) {
   };
 
   const goInherit = () => { setMode('inherit'); emit(null); };
-  const goNone = () => { setMode('none'); emit([]); };
+  const goNone = () => { setMode('none'); emit(semPadraoGlobal ? null : []); };
   const goCustom = () => {
     setMode('custom');
     // Semeia: override atual → padrão global → 1 faca cobrindo tudo.
     let seed: FacaBoundary[] = boundaries;
     if (seed.length === 0) {
-      seed = (defaultBoundaries && defaultBoundaries.length > 0)
+      seed = (!semPadraoGlobal && defaultBoundaries && defaultBoundaries.length > 0)
         ? defaultBoundaries.map(b => ({ ...b }))
         : [{ label: 'P', upTo: null }];
     }
@@ -90,6 +103,7 @@ export function KnifeSizeRangesEditor({ sheetSizes, value, onChange }: Props) {
   };
 
   const addFaca = () => {
+    if (maxFacas != null && boundaries.length >= maxFacas) return;
     const used = new Set(boundaries.map(b => b.label.toUpperCase()));
     const nextLabel = ['P', 'M', 'G', 'PP', 'GG', 'GGG'].find(d => !used.has(d)) || `F${boundaries.length + 1}`;
     // Nova faca entra como "resto"; a anterior que era resto recebe um corte.
@@ -150,16 +164,16 @@ export function KnifeSizeRangesEditor({ sheetSizes, value, onChange }: Props) {
   );
 
   return (
-    <div id="facas-de-corte" className="rounded-lg border bg-card p-4 space-y-3">
+    <div id={ancora ?? 'facas-de-corte'} className="rounded-lg border bg-card p-4 space-y-3">
       <div className="flex items-start gap-2">
         <Knife className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
         <div className="min-w-0">
-          <h4 className="text-sm font-semibold">Facas de Corte Cabedal</h4>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <h4 className="text-sm font-semibold">{titulo ?? 'Facas de Corte Cabedal'}</h4>
+          {descricao ? <p className="text-xs text-muted-foreground mt-0.5">{descricao}</p> : <p className="text-xs text-muted-foreground mt-0.5">
             Corte Cabedal e Costura Cabedal lançam por estas faixas (P/M/G). Personalize e salve
             nesta ficha: <strong>herdar o padrão</strong> ou <strong>sem faca</strong> deixa a coluna vazia,
             e o chão lança pelo total, com aviso. Numeração fora das faixas entra com o próprio número.
-          </p>
+          </p>}
         </div>
       </div>
 
@@ -173,9 +187,9 @@ export function KnifeSizeRangesEditor({ sheetSizes, value, onChange }: Props) {
         <>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-muted-foreground">Nesta referência:</span>
-            <ModeBtn m="inherit">Herdar padrão</ModeBtn>
+            {!semPadraoGlobal && <ModeBtn m="inherit">Herdar padrão</ModeBtn>}
             <ModeBtn m="custom">Personalizar</ModeBtn>
-            <ModeBtn m="none">Sem faca</ModeBtn>
+            <ModeBtn m="none">{semPadraoGlobal ? 'Sem navalha (por número)' : 'Sem faca'}</ModeBtn>
           </div>
 
           {mode === 'inherit' && (
@@ -200,16 +214,19 @@ export function KnifeSizeRangesEditor({ sheetSizes, value, onChange }: Props) {
 
           {mode === 'none' && (
             <div className="text-xs italic text-muted-foreground py-1 border-l-2 border-muted-foreground/30 pl-3">
-              Sem faca — a ficha de Corte Cabedal mostra as numerações individuais (34, 35, 36...).
+              {semPadraoGlobal
+                ? 'Sem navalha cadastrada — este setor lança número a número (34, 35, 36...).'
+                : 'Sem faca — a ficha de Corte Cabedal mostra as numerações individuais (34, 35, 36...).'}
             </div>
           )}
 
           {mode === 'custom' && (
             <>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={addFaca} className="gap-1 h-7 text-xs">
+                <Button type="button" variant="outline" size="sm" onClick={addFaca} disabled={maxFacas != null && boundaries.length >= maxFacas} className="gap-1 h-7 text-xs">
                   <Plus className="h-3.5 w-3.5" /> Adicionar faca
                 </Button>
+                {!semPadraoGlobal && (<>
                 <Button type="button" variant="outline" size="sm" onClick={applyGlobalDefault}
                   disabled={!defaultBoundaries || defaultBoundaries.length === 0}
                   className="gap-1 h-7 text-xs" title="Carrega o padrão global como ponto de partida">
@@ -220,6 +237,7 @@ export function KnifeSizeRangesEditor({ sheetSizes, value, onChange }: Props) {
                   className="gap-1 h-7 text-xs" title="Salva a faixa atual como padrão global (todas as fichas herdam)">
                   <FloppyDisk className="h-3.5 w-3.5" /> Salvar como padrão
                 </Button>
+                </>)}
               </div>
 
               <div className="space-y-2">
@@ -267,7 +285,7 @@ export function KnifeSizeRangesEditor({ sheetSizes, value, onChange }: Props) {
                 </div>
               )}
               {mappedCount < totalSizes && (
-                <div className="text-xs text-amber-700 bg-amber-50 dark:bg-amber-500/10 rounded px-3 py-2 flex items-center gap-2">
+                <div className="text-xs text-amber-600 bg-amber-50 dark:bg-amber-500/10 rounded px-3 py-2 flex items-center gap-2">
                   <Badge variant="outline" className="font-mono">{mappedCount}/{totalSizes}</Badge>
                   {totalSizes - mappedCount} numeração(ões) fora das faixas — aparecerão individualmente.
                 </div>

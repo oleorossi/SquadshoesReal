@@ -1,0 +1,180 @@
+import { canonicalStage, doneFor, sortSizes, type Grade, type TalaoOp } from '@/lib/taloes';
+import {
+  distribuirFichas, distribuirPorTaloes, fichasFaltando, saldoPorRefCor,
+  type ParteLancamento, type SaldoRefCor,
+} from '@/lib/gestaoLancamento';
+import { resolveSheetFacas, type FacaBoundary, type KnifeBucket } from '@/lib/knifeFacas';
+
+/** Setores do Modo corte (na ordem da fábrica). */
+export const SETORES_CORTE = ['Palmilha · Fibra', 'Palmilha · Forração', 'Corte Cabedal', 'Corte de Tiras'] as const;
+
+/** Balancim: Corte Cabedal e Corte de Tiras lançam por tamanho de faca (P/M/G); a grade é só conferência. */
+export function setorPorFaca(setor: string): boolean {
+  const k = canonicalStage(setor);
+  return k === canonicalStage('Corte Cabedal') || k === canonicalStage('Corte de Tiras');
+}
+
+export function ehSetorCorte(setor: string): boolean {
+  return SETORES_CORTE.some((s) => canonicalStage(s) === canonicalStage(setor));
+}
+
+/** Cadastro de navalhas por setor, numa referência. */
+export interface FacasDaRef {
+  /** Corte Cabedal (e Costura Cabedal): null = herda o padrão global P/M/G. */
+  cabedal?: KnifeBucket[] | null;
+  /** Corte de Tiras: null = sem cadastro, lança número a número (NÃO herda o padrão do Cabedal). */
+  tiras?: KnifeBucket[] | null;
+}
+
+/** Facas da ref (override da ficha ou padrão global), só com os números da linha. */
+export function facasDaLinha(
+  numeros: string[],
+  override: KnifeBucket[] | null | undefined,
+  padrao: FacaBoundary[] | null | undefined,
+): KnifeBucket[] | null {
+  const b = resolveSheetFacas(override, padrao, numeros);
+  if (!b) return null;
+  const set = new Set(numeros);
+  const out = b.map((x) => ({ ...x, sizes: x.sizes.filter((s) => set.has(String(s))) })).filter((x) => x.sizes.length);
+  return out.length ? out : null;
+}
+
+const CHAVE_CABEDAL = 'Corte Cabedal';
+const CHAVE_TIRAS = 'Corte de Tiras';
+
+function ehTiras(setor: string): boolean {
+  return canonicalStage(setor) === canonicalStage(CHAVE_TIRAS);
+}
+
+/** Navalhas do setor: Cabedal herda o padrão global; Tiras só usa o cadastro próprio. */
+export function facasDoSetor(
+  setor: string,
+  numeros: string[],
+  cadastro: FacasDaRef | null | undefined,
+  padrao: FacaBoundary[] | null | undefined,
+): KnifeBucket[] | null {
+  if (!setorPorFaca(setor)) return null;
+  if (ehTiras(setor)) {
+    // Sem cadastro (null/undefined) ou []: não herda o P/M/G do Cabedal.
+    const own = cadastro?.tiras;
+    if (!Array.isArray(own) || own.length === 0) return null;
+    return facasDaLinha(numeros, own, null);
+  }
+  return facasDaLinha(numeros, cadastro?.cabedal, padrao);
+}
+
+function chaveFacas(b: KnifeBucket[]): string {
+  return b.map((x) => `${x.label}:${x.sizes.join(',')}`).join('|');
+}
+
+/**
+ * Se todos os setores marcados lançam por navalha e compartilham o mesmo mapeamento,
+ * devolve essas facas (um teclado só). Caso contrário, null → número a número / fichas.
+ */
+export function facasComuns(
+  setores: string[],
+  numeros: string[],
+  cadastro: FacasDaRef | null | undefined,
+  padrao: FacaBoundary[] | null | undefined,
+): KnifeBucket[] | null {
+  if (!setores.length || !setores.every(setorPorFaca)) return null;
+  const listas = setores.map((s) => facasDoSetor(s, numeros, cadastro, padrao));
+  if (listas.some((l) => !l?.length)) return null;
+  const k0 = chaveFacas(listas[0]!);
+  if (!listas.every((l) => chaveFacas(l!) === k0)) return null;
+  return listas[0]!;
+}
+
+/** Quantidade de uma faca → por número, proporcional ao que falta (maiores restos), sem passar da falta. */
+export function distribuirFaca(falta: Grade, sizes: string[], qtd: number): Grade {
+  const ks = sortSizes(sizes).filter((k) => (falta[k] ?? 0) > 0);
+  const total = ks.reduce((s, k) => s + (falta[k] ?? 0), 0);
+  let resto = Math.max(0, Math.min(Math.trunc(qtd) || 0, total));
+  const out: Grade = {};
+  if (!resto || !total) return out;
+  const base = ks.map((k) => {
+    const exato = ((falta[k] ?? 0) * resto) / total;
+    return { k, n: Math.floor(exato), r: exato - Math.floor(exato) };
+  });
+  let usado = base.reduce((s, x) => s + x.n, 0);
+  for (const x of [...base].sort((a, b) => b.r - a.r)) {
+    if (usado >= resto) break;
+    if (x.n < (falta[x.k] ?? 0)) { x.n += 1; usado += 1; }
+  }
+  for (const x of base) if (x.n > 0) out[x.k] = x.n;
+  resto -= usado;
+  return out;
+}
+
+export type ModoEntrada = 'fichas' | 'numeros';
+
+export interface PlanoSetor {
+  setor: string;
+  linha: SaldoRefCor | null;
+  partes: ParteLancamento[];
+  pares: number;
+  erro: string | null;
+}
+
+/** Planeja o mesmo lançamento em cada setor marcado, validando o saldo de cada um separadamente. */
+export function planejarLote(args: {
+  ops: TalaoOp[];
+  refKey: string;
+  setores: string[];
+  modo: ModoEntrada;
+  fichas: number;
+  porNumero: Grade;
+}): PlanoSetor[] {
+  return args.setores.map((setor) => {
+    const linha = saldoPorRefCor(args.ops, setor).find((l) => l.key === args.refKey) ?? null;
+    if (!linha) return { setor, linha: null, partes: [], pares: 0, erro: `Nada pendente em ${setor} para esta ref/cor.` };
+    try {
+      const partes = args.modo === 'fichas'
+        ? distribuirFichas(linha.itens, args.fichas)
+        : distribuirPorTaloes(linha.itens, args.porNumero);
+      const pares = partes.reduce((s, p) => s + Object.values(p.sizes).reduce((a, b) => a + b, 0), 0);
+      return { setor, linha, partes, pares, erro: pares ? null : 'Nada para lançar.' };
+    } catch (e) {
+      const extra = args.modo === 'fichas' ? ` (faltam ${fichasFaltando(linha)} fichas)` : '';
+      return { setor, linha, partes: [], pares: 0, erro: `${(e as Error).message}${extra}` };
+    }
+  });
+}
+
+/** O que foi gravado num lançamento (para Desfazer). */
+export interface RegistroLancamento {
+  quando: string;
+  refLabel: string;
+  itens: { lotId: string; codigo: string; setor: string; sizes: Grade }[];
+}
+
+/** Prévia: estorna localmente (subtrai do feito). */
+export function estornarLocal(ops: TalaoOp[], lotId: string, setor: string, sizes: Grade): TalaoOp[] {
+  const key = canonicalStage(setor);
+  return ops.map((op) => {
+    const lot = op.lots.find((l) => l.id === lotId);
+    if (!lot) return op;
+    const done = { ...doneFor(lot, setor) };
+    let tot = 0;
+    for (const [k, v] of Object.entries(sizes)) {
+      const n = Math.min(done[k] ?? 0, Math.abs(v));
+      done[k] = (done[k] ?? 0) - n;
+      tot += n;
+    }
+    const doneKey = Object.keys(lot.done).find((k) => canonicalStage(k) === key) ?? setor;
+    const lots = op.lots.map((l) => (l.id === lotId ? { ...l, done: { ...l.done, [doneKey]: done } } : l));
+    const stages = op.stages.map((s) => (canonicalStage(s.name) === key ? { ...s, processed: Math.max(0, s.processed - tot) } : s));
+    return { ...op, lots, stages };
+  });
+}
+
+const LS_SETORES = 'gestao.modoCorte.setores';
+export function lembrarSetores(setores: string[]): void {
+  try { localStorage.setItem(LS_SETORES, JSON.stringify(setores)); } catch { /* sem storage */ }
+}
+export function setoresLembrados(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_SETORES) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch { return []; }
+}

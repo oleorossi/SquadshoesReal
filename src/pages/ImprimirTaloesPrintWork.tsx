@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FichaCorteSemanaPrint, FolhaTalaoA4 } from '@/components/taloes/FichasTalaoPrintWork';
 import { useTaloesPainel } from '@/hooks/useTaloes';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
+import { useTaloesNavalhas } from '@/hooks/useTaloesNavalhas';
 import { previaCompleta } from '@/lib/taloesPrevia';
 import { CSS_IMPRESSAO_TALOES, lerSelecaoDaUrl, resolverSelecao, type TalaoParaImprimir } from '@/lib/taloesImpressao';
 import type { TalaoOp } from '@/lib/taloes';
@@ -67,7 +68,8 @@ export default function ImprimirTaloes() {
 
   const { data, isLoading, error } = useTaloesPainel(!previa);
   const base = useMemo<TalaoOp[]>(() => (previa ? previaCompleta().ops : (data ?? [])), [previa, data]);
-  const ops = useTaloesTirasCorte(base, !previa);
+  const comTiras = useTaloesTirasCorte(base, !previa);
+  const ops = useTaloesNavalhas(comTiras, !previa);
   const sel = useMemo(() => lerSelecaoDaUrl(params), [params]);
   const itens = useMemo(() => resolverSelecao(ops, sel), [ops, sel]);
   const opsCorte = useMemo(() => {

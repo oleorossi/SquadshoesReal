@@ -7,6 +7,7 @@ import {
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import type { ItemOsTalao, OsTaloes } from '@/lib/taloesOs';
+import { facasDoSetor } from '@/lib/modoCorte';
 
 export { validarLancamento };
 
@@ -106,9 +107,9 @@ const FOTOS_REF: Record<string, string> = {
   I701: 'https://ssvxfoybzmjlypnipqzn.supabase.co/storage/v1/object/public/reference-images/1788111302400-oy0zglswnn.png',
 };
 
-/** Roteiro real das 7 OPs em 29/11/2026, com Corte de Tiras simulado na SP143 (prévia). */
+/** Roteiro das OPs em 30/11/2026 (Corte de Tiras marcado nas 5 refs em produção). */
 const ROTEIRO_SIMPLES = [
-  'Palmilha · Fibra', 'Palmilha · Forração', 'Acabamento Palmilha',
+  'Palmilha · Fibra', 'Palmilha · Forração', 'Corte de Tiras', 'Acabamento Palmilha',
   'Aviamento', 'Silk', 'Colagem', 'Montagem', 'Solagem', 'Acabamento', 'Expedição',
 ];
 const ROTEIRO_COM_CABEDAL = [
@@ -116,6 +117,7 @@ const ROTEIRO_COM_CABEDAL = [
   'Acabamento Palmilha', 'Costura Cabedal',
   'Aviamento', 'Silk', 'Colagem', 'Montagem', 'Solagem', 'Acabamento', 'Expedição',
 ];
+const FACAS_PADRAO_PREVIA = [{ label: 'P', upTo: '35' }, { label: 'M', upTo: '37' }, { label: 'G', upTo: null }];
 const TIRAS_SP143 = [
   { label: 'FRENTE', group_name: 'TIRA OVERLOCK 5MM', consumption: 30, consumption_per_size: { '34': 30, '35': 30, '36': 30, '37': 30, '38': 30, '39': 30, '40': 30 } },
 ];
@@ -146,11 +148,14 @@ export function opsPrevia(): TalaoOp[] {
     stages: stagesFor(s.quantity, s.ref === 'SP143' ? ROTEIRO_COM_CABEDAL : ROTEIRO_SIMPLES),
     photo: resolveTalaoPhoto({ sheetImageUrl: FOTOS_REF[s.ref] ?? null }),
     tirasCorte: s.ref === 'SP143' ? TIRAS_SP143 : null,
+    facasCabedal: facasDoSetor('Corte Cabedal', Object.keys(s.grade ?? {}), { cabedal: null }, FACAS_PADRAO_PREVIA),
+    // Tiras sem cadastro nesta prévia (não inventamos P/G) — o talão mostra por número.
+    facasTiras: null,
   }));
 }
 
 export const PREVIA_AVISO =
-  'PRÉVIA · simulação com dados reais das 7 OPs · SP143 marcada no Corte de Tiras só nesta tela · nada é gravado.';
+  'PRÉVIA · simulação com dados reais das 7 OPs · nada é gravado.';
 
 
 const COMPLEXO = new Set(['OP-2026-06202', 'OP-2026-06203']);
