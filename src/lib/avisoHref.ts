@@ -237,6 +237,23 @@ export interface AvisoJobCandidate<TJob, TLot> {
   job: TJob;
 }
 
+type AvisoLotBase = {
+  reference_code?: string | null;
+  color?: string | null;
+  jobs?: readonly AvisoJobBase[] | null;
+};
+
+type AvisoJobBase = {
+  id: string;
+  sale_order_item_id?: string | null;
+  order_number?: string | null;
+  sector?: string | null;
+};
+
+type JobOf<TLot extends AvisoLotBase> = TLot extends { jobs?: ReadonlyArray<infer J> | null | undefined }
+  ? J
+  : AvisoJobBase;
+
 function norm(value: string | null | undefined): string {
   return String(value ?? '').trim().toLocaleLowerCase('pt-BR');
 }
@@ -244,31 +261,20 @@ function norm(value: string | null | undefined): string {
 /**
  * Escolhe o job do Ateliê que o aviso descreve.
  * Prefere o item do pedido, depois ref+cor+setor, e jobs que ainda podem receber.
+ * O tipo do job sai do lote (não do callback), para o TypeScript preservar o job real.
  */
-export function matchAtelierJobForAviso<
-  TJob extends {
-    id: string;
-    sale_order_item_id?: string | null;
-    order_number?: string | null;
-    sector?: string | null;
-  },
-  TLot extends {
-    reference_code?: string | null;
-    color?: string | null;
-    jobs?: TJob[] | null;
-  },
->(
+export function matchAtelierJobForAviso<TLot extends AvisoLotBase>(
   lots: readonly TLot[],
   filtro: AvisoJobMatchInput,
-  canReceive?: (job: TJob) => boolean,
-): AvisoJobCandidate<TJob, TLot> | null {
+  canReceive?: (job: JobOf<TLot>) => boolean,
+): AvisoJobCandidate<JobOf<TLot>, TLot> | null {
   const itemId = String(filtro.itemId ?? '').trim();
   const ref = norm(filtro.ref);
   const cor = norm(filtro.cor);
   const pedido = String(filtro.pedido ?? '').trim();
   const setor = normalizeSetor(filtro.setor);
 
-  const rows: AvisoJobCandidate<TJob, TLot>[] = [];
+  const rows: AvisoJobCandidate<JobOf<TLot>, TLot>[] = [];
   for (const lot of lots) {
     for (const job of lot.jobs ?? []) {
       rows.push({ lot, job });
