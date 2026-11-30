@@ -3,8 +3,11 @@ import { Link } from 'react-router-dom';
 import { useAvisoReturn } from '@/hooks/useAvisoReturn';
 
 /**
- * Barra fixa: aparece em qualquer tela aberta a partir de um aviso,
- * para o usuário voltar à origem depois de preencher ou conferir.
+ * Barra de retorno: aparece em qualquer tela aberta a partir de um aviso.
+ *
+ * No celular a classe `.aviso-voltar-bar` fixa a barra acima da navegação
+ * de baixo e acima dos overlays de modal (z-index 450 > z-modal 400), para
+ * o link "Voltar para A fazer" não ficar preso atrás da janela.
  */
 export function AvisoVoltar() {
   const ret = useAvisoReturn();
@@ -12,7 +15,7 @@ export function AvisoVoltar() {
 
   return (
     <div
-      className="print:hidden mb-3 rounded-md border border-primary/30 bg-primary/5 px-3 py-2"
+      className="aviso-voltar-bar print:hidden mb-3 rounded-md border border-primary/30 bg-primary/5 px-3 py-2"
       data-testid="aviso-voltar"
     >
       <Link

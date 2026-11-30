@@ -562,7 +562,10 @@ const bottomNavFindings = (() => {
   let src = '';
   try { src = read(p('src/components/layout/BottomNav.tsx')); } catch { return []; }
   const items = [...src.matchAll(/label\s*:\s*['"]([^'"]+)['"]\s*,\s*path\s*:\s*['"]([^'"]+)['"]/g)]
-    .map((m) => ({ label: m[1], path: m[2] }));
+    .map((m) => {
+      const raw = m[2];
+      return { label: m[1], path: raw.split('?')[0], rawPath: raw };
+    });
   const menuSet = new Set(grantablePaths);
   // `/dashboard` é liberado por regra explícita em isRouteAllowed (não precisa
   // de dono de menu), então não é achado.

@@ -1562,6 +1562,22 @@ a:focus-visible {
 @supports (padding: env(safe-area-inset-top)) {
   .safe-top  { padding-top: env(safe-area-inset-top); }
   .safe-bot  { padding-bottom: env(safe-area-inset-bottom); }
+
+
+/* Barra "Voltar para…" dos avisos: no celular fica acima do modal e da BottomNav. */
+@media (max-width: 767px) {
+  .aviso-voltar-bar {
+    position: fixed;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+    z-index: 450;
+    margin-bottom: 0;
+    background: hsl(var(--background) / 0.95);
+    box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.45);
+    backdrop-filter: blur(8px);
+  }
+}
 }
 
 /* Hide-on-mobile / show-on-mobile utilities seguros */

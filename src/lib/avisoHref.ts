@@ -44,6 +44,26 @@ export function parseReturnTo(raw: string | null | undefined): string | null {
   return value;
 }
 
+/**
+ * Fecha um modal aberto pelo parâmetro `open=` vindo de um aviso.
+ * Se houver `returnTo` válido, volta para a origem (ex.: A fazer).
+ * Senão, só tira o `open` da URL para o overlay não reabrir.
+ */
+export type CloseLinkedModalResult =
+  | { type: 'return'; href: string }
+  | { type: 'clear-open' }
+  | { type: 'close' };
+
+export function destinationAfterClosingLinkedModal(
+  openId: string | null | undefined,
+  returnTo: string | null | undefined,
+): CloseLinkedModalResult {
+  if (!openId) return { type: 'close' };
+  const href = parseReturnTo(returnTo);
+  if (href) return { type: 'return', href };
+  return { type: 'clear-open' };
+}
+
 export function currentLocationPath(pathname: string, search = ''): string {
   const path = pathname.startsWith('/') ? pathname : `/${pathname}`;
   const qs = search && search !== '?' ? (search.startsWith('?') ? search : `?${search}`) : '';

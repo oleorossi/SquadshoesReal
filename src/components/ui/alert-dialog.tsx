@@ -67,7 +67,7 @@ const AlertDialogContent = React.forwardRef<
       className={cn(
         // Industrial Editorial Pro: espelha o DialogContent (borda 2px INK,
         // rounded-sm, sem shadow, fade-only) + margem lateral e scroll no mobile.
-        "fixed left-[50%] top-[50%] z-modal grid w-[95vw] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border-[2px] border-foreground bg-background p-6 duration-150 max-h-[90dvh] overflow-y-auto data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 rounded-sm",
+        "fixed left-[50%] top-[50%] z-modal flex flex-col w-[95vw] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border-[2px] border-foreground bg-background p-6 duration-150 max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] overflow-y-auto overscroll-contain data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 rounded-sm",
         className,
       )}
       onKeyDown={(e) => {
@@ -86,7 +86,11 @@ const AlertDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDiv
 AlertDialogHeader.displayName = "AlertDialogHeader";
 
 const AlertDialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)} {...props} />
+  <div className={cn(
+    "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+    "sticky bottom-0 z-10 bg-background pt-3 pb-[max(0px,env(safe-area-inset-bottom,0px))]",
+    className,
+  )} {...props} />
 );
 AlertDialogFooter.displayName = "AlertDialogFooter";
 
@@ -113,7 +117,7 @@ const AlertDialogAction = React.forwardRef<
   <AlertDialogPrimitive.Action
     ref={ref}
     data-alert-dialog-action="true"
-    className={cn(buttonVariants(), className)}
+    className={cn(buttonVariants(), "min-h-11", className)}
     {...props}
   />
 ));
@@ -126,7 +130,7 @@ const AlertDialogCancel = React.forwardRef<
   <AlertDialogPrimitive.Cancel
     ref={ref}
     data-alert-dialog-cancel="true"
-    className={cn(buttonVariants({ variant: "outline" }), className)}
+    className={cn(buttonVariants({ variant: "outline" }), "min-h-11", className)}
     {...props}
   />
 ));

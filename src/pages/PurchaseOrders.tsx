@@ -6,7 +6,7 @@ import { receiptConversionFactor } from '@/lib/purchaseConversion';
 import { PurchaseOrderReceiveDialog, type ReceiveLineDraft } from '@/components/purchase/PurchaseOrderReceiveDialog';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePersistedState } from '@/hooks/usePersistedState';
 import { usePurchaseOrders, usePurchaseOrderItems, usePurchaseOrderItemSummaries, usePurchaseOrderPayments, useUpdatePurchaseOrder, useDeletePurchaseOrder, type PurchaseOrder, type PurchaseOrderItem, type PurchaseOrderItemSummary, type POContentType } from '@/hooks/usePurchaseOrders';
 import { usePurchaseOrderMotorPriority } from '@/hooks/usePurchaseOrderMotorPriority';
@@ -34,6 +34,7 @@ import { type CostReportRow, type DateBasis, summarizeRows, rowDateForBasis, inD
 import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { destinationAfterClosingLinkedModal } from '@/lib/avisoHref';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import {
   executePurchaseOrderCommand,
@@ -229,10 +230,27 @@ export default function PurchaseOrders() {
   // q=busca, status=csv (vazio=todos), supplier, from/to=período, basis=base de
   // data (vencimento|criacao). Substituem o antigo localStorage por-filtro.
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const openFromLink = searchParams.get('open');
   useEffect(() => {
     if (openFromLink) setSelectedId(openFromLink);
   }, [openFromLink]);
+
+  const closeOrderDetail = useCallback(() => {
+    const result = destinationAfterClosingLinkedModal(openFromLink, searchParams.get('returnTo'));
+    setSelectedId(null);
+    if (result.type === 'return') {
+      navigate(result.href);
+      return;
+    }
+    if (result.type === 'clear-open') {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('open');
+        return next;
+      }, { replace: true });
+    }
+  }, [navigate, openFromLink, searchParams, setSearchParams]);
   const search = searchParams.get('q') ?? '';
   const supplierFilter = searchParams.get('supplier') ?? 'all';
   const itemFilter = searchParams.get('item') ?? '';
@@ -1039,7 +1057,7 @@ export default function PurchaseOrders() {
           </TabsContent>
         </Tabs>
 
-      {selectedId && <OrderDetailDialog orderId={selectedId} onClose={() => setSelectedId(null)} />}
+      {selectedId && <OrderDetailDialog orderId={selectedId} onClose={closeOrderDetail} />}
        {showSummary && <PendingSummaryDialog orderIds={pendingOrders.map(o => o.id)} orders={pendingOrders} onClose={() => setShowSummary(false)} />}
        <CreatePurchaseOrderDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} />
        <LancamentoAvulsoDialog open={avulsoOpen} onOpenChange={setAvulsoOpen} mode="oc" />

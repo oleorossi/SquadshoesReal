@@ -114,7 +114,7 @@ export default function PdfDeliveryHost() {
 
   return (
     <div
-      className="fixed inset-0 z-modal flex items-end justify-center bg-black/80 p-4 sm:items-center"
+      className="fixed inset-0 z-modal flex items-end justify-center bg-black/80 p-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pdf-delivery-title"
@@ -137,7 +137,7 @@ export default function PdfDeliveryHost() {
           {state.phase !== 'generating' && (
             <button
               type="button"
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/40 hover:text-foreground"
               aria-label="Fechar"
               onClick={() => closePdfDelivery()}
             >
