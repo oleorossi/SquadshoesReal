@@ -1,0 +1,39 @@
+area,id_ou_aviso,onde,texto,solucao,estado,deep_link_ou_proposta
+Pedidos,PV-CABEDAL-HOLD,"Pedido aberto (computador, iPad e celular), card Aguardando cabedal",`SP143 · NATURAL — Ateliê — aviamento ainda sem recebimento (0/960)`,"Receber o cabedal no Ateliê, no item/setor do aviso",Clicável (novo),`/terceirizados?tab=receber&pedido=PV-00255&ref=SP143&cor=NATURAL&item=…&setor=aviamento&acao=receber`
+Pedidos,PV-CABEDAL-HOLD-OFF,Mesmo painel,`SP143 · OFF WHITE … (0/1200)`,"Idem, na cor Off White",Clicável (novo),"mesmo padrão, `cor=OFF WHITE`"
+Pedidos,PV-CABEDAL-FOOTER,Rodapé do painel,Abrir o recebimento no Ateliê,Aba Receber do pedido,Clicável (novo),`/terceirizados?tab=receber&pedido=PV-00255&acao=receber`
+Pedidos,PV-CABEDAL-BADGE,Selo Ateliê (N) na lista de pedidos,Cabedal ainda no Ateliê + linhas por item,Receber o item no Ateliê,Clicável (novo),`avisoAtelieFromHold` por linha
+Pedidos,PV-AGUARDANDO,Status / filtro Aguardando Cabedal,"O pedido está aprovado, mas o cabedal complexo ainda não voltou",Gerar ordens no próprio painel; receber no Ateliê,Clicável (novo) nas linhas,—
+Pedidos,PV-READINESS,Diálogo de pendências ao aprovar/promover o PV,"Tiras desatualizadas, variação de material, preço zero, etc.",Ficha técnica da referência,"Clicável (já existia, melhorado)",`/fichas-tecnicas?ref=<id>`
+Pedidos,PV-PESO,"Chip de peso incompleto (pedido, manifesto, MDF-e, entregas)",Peso incompleto: N fichas sem cadastro,"Ficha técnica, aba de produção, campo de peso","Clicável (já existia, melhorado)",`/fichas-tecnicas?ref=<id>&tab=production&focus=peso`
+Pedidos,PV-RASCUNHO,Painel A fazer / lista,Rascunho ainda não aprovado / falha ao ir para produção,Pedido,"Clicável (já existia, melhorado)",`/sales?pv=<id>` + returnTo
+Produção e talões,TAL-REMESSA,Talões · Remessa · OS,Talão na rua / a enviar,Aba Remessa já posicionada no talão/OP,Clicável (novo destino),`/producao/taloes?pv=PV-00255&aba=os&op=…&talao=1&acao=receber`
+Produção e talões,TAL-MONTAGEM,Talões · Montagem,"Casar palmilha, solado e cabedal",Aba Montagem do pedido,Clicável (destino pronto),`/producao/taloes?pv=…&aba=montagem`
+Produção e talões,TAL-ATRASO,Talões · Gerenciamento,"OP atrasada, talão aberto, meta da semana",Relatório semanal (consulta),Clicável (já existia na tela),`/producao/taloes?aba=gerenciamento`
+Produção e talões,TAL-SEM-FOTO,Ficha impressa e cards de talão,Sem foto da sandália / cor usa foto da ref,"Ficha técnica, aba de fotos, cor",Destino pronto; alerta impresso não é tocável,`/fichas-tecnicas?ref=<id>&tab=media&cor=`
+Produção e talões,OP-STALE,Sino de notificações,OP em produção há mais de 15 dias,Lista de OPs,"Clicável (já existia, melhorado)",`/orders`
+Produção e talões,GARGALO,Sino,Gargalo crítico / setor perto da saturação,Análises · gargalos,"Clicável (já existia, melhorado)",`/producao/analises?view=gargalos`
+Produção e talões,SETOR-NOVO,Sino,Novo trabalho em Corte/Costura/…,Apontamento do setor,"Clicável (já existia, melhorado)",`/producao/apontamento?sub=corte`
+Ateliê / OS,AT-RECEBER,Aba Receber (destino dos avisos de cabedal),"Saldo a receber; se o item ainda não está na rua, avisa e aponta o Corte",Formulário de recebimento parcial/total já aberto,Clicável (novo),query `acao=receber`
+Ateliê / OS,AT-CORTE,Aba Corte,Aguardando corte / kit pendente / pronto para envio,Enviar a remessa no Corte,Destino inferido pelo texto do aviso,`tab=corte&acao=enviar`
+Ateliê / OS,AT-TIRAS,A fazer,Tiras do Ateliê pendentes,Aba Tiras do Ateliê,Clicável (já existia),`/atelie?view=tiras&pedido=` (redireciona ao hub)
+Ateliê / OS,OS-PRESTADOR,Terceirizados · rua,"OS na rua, atraso de volta",Acompanhar/receber na rua ou Receber,Clicável em parte (OS ativas),`/terceirizados?tab=rua`
+Estoque,EST-ALERTAS,Estoque · alertas,Saldo zerado (o mínimo foi removido),Consulta de saldo / compra sob demanda de PV,Clicável (já existia),`/estoque?tab=alerts`
+Estoque,EST-PEND-MATERIAL,Compras · pendências de material,"Material faltando no PV, sem OC ou em compra",Pendências de material / OC,Clicável (já existia),`/compras/pendencias-material`
+Estoque,EST-SEM-FORNECEDOR,Geração de OC,Item sem fornecedor cai em “A definir”,Cadastro do fornecedor do material,Clicável em parte (aviso no diálogo),grupo/produto
+OCs / compras,OC-APROVAR,A fazer e sino,A OC ainda precisa da sua aprovação,Abrir a OC,"Clicável (já existia, melhorado)",`/purchase-orders?q=OC-…&open=<id>`
+OCs / compras,OC-RASCUNHO,A fazer,OCs em rascunho/sugerida,Lista filtrada,Clicável (já existia),"`/purchase-orders?status=draft,suggested`"
+OCs / compras,OC-TIRAS,Sino (admin),OC automática de tira pronta,Aprovação de OCs de tira,Clicável (já existia),`/admin/aprovacao-ordens-compra`
+Fichas técnicas / cadastro,FT-TIRAS,Pendências do PV / auditoria da ficha,Tiras desatualizadas,"Ficha, aba de aviamento/tiras","Clicável (já existia, melhorado)",`/fichas-tecnicas?ref=<id>&tab=range-aviamento` (quando o diálogo já aponta a ficha)
+Fichas técnicas / cadastro,FT-VARIACAO,Idem,"Sem variação de material (DS22, EC23, I100, etc.)","Ficha, aba de variantes","Clicável (já existia, melhorado)",`?tab=variants`
+Fichas técnicas / cadastro,FT-PRECO-ZERO,Idem,Preço zero (ex.: SP117 Ouro Light),"Ficha, aba de custos","Clicável (já existia, melhorado)",`?tab=costs`
+Fichas técnicas / cadastro,FT-SEM-COR,Cadastro da referência,Referência sem nenhuma cor,Pedido usa a cor; fotos por cor na ficha,Destino parcial,`?tab=media`
+Fichas técnicas / cadastro,FT-SEM-FOTO,"Talões, etiquetas, catálogo",Sem foto / cor sem foto específica,"Ficha, aba de fotos, cor",Destino pronto,`?tab=media&cor=`
+Fichas técnicas / cadastro,FT-GRADE-INVALIDA,Criação de item do PV,Grade inválida (não fecha 12/15/18),Corrigir a grade no próprio item do pedido,Já é o formulário do PV,item do pedido
+Fichas técnicas / cadastro,FT-AUDITORIA,Painel de auditoria das fichas,Pendências de prontidão industrial,Abrir a ficha,Clicável (já existia),`/fichas-tecnicas?ref=`
+"Financeiro, motor e início",FIN-PAGAR,Sino e financeiro,Contas a pagar vencidas,"Financeiro, a pagar, vencidos","Clicável (já existia, melhorado)",`/financeiro?tab=payable&status=overdue`
+"Financeiro, motor e início",FIN-RECEBER,Sino,Contas a receber vencidas,"Financeiro, a receber, vencidos","Clicável (já existia, melhorado)",`/financeiro?tab=receivable&status=overdue`
+"Financeiro, motor e início",A-FAZER,Início · A fazer,"Prazos, cabedal, OC, rascunhos, etc.",Já abria o link; agora volta para A fazer,"Clicável (já existia, melhorado)",returnTo=/a-fazer
+"Financeiro, motor e início",MOTOR-PRAZO,Ateliê · resumo do motor,"Setor que espera o cabedal, capacidade",Configuração do motor (somente admin),Informativo; flags do motor continuam desligadas,`/motor?tab=prazos`
+"Financeiro, motor e início",CRM,Sino,Contato CRM atrasado / hoje,CRM,Clicável (já existia),`/crm` (ainda sem o contato específico)
+"Financeiro, motor e início",RH-ADIANT,Sino,Adiantamentos em aberto,RH · folha,Clicável (já existia),`/rh?tab=folha`

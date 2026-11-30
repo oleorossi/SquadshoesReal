@@ -2,6 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { apiService } from '@/lib/apiService';
 import { supabase } from '@/integrations/supabase/client';
 import { openBalanceOf } from '@/lib/ledgerBalance';
+import {
+  avisoApontamentoHref,
+  avisoFinanceiroHref,
+  avisoGargalosHref,
+  avisoOcHref,
+} from '@/lib/avisoHref';
 
 export interface NotificationItem {
   id: string;
@@ -85,7 +91,7 @@ export function useNotifications() {
           severity: 'critical',
           title: `${overduePayables.length} conta(s) a pagar vencida(s)`,
           description: `Total: ${fmt(totalOverdue)}`,
-          link: '/finance',
+          link: avisoFinanceiroHref({ tab: 'payable', status: 'overdue' }),
         });
       }
 
@@ -98,7 +104,7 @@ export function useNotifications() {
           severity: 'warning',
           title: `${overdueReceivables.length} conta(s) a receber vencida(s)`,
           description: `Total: ${fmt(totalOverdue)}`,
-          link: '/finance',
+          link: avisoFinanceiroHref({ tab: 'receivable', status: 'overdue' }),
         });
       }
 
@@ -115,7 +121,7 @@ export function useNotifications() {
           severity: 'info',
           title: `${pendingPOs.length} ordem(ns) de compra pendente(s)`,
           description: autoCount > 0 ? `${autoCount} gerada(s) automaticamente` : 'Aguardando revisão',
-          link: '/purchase-orders',
+          link: avisoOcHref({ status: 'draft,suggested,pending' }),
         });
       }
 
@@ -156,7 +162,7 @@ export function useNotifications() {
             description: critical.slice(0, 2).map(b =>
               `${b.sector} semana ${new Date(b.week_start + 'T00:00:00').toLocaleDateString('pt-BR')} (${b.utilization_pct}%)`
             ).join('; '),
-            link: '/gargalos',
+            link: avisoGargalosHref(),
           });
         }
         if (warning.length > 0) {
@@ -168,7 +174,7 @@ export function useNotifications() {
             description: warning.slice(0, 2).map(b =>
               `${b.sector} semana ${new Date(b.week_start + 'T00:00:00').toLocaleDateString('pt-BR')} (${b.utilization_pct}%)`
             ).join('; '),
-            link: '/gargalos',
+            link: avisoGargalosHref(),
           });
         }
       }
@@ -232,7 +238,7 @@ export function useNotifications() {
             severity: 'info',
             title: `Novo trabalho em ${sn.sector}`,
             description: sn.message,
-            link: `/${sn.sector?.toLowerCase()}`,
+            link: avisoApontamentoHref(sn.sector),
             sector: sn.sector
           });
         });

@@ -1,9 +1,10 @@
 import { Bell, CurrencyDollar as DollarSign, Package, Factory, Users as Users2, Package as PackageSearch, ArrowSquareOut as ExternalLink } from '@phosphor-icons/react';
 import { useNotifications, NotificationItem } from '@/hooks/useNotifications';
+import { currentLocationPath, withReturnTo } from '@/lib/avisoHref';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 
 const CATEGORY_ICON: Record<string, typeof DollarSign> = {
@@ -40,6 +41,7 @@ const SEVERITY_DOT: Record<string, string> = {
   // não quebra a render. Vide PR queryKey collision 2026-05-24.
   const notifications = Array.isArray(data) ? data : [];
   const navigate = useNavigate();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
 
   const criticalCount = notifications.filter(n => n.severity === 'critical').length;
@@ -47,7 +49,7 @@ const SEVERITY_DOT: Record<string, string> = {
 
   const handleClick = (n: NotificationItem) => {
     if (n.link) {
-      navigate(n.link);
+      navigate(withReturnTo(n.link, currentLocationPath(location.pathname, location.search)));
       setOpen(false);
     }
   };
@@ -117,9 +119,11 @@ const SEVERITY_DOT: Record<string, string> = {
                       key={n.id}
                       onClick={() => handleClick(n)}
                       className={cn(
-                        'w-full text-left px-4 py-3 border-l-[3px] hover:bg-accent/50 transition-colors flex items-start gap-3 group',
+                        'w-full text-left px-4 py-3 min-h-11 border-l-[3px] hover:bg-accent/50 transition-colors flex items-start gap-3 group',
+                        n.link ? 'cursor-pointer' : 'cursor-default',
                         SEVERITY_STYLES[n.severity]
                       )}
+                      aria-label={n.link ? `Abrir solução: ${n.title}` : n.title}
                     >
                       <div className={cn('h-2 w-2 rounded-full mt-1.5 shrink-0', SEVERITY_DOT[n.severity])} />
                       <div className="min-w-0 flex-1">

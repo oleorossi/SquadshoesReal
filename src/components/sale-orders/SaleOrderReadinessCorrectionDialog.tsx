@@ -6,6 +6,7 @@ import {
   useState,
 } from 'react';
 import { Link } from 'react-router-dom';
+import { avisoFichaHref } from '@/lib/avisoHref';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowSquareOut as ExternalLink,
@@ -452,7 +453,7 @@ export default function SaleOrderReadinessCorrectionDialog({
 
                         <div className="border-t border-border bg-muted/10 px-4 py-2.5">
                           <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
-                            <Link to={`/fichas-tecnicas?ref=${encodeURIComponent(group.referenceId)}`}>
+                            <Link to={avisoFichaHref({ sheetId: group.referenceId })}>
                               <ExternalLink className="h-4 w-4" />
                               Abrir ficha técnica desta referência
                             </Link>

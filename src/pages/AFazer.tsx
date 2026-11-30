@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Panel } from '@/components/ui/panel';
 import { useAFazer, useActOnAFazer } from '@/hooks/useAFazer';
+import { withReturnTo } from '@/lib/avisoHref';
 import {
   A_FAZER_PRIORIDADES,
   countAFazerByPrioridade,
@@ -32,7 +33,7 @@ function AFazerRow({ item }: { item: AFazerItem }) {
   const act = useActOnAFazer();
   const busy = act.isPending && act.variables?.itemKey === item.item_key;
   const open = () => {
-    if (item.link) navigate(item.link);
+    if (item.link) navigate(withReturnTo(item.link, '/a-fazer'));
   };
 
   return (

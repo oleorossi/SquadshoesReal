@@ -1,8 +1,9 @@
 import { Factory } from '@phosphor-icons/react';
-import { Link } from 'react-router-dom';
+import { AvisoLink } from '@/components/ui/aviso-link';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
-import { atelierFilaHref, humanizeAtelierBlockReason, humanizeAtelierPendingJobs } from '@/lib/atelierBoard';
+import { humanizeAtelierBlockReason, humanizeAtelierPendingJobs } from '@/lib/atelierBoard';
+import { avisoAtelieFromHold, avisoAtelieHref } from '@/lib/avisoHref';
 import {
   ATELIER_PRODUCTION_HOLD_TITLE,
   saleOrderShowsAtelierProductionHold,
@@ -65,29 +66,45 @@ export function SaleOrderAtelierProductionHoldBadge({ status, holds, orderNumber
         </div>
         <ul className="max-h-64 divide-y divide-border/60 overflow-y-auto">
           {holds.map(line => (
-            <li key={line.itemId} className="px-3 py-2 text-xs">
-              <div className="font-medium text-foreground">
-                {line.referenceCode} · {line.color}
-              </div>
-              <p className="mt-0.5 leading-snug text-amber-700 dark:text-amber-400">
-                {humanizeAtelierBlockReason(line.reason)}
-              </p>
-              {line.pendingJobs ? (
-                <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
-                  {humanizeAtelierPendingJobs(line.pendingJobs)}
-                </p>
-              ) : null}
+            <li key={line.itemId}>
+              <AvisoLink
+                to={avisoAtelieFromHold({
+                  orderNumber,
+                  referenceCode: line.referenceCode,
+                  color: line.color,
+                  itemId: line.itemId,
+                  reason: line.reason,
+                })}
+                aria-label={`Resolver ${line.referenceCode} · ${line.color}: ${humanizeAtelierBlockReason(line.reason)}`}
+                className="px-3 py-2 text-xs"
+              >
+                <div>
+                  <div className="font-medium text-foreground">
+                    {line.referenceCode} · {line.color}
+                  </div>
+                  <p className="mt-0.5 leading-snug text-amber-700 dark:text-amber-400">
+                    {humanizeAtelierBlockReason(line.reason)}
+                  </p>
+                  {line.pendingJobs ? (
+                    <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                      {humanizeAtelierPendingJobs(line.pendingJobs)}
+                    </p>
+                  ) : null}
+                </div>
+              </AvisoLink>
             </li>
           ))}
         </ul>
         {orderNumber ? (
           <div className="border-t border-border px-3 py-2">
-            <Link
-              to={atelierFilaHref(orderNumber)}
-              className="text-xs font-medium text-foreground underline underline-offset-2 hover:text-primary"
+            <AvisoLink
+              to={avisoAtelieHref({ tab: 'receber', pedido: orderNumber, acao: 'receber' })}
+              chevron={false}
+              aria-label="Abrir o recebimento deste pedido no Ateliê"
+              className="inline-flex w-auto min-h-11 text-xs font-medium text-foreground underline underline-offset-2 hover:bg-transparent hover:text-primary"
             >
-              Abrir na fila
-            </Link>
+              Abrir o recebimento
+            </AvisoLink>
           </div>
         ) : null}
       </PopoverContent>

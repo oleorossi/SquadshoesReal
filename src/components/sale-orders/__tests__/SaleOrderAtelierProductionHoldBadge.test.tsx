@@ -36,9 +36,14 @@ describe('selo de cabedal no Ateliê', () => {
     await user.click(screen.getByRole('button', { name: /Em Produção fica bloqueada/i }));
     expect(screen.getByText('Costura · Enviado ao prestador')).toBeInTheDocument();
     expect(screen.queryByText(/dddddddd/)).toBeNull();
-    expect(screen.getByRole('link', { name: 'Abrir na fila' })).toHaveAttribute(
+    const recebimento = screen.getByRole('link', { name: 'Abrir o recebimento deste pedido no Ateliê' });
+    expect(recebimento).toHaveAttribute(
       'href',
-      '/atelie?view=fila&pedido=PV-00250',
+      expect.stringContaining('/terceirizados?tab=receber&pedido=PV-00250&acao=receber'),
+    );
+    expect(screen.getByRole('link', { name: /Resolver I701 · PRETO/i })).toHaveAttribute(
+      'href',
+      expect.stringContaining('ref=I701'),
     );
   });
 
