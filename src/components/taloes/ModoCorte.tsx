@@ -74,6 +74,10 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   }, [linhas, busca]);
   const linha = aberta ? linhas.find((l) => l.key === aberta) ?? null : null;
   useEffect(() => { limpar(); }, [aberta]);
+  // Ref/cor concluída (ou fora do setor marcado) depois de um lançamento: fecha o painel,
+  // senão no celular a lista fica escondida e o painel vazio (tela "travada").
+  useEffect(() => { if (aberta && !linha) setAberta(null); }, [aberta, linha]);
+  const mostrandoPainel = !!linha;
 
   const numeros = linha ? numerosDaLinha(linha) : [];
   const todosFaca = marcados.length > 0 && marcados.every(setorPorFaca);
@@ -379,8 +383,8 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:items-start">
-        <div className={aberta ? 'hidden lg:block' : ''}>{listaRefs}</div>
-        <div className={aberta ? '' : 'hidden lg:block'}>
+        <div className={mostrandoPainel ? 'hidden lg:block' : ''}>{listaRefs}</div>
+        <div className={mostrandoPainel ? '' : 'hidden lg:block'}>
           {painel ?? (
             <div className="hidden rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground lg:block">
               Escolha uma ref/cor à esquerda.

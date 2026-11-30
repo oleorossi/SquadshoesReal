@@ -76,4 +76,17 @@ describe('ModoCorte', () => {
     fireEvent.click(screen.getByRole('button', { name: /Desfazer/ }));
     expect(onDesfazer).toHaveBeenCalled();
   });
+
+  it('ref concluída depois de lançar volta para a lista (não some tudo no celular)', () => {
+    const ops = opsPrevia();
+    const { rerender } = render(<ModoCorte ops={ops} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    expect(document.querySelector('[data-painel-ref="INL01|ROSADO"]')).toBeTruthy();
+    // OP-06199 inteira lançada: a ref/cor sai do saldo do setor
+    rerender(<ModoCorte ops={ops.filter((o) => o.op !== 'OP-2026-06199')} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    expect(document.querySelector('[data-painel-ref]')).toBeNull();
+    const lista = document.querySelector('[data-refcor]')!.closest('div.flex.flex-col')!.parentElement!;
+    expect(lista.className).not.toContain('hidden');
+    expect(document.querySelectorAll('[data-refcor]').length).toBeGreaterThan(0);
+  });
 });
