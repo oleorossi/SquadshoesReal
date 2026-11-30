@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import {
   canonicalStage,
+  codigoTalao,
   distribuirLancamento,
   setorLancaPorNumeracao,
   type Grade,
@@ -11,7 +12,11 @@ import {
 } from '@/lib/taloes';
 import {
   diasAtraso,
+  distribuirFichas,
   distribuirPorTaloes,
+  fichasFaltando,
+  paresPorFicha,
+  somaPorNumero,
   numerosDaLinha,
   saldoPorRefCor,
   setoresDaGestao,
@@ -170,7 +175,27 @@ interface LinhaProps {
 function LinhaRefCor({ linha, setor, porNumeracao, aberta, onToggle, busy, onLancar }: LinhaProps) {
   const [qtd, setQtd] = useState<Grade>({});
   const [erro, setErro] = useState<string | null>(null);
-  useEffect(() => { setQtd({}); setErro(null); }, [setor, linha.key]);
+  const [fichas, setFichas] = useState(0);
+  const [resumo, setResumo] = useState<ParteLancamento[] | null>(null);
+  useEffect(() => { setQtd({}); setErro(null); setFichas(0); setResumo(null); }, [setor, linha.key]);
+  const fichasFalta = fichasFaltando(linha);
+  const ppf = linha.ops.length ? paresPorFicha(linha.ops[0]) : 0;
+  const setFichasN = (v: number) => { setErro(null); setResumo(null); setFichas(Math.max(0, Math.min(fichasFalta, Math.trunc(v) || 0))); };
+  const prepararFichas = () => {
+    try {
+      const partes = distribuirFichas(linha.itens, fichas);
+      if (!partes.length) { setErro('Informe ao menos 1 ficha.'); return; }
+      setResumo(partes);
+    } catch (e) { setErro((e as Error).message); }
+  };
+  const gravarFichas = async () => {
+    if (!resumo) return;
+    try {
+      await onLancar(resumo);
+      setResumo(null);
+      setFichas(0);
+    } catch (e) { setErro((e as Error).message); }
+  };
 
   const numeros = numerosDaLinha(linha);
   const marcado = somar(qtd);
@@ -217,8 +242,61 @@ function LinhaRefCor({ linha, setor, porNumeracao, aberta, onToggle, busy, onLan
 
       {aberta && (
         <div className="border-t border-border p-3">
+          <div className="mb-3 rounded-md border border-primary/40 bg-primary/5 p-2" data-fichas="1">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Fichas cortadas{ppf ? ` · 1 ficha = ${ppf} pares` : ''}
+            </div>
+            <div className="mt-1 flex items-center gap-2">
+              <Button type="button" variant="outline" className="h-12 w-12 p-0" disabled={!fichas || busy} onClick={() => setFichasN(fichas - 1)} aria-label="Menos 1 ficha">
+                <Minus className="h-5 w-5" aria-hidden />
+              </Button>
+              <input
+                inputMode="numeric"
+                aria-label="Fichas cortadas"
+                value={fichas || ''}
+                placeholder="0"
+                onChange={(e) => setFichasN(Number(e.target.value.replace(/\D/g, '')))}
+                disabled={fichasFalta === 0}
+                className="h-12 w-20 rounded-md border border-border bg-background text-center font-mono text-2xl font-bold"
+              />
+              <Button type="button" variant="outline" className="h-12 w-12 p-0" disabled={fichas >= fichasFalta || busy} onClick={() => setFichasN(fichas + 1)} aria-label="Mais 1 ficha">
+                <Plus className="h-5 w-5" aria-hidden />
+              </Button>
+              <div className="text-sm leading-tight">
+                <div>faltam <b className="font-mono">{fichasFalta}</b> fichas</div>
+                <div className="text-[11px] text-muted-foreground">10 fichas ≈ 1 talão</div>
+              </div>
+            </div>
+            {!resumo && (
+              <Button type="button" className="mt-2 h-12 w-full text-base" disabled={!fichas || busy} onClick={prepararFichas}>
+                Conferir {fichas || ''} fichas ({fichas * ppf} pares)
+              </Button>
+            )}
+            {resumo && (
+              <div className="mt-2 rounded-md border border-border bg-background p-2 text-sm" role="region" aria-label="Resumo das fichas">
+                <div className="font-semibold">Vai lançar {fichas} fichas · {resumo.reduce((s, p) => s + somar(p.sizes), 0)} pares em {setor}</div>
+                <ul className="mt-1 space-y-0.5 text-[13px]">
+                  {resumo.map((p) => (
+                    <li key={p.talao.id}>
+                      <span className="font-mono font-bold">{codigoTalao(p.op.op, p.talao.n)}</span>
+                      {' · '}{somar(p.sizes)} p ({Object.entries(p.sizes).map(([k, v]) => `${k}:${v}`).join(' ')})
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-1 text-[12px] text-muted-foreground">
+                  Por número: {Object.entries(somaPorNumero(resumo)).sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, v]) => `${k}: ${v}`).join(' · ')}
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setResumo(null)} disabled={busy}>Cancelar</Button>
+                  <Button type="button" className="h-12 flex-1 font-semibold" onClick={gravarFichas} disabled={busy}>
+                    {busy ? 'Lançando…' : 'Confirmar e lançar'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
           <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            3 · Quanto foi feito {porNumeracao ? 'em cada número' : '(total)'}
+            ou 3 · Quanto foi feito {porNumeracao ? 'em cada número' : '(total)'}
           </div>
           {porNumeracao ? (
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">

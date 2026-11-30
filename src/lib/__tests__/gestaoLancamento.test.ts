@@ -51,3 +51,35 @@ describe('Gestão · saldo por setor → ref/cor → número', () => {
     expect(linhas[0].itens[0].op.op).toBe('OP-2026-09999');
   });
 });
+
+import { distribuirFichas, fichasFaltando, gradeFicha, paresPorFicha } from '@/lib/gestaoLancamento';
+
+describe('Gestão · lançar por fichas (1 ficha = 1 grade da OP)', () => {
+  it('1 ficha do INL01 = 12 pares; o pedido de 900 p tem 75 fichas', () => {
+    const op = opsPrevia().find((o) => o.op === 'OP-2026-06199')!;
+    expect(gradeFicha(op)).toEqual({ '27': 1, '28': 2, '29': 2, '30': 2, '31': 1, '32': 1, '33': 1, '34': 1, '35': 1 });
+    expect(paresPorFicha(op)).toBe(12);
+    const rosado = saldoPorRefCor(opsPrevia(), 'Palmilha · Fibra').find((l) => l.key === 'INL01|ROSADO')!;
+    expect(fichasFaltando(rosado)).toBe(75);
+  });
+
+  it('10 fichas = 1 talão inteiro (o mais atrasado primeiro)', () => {
+    const rosado = saldoPorRefCor(opsPrevia(), 'Palmilha · Fibra').find((l) => l.key === 'INL01|ROSADO')!;
+    const partes = distribuirFichas(rosado.itens, 10);
+    expect(partes).toHaveLength(1);
+    expect(partes[0].talao.n).toBe(1);
+    expect(partes[0].sizes).toEqual(partes[0].talao.grade);
+  });
+
+  it('13 fichas = talão 1 inteiro + 3 fichas do talão 2', () => {
+    const rosado = saldoPorRefCor(opsPrevia(), 'Palmilha · Fibra').find((l) => l.key === 'INL01|ROSADO')!;
+    const partes = distribuirFichas(rosado.itens, 13);
+    expect(partes.map((p) => p.talao.n)).toEqual([1, 2]);
+    expect(Object.values(partes[1].sizes).reduce((a, b) => a + b, 0)).toBe(36);
+  });
+
+  it('recusa mais fichas que as que faltam', () => {
+    const rosado = saldoPorRefCor(opsPrevia(), 'Palmilha · Fibra').find((l) => l.key === 'INL01|ROSADO')!;
+    expect(() => distribuirFichas(rosado.itens, 76)).toThrow(/passa o que falta/);
+  });
+});

@@ -39,3 +39,21 @@ describe('GestaoLancamento (setor → ref/cor → número → quantidade)', () =
     expect(input.value).toBe('75');
   });
 });
+
+describe('GestaoLancamento · fichas', () => {
+  it('10 fichas mostra o resumo e só grava ao confirmar', () => {
+    const onLancar = vi.fn();
+    wrap(<GestaoLancamento ops={opsPrevia()} onLancar={onLancar} setorInicial="Palmilha · Fibra" />);
+    fireEvent.click(screen.getByRole('button', { name: /INL01 · ROSADO/ }));
+    const card = document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement;
+    expect((card.querySelector('[data-fichas]') as HTMLElement).textContent).toMatch(/faltam 75 fichas/);
+    fireEvent.change(within(card).getByLabelText('Fichas cortadas'), { target: { value: '10' } });
+    fireEvent.click(within(card).getByRole('button', { name: /Conferir 10 fichas \(120 pares\)/ }));
+    const resumo = within(card).getByRole('region', { name: 'Resumo das fichas' });
+    expect(resumo.textContent).toMatch(/06199-T01/);
+    expect(onLancar).not.toHaveBeenCalled();
+    fireEvent.click(within(resumo).getByRole('button', { name: 'Confirmar e lançar' }));
+    expect(onLancar).toHaveBeenCalledTimes(1);
+    expect(onLancar.mock.calls[0][2]).toHaveLength(1);
+  });
+});
