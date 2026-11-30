@@ -106,14 +106,18 @@ const FOTOS_REF: Record<string, string> = {
   I701: 'https://ssvxfoybzmjlypnipqzn.supabase.co/storage/v1/object/public/reference-images/1788111302400-oy0zglswnn.png',
 };
 
-/** Roteiro real das 7 OPs em 29/11/2026: só SP143 tem Costura Cabedal; nenhuma tem Corte Cabedal. */
+/** Roteiro real das 7 OPs em 29/11/2026, com Corte de Tiras simulado na SP143 (prévia). */
 const ROTEIRO_SIMPLES = [
   'Palmilha · Fibra', 'Palmilha · Forração', 'Acabamento Palmilha',
   'Aviamento', 'Silk', 'Colagem', 'Montagem', 'Solagem', 'Acabamento', 'Expedição',
 ];
 const ROTEIRO_COM_CABEDAL = [
-  'Palmilha · Fibra', 'Palmilha · Forração', 'Acabamento Palmilha', 'Costura Cabedal',
+  'Palmilha · Fibra', 'Palmilha · Forração', 'Corte de Tiras',
+  'Acabamento Palmilha', 'Costura Cabedal',
   'Aviamento', 'Silk', 'Colagem', 'Montagem', 'Solagem', 'Acabamento', 'Expedição',
+];
+const TIRAS_SP143 = [
+  { label: 'FRENTE', group_name: 'TIRA OVERLOCK 5MM', consumption: 30, consumption_per_size: { '34': 30, '35': 30, '36': 30, '37': 30, '38': 30, '39': 30, '40': 30 } },
 ];
 
 function stagesFor(qty: number, roteiro: readonly string[] = ROTEIRO_SIMPLES) {
@@ -141,11 +145,12 @@ export function opsPrevia(): TalaoOp[] {
     wait_reason: null,
     stages: stagesFor(s.quantity, s.ref === 'SP143' ? ROTEIRO_COM_CABEDAL : ROTEIRO_SIMPLES),
     photo: resolveTalaoPhoto({ sheetImageUrl: FOTOS_REF[s.ref] ?? null }),
+    tirasCorte: s.ref === 'SP143' ? TIRAS_SP143 : null,
   }));
 }
 
 export const PREVIA_AVISO =
-  'PRÉVIA · simulação com dados reais das 7 OPs abertas em 29/11/2026 · nada é gravado.';
+  'PRÉVIA · simulação com dados reais das 7 OPs · SP143 marcada no Corte de Tiras só nesta tela · nada é gravado.';
 
 
 const COMPLEXO = new Set(['OP-2026-06202', 'OP-2026-06203']);

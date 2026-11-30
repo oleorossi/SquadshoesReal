@@ -234,6 +234,10 @@ export type SheetFormData = {
   aviamento_size_ranges?: Array<{ label: string; sizes: string[] }> | null;
   /** Setor de consumo de cada componente técnico da ficha. */
   component_consumption_sectors?: Record<string, string>;
+  /** A referência passa pela máquina de cortar tiras. O dono marca; default false. */
+  requires_corte_tiras?: boolean;
+  /** Partes/tiras desta ficha no Corte de Tiras. */
+  corte_tiras_parts?: unknown;
 };
 
 export const emptySheetForm: SheetFormData = {

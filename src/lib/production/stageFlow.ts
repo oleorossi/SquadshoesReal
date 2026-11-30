@@ -22,7 +22,7 @@ const STAGE_ALIASES: Record<string, string> = {
 };
 
 const CUTTING_STAGES = new Set([
-  'Palmilha · Fibra', 'Palmilha · Forração', 'Corte Cabedal',
+  'Palmilha · Fibra', 'Palmilha · Forração', 'Corte Cabedal', 'Corte de Tiras',
   'Corte Fibra', 'Corte Forração', 'Corte Palmilha',
 ]);
 
@@ -69,6 +69,7 @@ export const STAGE_DAG: Record<string, string[]> = {
   'Corte Fibra': [],
   'Corte Forração': [],
   'Corte Cabedal': [],
+  'Corte de Tiras': [],
   // Regra operacional decidida: não existe acabamento de palmilha sem a fibra
   // já cortada. Basta haver pares entregues; não exige fechamento total.
   'Acabamento Palmilha': ['Palmilha · Fibra', 'Corte Fibra'],

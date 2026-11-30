@@ -33,6 +33,7 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/estoque': 'estoque',
   '/grupos': 'estoque',
   '/fichas-tecnicas': 'produtos',
+  '/engenharia/corte-de-tiras': 'produtos',
   '/fichas-tecnicas/padroes': 'produtos', // ferramenta de padrões da Engenharia
   '/engenharia/fichas-rascunho': 'produtos',
   '/engenharia/materiais-base': 'produtos',

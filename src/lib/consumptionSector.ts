@@ -1,6 +1,6 @@
 /** Destinos selecionáveis na ficha. O destino não altera o momento da baixa. */
 export const CONSUMPTION_SECTORS = [
-  'Corte Fibra', 'Corte Forração', 'Corte Cabedal', 'Acabamento Palmilha',
+  'Corte Fibra', 'Corte Forração', 'Corte Cabedal', 'Corte de Tiras', 'Acabamento Palmilha',
   'Costura Cabedal', 'Aviamento', 'Silk', 'Colagem', 'Montagem', 'Solagem',
   'Acabamento',
 ] as const;

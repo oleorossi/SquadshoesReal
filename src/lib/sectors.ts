@@ -14,7 +14,7 @@
  */
 
 export type SectorKey =
-  | 'corte_palmilha' | 'corte_forracao' | 'corte_cabedal'
+  | 'corte_palmilha' | 'corte_forracao' | 'corte_cabedal' | 'corte_tiras'
   | 'costura_palmilha' | 'costura_cabedal'
   | 'mesa' | 'silk'
   | 'colagem' | 'montagem' | 'solagem' | 'acabamento' | 'expedicao'
@@ -44,6 +44,8 @@ export const SECTOR_NORMALIZE: Record<string, SectorKey> = {
   // grupo 'corte'. Sem este mapa, sheetHasSector / planejamento tratavam o
   // nome como desconhecido e o Kanban não achava parallel_group estático.
   'corte cabedal':  'corte_cabedal',
+  'corte de tiras': 'corte_tiras',
+  'corte tiras':    'corte_tiras',
   'aviamento':      'mesa',
   'mesa':           'mesa',
   // Costura dividida em dois setores paralelos (2026-10-01). O legado
@@ -89,6 +91,7 @@ export const SECTOR_LABELS: Record<SectorKey, string> = {
   corte_palmilha:   'Palmilha · Fibra',
   corte_forracao:   'Palmilha · Forração',
   corte_cabedal:    'Corte Cabedal',
+  corte_tiras:      'Corte de Tiras',
   costura_palmilha: 'Acabamento Palmilha',
   costura_cabedal:  'Costura Cabedal',
   mesa:             'Aviamento',   // enum interno é "mesa", label do usuário é Aviamento
@@ -114,6 +117,7 @@ export const DISPLAY_SECTORS: { key: SectorKey; label: string }[] = [
   { key: 'corte_palmilha',   label: SECTOR_LABELS.corte_palmilha },
   { key: 'corte_forracao',   label: SECTOR_LABELS.corte_forracao },
   { key: 'corte_cabedal',    label: SECTOR_LABELS.corte_cabedal },
+  { key: 'corte_tiras',      label: SECTOR_LABELS.corte_tiras },
   { key: 'costura_palmilha', label: SECTOR_LABELS.costura_palmilha },
   { key: 'costura_cabedal',  label: SECTOR_LABELS.costura_cabedal },
   { key: 'mesa',             label: SECTOR_LABELS.mesa },
@@ -132,7 +136,7 @@ export const DISPLAY_SECTORS: { key: SectorKey; label: string }[] = [
  * desde a migration 20261001120000 — hoje são `Acabamento Palmilha` e `Costura Cabedal`).
  */
 export const SECTOR_FLOW: string[] = [
-  'Palmilha · Fibra', 'Palmilha · Forração', 'Corte Cabedal',
+  'Palmilha · Fibra', 'Palmilha · Forração', 'Corte Cabedal', 'Corte de Tiras',
   'Acabamento Palmilha', 'Costura Cabedal', 'Aviamento',
   'Silk', 'Colagem', 'Montagem', 'Solagem', 'Acabamento', 'Expedição',
 ];
@@ -144,7 +148,7 @@ export const SECTOR_FLOW: string[] = [
  * 2026-07-29). Setor sem grupo é sequencial: só arranca quando o nível anterior
  * entrega.
  *
- *   Palmilha · Fibra ‖ Palmilha · Forração ‖ Corte Cabedal  → grupo 'corte'
+ *   Palmilha · Fibra ‖ Palmilha · Forração ‖ Corte Cabedal ‖ Corte de Tiras  → grupo 'corte'
  *   Acabamento Palmilha ‖ Costura Cabedal ‖ Aviamento     → grupo 'costura_aviamento'
  *   Silk → Colagem → Montagem → Solagem → Acabamento → Expedição   (sequenciais)
  *
@@ -164,6 +168,7 @@ export const SECTOR_PARALLEL_GROUP: Record<string, string | null> = {
   'Corte Palmilha':   'corte',
   'Corte Forração':   'corte',
   'Corte Cabedal':    'corte',
+  'Corte de Tiras':   'corte',
   'Acabamento Palmilha': 'costura_aviamento',
   // Alias histórico do rename de display (chave interna costura_palmilha intacta).
   'Costura Palmilha': 'costura_aviamento',

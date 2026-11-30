@@ -68,6 +68,7 @@ export const navigationCatalog: NavigationResource[] = [
   // Engenharia (absorve Tiras)
   { path: '/engenharia', label: 'Engenharia', group: 'Engenharia', icon: Compass, surfaces: ['hub', 'command'], preload: () => import('@/pages/EngenhariaHub') },
   { path: '/fichas-tecnicas', label: 'Fichas', group: 'Engenharia', icon: Ruler, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/TechnicalSheets') },
+  { path: '/engenharia/corte-de-tiras', label: 'Corte de Tiras', group: 'Engenharia', icon: Scissors, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/CorteDeTirasConfig') },
   { path: '/engenharia/fichas-rascunho', label: 'Rascunhos', group: 'Engenharia', icon: FileText, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/FichasEmRascunhoPage') },
   { path: '/engenharia/materiais-base', label: 'Materiais base', group: 'Engenharia', icon: DollarSign, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/MateriaisBasePage') },
   { path: '/atelie', label: 'Ateliê', group: 'Produção', icon: Scissors, surfaces: ['command'], preload: () => import('@/pages/Atelie') },
@@ -253,6 +254,7 @@ const hubsDeclarados: NavigationHub[] = [
     groups: ['Engenharia'],
     children: [
       resource('/fichas-tecnicas'),
+      resource('/engenharia/corte-de-tiras'),
       resource('/engenharia/fichas-rascunho'),
       resource('/engenharia/materiais-base'),
       resource('/escalonamento'),

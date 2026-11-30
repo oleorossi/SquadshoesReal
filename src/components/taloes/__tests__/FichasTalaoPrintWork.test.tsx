@@ -17,8 +17,10 @@ describe('FichasTalaoPrint — opção B com foto', () => {
     expect(container.querySelector('[data-destaque="Cor"]')?.textContent).toContain('OFF WHITE');
     expect(screen.getByAltText(/SP143 OFF WHITE/)).toHaveAttribute('src', expect.stringContaining('1791732464731-rm6lh2n0pvn.png'));
     expect(container.querySelector('[data-foto-talao="fallback"]')).toBeTruthy();
-    expect(screen.getByText('06203-T01-08')).toBeTruthy();
-    expect(screen.getByText(/08 · Montagem/)).toBeTruthy();
+    expect(screen.getByText('06203-T01-09')).toBeTruthy();
+    expect(screen.getByText(/09 · Montagem/)).toBeTruthy();
+    expect(screen.getByText(/03 · Corte de Tiras/)).toBeTruthy();
+    expect(screen.getByText(/FRENTE · TIRA OVERLOCK 5MM · 30 cm\/par/)).toBeTruthy();
   });
 
   it('mostra aviso visível quando a ref/cor não tem foto', () => {

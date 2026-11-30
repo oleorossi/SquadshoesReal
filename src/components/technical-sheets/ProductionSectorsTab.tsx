@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 import { SectionTitle } from '@/components/technical-sheets/sheetFormFields';
 import { READY_MADE_STRIPPED_SECTORS } from '@/components/technical-sheets/ConstructionConfigPanel';
+import { CORTE_DE_TIRAS, partsFromStrapColors, summarizeParts, type CorteTirasPart } from '@/lib/corteTiras';
 
 export const ALL_PRODUCTION_SECTORS = [
    // Sub-etapas paralelas de Corte (decisão 2026-05-12; rename Palmilha · * 2026-09):
@@ -26,6 +27,7 @@ export const ALL_PRODUCTION_SECTORS = [
    { name: 'Palmilha · Fibra',      order: 1 },
    { name: 'Palmilha · Forração',   order: 2 },
    { name: 'Corte Cabedal',    order: 2 },
+   { name: 'Corte de Tiras',   order: 2 },
    { name: 'Acabamento Palmilha', order: 3 },
    { name: 'Costura Cabedal',  order: 4 },
    { name: 'Aviamento',        order: 5 },
@@ -74,17 +76,25 @@ export function ProductionSectorsTab({
   aviamentoSteps,
   insoleReadyMade = false,
   saving = false,
+  strapColors,
+  corteTirasParts,
 }: {
   sectors: string[];
-  onSave: (sectors: string[], aviamentoSteps: string[]) => void;
+  onSave: (sectors: string[], aviamentoSteps: string[], corteTirasParts?: CorteTirasPart[]) => void;
   aviamentoSteps: string[];
   /** Palmilha pronta na cor: o trigger do banco remove Palmilha · Fibra/
    *  Palmilha · Forração/Costura do roteiro — os chips ficam desabilitados. */
   insoleReadyMade?: boolean;
   saving?: boolean;
+  /** Linhas de tira da ficha, para marcar quais vão à máquina de tiras. */
+  strapColors?: unknown;
+  corteTirasParts?: CorteTirasPart[] | null;
 }) {
    const [localSectors, setLocalSectors] = useState<string[]>(sectors);
    const [localSteps, setLocalSteps] = useState<string[]>(aviamentoSteps);
+   const [localTirasParts, setLocalTirasParts] = useState<CorteTirasPart[]>(
+     () => partsFromStrapColors(strapColors, corteTirasParts),
+   );
 
    // Re-sincroniza com o valor PERSISTIDO quando a prop muda (refetch
    // pós-save). Sem isso, o painel continuava exibindo a seleção do usuário
@@ -96,6 +106,12 @@ export function ProductionSectorsTab({
    const stepsKey = JSON.stringify(aviamentoSteps);
    useEffect(() => { setLocalSectors(JSON.parse(sectorsKey)); }, [sectorsKey]);
    useEffect(() => { setLocalSteps(JSON.parse(stepsKey)); }, [stepsKey]);
+   const tirasKey = JSON.stringify({ strapColors, corteTirasParts });
+   useEffect(() => {
+     setLocalTirasParts(partsFromStrapColors(strapColors, corteTirasParts));
+     // Keyed pelo conteúdo (JSON), igual aos setores/etapas acima.
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [tirasKey]);
 
    const toggle = (sectorName: string) => {
     setLocalSectors(prev => {
@@ -106,8 +122,15 @@ export function ProductionSectorsTab({
             const orderB = ALL_PRODUCTION_SECTORS.find(s => s.name === b)?.order || 99;
             return orderA - orderB;
           });
+      if (next.includes(CORTE_DE_TIRAS) && !prev.includes(CORTE_DE_TIRAS)) {
+        setLocalTirasParts((parts) => partsFromStrapColors(strapColors, parts.length ? parts : corteTirasParts));
+      }
       return next;
     });
+  };
+
+  const toggleTirasPart = (id: string) => {
+    setLocalTirasParts((prev) => prev.map((p) => (p.id === id ? { ...p, enabled: !p.enabled } : p)));
   };
 
   const toggleStep = (step: string) => {
@@ -117,8 +140,10 @@ export function ProductionSectorsTab({
   };
 
   const isAviamentoActive = localSectors.includes('Aviamento');
+  const isCorteTirasActive = localSectors.includes(CORTE_DE_TIRAS);
   const hasChanges = JSON.stringify(localSectors) !== JSON.stringify(sectors)
-    || (isAviamentoActive && JSON.stringify(localSteps) !== JSON.stringify(aviamentoSteps));
+    || (isAviamentoActive && JSON.stringify(localSteps) !== JSON.stringify(aviamentoSteps))
+    || JSON.stringify(localTirasParts) !== JSON.stringify(partsFromStrapColors(strapColors, corteTirasParts));
 
   return (
     <div className="space-y-4">
@@ -205,14 +230,56 @@ export function ProductionSectorsTab({
         </div>
       )}
 
+      {isCorteTirasActive && (
+        <div className="rounded-lg border-2 border-primary/30 bg-primary/5 p-3 space-y-2">
+          <div className="flex items-center gap-2 text-primary">
+            <Factory className="h-4 w-4 shrink-0" />
+            <span className="text-sm font-bold">Partes no Corte de Tiras</span>
+            <span className="text-xs text-muted-foreground">
+              Máquina de cortar tiras · o que não for marcado continua no Corte Cabedal (balancinho)
+            </span>
+          </div>
+          {localTirasParts.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Esta ficha ainda não tem tiras cadastradas. O setor entra no roteiro; cadastre as tiras para detalhar o consumo no talão.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {localTirasParts.map((part) => (
+                <button
+                  key={part.id}
+                  type="button"
+                  onClick={() => toggleTirasPart(part.id)}
+                  className={cn(
+                    'flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-all min-w-0 text-left',
+                    part.enabled
+                      ? 'border-primary/40 bg-primary/10 text-primary cursor-pointer'
+                      : 'border-border bg-card text-muted-foreground hover:border-primary/40 cursor-pointer'
+                  )}
+                >
+                  <Checkbox checked={part.enabled} className="pointer-events-none shrink-0" />
+                  <span className="min-w-0">
+                    <span className="truncate block">{part.label}</span>
+                    <span className="block text-[11px] font-normal text-muted-foreground truncate">
+                      {part.group_name || 'tira'}{part.consumption != null ? ` · ${part.consumption} cm/par` : ''}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">{summarizeParts(localTirasParts)}</p>
+        </div>
+      )}
+
       {hasChanges && (
         <div className="flex items-center justify-between bg-primary/5 border border-primary/20 rounded-lg px-4 py-2">
           <span className="text-sm text-primary font-medium">
-            {localSectors.length} setor(es){isAviamentoActive ? ` · ${localSteps.length} etapa(s) Aviamento` : ''}
+            {localSectors.length} setor(es){isAviamentoActive ? ` · ${localSteps.length} etapa(s) Aviamento` : ''}{isCorteTirasActive ? ` · ${localTirasParts.filter((p) => p.enabled).length} parte(s) na máquina de tiras` : ''}
           </span>
           <Button
             size="sm"
-            onClick={() => onSave(localSectors, localSteps)}
+            onClick={() => onSave(localSectors, localSteps, isCorteTirasActive ? localTirasParts : localTirasParts)}
             disabled={saving}
             className="gap-1"
           >

@@ -20,7 +20,7 @@ describe('WorksheetHeader — trilho de etapas', () => {
     const { container, getByLabelText } = render(
       <WorksheetHeader sector="Costura Cabedal" icon={Icon} identification={<span>id</span>} />,
     );
-    expect(getByLabelText('Setor 5 de 12 no fluxo')).toBeTruthy();
+    expect(getByLabelText('Setor 6 de 13 no fluxo')).toBeTruthy();
     expect(currentLabel(container)).toBe('CS.CAB');
   });
 
@@ -28,7 +28,7 @@ describe('WorksheetHeader — trilho de etapas', () => {
     const { container, getByLabelText } = render(
       <WorksheetHeader sector="Aviamento" icon={Icon} identification={<span>id</span>} />,
     );
-    expect(getByLabelText('Setor 6 de 12 no fluxo')).toBeTruthy();
+    expect(getByLabelText('Setor 7 de 13 no fluxo')).toBeTruthy();
     expect(currentLabel(container)).toBe('AVIA');
   });
 
@@ -36,7 +36,7 @@ describe('WorksheetHeader — trilho de etapas', () => {
     const { container, getByLabelText } = render(
       <WorksheetHeader sector="Corte Cabedal" icon={Icon} identification={<span>id</span>} />,
     );
-    expect(getByLabelText('Setor 3 de 12 no fluxo')).toBeTruthy();
+    expect(getByLabelText('Setor 3 de 13 no fluxo')).toBeTruthy();
     expect(currentLabel(container)).toBe('C.CAB');
   });
 
@@ -49,15 +49,15 @@ describe('WorksheetHeader — trilho de etapas', () => {
         identification={<span>id</span>}
       />,
     );
-    expect(getByLabelText('Setor 1 de 12 no fluxo')).toBeTruthy();
+    expect(getByLabelText('Setor 1 de 13 no fluxo')).toBeTruthy();
     expect(currentLabel(container)).toBe('C.PLM');
   });
 
-  it('Expedição entra no trilho (passo 12)', () => {
+  it('Expedição entra no trilho (passo 13)', () => {
     const { getByLabelText, container } = render(
       <WorksheetHeader sector="Expedição" icon={Icon} identification={<span>id</span>} />,
     );
-    expect(getByLabelText('Setor 12 de 12 no fluxo')).toBeTruthy();
+    expect(getByLabelText('Setor 13 de 13 no fluxo')).toBeTruthy();
     expect(currentLabel(container)).toBe('EXP');
   });
 });
