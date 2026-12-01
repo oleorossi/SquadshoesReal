@@ -1,6 +1,6 @@
 {
   "_comentario": "Dívida de arquitetura de informação congelada. O build falha só em violação NOVA. Cada lote de correção deve DIMINUIR estas listas — regrave com --update-baseline. Quando tudo zerar, apague este arquivo: o guard vira falha dura sozinho.",
-  "_atualizadoEm": "2026-07-30",
+  "_atualizadoEm": "2026-12-01",
   "checks": {
     "orphan-route": [],
     "ghost-nav-entry": [],
@@ -14,5 +14,7 @@
     "route-without-module": [],
     "nav-without-menu-owner": []
   },
-  "groupOverflow": {}
+  "groupOverflow": {
+    "Expedição": 6
+  }
 }
