@@ -16,6 +16,7 @@
  *   ?tab=prep                → corte
  *   requestedRaw === 'prep'  → corte (atalho antigo)
  *   ?tab=quadro              → Quadro único de OS (E3, só leitura)
+ *   ?tab=bipar (talao, qr)   → Envio e retorno pelo QR do talão (E4)
  */
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
@@ -32,6 +33,7 @@ import { AtelierRelatorioView } from '@/components/atelier/AtelierRelatorioView'
 import { AtelierStrapsView } from '@/components/atelier/AtelierStrapsView';
 import { ContractorSettlementPanel } from '@/components/contractors/ContractorSettlementPanel';
 import { OsBoardPanel } from '@/components/contractors/OsBoardPanel';
+import { TalaoQrPanel } from '@/components/contractors/TalaoQrPanel';
 import { MotorPrazosResumo } from '@/components/atelier/MotorPrazosPanel';
 import {
   AtelierHubNav,
@@ -110,6 +112,9 @@ export default function TerceirizadosHub() {
           <AtelierReceberPanel />
           <ReceberResumo />
           <ContractorsPage embedded activeTab="orders" onActiveTabChange={() => undefined} />
+        </TabsContent>
+        <TabsContent value="bipar" className="mt-4">
+          {tab === 'bipar' && <TalaoQrPanel />}
         </TabsContent>
         <TabsContent value="prestadores" className="mt-4 space-y-4">
           <ContractorsPage embedded activeTab="contractors" onActiveTabChange={() => undefined} />
