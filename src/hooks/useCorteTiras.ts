@@ -10,6 +10,7 @@ import {
   type CorteTirasPart,
 } from '@/lib/corteTiras';
 import type { TalaoOp } from '@/lib/taloes';
+import { buscarFichasModoCorte } from '@/lib/modoCorteFichas';
 
 export const CORTE_TIRAS_QUERY_KEY = ['corte-tiras-config'] as const;
 
@@ -81,6 +82,15 @@ async function fetchRows(): Promise<{ rows: Record<string, unknown>[]; migration
   return { rows: (base.data ?? []) as unknown as Record<string, unknown>[], migrationPending: true };
 }
 
+/** Painel/Modo corte: tabela primeiro; sem linhas (Operador de corte), RPC sem preço. */
+async function fetchRowsPainel(): Promise<{ rows: Record<string, unknown>[]; migrationPending: boolean }> {
+  const base = await fetchRows();
+  if (base.rows.length > 0) return base;
+  const viaRpc = await buscarFichasModoCorte(null);
+  if (!viaRpc) return base;
+  return { rows: viaRpc.fichas.filter((f) => f.publicada !== false), migrationPending: false };
+}
+
 const PREVIA_REFS = new Set(['SP143']);
 
 export function useCorteTirasConfig() {
@@ -140,7 +150,7 @@ export function useTaloesTirasCorte(ops: TalaoOp[] | undefined, enabled = true) 
   const { data } = useQuery({
     queryKey: [...CORTE_TIRAS_QUERY_KEY, 'painel'],
     enabled: enabled && !!ops?.length,
-    queryFn: fetchRows,
+    queryFn: fetchRowsPainel,
     staleTime: 60_000,
   });
   const byName = new Map((data?.rows ?? []).map((row) => {
