@@ -470,6 +470,7 @@ const EXEMPT_FROM_MENU = [
   { re: /^\/corte-preview$/, reason: 'Prévia DEV do corte que gera OS — fora do shell autenticado, só em import.meta.env.DEV' },
   { re: /^\/navigation-audit$/, reason: 'Ferramenta de DEV, alcançada pelo banner de auditoria' },
   { re: /^\/imprimir-fichas$/, reason: 'Rota antiga: só redireciona para Talões, Cartões e etiquetas ou Expedição › Ficha de conferência' },
+  { re: /^\/conferencia-saida$/, reason: 'Rota antiga: só redireciona para Expedição › Saída, preservando a query' },
   {
     re: /^\/producao\/kanban\/gestao$/,
     reason: 'Modo dedicado alcançado pelo botão do Kanban — herda navegação e permissão de /producao/kanban',

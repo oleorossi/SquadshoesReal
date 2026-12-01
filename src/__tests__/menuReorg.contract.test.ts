@@ -102,11 +102,13 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
       '/embalagens',
       '/picking',
       '/expedicao/ficha-conferencia',
-      '/conferencia-saida',
+      '/expedicao/saida',
       '/label-system',
       '/etiquetagem-cliente',
     ]);
     expect(navigationCatalog.find((item) => item.path === '/expedicao/ficha-conferencia')?.label).toBe('Ficha de conferência');
+    expect(navigationCatalog.find((item) => item.path === '/expedicao/saida')?.label).toBe('Saída');
+    expect(navigationCatalog.some((item) => item.path === '/conferencia-saida')).toBe(false);
     expect(navigationCatalog.find((item) => item.path === '/picking')?.label).toBe('Separação de material');
     expect(navigationCatalog.some((item) => item.path === '/imprimir-fichas')).toBe(false);
   });

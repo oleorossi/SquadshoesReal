@@ -140,7 +140,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 // ─────────────────────────────── Enviar ───────────────────────────────
 
-function EnvioView() {
+export function EnvioView({ seed = null }: { seed?: TalaoCard | null }) {
   const contractors = useContractors();
   const [contractorId, setContractorId] = useState<string | null>(null);
   const [list, setList] = useState<TalaoCard[]>([]);
@@ -164,6 +164,16 @@ function EnvioView() {
   useEffect(() => {
     setKit((prev) => (lotIds.length ? kitLinhas(kitQ.data?.items ?? [], prev) : []));
   }, [kitQ.data, lotIds.length]);
+
+  useEffect(() => {
+    if (!seed) return;
+    const card = seed;
+    setList((curr) => {
+      const r = addToEnvio(curr, card);
+      if (r.error) return curr;
+      return r.list;
+    });
+  }, [seed]);
 
   const unitPrice = priceText != null && s?.canEditPrice
     ? (Number(priceText.replace(',', '.')) || null)

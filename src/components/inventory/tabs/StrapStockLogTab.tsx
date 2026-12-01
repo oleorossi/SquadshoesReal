@@ -105,9 +105,12 @@ export default function StrapStockLogTab() {
       // finished_product_id). O embed `products(...)` sem hint estoura
       // "more than one relationship". product_id (SKU do movimento) NÃO tem
       // FK — mesmo padrão de useStockMovements: merge no client.
+      // orders tem 2 FKs p/ sale_orders (sale_order_id e
+      // cross_dock_sale_order_id) — sem o nome da constraint o embed aninhado
+      // sale_orders(...) estoura "more than one relationship was found".
       const { data, error } = await strapStockClient
         .from('stock_movements')
-        .select('*, orders(order_number, sale_order_id, sale_orders(order_number))')
+        .select('*, orders(order_number, sale_order_id, sale_orders!orders_sale_order_id_fkey(order_number))')
         .gte('created_at', historyStart)
         .or(identityFilters.join(','))
         .order('created_at', { ascending: false })

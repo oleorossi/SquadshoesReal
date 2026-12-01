@@ -11,6 +11,7 @@ import { rotaLiberadaParaOperador } from '@/lib/lancamentosHistorico';
  */
 const ROUTE_MODULE_MAP: Record<string, string> = {
   '/conferencia-saida': 'expedicao',
+  '/expedicao/saida': 'expedicao',
   '/estoque/historico': 'estoque',
   '/estoque/qualidade': 'estoque',
   '/estoque/inventario': 'estoque',

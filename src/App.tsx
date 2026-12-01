@@ -97,6 +97,7 @@ const ComprasHub = lazy(() => import("./pages/ComprasHub"));
 const FiscalHub = lazy(() => import("./pages/FiscalHub"));
 const ProducaoHub = lazy(() => import("./pages/ProducaoHub"));
 const OrderPickingPage = lazy(() => import("./pages/OrderPickingPage"));
+const SaidaPage = lazy(() => import("./pages/SaidaPage"));
 // /setores permanece somente como alias para o Apontamento canônico.
 
 const PickingListPage = lazy(() => import("./pages/PickingListPage"));
@@ -1244,6 +1245,10 @@ const router = createBrowserRouter([
       {
         path: "expedicao",
         element: <ExpedicaoHub />,
+      },
+      {
+        path: "expedicao/saida",
+        element: <SaidaPage />,
       },
       {
         path: "conferencia-saida",
