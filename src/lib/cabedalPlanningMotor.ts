@@ -49,7 +49,20 @@ export interface MaterialNeed {
   supplierLeadDays: number | null;
   /** Reserva já comprometida que não pode ser tomada (debitada, cortada, pin, congelado). */
   protectedHeld: number;
+  /**
+   * Item da ficha marcado como "Cabedal complexo (Ateliê)". Só vale quando o
+   * item do pedido está em `kitMode === 'items'`; fora disso é ignorado.
+   */
+  atelierKit?: boolean | null;
 }
+
+/**
+ * Como o kit do Ateliê é montado para o item do pedido:
+ *  - 'items'  → só os materiais marcados na ficha vão no relógio do Ateliê;
+ *  - 'legacy' → referência complexa sem marcação: tudo antecipado (como antes);
+ *  - null     → referência simples.
+ */
+export type AtelierKitMode = 'items' | 'legacy' | null;
 
 export interface PlanDemand {
   saleOrderId: string;
@@ -64,6 +77,8 @@ export interface PlanDemand {
   /** Null ou 0 = relógio atual. > 0 substitui a folga fixa de 7 dias. */
   prepBusinessDays: number | null;
   explicitComplex: boolean;
+  /** Ver AtelierKitMode. Ausente = 'legacy' para complexo (compatível). */
+  kitMode?: AtelierKitMode;
   cabedalReceived: boolean;
   closeScore: number;
   isPinned: boolean;
@@ -213,6 +228,33 @@ export function planItemClock(item: PlanDemand, settings: MotorSettings, todayIs
     leadDays,
     bufferDays,
   };
+}
+
+/**
+ * O material vai no relógio do Ateliê (antecipado)? Complexo sem marcação na
+ * ficha antecipa tudo (como antes); com marcação, só os itens marcados.
+ */
+export function materialIsAnticipated(item: PlanDemand, material: Pick<MaterialNeed, 'atelierKit'>): boolean {
+  if (prepClass(item.prepBusinessDays, item.explicitComplex) !== 'complexo') return false;
+  if (item.kitMode === 'items') return material.atelierKit === true;
+  return true;
+}
+
+/**
+ * Relógio de UM material do item. Material do kit (ou complexo sem marcação)
+ * usa o relógio do Ateliê; o restante de uma referência com itens marcados
+ * segue o fluxo normal da OP (relógio de referência simples).
+ */
+export function planMaterialClock(
+  item: PlanDemand,
+  material: Pick<MaterialNeed, 'atelierKit'>,
+  settings: MotorSettings,
+  todayIso: string,
+): ItemClock {
+  if (materialIsAnticipated(item, material) || prepClass(item.prepBusinessDays, item.explicitComplex) !== 'complexo') {
+    return planItemClock(item, settings, todayIso);
+  }
+  return planItemClock({ ...item, prepBusinessDays: 0, explicitComplex: false }, settings, todayIso);
 }
 
 export interface SequenceRow {
@@ -548,11 +590,15 @@ export function suggestPurchases(
   let priority = 1;
   const ordered = allocationOrder(items, settings, true);
   for (const item of ordered) {
-    const clock = clocks.get(item.itemId)!;
+    const itemClock = clocks.get(item.itemId)!;
     const urgent = isUrgentOrderType(item.orderType);
     for (const line of allocation.lines) {
       if (line.itemId !== item.itemId || line.repurchase <= 0) continue;
       const material = item.materials.find((row) => row.productId === line.productId);
+      // Referência com itens marcados: só o kit vai no relógio do Ateliê.
+      const clock = material && item.kitMode === 'items'
+        ? planMaterialClock(item, material, settings, todayIso)
+        : itemClock;
       const lead = Math.max(0, Math.round(Number(material?.supplierLeadDays) || clock.leadDays || 10));
       const inside = urgent || purchaseInsideWindow(clock.assemblyStart, todayIso, settings.purchaseHorizonBusinessDays);
       const price = material?.unitPrice ?? null;

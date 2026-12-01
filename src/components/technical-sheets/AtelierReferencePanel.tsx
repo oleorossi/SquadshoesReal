@@ -25,8 +25,10 @@ import {
   type AtelierSheetFields,
 } from '@/lib/atelier';
 import {
+  useAtelierComplexItems,
   useAtelierLots,
   useAtelierReferenceConfig,
+  useSaveAtelierComplexItems,
   useAtelierSheetKitCandidates,
   useSaveAtelierReferenceSector,
   type AtelierLotRow,
@@ -35,6 +37,9 @@ import {
 import { AtelierExecutionDefaultControl } from '@/components/atelier/AtelierAdminPanel';
 import { ReferenceTerceirizacoesPanel } from '@/components/technical-sheets/ReferenceTerceirizacoesPanel';
 import { GroupMaterialSelect } from '@/components/technical-sheets/sheetSelectors';
+import { AtelierComplexItemsCard } from '@/components/technical-sheets/AtelierComplexItemsCard';
+import { useSheetMaterials } from '@/hooks/useTechnicalSheets';
+import type { ComplexItemMark, ComplexItemsBomRow, ComplexItemsSheetLike } from '@/lib/atelierComplexItems';
 
 interface MaterialDraft {
   upper_material?: string | null;
@@ -48,7 +53,7 @@ interface MaterialDraft {
 
 interface Props {
   /** Ficha SALVA — o cadastro do Ateliê é validado no banco contra ela. */
-  sheet: AtelierSheetFields & { id: string; production_sectors?: string[] | null };
+  sheet: AtelierSheetFields & ComplexItemsSheetLike & { id: string; production_sectors?: string[] | null };
   /** Rascunho do formulário (materiais) — edita junto com o Ateliê. */
   draft?: MaterialDraft;
   onDraftChange?: (patch: Partial<MaterialDraft>) => void;
@@ -57,6 +62,8 @@ interface Props {
   onGoToMaterials?: () => void;
   onSaveSheet?: () => void;
 }
+
+const EMPTY_MARKS: ComplexItemMark[] = [];
 
 const SECTOR_HINT: Record<AtelierSector, string> = {
   corte_cabedal: 'Corte na fábrica, na fila do Ateliê — sem envio ao prestador.',
@@ -117,6 +124,22 @@ export function AtelierReferencePanel({
     [lots, sheet.id],
   );
 
+  // Cabedal complexo por item: só os itens marcados vão na compra/reserva antecipada.
+  const complexItems = useAtelierComplexItems(sheet.id);
+  const saveComplexItems = useSaveAtelierComplexItems();
+  const saveSectorForItems = useSaveAtelierReferenceSector();
+  const { data: bomRows = [], isLoading: bomLoading } = useSheetMaterials(sheet.id);
+  const supportedStreet = useMemo(
+    () => ATELIER_STREET_SECTORS.filter((s) => atelierSheetSupport(sheet, s).ok),
+    [sheet],
+  );
+  const handleSaveComplexItems = async (marks: ComplexItemMark[], sectors: AtelierSector[]) => {
+    await saveComplexItems.mutateAsync({ referenceId: sheet.id, marks });
+    for (const sector of sectors) {
+      await saveSectorForItems.mutateAsync({ referenceId: sheet.id, sector, active: true });
+    }
+  };
+
   const needsCabedal =
     activeSectors.has('corte_cabedal') ||
     activeSectors.has('costura_cabedal') ||
@@ -160,6 +183,21 @@ export function AtelierReferencePanel({
       />
 
       <RouteRail stages={sheet.production_sectors ?? []} streetActive={streetActive} />
+
+      <AtelierComplexItemsCard
+        sheet={sheet}
+        bom={bomRows as unknown as ComplexItemsBomRow[]}
+        savedMarks={complexItems.data?.marks ?? EMPTY_MARKS}
+        unavailable={complexItems.data ? !complexItems.data.available : false}
+        loading={complexItems.isLoading || bomLoading}
+        saving={saveComplexItems.isPending || saveSectorForItems.isPending}
+        dirty={!!dirty}
+        streetSectorsActive={[...streetActive]}
+        supportedSectors={supportedStreet}
+        onSave={(marks, sectors) => {
+          void handleSaveComplexItems(marks, sectors).catch(() => undefined);
+        }}
+      />
 
       {needsCabedal && onDraftChange && (
         <CabedalMaterialsBlock draft={liveSheet} onDraftChange={onDraftChange} />

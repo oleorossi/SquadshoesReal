@@ -26,6 +26,7 @@ interface SnapshotMaterial {
   supplier_id: string | null;
   supplier_name: string | null;
   supplier_lead_days: number | null;
+  atelier_kit?: boolean | null;
 }
 
 interface SnapshotItem {
@@ -40,6 +41,7 @@ interface SnapshotItem {
   assembly_capacity_per_day: number | null;
   prep_business_days: number | null;
   explicit_complex: boolean;
+  kit_mode?: 'items' | 'legacy' | null;
   materials: SnapshotMaterial[];
 }
 
@@ -119,6 +121,7 @@ export function PurchaseGeneratePanel({ mode }: { mode: 'fornecedor' | 'pedido' 
     assemblyCapacityPerDay: item.assembly_capacity_per_day,
     prepBusinessDays: item.prep_business_days,
     explicitComplex: item.explicit_complex === true,
+    kitMode: item.kit_mode ?? null,
     cabedalReceived: false,
     closeScore: 0,
     isPinned: false,
@@ -136,6 +139,7 @@ export function PurchaseGeneratePanel({ mode }: { mode: 'fornecedor' | 'pedido' 
       supplierName: row.supplier_name || 'Sem fornecedor',
       supplierLeadDays: row.supplier_lead_days,
       protectedHeld: 0,
+      atelierKit: row.atelier_kit ?? null,
     })),
   }));
   const stock: StockPool[] = (snapshot.stock ?? []).map((row) => ({

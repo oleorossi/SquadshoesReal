@@ -7,7 +7,9 @@ import {
   contractorWeekOverCapacity,
   decideRelease,
   isUrgentOrderType,
+  materialIsAnticipated,
   planItemClock,
+  planMaterialClock,
   prepClass,
   proposeSequence,
   selectionCanBecomePurchaseOrder,
@@ -305,5 +307,73 @@ describe('avisos de cadastro', () => {
     expect(contractorWeekOverCapacity(80, 10)).toMatch(/não é bloqueado/);
     expect(contractorWeekOverCapacity(40, 10)).toBeNull();
     expect(contractorWeekOverCapacity(80, null)).toBeNull();
+  });
+});
+
+describe('cabedal complexo por item da ficha (kitMode)', () => {
+  const base = {
+    orderNumber: 'PV-K',
+    explicitComplex: true,
+    prepBusinessDays: 8,
+    billingWeek: '2026-06-S2',
+  } as const;
+
+  it('referência com 1 tira complexa antecipa só ela; o resto vai no relógio normal', () => {
+    const item = demand({
+      ...base,
+      itemId: 'k',
+      kitMode: 'items',
+      materials: [
+        material({ productId: 'napa-tira', productName: 'NAPA DA TIRA', required: 10, atelierKit: true }),
+        material({ productId: 'cola', productName: 'COLA', required: 5, atelierKit: false }),
+      ],
+    });
+    const allocation = allocateStock([item], [], SETTINGS);
+    const lines = suggestPurchases([item], allocation, SETTINGS, '2026-04-01');
+    const napa = lines.find((l) => l.productId === 'napa-tira')!;
+    const cola = lines.find((l) => l.productId === 'cola')!;
+    const complexClock = planItemClock(item, SETTINGS, '2026-04-01');
+    const simpleClock = planItemClock({ ...item, prepBusinessDays: 0, explicitComplex: false }, SETTINGS, '2026-04-01');
+    expect(napa.className).toBe('complexo');
+    expect(napa.buyBy).toBe(complexClock.buyBy);
+    expect(cola.className).toBe('simples');
+    expect(cola.buyBy).toBe(simpleClock.buyBy);
+    // comprar a cola fica para depois — não é antecipada junto com o kit
+    expect(cola.buyBy! > napa.buyBy!).toBe(true);
+    expect(materialIsAnticipated(item, item.materials[0])).toBe(true);
+    expect(materialIsAnticipated(item, item.materials[1])).toBe(false);
+  });
+
+  it('complexa sem itens marcados (legacy) continua antecipando tudo', () => {
+    const item = demand({
+      ...base,
+      itemId: 'l',
+      kitMode: 'legacy',
+      materials: [
+        material({ productId: 'napa', required: 10 }),
+        material({ productId: 'cola', required: 5 }),
+      ],
+    });
+    const allocation = allocateStock([item], [], SETTINGS);
+    const lines = suggestPurchases([item], allocation, SETTINGS, '2026-04-01');
+    expect(lines.every((l) => l.className === 'complexo')).toBe(true);
+    expect(new Set(lines.map((l) => l.buyBy)).size).toBe(1);
+  });
+
+  it('sem kitMode (snapshot antigo) se comporta como antes', () => {
+    const item = demand({
+      ...base,
+      itemId: 'o',
+      materials: [material({ productId: 'napa', required: 10, atelierKit: false })],
+    });
+    expect(materialIsAnticipated(item, item.materials[0])).toBe(true);
+    expect(planMaterialClock(item, item.materials[0], SETTINGS, '2026-04-01')).toEqual(
+      planItemClock(item, SETTINGS, '2026-04-01'),
+    );
+  });
+
+  it('referência simples nunca antecipa', () => {
+    const item = demand({ itemId: 's', orderNumber: 'PV-S', kitMode: null, materials: [material({ productId: 'n', required: 1, atelierKit: true })] });
+    expect(materialIsAnticipated(item, item.materials[0])).toBe(false);
   });
 });
