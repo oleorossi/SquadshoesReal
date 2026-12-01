@@ -483,6 +483,10 @@ const EXEMPT_FROM_MENU = [
     reason: 'Janela só de impressão dos talões, aberta pelo botão Imprimir de /producao/taloes — herda permissão de /producao/taloes',
   },
   {
+    re: /^\/producao\/taloes\/acompanhamento$/,
+    reason: 'Janela só de impressão da Ficha de acompanhamento do pedido, aberta pelo PV (Imprimir / Documentos) e pelos Talões — herda permissão de /producao/taloes',
+  },
+  {
     re: /^\/tiras-artesanais\/necessidade$/,
     reason: 'Tela alcançada pela aba Necessidade da Central de Tiras e pelo atalho no Ateliê — herda navegação e permissão de /tiras-artesanais',
   },

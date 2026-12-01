@@ -27,6 +27,8 @@ export interface TaloesViewProps {
   onImprimirTalao?: (op: TalaoOp, talaoN: number) => void;
   onImprimirOp?: (op: TalaoOp) => void;
   onImprimirPedido?: (pv: string) => void;
+  /** Ficha de acompanhamento do pedido (A4 paisagem do encarregado). */
+  onFichaAcompanhamento?: (pv: string) => void;
   onImprimirCorte?: () => void;
   /** Imprime os talões marcados (checkbox) ou um conjunto (pedido/OP/talões). */
   onImprimirSelecao?: (sel: SelecaoImpressao) => void;
@@ -40,7 +42,7 @@ const TODOS = '__todos__';
  * Gestão + lançamento numa tela só (todos os setores).
  * Celular: vertical, empilhado. iPad paisagem e computador (lg): colunas lado a lado.
  */
-export function TaloesView({ ops: opsTodas, onImprimirTalao, onImprimirOp, onImprimirPedido, onImprimirCorte, onImprimirSelecao, aviso, atualizado }: TaloesViewProps) {
+export function TaloesView({ ops: opsTodas, onImprimirTalao, onImprimirOp, onImprimirPedido, onFichaAcompanhamento, onImprimirCorte, onImprimirSelecao, aviso, atualizado }: TaloesViewProps) {
   const [sel, setSel] = useState<{ opId: string; lotId: string } | null>(null);
   const [erroBusca, setErroBusca] = useState<string | null>(null);
   const [marcados, setMarcados] = useState<Set<string>>(() => new Set());
@@ -211,6 +213,14 @@ export function TaloesView({ ops: opsTodas, onImprimirTalao, onImprimirOp, onImp
                 >
                   Este pedido{selOp ? ` (${selOp.pv})` : ' — abra um talão'}
                 </DropdownMenuItem>
+                {onFichaAcompanhamento && (
+                  <DropdownMenuItem
+                    disabled={!selOp}
+                    onSelect={() => { if (selOp) onFichaAcompanhamento(selOp.pv); }}
+                  >
+                    Ficha de acompanhamento do pedido{selOp ? ` (${selOp.pv})` : ' — abra um talão'}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}

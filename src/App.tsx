@@ -125,6 +125,8 @@ const ProducaoKanban = lazy(() => import("./pages/ProducaoKanban"));
 const ProducaoKanbanGestao = lazy(() => import("./pages/ProducaoKanbanGestao"));
 // Janela só de impressão dos talões (fora do AppLayout: nada da UI vaza para a folha).
 const ImprimirTaloes = lazy(() => import("./pages/ImprimirTaloesPrintWork"));
+// Ficha de acompanhamento do pedido (A4 paisagem do encarregado) — mesma janela só de impressão.
+const ImprimirAcompanhamentoPedido = lazy(() => import("./pages/ImprimirAcompanhamentoPedidoPrintWork"));
 const ProducaoEstouro = lazy(() => import("./pages/ProducaoEstouro"));
 const MotorProducao = lazy(() => import("./pages/MotorProducao"));
 const ProducaoApontamento = lazy(() => import("./pages/Setores"));
@@ -848,6 +850,20 @@ const router = createBrowserRouter([
         <Suspense fallback={<PageLoader />}>
           <RouteGuard>
             <ImprimirTaloes />
+          </RouteGuard>
+        </Suspense>
+      </ProtectedRoute>
+    ),
+    errorElement: <RouteErrorFallback />,
+  },
+  {
+    // Ficha de acompanhamento do pedido (?pv=PV-…). Só leitura; permissão herda de /producao/taloes.
+    path: "/producao/taloes/acompanhamento",
+    element: (
+      <ProtectedRoute>
+        <Suspense fallback={<PageLoader />}>
+          <RouteGuard>
+            <ImprimirAcompanhamentoPedido />
           </RouteGuard>
         </Suspense>
       </ProtectedRoute>
