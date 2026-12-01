@@ -349,7 +349,7 @@ export default function TechnicalSheets({
     const name = publishTarget.name;
     setPublishingId(id);
     try {
-      await updateSheet.mutateAsync({ id, data: { status_ficha: 'publicada' } as any, silentError: true });
+      await updateSheet.mutateAsync({ id, data: { status_ficha: 'publicada' }, silentError: true });
       toast.success(`${name} publicada — agora aparece em Fichas Técnicas e no PV.`);
       setPublishTarget(null);
       if (expandedId === id) setExpandedId(null);
