@@ -69,6 +69,8 @@ export interface TalaoEnvioResult {
   pares?: number;
   unitPrice?: number;
   dueBackOn?: string;
+  /** E5: materiais do kit registrados junto. */
+  kitItens?: number;
 }
 
 export interface TalaoConferenciaResult {

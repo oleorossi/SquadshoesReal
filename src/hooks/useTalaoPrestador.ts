@@ -45,7 +45,7 @@ export function useTalaoPainel(enabled = true) {
 }
 
 function invalidateAll(qc: ReturnType<typeof useQueryClient>) {
-  for (const key of [TALAO_PAINEL_KEY, ['taloes-os-painel'], ['taloes-painel'], ['os-board'], ['contractor_settlements'], ['contractor_settlement_preview']]) {
+  for (const key of [TALAO_PAINEL_KEY, ['taloes-os-painel'], ['taloes-painel'], ['os-board'], ['contractor_settlements'], ['contractor_settlement_preview'], ['kit-prestador-saldo']]) {
     void qc.invalidateQueries({ queryKey: key as readonly unknown[] });
   }
 }
@@ -56,14 +56,17 @@ export function useEnviarTaloes() {
     mutationFn: async (p: {
       contractorId: string; lotIds: string[]; unitPrice: number | null; dueBackOn: string | null;
       notes?: string | null; requestId: string;
+      /** E5: kit separado (vai na mesma transação do envio). */
+      kit?: { productId: string; quantity: number }[];
     }) => {
-      const { data, error } = await rpc('enviar_taloes_prestador', {
+      const { data, error } = await rpc('enviar_taloes_prestador_com_kit', {
         p_contractor_id: p.contractorId,
         p_lot_ids: p.lotIds,
         p_unit_price: p.unitPrice,
         p_due_back_on: p.dueBackOn,
         p_notes: p.notes ?? null,
         p_client_request_id: p.requestId,
+        p_kit: p.kit ?? [],
       });
       if (error) throw new Error(error.message);
       return data as TalaoEnvioResult;
