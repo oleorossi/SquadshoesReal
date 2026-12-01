@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ClipboardText } from '@phosphor-icons/react';
+import { DownloadSimple, Printer } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -24,7 +24,8 @@ interface Props {
  * Relatório do encarregado: escolhe um, vários ou todos os pedidos em produção
  * pela busca DIGITADA (PV, cliente, referência ou cor — o iPhone não tem câmera
  * no Safari) e abre a Ficha de acompanhamento de cada um, em sequência, para
- * imprimir ou baixar o PDF (A4 paisagem). Só leitura.
+ * imprimir ou baixar o arquivo PDF (A4 paisagem) para salvar e imprimir
+ * depois — no iPhone, "Salvar em Arquivos". Só leitura.
  */
 export function RelatorioEncarregadoDialog({ open, onOpenChange, ops }: Props) {
   const [busca, setBusca] = useState('');
@@ -39,8 +40,13 @@ export function RelatorioEncarregadoDialog({ open, onOpenChange, ops }: Props) {
     return n;
   });
   const marcarListados = () => setMarcados((s) => new Set([...s, ...lista.map((p) => p.pv)]));
-  const gerar = (alvo: string[] | 'todos') => {
-    abrirJanelaImpressao(urlFichaAcompanhamento(alvo));
+  const tudoMarcado = todos.length > 0 && ordem.length === todos.length;
+  const marcarTodos = () => setMarcados(tudoMarcado ? new Set() : new Set(todos.map((p) => p.pv)));
+  /** Imprimir (diálogo do navegador) ou Baixar PDF (arquivo .pdf), na mesma janela de impressão. */
+  const gerar = (modo: 'imprimir' | 'pdf') => {
+    if (!ordem.length) return;
+    const alvo: string[] | 'todos' = tudoMarcado ? 'todos' : ordem;
+    abrirJanelaImpressao(urlFichaAcompanhamento(alvo, modo === 'pdf' ? { baixar: '1' } : {}));
     onOpenChange(false);
   };
 
@@ -95,11 +101,21 @@ export function RelatorioEncarregadoDialog({ open, onOpenChange, ops }: Props) {
           })}
         </ul>
         <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" className="min-h-11" onClick={() => gerar('todos')} disabled={!todos.length}>
-            Todos em produção ({todos.length})
+          <Button type="button" variant="outline" className="min-h-11" onClick={marcarTodos} disabled={!todos.length} aria-pressed={tudoMarcado}>
+            {tudoMarcado ? 'Desmarcar todos' : `Todos em produção (${todos.length})`}
           </Button>
-          <Button type="button" className="min-h-11 gap-1.5" onClick={() => gerar(ordem)} disabled={!ordem.length}>
-            <ClipboardText className="h-4 w-4" aria-hidden /> Gerar ficha{ordem.length > 1 ? 's' : ''} ({ordem.length})
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 gap-1.5"
+            onClick={() => gerar('pdf')}
+            disabled={!ordem.length}
+            data-acao="relatorio-baixar-pdf"
+          >
+            <DownloadSimple className="h-4 w-4" aria-hidden /> Baixar PDF ({ordem.length})
+          </Button>
+          <Button type="button" className="min-h-11 gap-1.5" onClick={() => gerar('imprimir')} disabled={!ordem.length} data-acao="relatorio-imprimir">
+            <Printer className="h-4 w-4" aria-hidden /> Imprimir ficha{ordem.length > 1 ? 's' : ''} ({ordem.length})
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -203,7 +203,7 @@ export default function Taloes() {
               onImprimirTalao={(op, talaoN) => setImp({ tipo: 'talao', op, talaoN })}
               onImprimirOp={(op) => setImp({ tipo: 'op', op })}
               onImprimirPedido={(pv) => setImp({ tipo: 'pedido', pv })}
-              onFichaAcompanhamento={previa ? undefined : (pv) => abrirJanelaImpressao(urlFichaAcompanhamento(pv))}
+              onFichaAcompanhamento={previa ? undefined : (pv, modo) => abrirJanelaImpressao(urlFichaAcompanhamento(pv, modo === 'pdf' ? { baixar: '1' } : {}))}
               onImprimirCorte={() => setImp({ tipo: 'corte' })}
               onImprimirSelecao={(sel) => setImp({ tipo: 'selecao', sel })}
             />
