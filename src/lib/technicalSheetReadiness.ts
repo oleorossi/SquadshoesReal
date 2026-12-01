@@ -53,6 +53,8 @@ export interface TechnicalSheetReadinessInput {
   insole_consumption?: unknown;
   insole_consumption_per_size?: unknown;
   production_sectors?: unknown;
+  /** Nomes das linhas-rascunho ativas ainda sem product_id (aba Precificação). */
+  unlinked_draft_materials?: unknown;
 }
 
 const hasPositiveScalar = (value: unknown): boolean => {
@@ -81,6 +83,13 @@ const hasConfiguredStrap = (line: unknown): boolean => {
 
 const RELEASE_STATUSES = new Set(['validada', 'publicada']);
 const UPPER_PRODUCTION_SECTORS = new Set(['corte cabedal', 'costura cabedal']);
+
+function unlinkedDraftMaterialNames(sheet: TechnicalSheetReadinessInput): string[] {
+  if (!Array.isArray(sheet.unlinked_draft_materials)) return [];
+  return sheet.unlinked_draft_materials
+    .map((name) => String(name || '').trim())
+    .filter(Boolean);
+}
 
 export function evaluateTechnicalSheetReadiness(
   sheet: TechnicalSheetReadinessInput,
@@ -141,6 +150,7 @@ export function evaluateTechnicalSheetReadiness(
   if (audit?.sole_driven_but_specs_missing) engineeringIssues.push('consumos por numeração do solado');
   if (audit?.upper_per_size_partial_no_fallback) engineeringIssues.push('grade completa do cabedal');
 
+  const unlinkedMaterials = unlinkedDraftMaterialNames(sheet);
   const stockIssues: string[] = [];
   // Auditoria ausente ≠ estoque pronto. Sem o sinal, a etapa fica pendente
   // em vez de pintar verde por omissão.
@@ -149,6 +159,9 @@ export function evaluateTechnicalSheetReadiness(
   } else {
     if (audit.unit_configuration_issue) stockIssues.push('unidade ou conversão de estoque');
     if (audit.area_material_width_missing) stockIssues.push('largura de material de área');
+  }
+  if (unlinkedMaterials.length > 0) {
+    stockIssues.push(`vínculo na Precificação (${unlinkedMaterials.join(', ')})`);
   }
 
   const productionIssues: string[] = [];
@@ -159,6 +172,8 @@ export function evaluateTechnicalSheetReadiness(
   const releaseIssues: string[] = [];
   if (!RELEASE_STATUSES.has(String(sheet.status_ficha || ''))) {
     releaseIssues.push('validação da engenharia');
+  } else if (unlinkedMaterials.length > 0) {
+    releaseIssues.push('vínculo de materiais na Precificação');
   }
 
   return [
@@ -170,7 +185,13 @@ export function evaluateTechnicalSheetReadiness(
       ready: engineeringIssues.length === 0,
       issues: engineeringIssues,
     },
-    { key: 'stock', label: 'Estoque', tab: 'engineering', ready: stockIssues.length === 0, issues: stockIssues },
+    {
+      key: 'stock',
+      label: 'Estoque',
+      tab: unlinkedMaterials.length > 0 ? 'costs' : 'engineering',
+      ready: stockIssues.length === 0,
+      issues: stockIssues,
+    },
     { key: 'production', label: 'Produção', tab: 'production', ready: productionIssues.length === 0, issues: productionIssues },
     { key: 'release', label: 'Liberação', tab: 'id', ready: releaseIssues.length === 0, issues: releaseIssues },
   ];
