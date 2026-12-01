@@ -279,7 +279,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
           <p className="mt-2 font-mono text-sm font-semibold tabular-nums">
             Total com consumo: {formatMeters(baseKnown)} m
             {missingConsumption > 0 && (
-              <span className="ml-2 font-sans text-xs font-normal text-amber-800">· {missingConsumption} tira(s) sem consumo cadastrado</span>
+              <span className="ml-2 font-sans text-xs font-normal text-warning">· {missingConsumption} tira(s) sem consumo cadastrado</span>
             )}
           </p>
         </div>
