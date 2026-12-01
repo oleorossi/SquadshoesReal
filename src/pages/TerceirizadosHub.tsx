@@ -29,6 +29,7 @@ import { AtelierLancamento } from '@/components/atelier/AtelierLancamento';
 import { AtelierReceberPanel } from '@/components/atelier/AtelierReceberPanel';
 import { AtelierRelatorioView } from '@/components/atelier/AtelierRelatorioView';
 import { AtelierStrapsView } from '@/components/atelier/AtelierStrapsView';
+import { ContractorSettlementPanel } from '@/components/contractors/ContractorSettlementPanel';
 import { MotorPrazosResumo } from '@/components/atelier/MotorPrazosPanel';
 import {
   AtelierHubNav,
@@ -108,6 +109,9 @@ export default function TerceirizadosHub() {
         <TabsContent value="prestadores" className="mt-4 space-y-4">
           <ContractorsPage embedded activeTab="contractors" onActiveTabChange={() => undefined} />
           <TerceirizacaoCoberturaPanel />
+        </TabsContent>
+        <TabsContent value="fechamento" className="mt-4">
+          <ContractorSettlementPanel />
         </TabsContent>
         <TabsContent value="relatorio" className="mt-4 space-y-4">
           <TotaisDoMotor />

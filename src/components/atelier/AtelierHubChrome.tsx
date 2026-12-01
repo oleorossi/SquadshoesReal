@@ -7,6 +7,7 @@ import {
   ChartBar,
   ClipboardText,
   Package,
+  Receipt,
   Scissors,
   Tag,
   Truck,
@@ -27,6 +28,7 @@ export const ATELIER_HUB_TABS = new Set([
   'relatorio',
   'modelos',
   'tiras',
+  'fechamento',
 ]);
 
 export const ATELIER_TAB_ALIAS: Record<string, string> = {
@@ -40,6 +42,8 @@ export const ATELIER_TAB_ALIAS: Record<string, string> = {
   contractors: 'prestadores',
   cobertura: 'prestadores',
   recipes: 'tiras',
+  pagamento: 'fechamento',
+  pagamentos: 'fechamento',
 };
 
 type TabIcon = typeof Scissors;
@@ -62,6 +66,7 @@ export const ATELIER_FLOW_TABS: AtelierHubTab[] = [
 
 export const ATELIER_SUPPORT_TABS: AtelierHubTab[] = [
   { id: 'prestadores', label: 'Prestadores', icon: Users },
+  { id: 'fechamento', label: 'Fechamento', icon: Receipt },
   { id: 'modelos', label: 'Modelos', icon: Tag },
   { id: 'tiras', label: 'Tiras', icon: Scissors },
   { id: 'relatorio', label: 'Relatório', icon: ChartBar },

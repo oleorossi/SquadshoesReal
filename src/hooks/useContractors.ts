@@ -49,6 +49,11 @@ export interface Contractor {
   /** Frete de tira: R$ X a cada Y metros (spec origem-tira-pv-hub-os). */
   strap_freight_amount?: number | null;
   strap_freight_per_meters?: number | null;
+  /** Fechamento do prestador (migration 20270101072000). */
+  payment_period?: 'semanal' | 'quinzenal' | 'mensal';
+  loss_discount_enabled?: boolean;
+  loss_discount_material?: boolean;
+  loss_material_cost_per_pair?: number;
   created_at: string;
   updated_at: string;
 }
