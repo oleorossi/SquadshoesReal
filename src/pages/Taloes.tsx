@@ -17,6 +17,10 @@ import {
 } from '@/lib/taloesPrevia';
 import { codigoTalao, type TalaoOp } from '@/lib/taloes';
 import { abrirJanelaImpressao, urlImpressao, type SelecaoImpressao } from '@/lib/taloesImpressao';
+import { urlFichaAcompanhamento } from '@/lib/fichaAcompanhamento';
+import { RelatorioEncarregadoDialog } from '@/components/taloes/RelatorioEncarregadoDialog';
+import { Button } from '@/components/ui/button';
+import { ClipboardText } from '@phosphor-icons/react';
 import type { OsTaloes } from '@/lib/taloesOs';
 import { EtiquetasCartoesTaloes } from '@/components/taloes/EtiquetasCartoesTaloes';
 
@@ -79,6 +83,7 @@ export default function Taloes() {
   const receberOs = useReceberTalaoOs();
   const [osImp, setOsImp] = useState<OsTaloes | null>(null);
   const [autoPrintFeito, setAutoPrintFeito] = useState(false);
+  const [relatorioAberto, setRelatorioAberto] = useState(false);
 
   const seed = useMemo(() => (previa ? previaCompleta() : { ops: [] as TalaoOp[], osList: [] as OsTaloes[] }), [previa]);
   const [simOps, setSimOps] = useState<TalaoOp[]>(() => seed.ops);
@@ -145,7 +150,8 @@ export default function Taloes() {
         title="Talões"
         description="Parte física e fixa: imprimir talões, bipar o QR e acompanhar a remessa. Os lançamentos no sistema ficam em Gestão."
       />
-      <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Visões de talões">
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Visões de talões">
         {abas.map(({ id, label }) => (
           <button
             key={id}
@@ -159,6 +165,19 @@ export default function Taloes() {
           </button>
         ))}
       </div>
+        {!previa && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 gap-1.5 sm:ml-auto"
+            onClick={() => setRelatorioAberto(true)}
+            data-acao="relatorio-encarregado"
+          >
+            <ClipboardText className="h-4 w-4" aria-hidden /> Relatório do encarregado
+          </Button>
+        )}
+      </div>
+      <RelatorioEncarregadoDialog open={relatorioAberto} onOpenChange={setRelatorioAberto} ops={opsTodas} />
       {error && !previa && (
         <div role="alert" className="mb-3 rounded-md bg-red-500/10 p-3 text-sm text-red-600">
           Não foi possível carregar os talões: {(error as Error).message}
@@ -184,6 +203,7 @@ export default function Taloes() {
               onImprimirTalao={(op, talaoN) => setImp({ tipo: 'talao', op, talaoN })}
               onImprimirOp={(op) => setImp({ tipo: 'op', op })}
               onImprimirPedido={(pv) => setImp({ tipo: 'pedido', pv })}
+              onFichaAcompanhamento={previa ? undefined : (pv) => abrirJanelaImpressao(urlFichaAcompanhamento(pv))}
               onImprimirCorte={() => setImp({ tipo: 'corte' })}
               onImprimirSelecao={(sel) => setImp({ tipo: 'selecao', sel })}
             />

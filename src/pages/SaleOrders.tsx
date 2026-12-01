@@ -71,6 +71,8 @@ import {
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { usePersistedState } from '@/hooks/usePersistedState';
 import PendenciasView from '@/components/sale-orders/PendenciasView';
+import { abrirJanelaImpressao } from '@/lib/taloesImpressao';
+import { urlFichaAcompanhamento } from '@/lib/fichaAcompanhamento';
 import { ArrowUp, ArrowsDownUp, Baby, Barcode, Buildings, ShoppingCart, Plus, CircleNotch as Loader2, Copy, Printer, Factory, PencilSimple as Pencil, FileText, Funnel as Filter, X, MagnifyingGlass as Search, Package, Clock, CaretDown, ChartBar as BarChart3, ClipboardText as ClipboardList, ArrowsClockwise as RefreshCw, Tag, SquaresFour as LayoutDashboard, Lightning as Zap, FileXls as FileSpreadsheet, Receipt, XCircle, CheckCircle, Check, CheckSquare, Download, TrendUp as TrendingUp, Warning as AlertTriangle, ArrowCounterClockwise as RotateCcw, HandPalm as Hand, UploadSimple as Upload, Trash as Trash2, ListChecks, ArrowSquareOut as ExternalLink, DotsThree, Images } from '@phosphor-icons/react';
 import { useMarqueeSelection } from '@/hooks/useMarqueeSelection';
 import { BulkActionsBar, MarqueeOverlay } from '@/components/ui/bulk-actions-bar';
@@ -3184,6 +3186,12 @@ export default function SaleOrders() {
                         onSelect={() => navigate(`/producao/taloes?pv=${encodeURIComponent(selectedOrder.order_number)}`)}
                       >
                         <Printer className="h-4 w-4" /> Fichas dos talões
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="gap-2"
+                        onSelect={() => abrirJanelaImpressao(urlFichaAcompanhamento(selectedOrder.order_number))}
+                      >
+                        <ClipboardList className="h-4 w-4" /> Ficha de acompanhamento
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => setOperatorFichasOpen(true)} className="gap-2">
                         <Printer className="h-4 w-4" /> Fichas de operador (legado)

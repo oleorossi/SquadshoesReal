@@ -12,7 +12,7 @@ import { buscarFichasModoCorte } from '@/lib/modoCorteFichas';
 
 const KEY = 'knife_facas_default';
 
-function parseBoundaries(raw: unknown): FacaBoundary[] | null {
+export function parseBoundaries(raw: unknown): FacaBoundary[] | null {
   let v: unknown = raw;
   if (typeof v === 'string') {
     try { v = JSON.parse(v); } catch { return null; }
