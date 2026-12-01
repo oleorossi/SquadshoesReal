@@ -7,6 +7,9 @@
  * conferido e falta fechar por prestador. PV fechado não aparece (regra do
  * banco, ver list_os_board). Cada cartão leva para a aba onde a ação acontece.
  *
+ * E6: embaixo, o desempenho por prestador (90 dias) e as regras de alerta
+ * que vão para o A fazer.
+ *
  * ?previa=1 mostra dados de exemplo e não lê nada.
  */
 import { useMemo, useState } from 'react';
@@ -17,6 +20,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useOsBoard } from '@/hooks/useOsBoard';
+import { DesempenhoPrestadores } from '@/components/contractors/PrestadorSugestao';
 import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
 import { useAtelierHubKpis } from '@/components/atelier/AtelierHubChrome';
 import { formatCurrency, cn } from '@/lib/utils';
@@ -206,6 +210,8 @@ export function OsBoardPanel({ onTabChange }: { onTabChange?: (tab: string) => v
           ))}
         </div>
       </div>
+
+      <DesempenhoPrestadores previa={previa} />
 
       <p className="text-xs text-muted-foreground">
         Um quadro só para OS de costura, aviamento, palmilha e tiras artesanais. Pedidos faturados ou finalizados não aparecem.
