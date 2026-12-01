@@ -53,6 +53,17 @@ describe('pricingSheetLineCost', () => {
     expect(isUnlinkedDraftMaterial({ line_kind: 'material', product_id: null, is_active: true })).toBe(true);
   });
 
+  it('usa média da grade quando o consumo é por numeração', () => {
+    expect(pricingLineCostPerPair({
+      cost_mode: 'consumo_x_preco',
+      quantity_per_unit: 1,
+      consumption_per_size: { '34': 2, '35': 2, '36': 0 },
+      product_id: 'p1',
+      products: { unit_price: 0.27 },
+      is_active: true,
+    })).toBeCloseTo(0.54);
+  });
+
   it('sums active lines like TOTAL CUSTO M.P.', () => {
     const total = sumActivePricingLines([
       { cost_mode: 'fixed_per_pair', cost_per_pair: 1.07, is_active: true },

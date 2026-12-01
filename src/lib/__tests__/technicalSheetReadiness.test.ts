@@ -179,6 +179,27 @@ describe('evaluateTechnicalSheetReadiness', () => {
     expect(stages.find((stage) => stage.key === 'engineering')?.tab).toBe('range-aviamento');
   });
 
+  it('não pinta Estoque pronto com linhas-rascunho sem vínculo, e manda pra Precificação', () => {
+    const stages = evaluateTechnicalSheetReadiness({
+      ...completeSheet,
+      status_ficha: 'rascunho',
+      unlinked_draft_materials: ['Placa fibra', 'Solado', 'Novo material', 'Novo material'],
+    }, {});
+    const stock = stages.find((stage) => stage.key === 'stock');
+    expect(stock?.ready).toBe(false);
+    expect(stock?.tab).toBe('costs');
+    expect(stock?.issues.some((issue) => issue.includes('Placa fibra'))).toBe(true);
+  });
+
+  it('bloqueia Liberação se o status já é publicada mas ainda há material sem estoque', () => {
+    const stages = evaluateTechnicalSheetReadiness({
+      ...completeSheet,
+      unlinked_draft_materials: ['Solado'],
+    }, {});
+    expect(stages.find((stage) => stage.key === 'release')?.ready).toBe(false);
+    expect(stages.find((stage) => stage.key === 'release')?.issues).toContain('vínculo de materiais na Precificação');
+  });
+
   it('não pinta Estoque pronto enquanto a auditoria não carregou', () => {
     const stages = evaluateTechnicalSheetReadiness(completeSheet);
     expect(stages.find((stage) => stage.key === 'stock')?.ready).toBe(false);

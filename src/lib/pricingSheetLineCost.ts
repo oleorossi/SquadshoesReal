@@ -13,10 +13,20 @@ export interface PricingSheetLineInput {
   cost_mode?: PricingCostMode | string | null;
   is_active?: boolean | null;
   quantity_per_unit?: number | null;
+  consumption_per_size?: Record<string, number> | null;
   cost_per_pair?: number | null;
   estimated_unit_price?: number | null;
   product_id?: string | null;
   products?: { unit_price?: number | null } | null;
+}
+
+export function averagePricingConsumption(line: PricingSheetLineInput): number {
+  const perSize = line.consumption_per_size;
+  if (perSize && typeof perSize === 'object' && !Array.isArray(perSize)) {
+    const vals = Object.values(perSize).map(Number).filter((value) => Number.isFinite(value) && value > 0);
+    if (vals.length > 0) return vals.reduce((sum, value) => sum + value, 0) / vals.length;
+  }
+  return Number(line.quantity_per_unit) || 0;
 }
 
 export function allowsDraftMaterials(statusFicha: string | null | undefined): boolean {
@@ -52,8 +62,7 @@ export function pricingLineCostPerPair(line: PricingSheetLineInput): number {
     if (Number.isFinite(fixed) && fixed !== 0) return fixed;
     // fallback: qty × preço estimado
   }
-  const qty = Number(line.quantity_per_unit) || 0;
-  return qty * resolveUnitPrice(line);
+  return averagePricingConsumption(line) * resolveUnitPrice(line);
 }
 
 export function sumActivePricingLines(lines: PricingSheetLineInput[]): number {
