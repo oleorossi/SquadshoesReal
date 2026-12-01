@@ -25,7 +25,6 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
       '/producao/apontamento',
       '/terceirizados',
       '/producao/corte-lookahead',
-      '/imprimir-fichas',
       '/bipar',
       '/producao/calculadora-grade',
       '/producao/analises',
@@ -96,5 +95,20 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
       { name: 'Plano e agenda', path: '/motor?tab=plano' },
       { name: 'Pedidos', path: '/sales' },
     ]);
+  });
+
+  it('move a ficha de conferência para Expedição e deixa claro que Separação é de material', () => {
+    const expedicao = HUBS.find((hub) => hub.path === '/expedicao');
+    expect(expedicao?.children.map((child) => child.path)).toEqual([
+      '/embalagens',
+      '/picking',
+      '/expedicao/ficha-conferencia',
+      '/conferencia-saida',
+      '/label-system',
+      '/etiquetagem-cliente',
+    ]);
+    expect(navigationCatalog.find((item) => item.path === '/expedicao/ficha-conferencia')?.label).toBe('Ficha de conferência');
+    expect(navigationCatalog.find((item) => item.path === '/picking')?.label).toBe('Separação de material');
+    expect(navigationCatalog.some((item) => item.path === '/imprimir-fichas')).toBe(false);
   });
 });

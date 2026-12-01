@@ -35,9 +35,9 @@ describe('contrato — cartão do montador', () => {
     expect(migration).toContain('is_sobra := true');
   });
 
-  it('Fichas de OP expõe o formato Cartão do Montador na lista e na prévia', () => {
+  it('Cartões e etiquetas expõe o formato Cartão do Montador na lista e na prévia (mesma lógica, só mudou o lugar)', () => {
     expect(list).toContain('Cartão do Montador');
-    expect(list).toContain('initialCartaoMontador={openAsMontador}');
+    expect(list).toContain('initialCartaoMontador={purpose === \'expedicao\' ? false : openAsMontador}');
     expect(page).toContain('setFormatMontador');
     expect(page).toContain('useEnsureFichaCartoes');
     expect(page).toContain('<CartaoMontador');

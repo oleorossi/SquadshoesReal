@@ -13,7 +13,6 @@ export default function ProducaoHub() {
         '/producao/estouro': 'OPs acima da capacidade',
         '/producao/apontamento': 'Lançar produção por setor',
         '/producao/calculadora-grade': 'Montar grade de pares',
-        '/imprimir-fichas': 'Fichas de operador',
         '/producao/analises': 'Lead time, OEE e qualidade',
       }}
     />

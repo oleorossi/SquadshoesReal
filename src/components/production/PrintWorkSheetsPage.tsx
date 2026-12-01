@@ -866,6 +866,13 @@ interface PrintWorkSheetsPageProps {
   initialCartaoMontador?: boolean;
   /** Abre já no formato Caixa de transporte (Palmilha por padrão). */
   initialCaixa?: boolean;
+  /**
+   * Onde esta prévia é usada. Não muda o cálculo dos cartões, só o que aparece:
+   *  - expedicao: só a ficha de conferência por cliente/CNPJ
+   *  - cartoes: Fardo, Caixa, Cartão do Montador, Elgin e pacote da OP
+   *    (mesma lógica e códigos de antes; a Ficha A4 de operador saiu)
+   */
+  purpose?: 'expedicao' | 'cartoes';
 }
 
 // 'Corte Cabedal' adicionado em 2026-05-12 como 3ª sub-etapa de Corte
@@ -1140,7 +1147,7 @@ const PRINT_OWNED_QUERY_KEY_ROOTS = new Set<string>([
   'sole_group_packaging_v3',
 ]);
 
-const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, initialCartaoMontador, initialCaixa }: PrintWorkSheetsPageProps) => {
+const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, initialCartaoMontador, initialCaixa, purpose }: PrintWorkSheetsPageProps) => {
   useWarmPdfRenderer();
   const coarsePointer = useIsCoarsePointer();
   // Fluxo unificado (2026-05-18): chips toggleáveis com state interno —
@@ -1149,9 +1156,11 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
   // Relatório Gerencial ficam de fora). User clica num chip pra ativar/desativar.
   const [activeSectors, setActiveSectors] = useState<Set<string>>(
     () => {
-      const raw = initialSectors ?? [...DEFAULT_A4_SECTORS];
+      if (purpose === 'expedicao') return new Set(['Expedição']);
+      const defaultCartoes = purpose === 'cartoes' && !initialCartaoMontador && !initialCaixa;
+      const raw = initialSectors ?? (defaultCartoes ? ['Palmilha'] : [...DEFAULT_A4_SECTORS]);
       const seed = normalizePalmilhaPrintSectors(raw as string[]);
-      if (initialCartao) {
+      if (initialCartao || defaultCartoes) {
         const mapped = new Set<string>();
         for (const s of seed) {
           if (isCartaoFisicoEmitter(s)) mapped.add(s);
@@ -1171,7 +1180,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
   // Modo FARDO (spec cartao-fisico-corrugado): 1 cartão por corrugado
   // cheio (12/15/18) por OP, nos emissores Palmilha · Corte Cabedal ·
   // Costura Cabedal · Aviamento. Calculado no cliente, sem escrita no banco.
-  const [cartao, setCartao] = useState(!!initialCartao && !initialCartaoMontador && !initialCaixa);
+  const [cartao, setCartao] = useState((!!initialCartao || (purpose === 'cartoes' && !initialCartaoMontador && !initialCaixa)) && !initialCartaoMontador && !initialCaixa);
   // Modo CAIXA DE TRANSPORTE (spec cartao-caixa-transporte): mutuamente
   // exclusivo com A4 e Cartão físico — um setor de caixa por vez.
   const [caixaSector, setCaixaSector] = useState<CaixaTransporteSector | null>(() => {
@@ -1187,6 +1196,10 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
   const isCaixa = caixaSector != null && !isCartaoMontador;
   const isCartao = cartao && !isCaixa && !isCartaoMontador;
   const isA4 = !cartao && !isCaixa && !isCartaoMontador;
+  /** Ficha A4 de operador por setor — saiu; só resta se algum teste ainda
+   *  abrir esta página sem purpose. */
+  const showOperatorA4 = isA4 && purpose !== 'expedicao' && purpose !== 'cartoes';
+  const showExpedicaoSheet = purpose === 'expedicao' || (showOperatorA4 && activeSectors.has('Expedição'));
   const palmilhaInSectors = activeSectors.has('Palmilha')
     || activeSectors.has('Só Fibra')
     || activeSectors.has('Só Forração');
@@ -1210,10 +1223,10 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
   const includeFardoAppendix = isA4 && includePalmilhaFardo && palmilhaInSectors;
   // Cartões calculados em A4+Palmilha mesmo com a prévia desmarcada: o Pacote
   // da OP precisa deles (cálculo no cliente, sem escrita no banco).
-  const needFardoCards = isA4 && palmilhaInSectors;
+  const needFardoCards = (isA4 && palmilhaInSectors) || (purpose === 'cartoes' && pacoteOpen);
   const [includePalmilhaCaixa, setIncludePalmilhaCaixa] = useState(true);
   const includeCaixaAppendix = isA4 && includePalmilhaCaixa && palmilhaInSectors;
-  const needCaixaCards = isA4 && palmilhaInSectors;
+  const needCaixaCards = (isA4 && palmilhaInSectors) || (purpose === 'cartoes' && pacoteOpen);
 
   // Faixa De/Até de folhas físicas (1-based). `pageTo === null` = Todas.
   const [pageFrom, setPageFrom] = useState(1);
@@ -1364,6 +1377,21 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
   };
   /** Formato 1º nível: Ficha A4 | Fardo | Caixa. */
   const setFormatA4 = () => {
+    if (purpose === 'expedicao') return;
+    if (purpose === 'cartoes') {
+      setCartao(true);
+      setCaixaSector(null);
+      setCartaoMontador(false);
+      resetPageRange();
+      setActiveSectors((prev) => {
+        const next = new Set<string>();
+        for (const s of prev) {
+          if (isCartaoFisicoEmitter(s)) next.add(s);
+        }
+        return next.size > 0 ? next : new Set(CARTAO_FISICO_EMITTERS);
+      });
+      return;
+    }
     setCartao(false);
     setCaixaSector(null);
     setCartaoMontador(false);
@@ -1651,14 +1679,14 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
   }, [saleOrders]);
 
   const { data: clientsInfo = [], isFetched: clientsFetched } = useQuery({
-    queryKey: ['clients_for_expedicao_v3', clientIds],
+    queryKey: ['clients_for_expedicao_v4', clientIds],
     enabled: saleOrdersReady && clientIds.length > 0,
     queryFn: async () => {
       // Endereço completo necessário pra ficha de expedição (etiqueta correta).
       // silk_url + logo_url usados como fallback de marca na ficha de Silk.
       const { data, error } = await (supabase as any)
         .from('clients')
-        .select('id, razao_social, cnpj, inscricao_estadual, endereco, bairro, cidade, estado, cep, telefone, economic_group_id, silk_url, logo_url')
+        .select('id, razao_social, cnpj, inscricao_estadual, endereco, numero, complemento, bairro, cidade, estado, cep, telefone, economic_group_id, silk_url, logo_url')
         .in('id', clientIds);
       if (error) throw error;
       return data || [];
@@ -3574,13 +3602,17 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
           client_cnpj: client?.cnpj || so?.client_cnpj || null,
           client_ie: client?.inscricao_estadual || null,
           client_endereco: client?.endereco || null,
+          client_numero: client?.numero || null,
+          client_complemento: client?.complemento || null,
           client_bairro: client?.bairro || null,
           client_city: client?.cidade || null,
           client_estado: client?.estado || null,
           client_cep: client?.cep || null,
           client_telefone: client?.telefone || null,
           sale_order_number: so?.order_number || null,
+          sale_order_numbers: so?.order_number ? [so.order_number] : [],
           nfe_numero: nfe?.numero || null,
+          nfe_numeros: nfe?.numero ? [String(nfe.numero)] : [],
           nfe_chave: nfe?.chave_acesso || null,
           transport_name: transport,
           box_grouping: (so as any)?.box_grouping || null,
@@ -3606,6 +3638,15 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
       // A10 (auditoria): largest-remainder p/ as células por numeração SOMAREM o Total
       // (a Expedição é o documento de conferência par-a-par antes do faturamento).
       const scaledGridExp = scaleGradeWithLargestRemainder(baseGridForExp, multExp, orderTotalExp);
+      if (so?.order_number && !(cust.sale_order_numbers || []).includes(so.order_number)) {
+        cust.sale_order_numbers = [...(cust.sale_order_numbers || []), so.order_number];
+      }
+      if (nfe?.numero) {
+        const n = String(nfe.numero);
+        if (!(cust.nfe_numeros || []).includes(n)) {
+          cust.nfe_numeros = [...(cust.nfe_numeros || []), n];
+        }
+      }
       cust.orders.push({
         id: order.id,
         op_number: order.op_number,
@@ -3618,6 +3659,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
         grid: scaledGridExp,
         sole_name: soleName,
         pairs_per_box: pairsPerBox,
+        packaging_mode: so?.packaging_mode ?? null,
       });
     }
 
@@ -4239,7 +4281,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
   const hasAmbiguousConsumptionRouting = ambiguousConsumptionMaterials.length > 0;
   // Cartão físico / caixa não usam consumo de materiais — não esperam nem
   // bloqueiam por consumptionLoading / roteamento ambíguo.
-  const skipConsumptionGate = isCartao || isCaixa || isCartaoMontador;
+  const skipConsumptionGate = isCartao || isCaixa || isCartaoMontador || purpose === 'expedicao';
   const printBlocked = activeSectors.size === 0
     || sheetCount === 0
     || initialQueriesLoading
@@ -4262,22 +4304,26 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
           : undefined;
 
   const formatModeKey = isCaixa ? `cx-${caixaSector}` : isCartao ? 'c' : isCartaoMontador ? 'm' : 'a4';
-  const headerTitle = isCaixa
-    ? `Caixa ${caixaSector || 'Palmilha'}`
-    : isCartao
-      ? 'Fardo'
-      : isCartaoMontador
-        ? 'Cartão do Montador'
-        : 'Fichas de operador';
-  const headerSubtitle = isCaixa
-    ? 'Caixa de transporte por OP — até 6 cartões por A4 paisagem (parcial incluso).'
-    : isCartao
-      ? (fardoRemainderPairs > 0
-        ? `Um cartão por corrugado cheio (12/15/18), por OP. ${fardoRemainderPairs.toLocaleString('pt-BR')} par${fardoRemainderPairs === 1 ? '' : 'es'} de sobra sem cartão.`
-        : 'Um cartão por corrugado cheio (12/15/18), por OP — acompanha o fardo na saída do setor.')
-      : isCartaoMontador
-        ? 'Um cartão por ficha cheia (12/15/18) e um cartão da sobra quando houver. Código único persistido — reimprimir reutiliza o mesmo código.'
-        : 'Revise a rota e o conteúdo antes de emitir o arquivo.';
+  const headerTitle = purpose === 'expedicao'
+    ? 'Ficha de conferência'
+    : isCaixa
+      ? `Caixa ${caixaSector || 'Palmilha'}`
+      : isCartao
+        ? 'Fardo'
+        : isCartaoMontador
+          ? 'Cartão do Montador'
+          : 'Fichas de operador';
+  const headerSubtitle = purpose === 'expedicao'
+    ? 'Uma ficha por cliente/CNPJ, com todos os pedidos da impressão. Endereço, documentos e checklist de saída para conferir na bancada.'
+    : isCaixa
+      ? 'Caixa de transporte por OP — até 6 cartões por A4 paisagem (parcial incluso).'
+      : isCartao
+        ? (fardoRemainderPairs > 0
+          ? `Um cartão por corrugado cheio (12/15/18), por OP. ${fardoRemainderPairs.toLocaleString('pt-BR')} par${fardoRemainderPairs === 1 ? '' : 'es'} de sobra sem cartão.`
+          : 'Um cartão por corrugado cheio (12/15/18), por OP — acompanha o fardo na saída do setor.')
+        : isCartaoMontador
+          ? 'Um cartão por ficha cheia (12/15/18) e um cartão da sobra quando houver. Código único persistido — reimprimir reutiliza o mesmo código.'
+          : 'Revise a rota e o conteúdo antes de emitir o arquivo.';
   const countLabel = (isCartao || isCaixa || isCartaoMontador) ? 'CARTÕES' : 'FICHAS';
 
   return (
@@ -4349,7 +4395,8 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
           </dl>
 
           <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-            <div className="inline-flex flex-wrap border border-border bg-muted/30 p-0.5" aria-label="Formato da prévia">
+            <div className="inline-flex flex-wrap border border-border bg-muted/30 p-0.5" aria-label="Formato da prévia" hidden={purpose === 'expedicao'}>
+              {purpose !== 'cartoes' && purpose !== 'expedicao' && (
               <button
                 type="button"
                 onClick={() => setFormatA4()}
@@ -4359,6 +4406,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
               >
                 <FileText className="h-3.5 w-3.5" /> Ficha A4
               </button>
+              )}
               <button
                 type="button"
                 onClick={() => setFormatFardo()}
@@ -4388,7 +4436,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
               </button>
             </div>
 
-            {(isCartao || isCartaoMontador) && (
+            {(isCartao || isCartaoMontador || (purpose === 'cartoes' && isCaixa)) && (
               <button
                 type="button"
                 onClick={() => setElginFardoOpen(true)}
@@ -4397,6 +4445,18 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
                 title="Gera o .zpl das etiquetas térmicas 50×30 (par palmilha + montador) para a Elgin L42 Pro."
               >
                 <Barcode className="h-3.5 w-3.5" /> Etiquetas do fardo (Elgin)
+              </button>
+            )}
+            {purpose === 'cartoes' && (
+              <button
+                type="button"
+                onClick={() => setPacoteOpen((v) => !v)}
+                aria-pressed={pacoteOpen}
+                data-testid="op-package-open"
+                className={`inline-flex h-9 items-center gap-1.5 border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${pacoteOpen ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border text-foreground hover:bg-muted/40'}`}
+                title="Um único PDF na ordem Palmilha A4 (retrato) → Fardo → Caixa (paisagem). Permite reimprimir só uma parte, com o selo 2ª VIA."
+              >
+                <Layers className="h-3.5 w-3.5" /> Imprimir pacote da OP
               </button>
             )}
 
@@ -4569,14 +4629,14 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
           </div>
         )}
 
-        {isA4 && consumptionLoading && (
+        {showOperatorA4 && consumptionLoading && (
           <div className="flex items-center gap-2 border-y border-border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground" role="status">
             <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
             Calculando os materiais de cada setor. A emissão será liberada quando a conferência terminar.
           </div>
         )}
 
-        {isA4 && hasAmbiguousConsumptionRouting && (
+        {showOperatorA4 && hasAmbiguousConsumptionRouting && (
           <div className="flex items-start gap-2 border-y border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs text-destructive" role="alert">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
             <span>
@@ -4595,7 +4655,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
             {' — '}os cartõezinhos nascem na emissão desta gestão e o montador guarda um por ficha até o fim do pedido.
           </div>
         )}
-        {!isCartaoMontador && (
+        {!isCartaoMontador && purpose !== 'expedicao' && (
         <div className="border-t border-border/70 px-4 py-3">
           <div className="mb-2 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -4754,7 +4814,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
         </div>
       </section>
 
-      {isA4 && palmilhaInSectors && pacoteOpen && (
+      {((showOperatorA4 && palmilhaInSectors) || purpose === 'cartoes') && pacoteOpen && (
         <PacoteOpPrintPanel
           inventario={pacoteInventario}
           selecao={pacoteSelecaoEfetiva}
@@ -4830,7 +4890,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
         ))}
 
         {/* ── Palmilha unificada (Fibra + Forração) ── */}
-        {isA4 && activePalmilhaMode && (() => {
+        {showOperatorA4 && activePalmilhaMode && (() => {
           const smGroups = silkMontageGroups || [];
           if (smGroups.length === 0) return null;
           const opsNeedFibra = new Set<string>();
@@ -4898,7 +4958,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
             Costura Cabedal, Aviamento por referência, Silk por solado) ──
             Corte Forração SAI deste loop quando o trio Palmilha está ativo
             (já saiu no bloco unificado acima). */}
-        {isA4 && (() => {
+        {showOperatorA4 && (() => {
           const smGroups = silkMontageGroups || [];
           const upperGroups = upperSectorGroups || [];
           const costuraGroups = costuraCabedalGroups || [];
@@ -5272,7 +5332,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
             soma aviso+página cheia podia fragmentar com as metades trocadas
             na pilha). Folha própria = unidade página-alinhada que a inversão
             posiciona corretamente; custa 1 folha só quando há divergência. */}
-        {isA4 && solagemData && ([['Solagem', solagemData.solagem], ['Colagem', solagemData.colagem]] as const)
+        {showOperatorA4 && solagemData && ([['Solagem', solagemData.solagem], ['Colagem', solagemData.colagem]] as const)
           .filter((entry): entry is ['Solagem' | 'Colagem', NonNullable<typeof solagemData.solagem>] =>
             !!entry[1] && entry[1].grandTotal !== entry[1].expectedTotal)
           .map(([sec, d]) => (
@@ -5295,7 +5355,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
             SOMAR as cores de cabedal que compartilham o mesmo solado+cor do solado
             — antes dividia por ref+cor do cabedal (480 + 480), agora consolida
             (960). Reusa solagemData (bandas próprias do setor — roteiro B1). */}
-        {isA4 && includesSector('Colagem') && (() => {
+        {showOperatorA4 && includesSector('Colagem') && (() => {
           const data = solagemData?.colagem;
           if (!data || data.bands.length === 0) return null;
           return <div className="page-break">
@@ -5317,7 +5377,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
             Colagem SAIU daqui em 2026-06-08 → consolida por solado (bloco acima).
             Silk SAIU em 2026-06-12 → agrupamento solado+cor compacto com a
             logomarca (silkMontageGroups, bloco de setores agrupados acima). */}
-        {isA4 && groupedWorksheets && (['Montagem'] as const).flatMap((sectorName) => {
+        {showOperatorA4 && groupedWorksheets && (['Montagem'] as const).flatMap((sectorName) => {
           if (!includesSector(sectorName)) return [];
           // B1: só imprime a ficha do setor pra grupos cuja ficha técnica tem
           // o setor no roteiro (production_sectors; null/[] = sem restrição).
@@ -5415,7 +5475,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
             Colagem/Montagem — o maço saía com o último passo do solado na
             frente ("de trás pra frente"). Ordem canônica: SECTORS /
             CANONICAL_STAGE_ORDER / DISPLAY_SECTORS. */}
-        {isA4 && includesSector('Solagem') && (() => {
+        {showOperatorA4 && includesSector('Solagem') && (() => {
           const data = solagemData?.solagem;
           if (!data || data.bands.length === 0) return null;
           return <div className="page-break">
@@ -5439,7 +5499,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
             header gigante por OP). Lot sizing: expandedOrders → OPs splitadas
             viram N grupos (1 por lote). B1: acabamentoOrders já filtradas
             pelo roteiro (production_sectors). */}
-        {isA4 && includesSector('Acabamento') && (() => {
+        {showOperatorA4 && includesSector('Acabamento') && (() => {
           if (acabamentoOrders.length === 0) return null;
           const resolveOrderImage = (order: any) => {
             const repColorLower = (order.color || '').toLowerCase();
@@ -5544,7 +5604,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
         })()}
 
         {/* ── Expedição: 1 ficha por cliente/CNPJ ── */}
-        {isA4 && includesSector('Expedição') && expedicaoGroups && expedicaoGroups.map((group) => (
+        {showExpedicaoSheet && expedicaoGroups && expedicaoGroups.map((group) => (
           <div key={`exped-${group.client_id}`} className="page-break">
             <ExpedicaoWorkSheet sectorLabel={`Expedição · ${group.client_name}`} group={group} sizeBand={bandForOps(group.orders.map((o: any) => o.op_number).filter(Boolean))} />
           </div>
@@ -5553,7 +5613,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
         {/* ── Relatório Gerencial: 1 checklist da seleção (2026-10) ──
             Cabeçalho lista PV·razão; linhas REF+COR fundidas entre PVs.
             Sem R$ — visão de chão pra marcar à mão. */}
-        {isA4 && includesSector('Relatório Gerencial') && reportBundle && (
+        {showOperatorA4 && includesSector('Relatório Gerencial') && reportBundle && (
           <div key="report-bundle" className="page-break">
             <ManagementReport
               sectorLabel="Relatório Gerencial"

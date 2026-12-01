@@ -273,9 +273,9 @@ export default function Montagem() {
               <DropdownMenuItem disabled={sel.count === 0} onClick={() => {
             if (!confirmSelection('Imprimir fichas de')) return;
             const ids = Array.from(sel.selectedIds).join(',');
-            navigate(`/imprimir-fichas?orderIds=${ids}&sectors=${encodeURIComponent('Montagem')}`);
+            navigate(`/producao/taloes?orderIds=${ids}`);
           }}>
-                <Printer className="h-3.5 w-3.5 mr-2" /> Fichas Operador {sel.count > 0 ? `(${sel.count})` : ''}
+                <Printer className="h-3.5 w-3.5 mr-2" /> Talões {sel.count > 0 ? `(${sel.count})` : ''}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

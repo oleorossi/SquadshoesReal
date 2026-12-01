@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Panel } from '@/components/ui/panel';
@@ -9,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Package as PackageCheck, MagnifyingGlass as Search, CaretDown as ChevronDown, CaretRight as ChevronRight, Truck, Warning as AlertTriangle, Clock, XCircle, CheckCircle as CheckCircle2, CalendarBlank as CalendarDays } from '@phosphor-icons/react';
+import { Package as PackageCheck, MagnifyingGlass as Search, CaretDown as ChevronDown, CaretRight as ChevronRight, Truck, Warning as AlertTriangle, Clock, XCircle, CheckCircle as CheckCircle2, CalendarBlank as CalendarDays, Printer } from '@phosphor-icons/react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
@@ -27,6 +28,7 @@ import {
 import { matchesDeliveryWeek } from '@/lib/deliveryWeekOptions';
 import { confirmIfHiddenSelection } from '@/lib/confirmHiddenSelection';
 import { useSaleOrderDisplayStatus } from '@/hooks/useSaleOrderDisplayStatus';
+import { partitionConferencia } from '@/lib/conferenciaSaida';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -52,6 +54,7 @@ interface ReadyOrder {
   pickup_window: 'tuesday' | 'friday' | null;
   pickup_date: string | null;
   wave_code: string | null;
+  production_orders?: Array<{ id: string; status: string }> | null;
 }
 
 interface ShipmentCommandResponse {
@@ -160,6 +163,7 @@ export default function OrderPickingPage() {
           pickup_window: null as ReadyOrder['pickup_window'],
           pickup_date: null as string | null,
           wave_code: null as string | null,
+          production_orders: Array.isArray(so.orders) ? so.orders : [],
         };
       });
 
@@ -198,6 +202,20 @@ export default function OrderPickingPage() {
     });
   }, [orders, search, clientFilter, weekFilter]);
 
+  const [params] = useSearchParams();
+  const previa = params.get('previa') === '1';
+  const todayISO = useMemo(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return format(d, 'yyyy-MM-dd');
+  }, []);
+  const [faixa, setFaixa] = useState<'atuais' | 'antigas' | 'todos'>('atuais');
+  const partitioned = useMemo(
+    () => partitionConferencia(searchFiltered, todayISO),
+    [searchFiltered, todayISO],
+  );
+  const byFaixa = faixa === 'atuais' ? partitioned.atuais : faixa === 'antigas' ? partitioned.antigas : searchFiltered;
+
   // ── Agrupamento por janela de pickup (semana ISO + Ter/Sex) ────────────────
   type PickupGroup = {
     key: PickupTabKey;
@@ -210,7 +228,7 @@ export default function OrderPickingPage() {
 
   const pickupGroups = useMemo((): PickupGroup[] => {
     const map = new Map<PickupTabKey, PickupGroup>();
-    for (const o of searchFiltered) {
+    for (const o of byFaixa) {
       let key: PickupTabKey;
       let label: string;
       let weekCode = '—';
@@ -245,14 +263,14 @@ export default function OrderPickingPage() {
       const bx = b.pickupWindow ? order[b.pickupWindow] : 99;
       return ax - bx;
     });
-  }, [searchFiltered]);
+  }, [byFaixa]);
 
   const [activeTab, setActiveTab] = useState<string>('all');
   const filtered = useMemo(() => {
-    if (activeTab === 'all') return searchFiltered;
+    if (activeTab === 'all') return byFaixa;
     const grp = pickupGroups.find((g) => g.key === activeTab);
     return grp?.orders ?? [];
-  }, [activeTab, pickupGroups, searchFiltered]);
+  }, [activeTab, pickupGroups, byFaixa]);
 
   const sel = useMarqueeSelection(filtered, (o) => o.id);
 
@@ -311,6 +329,10 @@ export default function OrderPickingPage() {
   });
 
   const handleBulkShip = () => {
+    if (previa) {
+      toast.message('Prévia: a expedição não é disparada.');
+      return;
+    }
     if (sel.count === 0) return;
     if (!confirmIfHiddenSelection({
       totalSelected: sel.count,
@@ -337,16 +359,24 @@ export default function OrderPickingPage() {
         title="Conferência de Saída"
         description="Pedidos com produção concluída aguardando conferência e expedição"
         actions={
-          sel.count > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" className="h-9 gap-2" asChild>
+              <Link to="/expedicao/ficha-conferencia">
+                <Printer className="h-4 w-4" /> Ficha de conferência
+              </Link>
+            </Button>
+          {sel.count > 0 ? (
             <Button
               onClick={handleBulkShip}
-              disabled={confirmShipment.isPending}
+              disabled={confirmShipment.isPending || previa}
+              title={previa ? 'Prévia: a expedição não é disparada.' : undefined}
             >
               <Truck className="w-4 h-4 mr-1.5" />
               Registrar expedição ({sel.count}
               {sel.hiddenSelectedCount > 0 ? ` · ${sel.hiddenSelectedCount} fora` : ''})
             </Button>
-          ) : undefined
+          ) : null}
+          </div>
         }
       />
 
@@ -374,13 +404,43 @@ export default function OrderPickingPage() {
         />
       </StatGrid>
 
+      <div className="flex items-start gap-2 border border-border bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground" role="status">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <span>
+          Pedidos ainda em produção, sem fatura ou não prontos para saída, não aparecem nesta lista.
+          Para conferir o lote no papel, use a{' '}
+          <Link to="/expedicao/ficha-conferencia" className="font-semibold text-foreground underline underline-offset-2">
+            Ficha de conferência
+          </Link>.
+        </span>
+      </div>
+
+      <div className="inline-flex flex-wrap border border-border bg-muted/30 p-0.5" role="tablist" aria-label="Faixa da conferência">
+        {([
+          ['atuais', 'Atuais', partitioned.atuais.length],
+          ['antigas', 'Antigos', partitioned.antigas.length],
+          ['todos', 'Todos', searchFiltered.length],
+        ] as const).map(([id, label, count]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={faixa === id}
+            onClick={() => { setFaixa(id); setActiveTab('all'); }}
+            className={`inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold transition-colors ${faixa === id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            {label} <span className="font-mono tabular-nums opacity-70">({count})</span>
+          </button>
+        ))}
+      </div>
+
       {/* Tabs por janela de pickup (semana ISO + Ter/Sex) */}
       {pickupGroups.length > 0 && (
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="h-auto flex-wrap">
             <TabsTrigger value="all" className="gap-1.5 text-xs h-8">
               <CalendarDays className="h-3.5 w-3.5" />
-              Todas ({searchFiltered.length})
+              Todas ({byFaixa.length})
             </TabsTrigger>
             {pickupGroups.map((g) => {
               const isTue = g.pickupWindow === 'tuesday';
@@ -411,7 +471,7 @@ export default function OrderPickingPage() {
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Buscar PV, cliente, ref/cor ou ref;cor…"
-        resultCount={searchFiltered.length}
+        resultCount={byFaixa.length}
         totalCount={orders.length}
         clientOptions={clientOptions}
         clientFilter={clientFilter}
@@ -560,6 +620,10 @@ export default function OrderPickingPage() {
                             size="sm"
                             variant="outline"
                             onClick={() => {
+                              if (previa) {
+                                toast.message('Prévia: a expedição não é disparada.');
+                                return;
+                              }
                               if (!confirmIfHiddenSelection({
                                 totalSelected: 1,
                                 hiddenSelectedCount: 0,
@@ -568,7 +632,8 @@ export default function OrderPickingPage() {
                               })) return;
                               confirmShipment.mutate([order.id]);
                             }}
-                            disabled={confirmShipment.isPending}
+                            disabled={confirmShipment.isPending || previa}
+                            title={previa ? 'Prévia: a expedição não é disparada.' : undefined}
                           >
                             <Truck className="w-3 h-3 mr-1" />
                             Expedir

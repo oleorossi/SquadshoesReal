@@ -111,7 +111,8 @@ const GroupedReportSummary = lazy(() => import("./pages/GroupedReportSummary"));
 // redireciona pro Planejamento novo) — não ressuscitar o 3º motor de PCP.
 const TerceirizadosHub = lazy(() => import("./pages/TerceirizadosHub"));
 // SectorAggregatedView é a visão legada "lote" de /producao/analises.
-const PrintWorkSheets = lazy(() => import("./pages/PrintWorkSheets"));
+const ImprimirFichasRedirect = lazy(() => import("./pages/ImprimirFichasRedirect"));
+const FichaConferenciaPage = lazy(() => import("./pages/FichaConferenciaPage"));
 const BiparFardo = lazy(() => import("./pages/BiparFardo"));
 const LabelSystem = lazy(() => import("./pages/LabelSystem"));
 const ClientLabeling = lazy(() => import("./pages/ClientLabeling"));
@@ -1255,7 +1256,11 @@ const router = createBrowserRouter([
       },
       {
         path: "imprimir-fichas",
-        element: <PrintWorkSheets />,
+        element: <ImprimirFichasRedirect />,
+      },
+      {
+        path: "expedicao/ficha-conferencia",
+        element: <FichaConferenciaPage />,
       },
       {
         path: "bipar",

@@ -716,7 +716,7 @@ function getWeekOptions() {
   const handleBulkPrintWorksheets = (ids: Set<string>) => {
     if (ids.size === 0) return;
     if (!confirmHidden('Imprimir fichas de')) return;
-    navigate('/imprimir-fichas?orderIds=' + Array.from(ids).join(','));
+    navigate('/producao/taloes?orderIds=' + Array.from(ids).join(','));
   };
 
   const handleBulkPrintFardo = (ids: Set<string>) => {
