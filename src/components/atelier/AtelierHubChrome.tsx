@@ -3,6 +3,7 @@
  * e atalhos de aba. Só apresentação — os totais vêm dos lotes já carregados.
  */
 import {
+  Kanban,
   Calendar,
   ChartBar,
   ClipboardText,
@@ -19,6 +20,7 @@ import { summarizeAtelierHubKpis, type AtelierHubKpis } from '@/lib/atelierBoard
 import { cn } from '@/lib/utils';
 
 export const ATELIER_HUB_TABS = new Set([
+  'quadro',
   'planejar',
   'lancar',
   'rua',
@@ -44,6 +46,8 @@ export const ATELIER_TAB_ALIAS: Record<string, string> = {
   recipes: 'tiras',
   pagamento: 'fechamento',
   pagamentos: 'fechamento',
+  'quadro-os': 'quadro',
+  board: 'quadro',
 };
 
 type TabIcon = typeof Scissors;
@@ -57,6 +61,7 @@ export interface AtelierHubTab {
 }
 
 export const ATELIER_FLOW_TABS: AtelierHubTab[] = [
+  { id: 'quadro', label: 'Quadro', icon: Kanban },
   { id: 'planejar', label: 'Planejar', icon: Calendar },
   { id: 'corte', label: 'Corte', icon: Scissors, badgeKey: 'awaitingCutLots' },
   { id: 'lancar', label: 'Lançar', icon: ClipboardText, badgeKey: 'readyToLaunchJobs' },

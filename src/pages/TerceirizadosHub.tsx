@@ -15,6 +15,7 @@
  *   ?tab=gestao              → relatorio
  *   ?tab=prep                → corte
  *   requestedRaw === 'prep'  → corte (atalho antigo)
+ *   ?tab=quadro              → Quadro único de OS (E3, só leitura)
  */
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
@@ -30,6 +31,7 @@ import { AtelierReceberPanel } from '@/components/atelier/AtelierReceberPanel';
 import { AtelierRelatorioView } from '@/components/atelier/AtelierRelatorioView';
 import { AtelierStrapsView } from '@/components/atelier/AtelierStrapsView';
 import { ContractorSettlementPanel } from '@/components/contractors/ContractorSettlementPanel';
+import { OsBoardPanel } from '@/components/contractors/OsBoardPanel';
 import { MotorPrazosResumo } from '@/components/atelier/MotorPrazosPanel';
 import {
   AtelierHubNav,
@@ -84,6 +86,9 @@ export default function TerceirizadosHub() {
       <Tabs value={tab} onValueChange={(value) => onTabChange(value)}>
         <AtelierHubNav tab={tab} onTabChange={onTabChange} kpis={kpis} />
 
+        <TabsContent value="quadro" className="mt-4">
+          {tab === 'quadro' && <OsBoardPanel onTabChange={(next) => onTabChange(next)} />}
+        </TabsContent>
         <TabsContent value="planejar" className="mt-4">
           <OutsourcingPlanPanel />
         </TabsContent>
