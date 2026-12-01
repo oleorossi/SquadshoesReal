@@ -1,5 +1,5 @@
 -- Teste do E3 (quadro único de OS). Rodar num BEGIN depois da migration
--- 20270101072200; o bloco termina em RAISE e nada persiste.
+-- 20270101073100; o bloco termina em RAISE e nada persiste.
 DO $t$
 DECLARE
   v_admin uuid := (SELECT ur.user_id FROM public.user_roles ur JOIN public.profiles p ON p.id = ur.user_id

@@ -4,7 +4,7 @@ import { resolve } from 'path';
 import { ATELIER_HUB_TABS, resolveAtelierHubTab } from '@/components/atelier/AtelierHubChrome';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '..', '..', p), 'utf8');
-const MIG = read('supabase/migrations/20270101072200_quadro_os.sql');
+const MIG = read('supabase/migrations/20270101073100_quadro_os.sql');
 const PANEL = read('src/components/contractors/OsBoardPanel.tsx');
 const HUB = read('src/pages/TerceirizadosHub.tsx');
 
