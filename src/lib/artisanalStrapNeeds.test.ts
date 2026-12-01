@@ -269,6 +269,72 @@ describe('necessidade de tiras artesanais', () => {
     const byOrder = filterArtisanalStrapNeeds(board, { order: 'PV-00250', status: 'falta' });
     expect(byOrder.lines).toHaveLength(2);
   });
+
+  it('não duplica a OS nem conta 2 pedidos quando a mesma tira aparece duas vezes no PV', () => {
+    const input = baseInputs();
+    input.items[0].strap_sourcing = {
+      ...input.items[0].strap_sourcing,
+      'line-b': {
+        origin: 'prestador',
+        source_mode: 'internal',
+        required_m: 193.2,
+        product_name: 'TIRA CHATA 20MM · GLOW METALIC · CHAMPAGNE',
+        strap_variant_id: 'var-20',
+        finished_product_id: 'fin-20',
+      },
+    };
+    input.demands.push({
+      id: 'd-250-b',
+      sale_order_id: 'so-250',
+      sale_order_item_id: 'item-250',
+      technical_strap_line_id: 'line-b',
+      strap_variant_id: 'var-20',
+      finished_product_id: 'fin-20',
+      source_mode: 'internal',
+      status: 'pending',
+      gross_required_m: 193.2,
+      fulfilled_m: 0,
+      finished_stock_reserved_m: 0,
+    });
+    input.serviceOrders.push({
+      id: 'os-1001',
+      order_number: 'OS-01001',
+      status: 'Em Andamento',
+      service_order_domain: 'strap',
+      material_name: 'TIRA CHATA 20MM · GLOW METALIC · CHAMPAGNE',
+      sale_order_id: 'so-250',
+      contractor_name: 'PATRÍCIA',
+      quantity: 420,
+      items: [{
+        id: 'soi-1001',
+        sale_order_strap_demand_id: 'd-250',
+        strap_variant_id: 'var-20',
+        finished_product_id: 'fin-20',
+        color: 'CHAMPAGNE',
+        quantity: 420,
+        unit: 'par',
+        meters: 193.2,
+        delivered_qty: 0,
+      }],
+    });
+    const board = buildArtisanalStrapNeeds(input);
+    const champagne = board.lines.filter((line) => line.strapName.includes('CHAMPAGNE'));
+    expect(champagne).toHaveLength(2);
+    const withOs = champagne.filter((line) => line.serviceOrders.some((os) => os.osNumber === 'OS-01001'));
+    const withoutOs = champagne.filter((line) => !line.serviceOrders.some((os) => os.osNumber === 'OS-01001'));
+    expect(withOs).toHaveLength(1);
+    expect(withoutOs).toHaveLength(1);
+    expect(withOs[0].sentM).toBe(193.2);
+    expect(withOs[0].onTheStreetM).toBe(193.2);
+    expect(withoutOs[0].sentM).toBe(0);
+    expect(withoutOs[0].onTheStreetM).toBe(0);
+    expect(board.totals[0].orderCount).toBe(1);
+    expect(board.totals[0].neededM).toBe(386.4);
+    expect(board.totals[0].onTheStreetM).toBe(193.2);
+    expect(board.totals[0].missingM).toBe(386.4);
+    const filtered = filterArtisanalStrapNeeds(board, { strap: champagne[0].strapName });
+    expect(filtered.totals[0].orderCount).toBe(1);
+  });
 });
 
 describe('demandStatusLabel', () => {

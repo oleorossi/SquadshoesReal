@@ -242,7 +242,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
                         {total.strapCode ? ` · ${total.strapCode}` : ''}
                       </p>
                     </div>
-                    <Badge className={statusClass(total.coverageStatus)}>{coverageStatusLabel(total.coverageStatus)}</Badge>
+                    <Badge className={`shrink-0 whitespace-nowrap ${statusClass(total.coverageStatus)}`}>{coverageStatusLabel(total.coverageStatus)}</Badge>
                   </div>
                   <div className="mt-2 grid grid-cols-3 gap-2">
                     <Qty label="Necessário" value={total.neededM} />
@@ -290,7 +290,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
                         {demandStatusLabel(line.demandStatus) ? ` · demanda ${demandStatusLabel(line.demandStatus)}` : ''}
                       </p>
                     </div>
-                    <Badge className={`w-fit ${statusClass(line.coverageStatus)}`}>{coverageStatusLabel(line.coverageStatus)}</Badge>
+                    <Badge className={`w-fit shrink-0 whitespace-nowrap ${statusClass(line.coverageStatus)}`}>{coverageStatusLabel(line.coverageStatus)}</Badge>
                   </div>
 
                   <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">

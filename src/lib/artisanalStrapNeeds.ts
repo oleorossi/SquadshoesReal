@@ -340,7 +340,7 @@ function osContribution(os: StrapNeedServiceOrder, line: {
   strapName: string;
   neededM: number;
   pairs: number;
-}): { sentM: number; returnedM: number; onTheStreetM: number } | null {
+}, claimed?: Set<string>): { sentM: number; returnedM: number; onTheStreetM: number } | null {
   if (linkedOrderId(os) !== line.saleOrderId) return null;
   const items = os.items?.length ? os.items : [null];
   let sent = 0;
@@ -348,15 +348,20 @@ function osContribution(os: StrapNeedServiceOrder, line: {
   let matched = false;
 
   for (const item of items) {
+    // Se o item da OS já aponta para uma demanda, só essa linha entra.
+    // Sem isso, duas linhas da mesma tira no mesmo PV herdavam a OS pelo variant_id.
     const itemMatches = item
       ? (
-        (line.demandId && item.sale_order_strap_demand_id === line.demandId)
-        || (line.strapVariantId && item.strap_variant_id === line.strapVariantId)
-        || (line.finishedProductId && item.finished_product_id === line.finishedProductId)
-        || (
-          /tira/i.test(`${item.material_name ?? ''} ${item.description ?? ''}`)
-          && (!item.color || text(item.color).toUpperCase() === line.itemColor.toUpperCase())
-        )
+        item.sale_order_strap_demand_id
+          ? line.demandId === item.sale_order_strap_demand_id
+          : (
+            (line.strapVariantId && item.strap_variant_id === line.strapVariantId)
+            || (line.finishedProductId && item.finished_product_id === line.finishedProductId)
+            || (
+              /tira/i.test(`${item.material_name ?? ''} ${item.description ?? ''}`)
+              && (!item.color || text(item.color).toUpperCase() === line.itemColor.toUpperCase())
+            )
+          )
       )
       : (
         /tira/i.test(`${os.material_name ?? ''} ${os.artisanal_output_name ?? ''} ${os.description ?? ''}`)
@@ -385,7 +390,10 @@ function osContribution(os: StrapNeedServiceOrder, line: {
       }
     }
 
+    const claimKey = item?.id ? `item:${item.id}` : `os:${os.id}`;
+    if (claimed?.has(claimKey)) continue;
     matched = true;
+    claimed?.add(claimKey);
     const qty = asNumber(item?.quantity ?? os.quantity);
     const meters = asNumber(item?.meters ?? os.artisanal_output_meters ?? os.material_meters);
     const total = metersFromOsUnit({
@@ -574,6 +582,8 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
 
   const serviceOrders = input.serviceOrders.filter(isArtisanalStrapServiceOrder);
 
+  const claimedOs = new Set<string>();
+
   const lines: ArtisanalStrapNeedLine[] = [...drafts.values()].map((draft) => {
     const links: StrapNeedOsLink[] = [];
     let sentM = 0;
@@ -581,7 +591,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
     let onTheStreetM = 0;
     const contractors = new Set<string>();
     for (const os of serviceOrders) {
-      const part = osContribution(os, draft);
+      const part = osContribution(os, draft, claimedOs);
       if (!part) continue;
       sentM += part.sentM;
       returnedM += part.returnedM;
@@ -620,12 +630,22 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
   });
 
   const totalsMap = new Map<string, ArtisanalStrapNeedTotal>();
+  const orderIdsByTotal = new Map<string, Set<string>>();
+  const itemIdsByTotal = new Map<string, Set<string>>();
   for (const line of lines) {
     const key = [line.strapName, line.measureName ?? '', line.strapCode ?? ''].join('|');
     const prev = totalsMap.get(key);
+    const orderIds = orderIdsByTotal.get(key) ?? new Set<string>();
+    const itemIds = itemIdsByTotal.get(key) ?? new Set<string>();
+    orderIds.add(line.saleOrderId);
+    orderIdsByTotal.set(key, orderIds);
     if (prev) {
-      prev.orderCount += 1;
-      prev.pairs += line.pairs;
+      if (!itemIds.has(line.saleOrderItemId)) {
+        itemIds.add(line.saleOrderItemId);
+        prev.pairs += line.pairs;
+      }
+      itemIdsByTotal.set(key, itemIds);
+      prev.orderCount = orderIds.size;
       prev.neededM = roundMeters(prev.neededM + line.neededM);
       prev.stockOrProducedM = roundMeters(prev.stockOrProducedM + line.stockOrProducedM);
       prev.sentM = roundMeters(prev.sentM + line.sentM);
@@ -634,12 +654,14 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
       prev.missingM = roundMeters(prev.missingM + line.missingM);
       continue;
     }
+    itemIds.add(line.saleOrderItemId);
+    itemIdsByTotal.set(key, itemIds);
     totalsMap.set(key, {
       key,
       strapName: line.strapName,
       strapCode: line.strapCode,
       measureName: line.measureName,
-      orderCount: 1,
+      orderCount: orderIds.size,
       pairs: line.pairs,
       neededM: line.neededM,
       stockOrProducedM: line.stockOrProducedM,
@@ -698,8 +720,9 @@ export function filterArtisanalStrapNeeds(
     const group = lines.filter((line) => [line.strapName, line.measureName ?? '', line.strapCode ?? ''].join('|') === total.key);
     const next = {
       ...total,
-      orderCount: group.length,
-      pairs: group.reduce((sum, line) => sum + line.pairs, 0),
+      orderCount: new Set(group.map((line) => line.saleOrderId)).size,
+      pairs: [...new Map(group.map((line) => [line.saleOrderItemId, line.pairs])).values()]
+        .reduce((sum, value) => sum + value, 0),
       neededM: roundMeters(group.reduce((sum, line) => sum + line.neededM, 0)),
       stockOrProducedM: roundMeters(group.reduce((sum, line) => sum + line.stockOrProducedM, 0)),
       sentM: roundMeters(group.reduce((sum, line) => sum + line.sentM, 0)),
