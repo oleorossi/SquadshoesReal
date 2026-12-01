@@ -120,7 +120,10 @@ export function casamentoTalao(op: TalaoOp, talao: Talao, osList: OsTaloes[] = [
   if (palmilha !== 'pronto') aguardando.push({ componente: 'palmilha', detalhe: 'Palmilha ainda não fechou as 10 fichas deste talão.' });
   if (solado !== 'pronto') aguardando.push({ componente: 'solado', detalhe: 'Solado ainda não foi separado para este talão.' });
   if (cabedal === 'na_rua') aguardando.push({ componente: 'cabedal', detalhe: `Cabedal na rua${prestador ? ` · ${prestador}` : ''}${osNo ? ` · ${osNo}` : ''}. Volta no mesmo QR.` });
-  else if (cabedal !== 'pronto') aguardando.push({ componente: 'cabedal', detalhe: modo === 'prestador' ? 'Cabedal ainda não foi enviado ao prestador.' : 'Cabedal interno ainda não chegou na Colagem.' });
+  else if (cabedal !== 'pronto') {
+    const resumo = cabedalMeta?.detalhe ? ` ${cabedalMeta.detalhe}.` : '';
+    aguardando.push({ componente: 'cabedal', detalhe: (modo === 'prestador' ? 'Cabedal ainda não foi enviado ao prestador.' : 'Cabedal interno ainda não chegou na Colagem.') + resumo });
+  }
   return {
     op, talao, palmilha, solado, cabedal, cabedalModo: modo, prestador, os: osNo,
     completo: aguardando.length === 0,
