@@ -54,6 +54,11 @@ export interface Contractor {
   loss_discount_enabled?: boolean;
   loss_discount_material?: boolean;
   loss_material_cost_per_pair?: number;
+  /** Cadastro (migration 20270101072100): NULL = não informado. */
+  person_type?: 'pf' | 'mei' | 'pj' | null;
+  pix_key?: string;
+  /** Prazo padrão de produção em dias (OS sem prazo cotado usa este). */
+  default_lead_days?: number | null;
   created_at: string;
   updated_at: string;
 }

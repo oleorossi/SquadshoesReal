@@ -4,14 +4,90 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Buildings, CheckCircle, CircleNotch as Loader2, Clock, Handshake, MapPin } from '@phosphor-icons/react';
+import { Switch } from '@/components/ui/switch';
+import {
+  Buildings, CheckCircle, CircleNotch as Loader2, Clock, CurrencyDollar, Handshake, MapPin, Receipt,
+} from '@phosphor-icons/react';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
 import type { Contractor } from '@/hooks/useContractors';
+import { formatCurrency } from '@/lib/utils';
+import { serviceOrderSectorLabel } from '@/lib/serviceOrderSectors';
+import {
+  LEAD_DAYS_MAX, LEAD_DAYS_MIN, PERSON_TYPE_OPTIONS, documentLabel, formatDocument,
+  validateContractorProfile, type ContractorPersonType,
+} from '@/lib/contractorProfile';
 
 /** Formulário vazio de prestador — mora aqui porque é o valor inicial DESTE form. */
 export const emptyContractor: Partial<Contractor> = {
   name: '', trade_name: '', cnpj_cpf: '', phone: '', email: '', address: '',
   city: '', state: '', service_type: '', notes: '', active: true, payment_days: 15,
+  // E1: tipo vazio (= não informado) e PIX vazio por padrão.
+  person_type: null, pix_key: '', default_lead_days: null,
+  payment_period: 'mensal', loss_discount_enabled: true, loss_discount_material: true,
+  loss_material_cost_per_pair: 0,
 };
+
+const NAO_INFORMADO = 'nao_informado';
+
+const PERIOD_OPTIONS = [
+  { value: 'semanal', label: 'Semanal (segunda a domingo)' },
+  { value: 'quinzenal', label: 'Quinzenal (1–15 e 16–fim do mês)' },
+  { value: 'mensal', label: 'Mensal' },
+] as const;
+
+interface RateSummaryRow { id: string; sector: string; price_per_pair: number; valid_from: string; valid_to: string | null }
+
+/** Tarifas vigentes (contractor_service_rates) — só leitura; editar fica em "Tarifas". */
+function ContractorRatesSummary({
+  contractorId, onOpenRates,
+}: { contractorId: string | null | undefined; onOpenRates?: () => void }) {
+  const today = new Date().toLocaleDateString('sv-SE');
+  const { data: rates = [], isLoading } = useQuery({
+    queryKey: ['contractor_service_rates', contractorId, 'vigentes'],
+    enabled: !!contractorId,
+    queryFn: async () => {
+      const { data, error } = await (supabase as unknown as {
+        from: (t: string) => {
+          select: (c: string) => { eq: (k: string, v: string) => { order: (k: string) => Promise<{ data: RateSummaryRow[] | null; error: unknown }> } };
+        };
+      })
+        .from('contractor_service_rates')
+        .select('id, sector, price_per_pair, valid_from, valid_to')
+        .eq('contractor_id', contractorId as string)
+        .order('sector');
+      if (error) throw error;
+      return (data ?? []).filter((r) => r.valid_from <= today && (!r.valid_to || r.valid_to >= today));
+    },
+  });
+
+  if (!contractorId) {
+    return <p className="text-xs text-muted-foreground sm:col-span-2">Salve o prestador para cadastrar o preço por par de cada serviço.</p>;
+  }
+  return (
+    <div className="space-y-2 sm:col-span-2" data-tarifas-vigentes>
+      {isLoading ? (
+        <p className="text-xs text-muted-foreground">Carregando tarifas…</p>
+      ) : rates.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Nenhuma tarifa vigente. Sem tarifa, a OS sai sem preço por par.</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {rates.map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+              <span className="text-foreground">{serviceOrderSectorLabel(r.sector)}</span>
+              <span className="font-mono tabular-nums text-foreground">{formatCurrency(Number(r.price_per_pair))}/par</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {onOpenRates && (
+        <Button type="button" variant="outline" size="sm" className="h-10" onClick={onOpenRates}>
+          <CurrencyDollar className="mr-1.5 h-4 w-4" /> Editar tarifas
+        </Button>
+      )}
+    </div>
+  );
+}
 
 interface Props {
   open: boolean;
@@ -22,6 +98,8 @@ interface Props {
   onEditingChange: (editing: boolean) => void;
   onSave: () => void;
   saving: boolean;
+  /** Abre a tabela de preços do prestador (só quando editando um cadastro salvo). */
+  onOpenRates?: () => void;
 }
 
 /**
@@ -39,8 +117,13 @@ interface Props {
  * hook; é decisão de fronteira, não de recorte.
  */
 export function ContractorFormDialog({
-  open, onOpenChange, value, onChange, isEditing, onEditingChange, onSave, saving,
+  open, onOpenChange, value, onChange, isEditing, onEditingChange, onSave, saving, onOpenRates,
 }: Props) {
+  const errors = validateContractorProfile(value as Parameters<typeof validateContractorProfile>[0]);
+  const hasErrors = Object.keys(errors).length > 0;
+  const personType = (value.person_type ?? null) as ContractorPersonType | null;
+  const lossOn = value.loss_discount_enabled ?? true;
+  const fieldError = (msg?: string) => msg ? <p className="text-xs text-destructive">{msg}</p> : null;
   return (
     <Dialog
       open={open}
@@ -53,7 +136,7 @@ export function ContractorFormDialog({
         <DialogHeader className="border-b border-border px-5 pb-4 pt-5 pr-14 sm:px-6 sm:pt-6">
           <p className="eyebrow">TERCEIRIZAÇÃO · FICHA DO PRESTADOR</p>
           <DialogTitle>{isEditing ? 'Editar prestador' : 'Novo prestador'}</DialogTitle>
-          <DialogDescription>Identificação, contato, capacidade contratada e condição de pagamento.</DialogDescription>
+          <DialogDescription>Identificação, contato, prazos, PIX, regras do fechamento e preço por par.</DialogDescription>
         </DialogHeader>
 
         <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 sm:p-6">
@@ -67,8 +150,32 @@ export function ContractorFormDialog({
             <Input value={value.trade_name || ''} onChange={e => onChange(p => ({ ...p, trade_name: e.target.value }))} />
           </div>
           <div className="space-y-1.5">
-            <Label>CPF/CNPJ</Label>
-            <Input value={value.cnpj_cpf || ''} onChange={e => onChange(p => ({ ...p, cnpj_cpf: e.target.value }))} className="font-mono text-sm" />
+            <Label>Tipo do prestador</Label>
+            <Select
+              value={personType ?? NAO_INFORMADO}
+              onValueChange={v => onChange(p => ({ ...p, person_type: v === NAO_INFORMADO ? null : (v as ContractorPersonType) }))}
+            >
+              <SelectTrigger data-campo="tipo-prestador"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NAO_INFORMADO}>Não informado</SelectItem>
+                {PERSON_TYPE_OPTIONS.map(o => (
+                  <SelectItem key={o.value} value={o.value}>{o.label} — {o.hint}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>{documentLabel(personType)}</Label>
+            <Input
+              value={value.cnpj_cpf || ''}
+              inputMode="numeric"
+              onChange={e => onChange(p => ({ ...p, cnpj_cpf: e.target.value }))}
+              onBlur={e => onChange(p => ({ ...p, cnpj_cpf: formatDocument(e.target.value) }))}
+              aria-invalid={!!errors.cnpj_cpf}
+              className="font-mono text-sm"
+              data-campo="documento"
+            />
+            {fieldError(errors.cnpj_cpf)}
           </div>
 
           <div className="section-label mt-2 flex items-center gap-2 border-b border-border pb-2 sm:col-span-2"><MapPin className="h-3.5 w-3.5" /> 02 · Contato e localização</div>
@@ -110,6 +217,43 @@ export function ContractorFormDialog({
               />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">dias</span>
             </div>
+            {fieldError(errors.payment_days)}
+          </div>
+          <div className="space-y-1.5">
+            <Label>Prazo padrão de produção</Label>
+            <div className="relative">
+              <Input
+                type="number"
+                min={LEAD_DAYS_MIN}
+                max={LEAD_DAYS_MAX}
+                step="1"
+                value={value.default_lead_days ?? ''}
+                onChange={e => onChange(p => ({
+                  ...p,
+                  default_lead_days: e.target.value === '' ? null : Number(e.target.value),
+                }))}
+                placeholder="Padrão: 10"
+                aria-invalid={!!errors.default_lead_days}
+                className="pr-20 font-mono"
+                data-campo="prazo-padrao"
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">dias úteis</span>
+            </div>
+            {fieldError(errors.default_lead_days)}
+            <p className="text-[11px] text-muted-foreground">Usado quando a OS sai sem prazo combinado.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Chave PIX</Label>
+            <Input
+              value={value.pix_key || ''}
+              onChange={e => onChange(p => ({ ...p, pix_key: e.target.value }))}
+              placeholder="CPF, celular, e-mail ou chave aleatória"
+              aria-invalid={!!errors.pix_key}
+              className="font-mono text-sm"
+              data-campo="pix"
+            />
+            {fieldError(errors.pix_key)}
+            <p className="text-[11px] text-muted-foreground">Sai no recibo do fechamento.</p>
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Situação do cadastro</Label>
@@ -155,6 +299,58 @@ export function ContractorFormDialog({
               Usado na OS de remessa de tira (R$/m = valor ÷ metros). Deixe em branco se o prestador não faz tira.
             </p>
           </div>
+          <div className="section-label mt-2 flex items-center gap-2 border-b border-border pb-2 sm:col-span-2"><Receipt className="h-3.5 w-3.5" /> 04 · Fechamento</div>
+          <div className="space-y-1.5">
+            <Label>Período do pagamento</Label>
+            <Select
+              value={value.payment_period ?? 'mensal'}
+              onValueChange={v => onChange(p => ({ ...p, payment_period: v as Contractor['payment_period'] }))}
+            >
+              <SelectTrigger data-campo="periodo"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {PERIOD_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Material por par perdido (R$)</Label>
+            <Input
+              type="number"
+              min={0}
+              step="0.01"
+              value={value.loss_material_cost_per_pair ?? 0}
+              disabled={!lossOn || value.loss_discount_material === false}
+              onChange={e => onChange(p => ({ ...p, loss_material_cost_per_pair: e.target.value === '' ? 0 : Number(e.target.value) }))}
+              aria-invalid={!!errors.loss_material_cost_per_pair}
+              className="font-mono"
+              data-campo="material-par"
+            />
+            {fieldError(errors.loss_material_cost_per_pair)}
+          </div>
+          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 sm:col-span-2">
+            <span className="text-sm text-foreground">Perda desconta do prestador
+              <span className="block text-[11px] text-muted-foreground">Pares perdidos saem do fechamento pelo R$/par da OS.</span>
+            </span>
+            <Switch
+              checked={lossOn}
+              onCheckedChange={c => onChange(p => ({ ...p, loss_discount_enabled: c }))}
+              data-campo="perda-desconta"
+            />
+          </label>
+          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 sm:col-span-2">
+            <span className="text-sm text-foreground">Descontar também o material
+              <span className="block text-[11px] text-muted-foreground">Soma o material por par acima em cada par perdido.</span>
+            </span>
+            <Switch
+              checked={value.loss_discount_material ?? true}
+              disabled={!lossOn}
+              onCheckedChange={c => onChange(p => ({ ...p, loss_discount_material: c }))}
+            />
+          </label>
+
+          <div className="section-label mt-2 flex items-center gap-2 border-b border-border pb-2 sm:col-span-2"><CurrencyDollar className="h-3.5 w-3.5" /> 05 · Preço por par (tarifas vigentes)</div>
+          <ContractorRatesSummary contractorId={isEditing ? value.id : null} onOpenRates={onOpenRates} />
+
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Observações</Label>
             <Textarea value={value.notes || ''} onChange={e => onChange(p => ({ ...p, notes: e.target.value }))} rows={3} className="resize-none" />
@@ -169,7 +365,7 @@ export function ContractorFormDialog({
 
         <DialogFooter className="sticky bottom-0 gap-2 border-t border-border bg-background px-5 py-4 sm:px-6">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={onSave} disabled={saving || !value.name?.trim()}>
+          <Button onClick={onSave} disabled={saving || hasErrors} data-salvar-prestador>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Salvar prestador
           </Button>

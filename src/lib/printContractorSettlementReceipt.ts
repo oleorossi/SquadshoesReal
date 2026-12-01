@@ -1,11 +1,12 @@
 import { formatCurrency } from '@/lib/utils';
 import { formatDateBR } from '@/lib/dateOnly';
 import { valorPorExtenso } from '@/lib/printPayrollReceipt';
+import { documentLabel, formatDocument, PERSON_TYPE_LABEL, receiptFooterFor, type ContractorPersonType } from '@/lib/contractorProfile';
 import { SETTLEMENT_LINE_LABEL, formatPeriodLabel, type SettlementLine } from '@/lib/contractorSettlement';
 
 /**
- * Recibo de pagamento do fechamento do prestador (E2). Prestador pessoa física,
- * sem nota: o recibo assinado é o comprovante. A4 em janela própria (iOS vira
+ * Recibo de pagamento do fechamento do prestador (E2/E1). Pessoa física sem nota
+ * (ou MEI/CNPJ, conforme o cadastro): o recibo assinado é o comprovante. A4 em janela própria (iOS vira
  * PDF pelo deliverHtmlDocument), cores fixas de impressão.
  */
 
@@ -18,6 +19,9 @@ export interface SettlementReceiptData {
   settlementNumber: string;
   contractorName: string;
   document?: string | null;
+  /** Tipo do cadastro (E1). Vazio = tratado como pessoa física. */
+  personType?: ContractorPersonType | null;
+  pixKey?: string | null;
   periodStart: string;
   periodEnd: string;
   dueDate: string;
@@ -37,6 +41,10 @@ export function buildSettlementReceiptHtml(d: SettlementReceiptData): string {
   const periodo = formatPeriodLabel(d.periodStart, d.periodEnd);
   const data = formatDateBR(d.paymentDate || d.dueDate);
   const cidade = d.city || 'Nova Serrana';
+  const docLabel = d.personType ? documentLabel(d.personType) : 'CPF';
+  const doc = d.document ? formatDocument(d.document) : '';
+  const tipo = d.personType ? PERSON_TYPE_LABEL[d.personType] : '';
+  const pix = String(d.pixKey ?? '').trim();
   const linhas = d.lines.map((l) => `<tr>
       <td>${esc(l.line_date ? formatDateBR(l.line_date) : '')}</td>
       <td>${esc(SETTLEMENT_LINE_LABEL[l.line_kind] ?? l.line_kind)}</td>
@@ -99,9 +107,10 @@ export function buildSettlementReceiptHtml(d: SettlementReceiptData): string {
   <div class="assinatura">
     <div class="linha"></div>
     <div><b>${esc(d.contractorName)}</b></div>
-    <div style="font-size:8.5pt;color:#555">CPF: ${esc(d.document || '____________________')}</div>
+    <div style="font-size:8.5pt;color:#555">${esc(docLabel)}: ${esc(doc || '____________________')}${tipo ? ` · ${esc(tipo)}` : ''}</div>
+    ${pix ? `<div style="font-size:8.5pt;color:#555">PIX: ${esc(pix)}</div>` : ''}
   </div>
-  <div class="rodape">Prestador pessoa física · sem nota fiscal · assine e digitalize para anexar ao pagamento</div>
+  <div class="rodape">${esc(receiptFooterFor(d.personType))}</div>
 </div></body></html>`;
 }
 
