@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  caixaPrintPath,
+  cartoesPrintPath,
   destinoImprimirFichas,
-  fardoPrintPath,
+  etiquetasTalaoPath,
   fichaConferenciaPath,
   parsePrintFormatParam,
 } from '../printWorkSheetsDeepLink';
 
 describe('parsePrintFormatParam', () => {
-  it('reconhece fardo e aliases', () => {
+  it('reconhece os formatos antigos (só para redirecionar links velhos)', () => {
     expect(parsePrintFormatParam('fardo')).toBe('fardo');
     expect(parsePrintFormatParam('Fardo')).toBe('fardo');
     expect(parsePrintFormatParam('cartao-fisico')).toBe('fardo');
@@ -20,25 +20,12 @@ describe('parsePrintFormatParam', () => {
   });
 });
 
-describe('fardoPrintPath', () => {
-  it('abre a prévia já no formato Fardo, na aba de cartões dos Talões', () => {
-    const path = fardoPrintPath(['aaa', 'bbb']);
-    expect(path).toContain('/producao/taloes?');
-    expect(path).toContain('aba=cartoes');
-    expect(path).toContain('orderIds=aaa,bbb');
-    expect(path).toContain('format=fardo');
-    expect(path).toContain(`sectors=${encodeURIComponent('Palmilha')}`);
-  });
-});
-
-describe('caixaPrintPath', () => {
-  it('abre a prévia já no formato Caixa, na aba de cartões dos Talões', () => {
-    const path = caixaPrintPath(['aaa', 'bbb']);
-    expect(path).toContain('/producao/taloes?');
-    expect(path).toContain('aba=cartoes');
-    expect(path).toContain('orderIds=aaa,bbb');
-    expect(path).toContain('format=caixa');
-    expect(path).toContain(`sectors=${encodeURIComponent('Palmilha')}`);
+describe('etiquetasTalaoPath (modelo só-talão)', () => {
+  it('abre a aba Etiquetas e cartões dos Talões com as OPs, sem formato de fardo/caixa/montador', () => {
+    const path = etiquetasTalaoPath(['aaa', 'bbb']);
+    expect(path).toBe('/producao/taloes?aba=cartoes&orderIds=aaa,bbb');
+    expect(etiquetasTalaoPath()).toBe('/producao/taloes?aba=cartoes');
+    expect(cartoesPrintPath(['aaa'], 'montador')).toBe('/producao/taloes?aba=cartoes&orderIds=aaa');
   });
 });
 
@@ -48,13 +35,12 @@ describe('destinoImprimirFichas', () => {
       .toBe('/expedicao/ficha-conferencia?orderIds=aaa');
   });
 
-  it('manda format=fardo/caixa/montador para a aba de cartões, sem redesenhar o formato', () => {
-    expect(destinoImprimirFichas('orderIds=aaa,bbb&format=fardo&sectors=Palmilha'))
-      .toBe(fardoPrintPath(['aaa', 'bbb']));
-    expect(destinoImprimirFichas('orderIds=aaa&format=caixa'))
-      .toBe(caixaPrintPath(['aaa']));
-    expect(destinoImprimirFichas('orderIds=aaa&format=montador')).toContain('format=montador');
-    expect(destinoImprimirFichas('orderIds=aaa&format=montador')).toContain('aba=cartoes');
+  it('links antigos de fardo/caixa/montador caem nas etiquetas e cartões do talão', () => {
+    for (const f of ['fardo', 'caixa', 'montador']) {
+      const path = destinoImprimirFichas(`orderIds=aaa,bbb&format=${f}&sectors=Palmilha`);
+      expect(path).toBe('/producao/taloes?aba=cartoes&orderIds=aaa,bbb');
+      expect(path).not.toContain('format=');
+    }
   });
 
   it('manda ficha A4 de operador (sem format) para os Talões', () => {
@@ -64,8 +50,7 @@ describe('destinoImprimirFichas', () => {
 
   it('não confunde Expedição com format de cartão', () => {
     const path = destinoImprimirFichas('orderIds=aaa&sectors=Expedição&format=fardo');
-    expect(path).toContain('/producao/taloes?');
-    expect(path).toContain('format=fardo');
+    expect(path).toBe('/producao/taloes?aba=cartoes&orderIds=aaa');
     expect(path).not.toContain('ficha-conferencia');
   });
 });

@@ -18,7 +18,7 @@ import {
 import { codigoTalao, type TalaoOp } from '@/lib/taloes';
 import { abrirJanelaImpressao, urlImpressao, type SelecaoImpressao } from '@/lib/taloesImpressao';
 import type { OsTaloes } from '@/lib/taloesOs';
-import PrintWorkSheets from '@/pages/PrintWorkSheets';
+import { EtiquetasCartoesTaloes } from '@/components/taloes/EtiquetasCartoesTaloes';
 
 type Aba = 'chao' | 'os' | 'montagem' | 'cartoes';
 /**
@@ -135,7 +135,7 @@ export default function Taloes() {
     { id: 'chao', label: 'Chão de fábrica' },
     { id: 'os', label: 'Remessa · OS' },
     { id: 'montagem', label: 'Montagem' },
-    { id: 'cartoes', label: 'Cartões e etiquetas' },
+    { id: 'cartoes', label: 'Etiquetas e cartões' },
   ];
 
   return (
@@ -226,7 +226,11 @@ export default function Taloes() {
         <CasamentoMontagem ops={ops} osList={osList} aviso={previa ? PREVIA_AVISO : null} />
       )}
       {aba === 'cartoes' && (
-        <PrintWorkSheets purpose="cartoes" embedded />
+        <EtiquetasCartoesTaloes
+          ops={ops}
+          previa={previa}
+          aviso={previa ? PREVIA_AVISO : (pvFiltro ? `Mostrando só o pedido ${pvFiltro}.` : null)}
+        />
       )}
     </div>
   );

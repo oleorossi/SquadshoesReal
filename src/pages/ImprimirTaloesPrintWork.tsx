@@ -7,9 +7,19 @@ import { useTaloesNavalhas } from '@/hooks/useTaloesNavalhas';
 import { previaCompleta } from '@/lib/taloesPrevia';
 import { CSS_IMPRESSAO_TALOES, lerSelecaoDaUrl, resolverSelecao, type TalaoParaImprimir } from '@/lib/taloesImpressao';
 import type { TalaoOp } from '@/lib/taloes';
+import { FolhaCartoesA4 } from '@/components/taloes/CartaoTalaoA4PrintWork';
+import { cartoesA4, folhasDeCartoes } from '@/lib/talaoCorrugados';
 
 
 function nomeArquivo(params: URLSearchParams, itens: TalaoParaImprimir[]): string {
+  const tipo = params.get('tipo');
+  const base = nomeArquivoTaloes(params, itens);
+  if (tipo === 'cartoes') return base.replace(/^talao|^taloes/, 'cartoes-a4');
+  if (tipo === 'pacote') return base.replace(/^talao|^taloes/, 'pacote-talao');
+  return base;
+}
+
+function nomeArquivoTaloes(params: URLSearchParams, itens: TalaoParaImprimir[]): string {
   const pvs = params.get('pv');
   if (pvs) return `taloes-${pvs.replace(/,/g, '_')}.pdf`;
   if (itens.length === 1) return `talao-${itens[0].codigo}.pdf`;
@@ -50,6 +60,17 @@ async function embutirFotos(folhas: HTMLElement[]): Promise<void> {
   }));
 }
 
+/** Pacote do talão: a folha do talão e, logo atrás, os cartões A4 dele. */
+function PacoteDoTalao({ item }: { item: TalaoParaImprimir }) {
+  const cartoes = cartoesA4([item]);
+  return (
+    <>
+      <FolhaTalaoA4 op={item.op} talao={item.talao} />
+      {folhasDeCartoes(cartoes).map((f, i) => <FolhaCartoesA4 key={`${item.codigo}-c${i}`} cartoes={f} />)}
+    </>
+  );
+}
+
 /**
  * Janela dedicada de impressão dos talões — fora do layout do app (sem sidebar,
  * sem barra inferior do celular). Só lê: não grava nada no banco.
@@ -58,12 +79,15 @@ async function embutirFotos(folhas: HTMLElement[]): Promise<void> {
  *   /producao/taloes/imprimir?op=OP-2026-06199      → OP inteira
  *   /producao/taloes/imprimir?talao=06199-T02,…     → talões escolhidos
  *   &tipo=corte → ficha de corte da semana · &auto=1 → abre o diálogo de impressão
+ *   &tipo=cartoes → cartões A4 do talão (Costura Cabedal/Aviamento), 6 por folha
+ *   &tipo=pacote → pacote do talão: folha do talão + cartões A4 dele
  */
 export default function ImprimirTaloes() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const previa = params.get('previa') === '1';
-  const tipo = params.get('tipo') === 'corte' ? 'corte' : 'taloes';
+  const tipoUrl = params.get('tipo');
+  const tipo = tipoUrl === 'corte' || tipoUrl === 'cartoes' || tipoUrl === 'pacote' ? tipoUrl : 'taloes';
   const auto = params.get('auto') === '1';
 
   const { data, isLoading, error } = useTaloesPainel(!previa);
@@ -72,6 +96,7 @@ export default function ImprimirTaloes() {
   const ops = useTaloesNavalhas(comTiras, !previa);
   const sel = useMemo(() => lerSelecaoDaUrl(params), [params]);
   const itens = useMemo(() => resolverSelecao(ops, sel), [ops, sel]);
+  const cartoes = useMemo(() => (tipo === 'cartoes' || tipo === 'pacote' ? cartoesA4(itens) : []), [tipo, itens]);
   const opsCorte = useMemo(() => {
     if (!sel.pvs?.length && !sel.ops?.length && !sel.taloes?.length) return ops;
     const ids = new Set(itens.map((i) => i.op.order_id));
@@ -90,10 +115,10 @@ export default function ImprimirTaloes() {
   const [gerandoPdf, setGerandoPdf] = useState<string | null>(null);
   const [autoFeito, setAutoFeito] = useState(false);
   const carregando = !previa && isLoading;
-  const vazio = !carregando && (tipo === 'corte' ? opsCorte.length === 0 : itens.length === 0);
+  const vazio = !carregando && (tipo === 'corte' ? opsCorte.length === 0 : tipo === 'cartoes' ? cartoes.length === 0 : itens.length === 0);
 
   useEffect(() => {
-    const alvo = tipo === 'corte' ? 'Ficha de corte' : (sel.pvs?.join(', ') || (itens.length === 1 ? itens[0].codigo : `${itens.length} talões`));
+    const alvo = tipo === 'corte' ? 'Ficha de corte' : tipo === 'cartoes' ? 'Cartões A4' : (sel.pvs?.join(', ') || (itens.length === 1 ? itens[0].codigo : `${itens.length} talões`));
     const antes = document.title;
     document.title = `Talões · ${alvo}`;
     return () => { document.title = antes; };
@@ -163,9 +188,15 @@ export default function ImprimirTaloes() {
     }
   }, [params, itens]);
 
+  const folhasCartoes = folhasDeCartoes(cartoes).length;
+  const pares = itens.reduce((s, i) => s + i.talao.quantity, 0).toLocaleString('pt-BR');
   const resumo = tipo === 'corte'
     ? `Ficha de corte · ${opsCorte.length} OP(s)`
-    : `${itens.length} talão(ões) · ${itens.length} folha(s) A4 · ${itens.reduce((s, i) => s + i.talao.quantity, 0).toLocaleString('pt-BR')} pares`;
+    : tipo === 'cartoes'
+      ? `${cartoes.length} cartão(ões) A4 · ${folhasCartoes} folha(s) · 6 por folha`
+      : tipo === 'pacote'
+        ? `Pacote · ${itens.length} talão(ões) · ${itens.length + folhasCartoes} folha(s) A4 · ${pares} pares`
+        : `${itens.length} talão(ões) · ${itens.length} folha(s) A4 · ${pares} pares`;
 
   return (
     <div className="min-h-screen bg-white text-black">
@@ -215,9 +246,12 @@ export default function ImprimirTaloes() {
       )}
       {!carregando && !vazio && (
         <div className="impressao-folhas" style={{ '--escala-folha': escala } as CSSProperties}>
-          {tipo === 'corte'
-            ? <div className="folha-impressao"><FichaCorteSemanaPrint ops={opsCorte} titulo="Corte · talões abertos" /></div>
-            : itens.map((i) => <FolhaTalaoA4 key={i.talao.id} op={i.op} talao={i.talao} />)}
+          {tipo === 'corte' && <div className="folha-impressao"><FichaCorteSemanaPrint ops={opsCorte} titulo="Corte · talões abertos" /></div>}
+          {tipo === 'cartoes' && folhasDeCartoes(cartoes).map((f, i) => <FolhaCartoesA4 key={`cartoes-${i}`} cartoes={f} />)}
+          {tipo === 'pacote' && itens.map((i) => (
+            <PacoteDoTalao key={i.talao.id} item={i} />
+          ))}
+          {tipo === 'taloes' && itens.map((i) => <FolhaTalaoA4 key={i.talao.id} op={i.op} talao={i.talao} />)}
         </div>
       )}
     </div>

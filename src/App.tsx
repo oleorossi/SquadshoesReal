@@ -113,7 +113,6 @@ const TerceirizadosHub = lazy(() => import("./pages/TerceirizadosHub"));
 // SectorAggregatedView é a visão legada "lote" de /producao/analises.
 const ImprimirFichasRedirect = lazy(() => import("./pages/ImprimirFichasRedirect"));
 const FichaConferenciaPage = lazy(() => import("./pages/FichaConferenciaPage"));
-const BiparFardo = lazy(() => import("./pages/BiparFardo"));
 const LabelSystem = lazy(() => import("./pages/LabelSystem"));
 const ClientLabeling = lazy(() => import("./pages/ClientLabeling"));
 const PurchasePlanning = lazy(() => import("./pages/PurchasePlanning"));
@@ -1263,8 +1262,9 @@ const router = createBrowserRouter([
         element: <FichaConferenciaPage />,
       },
       {
+        // Modelo só-talão: não existe mais bipe de fardo. Link antigo → etiquetas do talão.
         path: "bipar",
-        element: <BiparFardo />,
+        element: <Navigate to="/producao/taloes?aba=cartoes" replace />,
       },
       {
         // Ficha de Montadores — fichas de corte/montagem por dia (tabela ficha_montadores)
