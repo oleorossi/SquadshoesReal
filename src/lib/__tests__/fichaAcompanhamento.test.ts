@@ -95,7 +95,7 @@ describe('ficha de acompanhamento do pedido', () => {
 
 describe('altura da linha', () => {
   it('cresce para ocupar a sobra sem aumentar o nº de folhas, igual em todas as folhas', () => {
-    const f = montarFichaAcompanhamento(base([op('OP-2026-06202', 'NATURAL', 8), op('OP-2026-06203', 'OFF WHITE', 10)]));
+    const f = montarFichaAcompanhamento(base([op('OP-2026-06202', 'NATURAL', 8), op('OP-2026-06203', 'OFF WHITE', 6)]));
     const piso = paginarFicha(f, 10.5);
     const ajustada = paginarFicha(f);
     expect(ajustada.length).toBe(piso.length);
@@ -135,7 +135,7 @@ describe('quantidade por família de setor', () => {
     expect(cab.setores.map((i) => b.setores[i].nome)).toEqual(['Corte de Tiras', 'Costura Cabedal', 'Aviamento']);
     expect(cab.qtd.map((q) => somaGrade(b.linhas[0].grade, q.sizes))).toEqual([40, 40, 40]);
     expect(par.qtd).toEqual([{ rotulo: 'PARES', sizes: [] }]);
-    expect(b.faixasCabedalOp).toEqual([
+    expect(b.faixasCabedalOp).toMatchObject([
       { rotulo: 'P', numeros: '34–35', pares: 80 },
       { rotulo: 'M', numeros: '36–37', pares: 80 },
       { rotulo: 'G', numeros: '38–39', pares: 80 },

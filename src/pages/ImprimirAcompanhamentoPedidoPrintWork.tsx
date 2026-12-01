@@ -36,7 +36,7 @@ export default function ImprimirAcompanhamentoPedido() {
   const fichas = useMemo(() => (data ?? [])
     .filter((d) => d.pedido)
     .map((d) => {
-      const ficha = montarFichaAcompanhamento({ pedido: d.pedido!, ops: d.ops, jobs: d.jobs, kitPendente: d.kitPendente, agora });
+      const ficha = montarFichaAcompanhamento({ pedido: d.pedido!, ops: d.ops, jobs: d.jobs, kitPendente: d.kitPendente, itens: d.itens, vinculos: d.vinculos, agora });
       return { ficha, folhas: paginarFicha(ficha) };
     }), [data, agora]);
   const folhas = useMemo(() => fichas.flatMap((f) => f.folhas), [fichas]);
