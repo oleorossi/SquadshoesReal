@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { CabedalPrepSector } from '@/lib/cabedalPrep';
 import { scheduleAllocation, validateDistribution } from '@/lib/cabedalPrep';
 import { getSignedUrl } from '@/lib/getSignedUrl';
+import { isClosedSaleOrder } from '@/lib/saleOrderStateMachine';
 
 export const cabedalPrepKeys = {
   all: ['cabedal-prep'] as const,
@@ -35,7 +36,7 @@ export interface CabedalPrepDemandRow {
   stale_reason: string | null;
   /** URL assinada da foto (variante da cor → imagem da ficha). */
   product_image_url?: string | null;
-  sale_orders?: { order_number: string; client_name: string; billing_week: string | null } | null;
+  sale_orders?: { order_number: string; client_name: string; billing_week: string | null; status?: string | null; deleted_at?: string | null } | null;
   cabedal_prep_allocations?: CabedalPrepAllocationRow[] | null;
 }
 
@@ -138,7 +139,7 @@ export function useCabedalPrepDemands(filters: CabedalPrepFilters = {}) {
         .from('cabedal_prep_demands' as never)
         .select(`
           *,
-          sale_orders!inner(order_number, client_name, billing_week),
+          sale_orders!inner(order_number, client_name, billing_week, status, deleted_at),
           cabedal_prep_allocations(
             *,
             contractors(id, name)
@@ -155,7 +156,10 @@ export function useCabedalPrepDemands(filters: CabedalPrepFilters = {}) {
 
       const { data, error } = await q;
       if (error) throw error;
-      const rows = (data ?? []) as unknown as CabedalPrepDemandRow[];
+      // PV já faturado/finalizado/cancelado/excluído não é mais demanda de
+      // preparação de cabedal — sai da fila mesmo que a linha ainda esteja 'open'.
+      const rows = ((data ?? []) as unknown as CabedalPrepDemandRow[])
+        .filter((r) => !r.sale_orders?.deleted_at && !isClosedSaleOrder(r.sale_orders?.status));
       return attachProductImages(rows);
     },
     staleTime: 30_000,
