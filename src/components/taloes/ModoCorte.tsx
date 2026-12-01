@@ -12,18 +12,21 @@ import {
   type FacasDaRef, type ModoEntrada, type PlanoSetor, type RegistroLancamento,
 } from '@/lib/modoCorte';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
+import type { OrigemLancamento } from '@/lib/lancamentosHistorico';
 
 export interface ModoCorteProps {
   ops: TalaoOp[];
   /** Navalhas da ficha, por ref e por setor (Cabedal herda o padrão; Tiras só com cadastro próprio). */
   facasPorRef?: Record<string, FacasDaRef | undefined>;
   facaPadrao?: FacaBoundary[] | null;
-  onLancarLote: (planos: PlanoSetor[], refLabel: string) => Promise<void> | void;
+  onLancarLote: (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento) => Promise<void> | void;
   ultimo?: RegistroLancamento | null;
   onDesfazer?: () => Promise<void> | void;
   busy?: boolean;
   aviso?: string | null;
   onOutrosSetores?: () => void;
+  /** Operador de corte: só estes setores aparecem (o banco também trava). */
+  setoresPermitidos?: readonly string[] | null;
 }
 
 type Teclado = { tipo: 'fichas' } | { tipo: 'num'; k: string } | { tipo: 'faca'; label: string } | null;
@@ -32,9 +35,14 @@ const somar = (g: Grade) => Object.values(g).reduce((s, v) => s + (v > 0 ? v : 0
 const curto = (s: string) => s.replace('Palmilha · ', '');
 
 /** Modo corte: Fibra, Forração, Corte Cabedal e Corte de Tiras — vários setores de uma vez, fichas ou número a número. */
-export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, onDesfazer, busy, aviso, onOutrosSetores }: ModoCorteProps) {
+export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, onDesfazer, busy, aviso, onOutrosSetores, setoresPermitidos }: ModoCorteProps) {
   const noRoteiro = useMemo(() => new Set(setoresDaGestao(ops).map(canonicalStage)), [ops]);
-  const disponiveis = SETORES_CORTE.filter((s) => noRoteiro.has(canonicalStage(s)));
+  const lista: string[] = useMemo(() => {
+    if (!setoresPermitidos) return [...SETORES_CORTE];
+    const ok = new Set(setoresPermitidos.map(canonicalStage));
+    return SETORES_CORTE.filter((s) => ok.has(canonicalStage(s)));
+  }, [setoresPermitidos]);
+  const disponiveis = lista.filter((s) => noRoteiro.has(canonicalStage(s)));
   const [escolha, setEscolha] = useState<string[] | null>(() => {
     const lemb = setoresLembrados();
     return lemb.length ? lemb : null;
@@ -59,7 +67,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
     const curr = marcados;
     const on = curr.some((x) => canonicalStage(x) === canonicalStage(s));
     const next = on ? curr.filter((x) => canonicalStage(x) !== canonicalStage(s)) : [...curr, s];
-    const ord: string[] = SETORES_CORTE.filter((x) => next.some((n) => canonicalStage(n) === canonicalStage(x)));
+    const ord: string[] = lista.filter((x) => next.some((n) => canonicalStage(n) === canonicalStage(x)));
     lembrarSetores(ord);
     setEscolha(ord);
     setResumo(null);
@@ -115,7 +123,8 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   };
   const confirmar = async () => {
     if (!resumo || !linha || resumo.some((p) => p.erro)) return;
-    await onLancarLote(resumo, `${linha.ref} · ${linha.color}`);
+    const origem: OrigemLancamento = modo === 'fichas' ? 'fichas' : facas ? 'navalha' : 'numero';
+    await onLancarLote(resumo, `${linha.ref} · ${linha.color}`, origem);
     limpar();
   };
 
@@ -361,7 +370,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         )}
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Setores de corte">
-        {SETORES_CORTE.map((s) => {
+        {lista.map((s) => {
           const ok = noRoteiro.has(canonicalStage(s));
           const on = marcados.some((m) => canonicalStage(m) === canonicalStage(s));
           const falta = ok ? saldoPorRefCor(ops, s).reduce((a, r) => a + r.total, 0) : 0;

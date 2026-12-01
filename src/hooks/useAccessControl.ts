@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { useCurrentUserRoles, useCurrentUserPermissions } from './useUserManagement';
 import { useAuth } from './useAuth';
 import { grantableDestinations, getNavigationHub } from '@/data/navigation';
+import { useOperadorCorteScope } from './useOperadorCorte';
+import { rotaLiberadaParaOperador } from '@/lib/lancamentosHistorico';
 
 /**
  * Route-to-module mapping.
@@ -370,6 +372,8 @@ export interface RouteAccessInput {
   /** Linhas de user_permissions (module pode ser key de módulo OU path '/...'). */
   perms: PermRow[];
   allMenuPaths?: string[];
+  /** Operador de corte (setores liberados). Restringe a Gestão › Modo corte; admin ignora. */
+  operadorSectors?: readonly string[] | null;
 }
 
 /**
@@ -390,6 +394,8 @@ export function isRouteAllowed(path: string, input: RouteAccessInput): boolean {
   const { isAdmin, roles, perms } = input;
   const allMenuPaths = input.allMenuPaths ?? ALL_MENU_PATHS;
   if (isAdmin || roles.includes('admin')) return true;
+  // Operador de corte: só a Gestão (Modo corte dos seus setores). Vence papéis e grants.
+  if (input.operadorSectors && input.operadorSectors.length > 0) return rotaLiberadaParaOperador(path);
 
   // Hub canônico: liberado se ≥1 filho for liberado (Modo 2+3).
   // Só a landing exata (`/rh`, não `/rh?tab=…`) entra aqui — senão o filho
@@ -502,6 +508,8 @@ export function isActionAllowed(path: string, action: PermissionAction, input: R
    // caímos no RBAC tradicional via roles. Admin sempre vê tudo.
    const permsQuery = useCurrentUserPermissions();
    const { data: granularPerms = [] } = permsQuery;
+   // Perfil Operador de corte (production_operator_scopes). Admin nunca é operador.
+   const operadorQuery = useOperadorCorteScope(user?.id);
  
     // Cálculo do status de permissão.
     //
@@ -532,16 +540,26 @@ export function isActionAllowed(path: string, action: PermissionAction, input: R
    const isError = status === 'error';
    // Permissões do próprio usuário ainda na 1ª busca. Os gates de AÇÃO usam isto
    // pra NÃO liberar por RBAC (fail-open) antes dos grants granulares chegarem.
-   const permsLoading = !!user && permsQuery.isPending && permsQuery.fetchStatus === 'fetching';
+   const permsLoading = !!user && (
+     (permsQuery.isPending && permsQuery.fetchStatus === 'fetching')
+     || (operadorQuery.isPending && operadorQuery.fetchStatus === 'fetching')
+   );
    // Grants do próprio usuário falharam SEM nenhum dado em cache. O guard de rota
    // usa isto pra NEGAR (em vez de cair no RBAC legado — fail-open da auditoria
    // P12): se o usuário tem allow-list restritiva mas ela não pôde ser lida,
    // conceder acesso pelo papel legado vazaria telas que a allow-list negaria.
-   const permsError = !!user && permsQuery.isError && granularPerms.length === 0;
+   const permsError = !!user && (
+     (permsQuery.isError && granularPerms.length === 0)
+     || (operadorQuery.isError && operadorQuery.data === undefined)
+   );
 
 
   const roleKeys = useMemo(() => roles.map(r => r.role), [roles]);
    const isAdmin = useMemo(() => roleKeys.includes('admin'), [roleKeys]);
+  const operadorCorte = useMemo<string[] | null>(
+    () => (!isAdmin && operadorQuery.data?.sectors?.length ? operadorQuery.data.sectors : null),
+    [isAdmin, operadorQuery.data],
+  );
 
   // Resolve módulos permitidos com precedência:
   //   1. Admin → '*' (tudo)
@@ -580,14 +598,14 @@ export function isActionAllowed(path: string, action: PermissionAction, input: R
    *  usuário aparecem/abrem. Sem rows → RBAC por role (legado). */
   const canAccessRoute = (path: string): boolean => {
     if (!user) return false;
-    return isRouteAllowed(path, { isAdmin, roles: roleKeys, perms: granularPerms });
+    return isRouteAllowed(path, { isAdmin, roles: roleKeys, perms: granularPerms, operadorSectors: operadorCorte });
   };
 
   /** Pode executar uma ação (view/create/edit/delete) numa tela/área. Admin
    *  sempre pode; sem rows granulares cai no RBAC legado (ver ⇒ agir). */
   const can = (path: string, action: PermissionAction = 'view'): boolean => {
     if (!user) return false;
-    return isActionAllowed(path, action, { isAdmin, roles: roleKeys, perms: granularPerms });
+    return isActionAllowed(path, action, { isAdmin, roles: roleKeys, perms: granularPerms, operadorSectors: operadorCorte });
   };
 
   /** Check if a module key is accessible. Mantido por compatibilidade de API
@@ -595,6 +613,7 @@ export function isActionAllowed(path: string, action: PermissionAction, input: R
   const canAccessModule = (moduleKey: string): boolean => {
     if (!user) return false;
     if (allowedModules.has('*')) return true;
+    if (operadorCorte) return false;
     if (moduleKey === 'sistema' || moduleKey === 'financeiro_admin') return isAdmin;
     if (moduleKey === 'rh_folha') return isAdmin || roleKeys.includes('gerente');
     return allowedModules.has(moduleKey);
@@ -610,7 +629,9 @@ export function isActionAllowed(path: string, action: PermissionAction, input: R
     can,
     permsLoading,
     permsError,
-    canSeeFinancialValues,
+    canSeeFinancialValues: canSeeFinancialValues && !operadorCorte,
+    /** Setores do Operador de corte (null = não é operador). */
+    operadorCorte,
   };
 }
 

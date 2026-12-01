@@ -110,7 +110,9 @@ const AppLayoutContext = createContext<boolean>(false);
 
 export default function AppLayout({ children, printMode = false }: { children: React.ReactNode; printMode?: boolean }) {
   const { signOut } = useAuth();
-  const { isAdmin, canAccessRoute } = useAccessControl();
+  const { isAdmin, canAccessRoute, operadorCorte } = useAccessControl();
+  // Operador de corte: layout enxuto (sem busca global, avisos nem diagnóstico).
+  const enxuto = !!operadorCorte;
   const aFazerCount = useAFazerCount();
   const approvalCountQuery = useArtisanalStrapPurchaseOrderApprovalCount(isAdmin);
   const purchaseApprovalCount = approvalCountQuery.data || 0;
@@ -384,9 +386,9 @@ export default function AppLayout({ children, printMode = false }: { children: R
               <div className="h-9 w-9 rounded-md overflow-hidden ring-1 ring-sidebar-border/80 bg-card shrink-0">
                 <img src={logoImg} alt="Squad Shoes" className="h-full w-full object-contain" />
               </div>
-              <GlobalSearch compact />
+              {!enxuto && <GlobalSearch compact />}
               <ModeToggle className="h-8 w-8 text-sidebar-muted hover:text-sidebar-foreground hover:bg-sidebar-accent" />
-              <NotificationBell key="desktop-notif" className="h-8 w-8" />
+              {!enxuto && <NotificationBell key="desktop-notif" className="h-8 w-8" />}
             </>
           ) : (
             <>
@@ -404,7 +406,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
                 </div>
                 <div className="flex items-center gap-0.5 shrink-0 -mt-0.5">
                   <ModeToggle className="h-8 w-8 text-sidebar-muted hover:text-sidebar-foreground hover:bg-sidebar-accent" />
-                  <NotificationBell key="sidebar-mobile-notif" className="h-8 w-8" />
+                  {!enxuto && <NotificationBell key="sidebar-mobile-notif" className="h-8 w-8" />}
                   {mobile && (
                     <Button variant="ghost" size="icon" aria-label="Fechar menu lateral" className="shrink-0 md:hidden h-11 w-11 text-sidebar-muted" onClick={() => setMobileOpen(false)}>
                       <X className="h-4 w-4" aria-hidden="true" />
@@ -413,7 +415,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
                 </div>
               </div>
               <div className="mt-3.5">
-                <GlobalSearch />
+                {!enxuto && <GlobalSearch />}
               </div>
             </>
           )}
@@ -806,7 +808,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
                     {currentProfile?.full_name || 'Usuário'}
                   </p>
                   <p className="text-[11px] text-sidebar-muted truncate leading-tight mt-0.5">
-                    {currentRoles.length > 0
+                    {enxuto ? 'Operador de corte' : currentRoles.length > 0
                       ? ROLES.find(r => r.key === currentRoles[0].role)?.label || currentRoles[0].role
                       : (import.meta.env.VITE_APP_VERSION?.split('-')[0] || 'ERP Industrial')}
                   </p>
@@ -939,9 +941,9 @@ export default function AppLayout({ children, printMode = false }: { children: R
                 </p>
               </div>
               <div className="flex items-center gap-0.5">
-                <GlobalSearch compact />
+                {!enxuto && <GlobalSearch compact />}
                 <ModeToggle />
-                 <NotificationBell key="header-mobile-notif" className="text-foreground/60 hover:text-foreground hover:bg-accent" />
+                 {!enxuto && <NotificationBell key="header-mobile-notif" className="text-foreground/60 hover:text-foreground hover:bg-accent" />}
                  {mobileSystemMenu}
               </div>
             </header>
@@ -978,7 +980,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
             </main>
             <BottomNav />
             <QuickActionsFAB />
-            <DiagnosticsFab />
+            {!enxuto && <DiagnosticsFab />}
             {/* Rateio da entrada de estoque (spec integracao-estoque-pv-compras §4):
                 abre sozinho depois de uma entrada que quitou falta de PV. */}
             <InboundAllocationHost />

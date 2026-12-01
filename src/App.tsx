@@ -364,7 +364,7 @@ function AuthCacheBoundary({ children }: { children: React.ReactNode }) {
 
 function RouteGuard({ children }: { children: React.ReactNode }) {
   const location = useLocation();
-   const { loading, isError, canAccessRoute, permsLoading, permsError, isAdmin } = useAccessControl();
+   const { loading, isError, canAccessRoute, permsLoading, permsError, isAdmin, operadorCorte } = useAccessControl();
 
    // Inclui a query porque alguns aliases legados mudam o dono concedível da
    // rota. Ex.: client-import pertence a /etiquetagem-cliente, não ao sistema
@@ -450,6 +450,11 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     );
+  }
+
+  // Operador de corte: qualquer outra tela (inclusive o Painel) leva ao Modo corte.
+  if (!canAccess && operadorCorte) {
+    return <Navigate to="/producao/gestao" replace />;
   }
 
   if (!canAccess && !showDeniedConfirmed) {
@@ -928,6 +933,11 @@ const router = createBrowserRouter([
         // Gestão: lançamentos no sistema + relatório semanal (rota própria).
         path: "producao/gestao",
         lazy: () => import("./pages/GestaoTaloes").then(m => ({ Component: m.default })),
+      },
+      {
+        // Histórico de lançamentos + Operadores de corte (só administrador).
+        path: "producao/gestao/historico",
+        lazy: () => import("./pages/HistoricoLancamentos").then(m => ({ Component: m.default })),
       },
       // ── Produção remodelada (2026-07-12): rotas diretas ────────────────────
       {

@@ -11,7 +11,8 @@ import { estornarLocal, type FacasDaRef, type PlanoSetor, type RegistroLancament
 import { codigoTalao } from '@/lib/taloes';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
 import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
-import { useApontarTalao, useTaloesPainel } from '@/hooks/useTaloes';
+import { useApontarTalao, useMeuUltimoLancamento, useTaloesPainel } from '@/hooks/useTaloes';
+import type { OrigemLancamento } from '@/lib/lancamentosHistorico';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useOsTaloesPainel } from '@/hooks/useTaloesOs';
 import { useAccessControl } from '@/hooks/useAccessControl';
@@ -30,8 +31,13 @@ import type { OsTaloes } from '@/lib/taloesOs';
 export default function GestaoTaloes() {
   const [params, setParams] = useSearchParams();
   const previa = params.get('previa') === '1';
-  const { isAdmin, roles } = useAccessControl();
-  const podeGerenciar = podeVerGerenciamentoTaloes(roles, isAdmin);
+  const { isAdmin, roles, operadorCorte } = useAccessControl();
+  // Prévia: ?previa=1&operador=Palmilha · Fibra,Palmilha · Forração simula o Operador de corte.
+  const operadorPrevia = previa ? (params.get('operador') ?? '').split(',').map((x) => x.trim()).filter(Boolean) : [];
+  const setoresOperador: string[] | null = operadorPrevia.length ? operadorPrevia : (previa ? null : operadorCorte);
+  const ehOperador = !!setoresOperador?.length;
+  const podeGerenciar = !ehOperador && podeVerGerenciamentoTaloes(roles, isAdmin);
+  const verHistorico = !ehOperador && (isAdmin || (previa && params.get('admin') === '1'));
   const setorUrl = params.get('setor') ?? '';
 
   const { data, isLoading, error } = useTaloesPainel(!previa);
@@ -60,6 +66,20 @@ export default function GestaoTaloes() {
     try { localStorage.setItem('gestao.modo', corte ? 'corte' : 'outros'); } catch { /* sem storage */ }
   };
   const [ultimo, setUltimo] = useState<RegistroLancamento | null>(null);
+  // Último lançamento salvo no banco: o Desfazer continua depois de recarregar a tela.
+  const { data: ultimoBanco } = useMeuUltimoLancamento(!previa);
+  const [desfeitos, setDesfeitos] = useState<string[]>([]);
+  const ultimoRemoto: RegistroLancamento | null = useMemo(() => {
+    if (!ultimoBanco?.batch_id || desfeitos.includes(ultimoBanco.batch_id) || !ultimoBanco.itens?.length) return null;
+    const refs = [...new Set(ultimoBanco.itens.map((i) => [i.ref, i.color].filter(Boolean).join(' · ')))];
+    return {
+      batchId: ultimoBanco.batch_id,
+      quando: new Date(ultimoBanco.created_at).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }),
+      refLabel: refs.join(' + '),
+      itens: ultimoBanco.itens.map((i) => ({ lotId: i.lot_id, codigo: codigoTalao(i.op, i.n), setor: i.setor, sizes: i.sizes })),
+    };
+  }, [ultimoBanco, desfeitos]);
+  const ultimoEfetivo = ultimo ?? ultimoRemoto;
 
   // Navalhas por setor: Cabedal usa knife_size_ranges (null = padrão global);
   // Tiras usa corte_tiras_knife_ranges (null = por número; não herda o Cabedal).
@@ -94,12 +114,13 @@ export default function GestaoTaloes() {
   });
 
   const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const lancarLote = async (planos: PlanoSetor[], refLabel: string) => {
+  const lancarLote = async (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento = 'numero') => {
     const itens: RegistroLancamento['itens'] = [];
+    const batchId = crypto.randomUUID();
     if (previa) {
       setSimOps((curr) => planos.reduce((acc, pl) => pl.partes.reduce((a, p) => aplicarLancamentoLocal(a, p.talao.id, pl.setor, p.sizes), acc), curr));
       for (const pl of planos) for (const p of pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
-      setUltimo({ quando: hora(), refLabel, itens });
+      setUltimo({ batchId, quando: hora(), refLabel, itens });
       toast.success(`Lançado na prévia: ${refLabel} em ${planos.length} setor(es) (nada gravado)`);
       return;
     }
@@ -107,11 +128,11 @@ export default function GestaoTaloes() {
     try {
       for (const pl of planos) {
         for (const p of pl.partes) {
-          let r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes });
+          let r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes, batchId, origem });
           if (r?.needs_confirmation) {
             const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
             if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) throw new Error('Lançamento interrompido. O que já entrou pode ser desfeito.');
-            r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
+            r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes, batchId, origem, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
           }
           itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
         }
@@ -119,24 +140,31 @@ export default function GestaoTaloes() {
       toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}`);
     } finally {
       setLancando(false);
-      if (itens.length) setUltimo({ quando: hora(), refLabel, itens });
+      if (itens.length) setUltimo({ batchId, quando: hora(), refLabel, itens });
     }
   };
   const desfazer = async () => {
+    const ultimo = ultimoEfetivo;
     if (!ultimo) return;
     if (!window.confirm(`Desfazer o último lançamento (${ultimo.refLabel})?`)) return;
     if (previa) {
       setSimOps((curr) => ultimo.itens.reduce((acc, i) => estornarLocal(acc, i.lotId, i.setor, i.sizes), curr));
+      if (ultimo.batchId) setDesfeitos((d) => [...d, ultimo.batchId!]);
       setUltimo(null);
       toast.success('Desfeito na prévia (nada gravado)');
       return;
     }
     setLancando(true);
     try {
+      const loteDesfazer = crypto.randomUUID();
       for (const i of [...ultimo.itens].reverse()) {
         const neg = Object.fromEntries(Object.entries(i.sizes).map(([k, v]) => [k, -v]));
-        await apontar.mutateAsync({ lotId: i.lotId, stageName: i.setor, sizes: neg });
+        await apontar.mutateAsync({
+          lotId: i.lotId, stageName: i.setor, sizes: neg,
+          ...(ultimo.batchId ? { batchId: loteDesfazer, origem: 'desfazer' as const, reversesBatchId: ultimo.batchId } : {}),
+        });
       }
+      if (ultimo.batchId) setDesfeitos((d) => [...d, ultimo.batchId!]);
       setUltimo(null);
       toast.success('Último lançamento desfeito');
     } finally {
@@ -165,7 +193,7 @@ export default function GestaoTaloes() {
   const remoto = useTaloesRelatorio(weekStart, opsTodas, filtroSetor, !previa && podeGerenciar && relAberto);
   const relatorio = relatorioPrevia ?? remoto.data ?? null;
 
-  if (!podeGerenciar && !previa) {
+  if (!podeGerenciar && !ehOperador && !previa) {
     return (
       <div className="mx-auto max-w-[1600px] p-3 lg:p-5">
         <EditorialPageHeader sectionLabel="Produção · Gestão" title="Gestão" description="Lançamentos no sistema e relatório semanal dos setores." />
@@ -180,10 +208,23 @@ export default function GestaoTaloes() {
   return (
     <div className="mx-auto max-w-[1600px] p-3 lg:p-5">
       <EditorialPageHeader
-        sectionLabel="Produção · Gestão"
-        title="Gestão"
-        description="Lance o que foi feito. A tela mostra só o que falta."
+        sectionLabel={ehOperador ? 'Operador de corte' : 'Produção · Gestão'}
+        title={ehOperador ? 'Modo corte' : 'Gestão'}
+        description={ehOperador
+          ? `Seus setores: ${setoresOperador!.map((s) => s.replace('Palmilha · ', '')).join(', ')}. Lance o que cortou; a tela mostra só o que falta.`
+          : 'Lance o que foi feito. A tela mostra só o que falta.'}
       />
+      {verHistorico && (
+        <div className="mb-3 flex justify-end">
+          <Link
+            to={previa ? '/producao/gestao/historico?previa=1' : '/producao/gestao/historico'}
+            className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 text-sm font-medium"
+            data-link-historico
+          >
+            Histórico de lançamentos · Operadores
+          </Link>
+        </div>
+      )}
       {error && !previa && (
         <div role="alert" className="mb-3 rounded-md bg-red-500/10 p-3 text-sm text-red-600">
           Não foi possível carregar os talões: {(error as Error).message}
@@ -192,7 +233,7 @@ export default function GestaoTaloes() {
       {isLoading && !previa && <div className="mb-3 text-sm text-muted-foreground">Carregando…</div>}
 
       <div id="lancar-producao" className="mb-6 scroll-mt-3">
-        {modoCorte ? (
+        {modoCorte || ehOperador ? (
           <ModoCorte
             ops={opsTodas}
             facasPorRef={facasPorRef}
@@ -200,9 +241,10 @@ export default function GestaoTaloes() {
             busy={!previa && (apontar.isPending || lancando)}
             aviso={previa ? PREVIA_AVISO : null}
             onLancarLote={lancarLote}
-            ultimo={ultimo}
+            ultimo={ultimoEfetivo}
             onDesfazer={desfazer}
-            onOutrosSetores={() => trocarModo(false)}
+            onOutrosSetores={ehOperador ? undefined : () => trocarModo(false)}
+            setoresPermitidos={setoresOperador}
           />
         ) : (
         <>
@@ -222,14 +264,15 @@ export default function GestaoTaloes() {
             }
             setLancando(true);
             let feitos = 0;
+            const batchId = crypto.randomUUID();
             try {
               for (const p of partes) {
-                const r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: setor, sizes: p.sizes });
+                const r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: setor, sizes: p.sizes, batchId, origem: 'setor' });
                 if (r?.needs_confirmation) {
                   const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
                   if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) break;
                   await apontar.mutateAsync({
-                    lotId: p.talao.id, stageName: setor, sizes: p.sizes,
+                    lotId: p.talao.id, stageName: setor, sizes: p.sizes, batchId, origem: 'setor',
                     confirmedWarnings: (r.warnings ?? []).map((w) => w.code),
                   });
                 }
@@ -246,6 +289,7 @@ export default function GestaoTaloes() {
         )}
       </div>
 
+      {!ehOperador && (
       <details className="rounded-lg border border-border bg-card p-3" open={relAberto} onToggle={(e) => setRelAberto((e.target as HTMLDetailsElement).open)}>
         <summary className="min-h-11 cursor-pointer select-none py-2 text-base font-semibold">Relatório semanal (por setor e por OP)</summary>
         {relAberto && (
@@ -267,6 +311,7 @@ export default function GestaoTaloes() {
           </div>
         )}
       </details>
+      )}
     </div>
   );
 }
