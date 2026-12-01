@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  baseMaterialNeeded,
   buildArtisanalStrapNeeds,
   demandStatusLabel,
   filterArtisanalStrapNeeds,
+  resolveStrapType,
   isArtisanalSourcingEntry,
   isArtisanalStrapServiceOrder,
   isExcludedSaleOrder,
@@ -273,7 +275,7 @@ describe('necessidade de tiras artesanais', () => {
   it('não duplica a OS nem conta 2 pedidos quando a mesma tira aparece duas vezes no PV', () => {
     const input = baseInputs();
     input.items[0].strap_sourcing = {
-      ...input.items[0].strap_sourcing,
+      ...((input.items[0].strap_sourcing as Record<string, unknown>) || {}),
       'line-b': {
         origin: 'prestador',
         source_mode: 'internal',
@@ -345,5 +347,135 @@ describe('demandStatusLabel', () => {
     expect(demandStatusLabel(null)).toBeNull();
     expect(demandStatusLabel('')).toBeNull();
     expect(demandStatusLabel('custom-status')).toBe('custom-status');
+  });
+});
+
+const STRAP_TYPES = [
+  { id: 'type-overlock', name: 'TIRA OVERLOCK', name_norm: 'tira overlock', active: true },
+  { id: 'type-chata', name: 'TIRA CHATA', name_norm: 'tira chata', active: true },
+];
+
+describe('filtros e material base da necessidade', () => {
+  it('calcula metros de base como tira ÷ rendimento e não inventa sem cadastro', () => {
+    expect(baseMaterialNeeded(646.8, { confirmed_yield_snapshot: 60 } as any).meters).toBeCloseTo(10.78, 4);
+    expect(baseMaterialNeeded(211.68, { confirmed_yield_snapshot: 70 } as any).meters).toBeCloseTo(3.024, 4);
+    expect(baseMaterialNeeded(360, { confirmed_yield_snapshot: 60, base_required_m: 0 } as any)).toMatchObject({
+      meters: 6,
+      source: 'yield',
+    });
+    expect(baseMaterialNeeded(100, { base_required_m: 0 } as any).source).toBe('missing');
+    expect(baseMaterialNeeded(100, { base_required_m: 2.5 } as any)).toMatchObject({ meters: 2.5, source: 'demand' });
+  });
+
+  it('resolve o tipo pelo cadastro e, se faltar, deriva do nome', () => {
+    expect(resolveStrapType(STRAP_TYPES, { typeId: 'type-overlock' })).toEqual({
+      id: 'type-overlock',
+      name: 'TIRA OVERLOCK',
+      derived: false,
+    });
+    expect(resolveStrapType(STRAP_TYPES, { strapName: 'TIRA OVERLOCK 5 mm · NAPA SOFT · OFF WHITE' })).toEqual({
+      id: 'type-overlock',
+      name: 'TIRA OVERLOCK',
+      derived: true,
+    });
+  });
+
+  it('soma material base Off White e filtra tipo overlock, combináveis', () => {
+    const input = baseInputs();
+    input.strapTypes = STRAP_TYPES;
+    input.items[0].strap_sourcing = {
+      'line-a': {
+        origin: 'prestador',
+        source_mode: 'internal',
+        required_m: 193.2,
+        product_name: 'TIRA CHATA 20MM · GLOW METALIC · CHAMPAGNE',
+        strap_variant_id: 'var-20',
+        finished_product_id: 'fin-20',
+      },
+    };
+    input.items.push({
+      id: 'item-250-ow',
+      sale_order_id: 'so-250',
+      reference_id: 'ref-i701',
+      color: 'OFF WHITE',
+      quantity: 588,
+      fichas: 49,
+      strap_sourcing: {
+        'line-ow-8': {
+          source_mode: 'internal',
+          gross_required_m: 211.68,
+          product_name: 'TIRA CHATA 8 mm · NAPA SOFT · OFF WHITE',
+        },
+        'line-ow-5': {
+          source_mode: 'internal',
+          gross_required_m: 646.8,
+          product_name: 'TIRA OVERLOCK 5 mm · NAPA SOFT · OFF WHITE',
+        },
+      },
+    });
+    input.demands.push(
+      {
+        id: 'd-ow-8',
+        sale_order_id: 'so-250',
+        sale_order_item_id: 'item-250-ow',
+        technical_strap_line_id: 'line-ow-8',
+        strap_variant_id: null,
+        finished_product_id: null,
+        source_mode: 'internal',
+        status: 'pending',
+        gross_required_m: 211.68,
+        confirmed_yield_snapshot: 70,
+        identity_snapshot: {
+          resolved: {
+            strap_product_name: 'TIRA CHATA 8 mm · NAPA SOFT · OFF WHITE',
+            strap_color_name: 'OFF WHITE',
+            base_product_name: 'NAPA SOFT',
+            measure_name: '8 mm',
+            catalog: { strap_type_id: 'type-chata' },
+            confirmed_yield_m_per_m: 70,
+          },
+        },
+      },
+      {
+        id: 'd-ow-5',
+        sale_order_id: 'so-250',
+        sale_order_item_id: 'item-250-ow',
+        technical_strap_line_id: 'line-ow-5',
+        strap_variant_id: null,
+        finished_product_id: null,
+        source_mode: 'internal',
+        status: 'pending',
+        gross_required_m: 646.8,
+        confirmed_yield_snapshot: 60,
+        identity_snapshot: {
+          resolved: {
+            strap_product_name: 'TIRA OVERLOCK 5 mm · NAPA SOFT · OFF WHITE',
+            strap_color_name: 'OFF WHITE',
+            base_product_name: 'NAPA SOFT',
+            measure_name: '5 mm',
+            catalog: { strap_type_id: 'type-overlock' },
+            confirmed_yield_m_per_m: 60,
+          },
+        },
+      },
+    );
+    const board = buildArtisanalStrapNeeds(input);
+    const offWhite = filterArtisanalStrapNeeds(board, { color: 'OFF WHITE' });
+    expect(offWhite.lines.every((line) => line.baseColor === 'OFF WHITE')).toBe(true);
+    expect(offWhite.lines.reduce((sum, line) => sum + line.neededM, 0)).toBeCloseTo(211.68 + 646.8, 4);
+    expect(offWhite.baseTotals).toHaveLength(1);
+    expect(offWhite.baseTotals[0].materialName).toBe('NAPA SOFT');
+    expect(offWhite.baseTotals[0].color).toBe('OFF WHITE');
+    expect(offWhite.baseTotals[0].neededM).toBeCloseTo(3.024 + 10.78, 4);
+    expect(offWhite.baseTotals[0].missingConsumptionCount).toBe(0);
+
+    const overlock = filterArtisanalStrapNeeds(board, { type: 'TIRA OVERLOCK' });
+    expect(overlock.lines).toHaveLength(1);
+    expect(overlock.lines[0].neededM).toBe(646.8);
+    expect(overlock.baseTotals[0].neededM).toBeCloseTo(10.78, 4);
+
+    const both = filterArtisanalStrapNeeds(board, { color: ['OFF WHITE'], type: ['TIRA OVERLOCK'] });
+    expect(both.lines).toHaveLength(1);
+    expect(both.lines[0].neededM).toBe(646.8);
   });
 });

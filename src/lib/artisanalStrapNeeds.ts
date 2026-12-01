@@ -53,6 +53,10 @@ export interface StrapNeedDemand {
   finished_stock_reserved_m?: number | null;
   committed_finished_inbound_m?: number | null;
   identity_snapshot?: unknown;
+  base_required_m?: number | null;
+  confirmed_yield_snapshot?: number | null;
+  base_product_id?: string | null;
+  recipe_id?: string | null;
 }
 
 export interface StrapNeedServiceOrder {
@@ -102,6 +106,15 @@ export interface StrapNeedProductStock {
   name: string | null;
   sku: string | null;
   current_stock: number | null;
+  color?: string | null;
+  unit?: string | null;
+}
+
+export interface StrapNeedType {
+  id: string;
+  name: string;
+  name_norm?: string | null;
+  active?: boolean | null;
 }
 
 export interface StrapNeedInputs {
@@ -111,6 +124,7 @@ export interface StrapNeedInputs {
   demands: StrapNeedDemand[];
   serviceOrders: StrapNeedServiceOrder[];
   stocks: StrapNeedProductStock[];
+  strapTypes?: StrapNeedType[];
 }
 
 export interface StrapNeedOsLink {
@@ -153,6 +167,16 @@ export interface ArtisanalStrapNeedLine {
   contractors: string[];
   serviceOrders: StrapNeedOsLink[];
   productStockM: number | null;
+  strapTypeId: string | null;
+  strapTypeName: string | null;
+  strapTypeDerived: boolean;
+  baseColor: string | null;
+  baseMaterialName: string | null;
+  baseProductId: string | null;
+  baseUnit: string;
+  yieldPerM: number | null;
+  baseNeededM: number | null;
+  baseConsumptionSource: 'yield' | 'demand' | 'missing';
 }
 
 export interface ArtisanalStrapNeedTotal {
@@ -172,9 +196,21 @@ export interface ArtisanalStrapNeedTotal {
   coverageStatus: StrapNeedCoverageStatus;
 }
 
+export interface BaseMaterialNeedTotal {
+  key: string;
+  materialName: string;
+  color: string;
+  unit: string;
+  neededM: number;
+  lineCount: number;
+  yieldPerM: number[];
+  missingConsumptionCount: number;
+}
+
 export interface ArtisanalStrapNeedsBoard {
   lines: ArtisanalStrapNeedLine[];
   totals: ArtisanalStrapNeedTotal[];
+  baseTotals: BaseMaterialNeedTotal[];
 }
 
 type SourcingEntry = Record<string, unknown>;
@@ -271,11 +307,123 @@ function nested(record: SourcingEntry | null | undefined, path: string[]): unkno
   return cur;
 }
 
+
 function identityFromDemand(demand: StrapNeedDemand | undefined): SourcingEntry {
   const snap = asRecord(demand?.identity_snapshot);
   const resolved = asRecord(snap?.resolved) ?? snap ?? {};
   return resolved;
 }
+
+export function normalizeFilterToken(value: string | null | undefined): string {
+  return (value || '')
+    .toString()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const STRAP_TYPE_PATTERNS: Array<{ re: RegExp; norm: string }> = [
+  { re: /overlo[ckq]e?\s*redonda/i, norm: 'overlock redonda' },
+  { re: /overlo[ckq]e?/i, norm: 'tira overlock' },
+  { re: /chata\s+costurada/i, norm: 'tira chata costurada' },
+  { re: /chata/i, norm: 'tira chata' },
+  { re: /tran[cç]a/i, norm: 'tranca' },
+  { re: /strass/i, norm: 'tira strass' },
+  { re: /meia\s*cana/i, norm: 'meia cana' },
+  { re: /el[aá]stico\s+forrado/i, norm: 'elastico forrado' },
+  { re: /el[aá]stico/i, norm: 'elastico especial g' },
+];
+
+export function resolveStrapType(
+  types: readonly StrapNeedType[] | undefined,
+  opts: { typeId?: string | null; strapName?: string | null; measureName?: string | null },
+): { id: string | null; name: string | null; derived: boolean } {
+  const list = types ?? [];
+  const byId = opts.typeId ? list.find((row) => row.id === opts.typeId) : undefined;
+  if (byId) return { id: byId.id, name: byId.name, derived: false };
+
+  const blob = `${opts.strapName ?? ''} ${opts.measureName ?? ''}`;
+  const wanted = STRAP_TYPE_PATTERNS.find((pattern) => pattern.re.test(blob));
+  if (!wanted) return { id: null, name: null, derived: false };
+  const byNorm = list.find((row) => normalizeFilterToken(row.name_norm || row.name) === wanted.norm);
+  if (byNorm) return { id: byNorm.id, name: byNorm.name, derived: true };
+  return { id: null, name: wanted.norm, derived: true };
+}
+
+export function baseColorFrom(entry: SourcingEntry, demand: StrapNeedDemand | undefined, itemColor: string): string | null {
+  const resolved = identityFromDemand(demand);
+  return text(resolved.strap_color_name ?? entry.strap_color_name ?? itemColor) || null;
+}
+
+export function baseMaterialFrom(entry: SourcingEntry, demand?: StrapNeedDemand): string | null {
+  const resolved = identityFromDemand(demand);
+  return text(
+    resolved.base_product_name
+      ?? resolved.base_group_name
+      ?? entry.base_product_name
+      ?? entry.base_group_name,
+  ) || null;
+}
+
+/** Metros de material base = metros de tira ÷ rendimento confirmado (m de tira por m de base). Sem rendimento, não inventa. */
+export function baseMaterialNeeded(
+  neededStrapM: number,
+  demand?: StrapNeedDemand,
+): { meters: number | null; yieldPerM: number | null; source: 'yield' | 'demand' | 'missing' } {
+  const resolved = identityFromDemand(demand);
+  const yieldPerM = asNumber(demand?.confirmed_yield_snapshot ?? resolved.confirmed_yield_m_per_m);
+  if (yieldPerM > 0 && neededStrapM > 0) {
+    return { meters: roundMeters(neededStrapM / yieldPerM), yieldPerM, source: 'yield' };
+  }
+  const stored = asNumber(demand?.base_required_m);
+  if (stored > 0) {
+    return { meters: roundMeters(stored), yieldPerM: yieldPerM > 0 ? yieldPerM : null, source: 'demand' };
+  }
+  return { meters: null, yieldPerM: yieldPerM > 0 ? yieldPerM : null, source: 'missing' };
+}
+
+export function sumBaseMaterialTotals(lines: ArtisanalStrapNeedLine[]): BaseMaterialNeedTotal[] {
+  const map = new Map<string, BaseMaterialNeedTotal>();
+  for (const line of lines) {
+    const materialName = line.baseMaterialName || 'Material base';
+    const color = line.baseColor || line.itemColor || '—';
+    const key = [normalizeFilterToken(materialName), normalizeFilterToken(color), line.baseUnit].join('|');
+    const prev = map.get(key);
+    if (!prev) {
+      map.set(key, {
+        key,
+        materialName,
+        color,
+        unit: line.baseUnit || 'm',
+        neededM: line.baseNeededM ?? 0,
+        lineCount: 1,
+        yieldPerM: line.yieldPerM ? [line.yieldPerM] : [],
+        missingConsumptionCount: line.baseConsumptionSource === 'missing' ? 1 : 0,
+      });
+      continue;
+    }
+    prev.lineCount += 1;
+    if (line.baseNeededM != null) prev.neededM = roundMeters(prev.neededM + line.baseNeededM);
+    if (line.yieldPerM && !prev.yieldPerM.includes(line.yieldPerM)) prev.yieldPerM.push(line.yieldPerM);
+    if (line.baseConsumptionSource === 'missing') prev.missingConsumptionCount += 1;
+  }
+  return [...map.values()].sort((a, b) => a.materialName.localeCompare(b.materialName, 'pt-BR') || a.color.localeCompare(b.color, 'pt-BR'));
+}
+
+function asFilterList(value?: string | string[] | null): string[] {
+  if (value == null) return [];
+  const list = Array.isArray(value) ? value : [value];
+  return list.map((item) => text(item)).filter((item) => item && item !== 'all');
+}
+
+function matchesFilterList(selected: string[], value: string | null | undefined, extra: Array<string | null | undefined> = []): boolean {
+  if (selected.length === 0) return true;
+  const haystack = [value, ...extra].map((item) => normalizeFilterToken(item)).filter(Boolean);
+  return selected.some((item) => haystack.includes(normalizeFilterToken(item)));
+}
+
 
 function strapNameFrom(entry: SourcingEntry, demand?: StrapNeedDemand): string {
   const resolved = identityFromDemand(demand);
@@ -450,6 +598,16 @@ interface DraftLine {
   neededM: number;
   stockOrProducedM: number;
   productStockM: number | null;
+  strapTypeId: string | null;
+  strapTypeName: string | null;
+  strapTypeDerived: boolean;
+  baseColor: string | null;
+  baseMaterialName: string | null;
+  baseProductId: string | null;
+  baseUnit: string;
+  yieldPerM: number | null;
+  baseNeededM: number | null;
+  baseConsumptionSource: 'yield' | 'demand' | 'missing';
 }
 
 function lineKey(itemId: string, lineId: string | null, variantId: string | null, finishedId: string | null, fallback: string): string {
@@ -461,6 +619,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
   const orderById = new Map(orders.map((order) => [order.id, order]));
   const sheetById = new Map(input.sheets.map((sheet) => [sheet.id, sheet]));
   const stockById = new Map(input.stocks.map((stock) => [stock.id, stock]));
+  const strapTypes = input.strapTypes ?? [];
   const items = input.items.filter((item) => !item.production_excluded_at && orderById.has(item.sale_order_id));
   const itemById = new Map(items.map((item) => [item.id, item]));
   const demands = input.demands.filter((demand) => {
@@ -487,6 +646,20 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
     prev.strapVariantId = prev.strapVariantId || draft.strapVariantId;
     prev.finishedProductId = prev.finishedProductId || draft.finishedProductId;
     prev.productStockM = prev.productStockM ?? draft.productStockM;
+    prev.strapTypeId = prev.strapTypeId || draft.strapTypeId;
+    prev.strapTypeName = prev.strapTypeName || draft.strapTypeName;
+    prev.strapTypeDerived = prev.strapTypeDerived && draft.strapTypeDerived;
+    prev.baseColor = prev.baseColor || draft.baseColor;
+    prev.baseMaterialName = prev.baseMaterialName || draft.baseMaterialName;
+    prev.baseProductId = prev.baseProductId || draft.baseProductId;
+    prev.baseUnit = prev.baseUnit || draft.baseUnit;
+    prev.yieldPerM = prev.yieldPerM ?? draft.yieldPerM;
+    if (prev.baseNeededM != null && draft.baseNeededM != null) {
+      prev.baseNeededM = roundMeters(Math.max(prev.baseNeededM, draft.baseNeededM));
+    } else {
+      prev.baseNeededM = prev.baseNeededM ?? draft.baseNeededM;
+    }
+    if (draft.baseConsumptionSource !== 'missing') prev.baseConsumptionSource = draft.baseConsumptionSource;
   };
 
   for (const item of items) {
@@ -506,6 +679,14 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
       const finishedId = text(demand?.finished_product_id ?? entry.finished_product_id) || null;
       const stock = finishedId ? stockById.get(finishedId) : undefined;
       const variantId = text(demand?.strap_variant_id ?? entry.strap_variant_id) || null;
+      const itemColor = text(item.color, '—');
+      const strapName = strapNameFrom(entry, demand);
+      const measureName = measureFrom(entry, demand);
+      const resolved = identityFromDemand(demand);
+      const typeId = text(resolved.strap_type_id ?? nested(resolved, ['catalog', 'strap_type_id'])) || null;
+      const strapType = resolveStrapType(strapTypes, { typeId, strapName, measureName });
+      const neededM = roundMeters(neededFrom(entry, demand));
+      const base = baseMaterialNeeded(neededM, demand);
       putDraft({
         key: lineKey(item.id, lineId, variantId, finishedId, lineId),
         saleOrderId: order.id,
@@ -516,7 +697,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
         orderStatus: text(order.status, '—'),
         referenceName: text(sheet?.name || sheet?.code, '—'),
         referenceCode: text(sheet?.code) || null,
-        itemColor: text(item.color, '—'),
+        itemColor,
         pairs: asNumber(item.quantity),
         fichas: item.fichas,
         technicalStrapLineId: lineId || demand?.technical_strap_line_id || null,
@@ -524,12 +705,22 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
         finishedProductId: finishedId,
         demandId: demand?.id ?? null,
         demandStatus: demand?.status ?? null,
-        strapName: strapNameFrom(entry, demand),
+        strapName,
         strapCode: strapCodeFrom(entry, demand, stock),
-        measureName: measureFrom(entry, demand),
-        neededM: roundMeters(neededFrom(entry, demand)),
+        measureName,
+        neededM,
         stockOrProducedM: roundMeters(stockOrProducedFrom(demand)),
         productStockM: stock ? asNumber(stock.current_stock) : null,
+        strapTypeId: strapType.id,
+        strapTypeName: strapType.name,
+        strapTypeDerived: strapType.derived,
+        baseColor: baseColorFrom(entry, demand, itemColor),
+        baseMaterialName: baseMaterialFrom(entry, demand),
+        baseProductId: text(demand?.base_product_id ?? resolved.base_product_id) || null,
+        baseUnit: text(stock?.unit, 'm') || 'm',
+        yieldPerM: base.yieldPerM,
+        baseNeededM: base.meters,
+        baseConsumptionSource: base.source,
       });
     }
   }
@@ -553,6 +744,14 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
     const sheet = item.reference_id ? sheetById.get(item.reference_id) : undefined;
     const finishedId = demand.finished_product_id;
     const stock = finishedId ? stockById.get(finishedId) : undefined;
+    const itemColor = text(item.color, '—');
+    const strapName = strapNameFrom({}, demand);
+    const measureName = measureFrom({}, demand);
+    const resolved = identityFromDemand(demand);
+    const typeId = text(resolved.strap_type_id ?? nested(resolved, ['catalog', 'strap_type_id'])) || null;
+    const strapType = resolveStrapType(strapTypes, { typeId, strapName, measureName });
+    const neededM = roundMeters(neededFrom({}, demand));
+    const base = baseMaterialNeeded(neededM, demand);
     putDraft({
       key,
       saleOrderId: order.id,
@@ -563,7 +762,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
       orderStatus: text(order.status, '—'),
       referenceName: text(sheet?.name || sheet?.code, '—'),
       referenceCode: text(sheet?.code) || null,
-      itemColor: text(item.color, '—'),
+      itemColor,
       pairs: asNumber(item.quantity),
       fichas: item.fichas,
       technicalStrapLineId: demand.technical_strap_line_id,
@@ -571,12 +770,22 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
       finishedProductId: finishedId,
       demandId: demand.id,
       demandStatus: demand.status,
-      strapName: strapNameFrom({}, demand),
+      strapName,
       strapCode: strapCodeFrom({}, demand, stock),
-      measureName: measureFrom({}, demand),
-      neededM: roundMeters(neededFrom({}, demand)),
+      measureName,
+      neededM,
       stockOrProducedM: roundMeters(stockOrProducedFrom(demand)),
       productStockM: stock ? asNumber(stock.current_stock) : null,
+      strapTypeId: strapType.id,
+      strapTypeName: strapType.name,
+      strapTypeDerived: strapType.derived,
+      baseColor: baseColorFrom({}, demand, itemColor),
+      baseMaterialName: baseMaterialFrom({}, demand),
+      baseProductId: text(demand.base_product_id ?? resolved.base_product_id) || null,
+      baseUnit: text(stock?.unit, 'm') || 'm',
+      yieldPerM: base.yieldPerM,
+      baseNeededM: base.meters,
+      baseConsumptionSource: base.source,
     });
   }
 
@@ -679,28 +888,34 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
     coverageStatus: coverageStatus(total.neededM, total.stockOrProducedM, total.returnedM, total.onTheStreetM),
   })).sort((a, b) => b.missingM - a.missingM || a.strapName.localeCompare(b.strapName));
 
-  return { lines, totals };
+  return { lines, totals, baseTotals: sumBaseMaterialTotals(lines) };
 }
 
 export function filterArtisanalStrapNeeds(
   board: ArtisanalStrapNeedsBoard,
   filters: {
     search?: string;
-    strap?: string;
-    order?: string;
-    contractor?: string;
-    status?: 'all' | StrapNeedCoverageStatus;
+    strap?: string | string[];
+    order?: string | string[];
+    contractor?: string | string[];
+    status?: 'all' | StrapNeedCoverageStatus | Array<'all' | StrapNeedCoverageStatus>;
+    color?: string | string[];
+    type?: string | string[];
   },
 ): ArtisanalStrapNeedsBoard {
-  const strap = text(filters.strap);
-  const order = text(filters.order);
-  const contractor = text(filters.contractor);
-  const status = filters.status && filters.status !== 'all' ? filters.status : null;
+  const straps = asFilterList(filters.strap);
+  const orders = asFilterList(filters.order);
+  const contractors = asFilterList(filters.contractor);
+  const statuses = asFilterList(filters.status as string | string[] | undefined) as StrapNeedCoverageStatus[];
+  const colors = asFilterList(filters.color);
+  const types = asFilterList(filters.type);
   const lines = board.lines.filter((line) => {
-    if (strap && line.strapName !== strap && line.strapCode !== strap) return false;
-    if (order && line.orderNumber !== order && line.saleOrderId !== order) return false;
-    if (contractor && !line.contractors.includes(contractor)) return false;
-    if (status && line.coverageStatus !== status) return false;
+    if (!matchesFilterList(straps, line.strapName, [line.strapCode])) return false;
+    if (!matchesFilterList(orders, line.orderNumber, [line.saleOrderId])) return false;
+    if (contractors.length && !contractors.some((name) => line.contractors.includes(name))) return false;
+    if (statuses.length && !statuses.includes(line.coverageStatus)) return false;
+    if (!matchesFilterList(colors, line.baseColor, [line.itemColor])) return false;
+    if (!matchesFilterList(types, line.strapTypeName, [line.strapTypeId])) return false;
     return searchMatchesAllTerms(
       filters.search,
       line.orderNumber,
@@ -711,6 +926,9 @@ export function filterArtisanalStrapNeeds(
       line.strapName,
       line.strapCode,
       line.measureName,
+      line.strapTypeName,
+      line.baseColor,
+      line.baseMaterialName,
       ...line.contractors,
       ...line.serviceOrders.map((os) => os.osNumber),
     );
@@ -732,7 +950,7 @@ export function filterArtisanalStrapNeeds(
     };
     return { ...next, coverageStatus: coverageStatus(next.neededM, next.stockOrProducedM, next.returnedM, next.onTheStreetM) };
   });
-  return { lines, totals };
+  return { lines, totals, baseTotals: sumBaseMaterialTotals(lines) };
 }
 
 export function formatMeters(value: number): string {

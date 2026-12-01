@@ -657,9 +657,9 @@ export default function ArtisanalStraps() {
   const activeArea = PRIMARY_TAB_BY_HUB_TAB[activeTab];
   const operationView: OperationView = activeTab === 'producao'
     ? 'producao'
-    : activeTab === 'necessidade'
-      ? 'necessidade'
-      : 'demandas';
+    : activeTab === 'demandas'
+      ? 'demandas'
+      : 'necessidade';
   const configurationView: ConfigurationView = activeTab === 'variantes'
     ? 'variantes'
     : activeTab === 'receitas' || activeTab === 'calculadora'
@@ -892,7 +892,6 @@ export default function ArtisanalStraps() {
             onChange={(value) => setActiveTab(value)}
             items={[
               { value: 'necessidade', label: 'Necessidade', description: 'Tiras artesanais dos pedidos ativos', icon: ListChecks },
-              { value: 'demandas', label: 'Demandas', description: 'Necessidades de PV e reposição', icon: ListChecks, badge: openDemands || undefined },
               { value: 'producao', label: 'Produção e planejamento', description: 'Lotes, capacidade e terceirização', icon: Factory },
             ]}
           />

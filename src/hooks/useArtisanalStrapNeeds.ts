@@ -11,6 +11,7 @@ import {
   type StrapNeedServiceOrder,
   type StrapNeedServiceOrderItem,
   type StrapNeedSheet,
+  type StrapNeedType,
 } from '@/lib/artisanalStrapNeeds';
 
 interface QueryBuilder {
@@ -81,7 +82,7 @@ export function useArtisanalStrapNeeds(enabled = true) {
 
       const demands = await fetchIn<StrapNeedDemand>(
         'sale_order_strap_demands',
-        'id, sale_order_id, sale_order_item_id, technical_strap_line_id, strap_variant_id, finished_product_id, source_mode, status, gross_required_m, fulfilled_m, finished_stock_reserved_m, committed_finished_inbound_m, identity_snapshot, is_current',
+        'id, sale_order_id, sale_order_item_id, technical_strap_line_id, strap_variant_id, finished_product_id, source_mode, status, gross_required_m, fulfilled_m, finished_stock_reserved_m, committed_finished_inbound_m, identity_snapshot, is_current, base_required_m, confirmed_yield_snapshot, base_product_id, recipe_id',
         'sale_order_id',
         orderIds,
       ).then((rows) => rows.filter((row) => (row as StrapNeedDemand & { is_current?: boolean }).is_current !== false));
@@ -152,10 +153,16 @@ export function useArtisanalStrapNeeds(enabled = true) {
       }
       const stocks = await fetchIn<StrapNeedProductStock>(
         'products',
-        'id, name, sku, current_stock',
+        'id, name, sku, current_stock, color, unit',
         'id',
         [...finishedIds],
       );
+
+      const { data: typeRows, error: typeError } = await db
+        .from('artisanal_strap_types')
+        .select('id, name, name_norm, active')
+        .limit(200);
+      if (typeError) throw typeError;
 
       return buildArtisanalStrapNeeds({
         orders,
@@ -164,6 +171,7 @@ export function useArtisanalStrapNeeds(enabled = true) {
         demands,
         serviceOrders: hydratedOrders,
         stocks,
+        strapTypes: asArray<StrapNeedType>(typeRows),
       });
     },
   });

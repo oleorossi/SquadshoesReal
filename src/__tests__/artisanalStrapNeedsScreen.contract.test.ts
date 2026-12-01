@@ -26,4 +26,22 @@ describe('tela Necessidade de tiras artesanais', () => {
       '/tiras-artesanais',
     ]);
   });
+
+  it('abre a Central na Necessidade e tira o menu duplicado do Ateliê, sem perder Corte de Tiras', () => {
+    const straps = read('src/pages/ArtisanalStraps.tsx');
+    const chrome = read('src/components/atelier/AtelierHubChrome.tsx');
+    const layout = read('src/components/layout/AppLayout.tsx');
+    const board = read('src/components/artisanal-straps/ArtisanalStrapNeedsBoard.tsx');
+    expect(straps).toContain("activeTab === 'demandas'");
+    expect(straps).not.toContain("label: 'Demandas'");
+    expect(chrome).not.toContain("{ id: 'tiras', label: 'Tiras'");
+    expect(chrome).toContain("'tiras'"); // deep link da reserva/OC continua
+    expect(layout).toContain("location.pathname.startsWith('/tiras-artesanais')");
+    expect(board).toContain('/tiras-artesanais?tab=demandas');
+    expect(board).toContain('/terceirizados?tab=tiras');
+    expect(board).toContain('Filtrar por cor / material base');
+    expect(board).toContain('Filtrar por tipo de tira');
+    expect(board).toContain('Limpar filtros');
+    expect(board).toContain('sem consumo cadastrado');
+  });
 });
