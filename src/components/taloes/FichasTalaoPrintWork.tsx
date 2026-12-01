@@ -15,6 +15,11 @@ import { resumoFichasDoTalao, rotuloFichas, textoGradeFicha } from '@/lib/talaoC
 const INK = '#000';
 const page: CSSProperties = { width: '194mm', boxSizing: 'border-box', color: INK, background: '#fff', fontFamily: 'Inter, Arial, sans-serif' };
 const cell: CSSProperties = { border: `1px solid ${INK}`, padding: '4px 6px', textAlign: 'center' };
+/** Grade de UMA ficha: fundo azul. Grade total do talão: fundo vermelho (mesmo dos códigos). */
+export const AZUL_FICHA = '#0B4F9C';
+export const VERMELHO_TOTAL = '#C00000';
+const LINHA_FICHA = { background: AZUL_FICHA, color: '#fff', fontWeight: 700, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
+const LINHA_TOTAL = { background: VERMELHO_TOTAL, color: '#fff', fontWeight: 800, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
 
 function FotoSandalia({ op, widthMm = 46, heightMm = 56 }: { op: TalaoOp; widthMm?: number; heightMm?: number }) {
   const photo = fotoTalao(op);
@@ -154,25 +159,26 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td style={{ ...cell, fontSize: 12 }}>Pares</td>
-                {sizes.map((s) => <td key={s} style={cell}><b>{l.grade[s]}</b></td>)}
-                <td style={cell}><b>{l.quantity}</b></td>
-              </tr>
               {fichas.grupos.map((g, i) => (
-                <tr key={i} data-grade-ficha={textoGradeFicha(g.grade, sizes)}>
-                  <td style={{ ...cell, fontSize: 11, lineHeight: 1.1 }}>
+                <tr key={i} data-grade-ficha={textoGradeFicha(g.grade, sizes)} data-linha="ficha">
+                  <td style={{ ...cell, ...LINHA_FICHA, fontSize: 11, lineHeight: 1.1 }}>
                     Ficha
                     <div style={{ fontSize: 10 }}>×{g.qtd}</div>
                   </td>
-                  {sizes.map((s) => <td key={s} style={cell}>{g.grade[s] ?? 0}</td>)}
-                  <td style={cell}>{g.pares}</td>
+                  {sizes.map((s) => <td key={s} style={{ ...cell, ...LINHA_FICHA }}>{g.grade[s] ?? 0}</td>)}
+                  <td style={{ ...cell, ...LINHA_FICHA }}>{g.pares}</td>
                 </tr>
               ))}
+              <tr data-linha="total">
+                <td style={{ ...cell, ...LINHA_TOTAL, fontSize: 12 }}>Pares</td>
+                {sizes.map((s) => <td key={s} style={{ ...cell, ...LINHA_TOTAL }}><b>{l.grade[s]}</b></td>)}
+                <td style={{ ...cell, ...LINHA_TOTAL }}><b>{l.quantity}</b></td>
+              </tr>
             </tbody>
           </table>
           {fichas.grupos.length > 0 && (
             <div style={{ fontSize: 12, fontWeight: 700 }}>
+              <span style={{ display: 'inline-block', width: 10, height: 10, background: AZUL_FICHA, marginRight: 4, verticalAlign: -1, printColorAdjust: 'exact' } as CSSProperties} />
               {fichas.grupos.length === 1
                 ? <>Grade da ficha: {textoGradeFicha(fichas.grupos[0].grade, sizes)} = {fichas.grupos[0].pares} pares · {rotuloFichas(fichas.fichas, fichas.corrugado)}</>
                 : <>{rotuloFichas(fichas.fichas, fichas.corrugado)} · {fichas.grupos.length} grades de ficha diferentes (ver linhas “Ficha”)</>}

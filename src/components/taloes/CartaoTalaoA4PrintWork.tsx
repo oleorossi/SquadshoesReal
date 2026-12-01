@@ -12,6 +12,9 @@ const GAP_MM = 3;
 const CARD_W_MM = (FOLHA_TALAO_W_MM - GAP_MM) / 2;
 const CARD_H_MM = (FOLHA_TALAO_H_MM - GAP_MM * 2) / 3;
 const cell: CSSProperties = { border: `1px solid ${INK}`, padding: '3px 3px', textAlign: 'center', fontSize: 13 };
+/** Mesmas cores da folha do talão: ficha azul, total vermelho. */
+const FICHA = { background: '#0B4F9C', color: '#fff', fontWeight: 700, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
+const TOTAL = { background: '#C00000', color: '#fff', fontWeight: 800, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
 
 export function CartaoTalaoA4({ cartao }: { cartao: CartaoA4Talao }) {
   const { op, talao, codigo, setor, destino } = cartao;
@@ -63,13 +66,13 @@ export function CartaoTalaoA4({ cartao }: { cartao: CartaoA4Talao }) {
       <table style={{ borderCollapse: 'collapse', width: '100%', marginTop: 'auto' }}>
         <tbody>
           <tr>{sizes.map((s) => <td key={s} style={{ ...cell, fontWeight: 700 }}>{s}</td>)}<td style={{ ...cell, fontWeight: 800 }}>TOTAL</td></tr>
-          <tr>{sizes.map((s) => <td key={s} style={{ ...cell, fontSize: 17, fontWeight: 700 }}>{talao.grade[s]}</td>)}<td style={{ ...cell, fontSize: 18, fontWeight: 900 }}>{gradeTotal(talao.grade)}</td></tr>
           {fichas.grupos.map((g, i) => (
-            <tr key={i} data-grade-ficha={textoGradeFicha(g.grade, sizes)}>
-              {sizes.map((s) => <td key={s} style={{ ...cell, fontSize: 11 }}>{g.grade[s] ?? 0}</td>)}
-              <td style={{ ...cell, fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap' }}>{g.pares} ×{g.qtd}</td>
+            <tr key={i} data-grade-ficha={textoGradeFicha(g.grade, sizes)} data-linha="ficha">
+              {sizes.map((s) => <td key={s} style={{ ...cell, ...FICHA, fontSize: 12 }}>{g.grade[s] ?? 0}</td>)}
+              <td style={{ ...cell, ...FICHA, fontSize: 10, whiteSpace: 'nowrap' }}>{g.pares} ×{g.qtd}</td>
             </tr>
           ))}
+          <tr data-linha="total">{sizes.map((s) => <td key={s} style={{ ...cell, ...TOTAL, fontSize: 17 }}>{talao.grade[s]}</td>)}<td style={{ ...cell, ...TOTAL, fontSize: 18, fontWeight: 900 }}>{gradeTotal(talao.grade)}</td></tr>
         </tbody>
       </table>
     </div>
