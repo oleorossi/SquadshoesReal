@@ -17,6 +17,7 @@ import {
 } from '@/lib/taloesPrevia';
 import { codigoTalao, type TalaoOp } from '@/lib/taloes';
 import { abrirJanelaImpressao, urlImpressao, type SelecaoImpressao } from '@/lib/taloesImpressao';
+import { urlFichaAcompanhamento } from '@/lib/fichaAcompanhamento';
 import type { OsTaloes } from '@/lib/taloesOs';
 import { EtiquetasCartoesTaloes } from '@/components/taloes/EtiquetasCartoesTaloes';
 
@@ -184,6 +185,7 @@ export default function Taloes() {
               onImprimirTalao={(op, talaoN) => setImp({ tipo: 'talao', op, talaoN })}
               onImprimirOp={(op) => setImp({ tipo: 'op', op })}
               onImprimirPedido={(pv) => setImp({ tipo: 'pedido', pv })}
+              onFichaAcompanhamento={previa ? undefined : (pv) => abrirJanelaImpressao(urlFichaAcompanhamento(pv))}
               onImprimirCorte={() => setImp({ tipo: 'corte' })}
               onImprimirSelecao={(sel) => setImp({ tipo: 'selecao', sel })}
             />

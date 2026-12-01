@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Package, Printer, Tag } from '@phosphor-icons/react';
+import { ClipboardText, Package, Printer, Tag } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { codigoTalao, type Talao, type TalaoOp } from '@/lib/taloes';
 import { abrirJanelaImpressao, filtrarOpsPorBusca, urlImpressao, type SelecaoImpressao } from '@/lib/taloesImpressao';
 import { corrugadoDaOp, corrugadosDoTalaoDaOp, opTemPalmilha, setoresCartaoA4 } from '@/lib/talaoCorrugados';
 import { EtiquetasTalaoElginDialog } from '@/components/taloes/EtiquetasTalaoElgin';
+import { urlFichaAcompanhamento } from '@/lib/fichaAcompanhamento';
 
 interface Props {
   ops: TalaoOp[];
@@ -24,6 +25,16 @@ export function EtiquetasCartoesTaloes({ ops, previa = false, aviso }: Props) {
   const [busca, setBusca] = useState('');
   const [elgin, setElgin] = useState<{ titulo: string; itens: Array<{ op: TalaoOp; talao: Talao }> } | null>(null);
   const lista = useMemo(() => filtrarOpsPorBusca(ops, busca), [ops, busca]);
+  /** PVs da lista (na ordem em que aparecem), para a ficha de acompanhamento do pedido. */
+  const pvs = useMemo(() => {
+    const vistos = new Map<string, { pv: string; client: string | null; ops: number }>();
+    for (const op of lista) {
+      const atual = vistos.get(op.pv);
+      if (atual) atual.ops += 1;
+      else vistos.set(op.pv, { pv: op.pv, client: op.client, ops: 1 });
+    }
+    return [...vistos.values()];
+  }, [lista]);
 
   const imprimir = (sel: SelecaoImpressao, tipo: 'cartoes' | 'pacote') =>
     abrirJanelaImpressao(urlImpressao(sel, { tipo, ...(previa ? { previa: '1' } : {}) }));
@@ -44,6 +55,27 @@ export function EtiquetasCartoesTaloes({ ops, previa = false, aviso }: Props) {
         totalCount={ops.length}
         inputClassName="h-11"
       />
+      {!previa && pvs.length > 0 && (
+        <section aria-label="Ficha de acompanhamento do pedido" className="rounded-lg border border-border bg-card p-3">
+          <div className="mb-2 text-sm">
+            <span className="font-semibold">Ficha de acompanhamento do pedido</span>
+            <span className="text-muted-foreground"> · A4 paisagem para o encarregado: todos os talões do PV × setores, para marcar à caneta.</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {pvs.map((p) => (
+              <Button
+                key={p.pv}
+                variant="outline"
+                className="min-h-11 gap-1.5"
+                onClick={() => abrirJanelaImpressao(urlFichaAcompanhamento(p.pv))}
+                title={p.client ? `${p.pv} · ${p.client}` : p.pv}
+              >
+                <ClipboardText className="h-4 w-4" aria-hidden /> {p.pv} ({p.ops} OP{p.ops > 1 ? 's' : ''})
+              </Button>
+            ))}
+          </div>
+        </section>
+      )}
       {lista.length === 0 && (
         <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">Nenhuma OP com talões para essa busca.</div>
       )}
