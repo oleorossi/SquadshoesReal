@@ -46,6 +46,7 @@ export interface ContractorSettlementDetail extends ContractorSettlementRow {
   contractor: {
     id: string; name: string; trade_name: string | null; cnpj_cpf: string | null;
     phone: string | null; city: string | null; state: string | null;
+    person_type?: 'pf' | 'mei' | 'pj' | null; pix_key?: string | null;
   };
   payable: { id: string; status: string; amount: number; amount_paid: number; payment_date: string | null; payment_method: string | null } | null;
   lines: (SettlementLine & { id: string })[];

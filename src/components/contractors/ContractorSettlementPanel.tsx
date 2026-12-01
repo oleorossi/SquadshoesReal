@@ -183,6 +183,7 @@ export function ContractorSettlementPanel() {
         const p = previewSampleSettlement();
         printContractorSettlementReceipt({
           settlementNumber: row.settlement_number, contractorName: row.contractor_name,
+          document: '529.982.247-25', personType: 'pf', pixKey: 'pix-exemplo@exemplo.com',
           periodStart: row.period_start, periodEnd: row.period_end, dueDate: row.due_date,
           paymentDate: row.payment_date, goodPairs: row.good_pairs, lostPairs: row.lost_pairs,
           gross: row.gross_amount, lossDiscount: row.loss_discount, reversal: row.reversal_amount,
@@ -196,6 +197,8 @@ export function ContractorSettlementPanel() {
         settlementNumber: d.settlement_number,
         contractorName: d.contractor.trade_name || d.contractor.name,
         document: d.contractor.cnpj_cpf,
+        personType: d.contractor.person_type ?? null,
+        pixKey: d.contractor.pix_key ?? null,
         city: d.contractor.city || undefined,
         periodStart: d.period_start, periodEnd: d.period_end, dueDate: d.due_date,
         paymentDate: d.payable?.payment_date ?? null,

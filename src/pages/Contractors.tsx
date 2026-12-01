@@ -2055,6 +2055,12 @@ export default function Contractors({ embedded = false, activeTab, onActiveTabCh
         onEditingChange={setIsEditing}
         onSave={handleSaveContractor}
         saving={createContractor.isPending || updateContractor.isPending}
+        onOpenRates={isEditing && editingContractor.id ? () => {
+          // Fecha o cadastro e abre a tabela de preços (um diálogo por vez).
+          const current = editingContractor as Contractor;
+          setContractorDialog(false);
+          setRatesContractor(current);
+        } : undefined}
       />
 
       {/* ── Service Order Dialog ── */}
