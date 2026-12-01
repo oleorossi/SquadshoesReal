@@ -209,7 +209,29 @@ function orderLevelHaystacks(fields: OrderSearchFields): Array<string | null | u
 }
 
 /**
+ * Código de TALÃO digitado ou bipado → número da OP. A busca toda tem de ser
+ * o código (âncora no começo e no fim), então não pega ref/cor por engano:
+ *   06277-T01 · 6277-T1 · 6277 t1 · OP-2026-06277-T01 · SQ:TALAO:OP-2026-06277:T01
+ * No iPhone (Safari sem câmera) é assim que se "bipa": digitando.
+ */
+export function talaoCodeOpNumber(raw: string | null | undefined): number | null {
+  const t = String(raw ?? '').trim().toUpperCase();
+  if (!t) return null;
+  const qr = t.match(/^SQ:TALAO:OP-\d{4}-(\d+):T\d+$/);
+  if (qr) return Number(qr[1]);
+  const m = t.match(/^(?:OP[-\s]?(?:\d{4}-)?)?(\d{1,6})\s*[-:./ ]?\s*T\s*\d{1,3}$/);
+  return m ? Number(m[1]) : null;
+}
+
+/** "OP-2026-06277" é a OP 6277? (compara como número: 6277 = 06277). */
+export function orderNumberMatchesOpNumber(orderNumber: string | null | undefined, n: number): boolean {
+  const m = String(orderNumber ?? '').trim().toUpperCase().match(/^OP-\d{4}-(\d+)$/);
+  return !!m && Number(m[1]) === n;
+}
+
+/**
  * Filtra um item pela query: lista (OR exato), ref/cor posicional, ou texto livre.
+ * Código de talão (6277-T1) acha a OP do talão.
  */
 export function matchesOrderSearch(
   query: string | null | undefined,
@@ -218,6 +240,9 @@ export function matchesOrderSearch(
 ): boolean {
   const classified = classifyOrderSearch(query, options?.knownCodes);
   if (classified.mode === 'empty') return true;
+
+  const talaoOp = talaoCodeOpNumber(query);
+  if (talaoOp != null) return orderNumberMatchesOpNumber(fields.orderNumber, talaoOp);
 
   if (classified.mode === 'list') {
     return classified.codes.some((code) =>

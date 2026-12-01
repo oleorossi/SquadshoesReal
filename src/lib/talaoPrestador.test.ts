@@ -49,10 +49,13 @@ describe('E4 · talão pelo QR', () => {
     expect(validateEnvio({ ...base, dueBackOn: '2026-11-30' })).toContain('A volta não pode ser antes de hoje.');
   });
 
-  it('conferência: bons + defeito + perda fecham com o que está na rua', () => {
+  it('conferência: bons + defeito + perda até o que está na rua (recebimento parcial)', () => {
     const ok = { pending: 60, good: 58, defect: 2, loss: 0, notes: 'costura torta' };
     expect(validateConferencia(ok)).toEqual([]);
-    expect(validateConferencia({ ...ok, good: 50 })).toEqual(['Bons + defeito + perda tem que dar 60 (está 52).']);
+    // Parcial: 52 de 60 agora é válido; o resto confere depois.
+    expect(validateConferencia({ ...ok, good: 50 })).toEqual([]);
+    expect(validateConferencia({ ...ok, good: 59 })).toEqual(['Bons + defeito + perda não pode passar de 60 (está 61).']);
+    expect(validateConferencia({ ...ok, good: 0, defect: 0, notes: '' })).toEqual(['Informe quantos pares voltaram agora.']);
     expect(validateConferencia({ ...ok, notes: ' ' })).toEqual(['Diga qual é o defeito.']);
     expect(validateConferencia({ ...ok, good: 58.5, defect: 1.5 })[0]).toMatch(/inteiros/);
     expect(rebalanceGood(60, 2, 1)).toBe(57);

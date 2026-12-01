@@ -59,14 +59,16 @@ export function resolverSelecao(ops: TalaoOp[], sel: SelecaoImpressao): TalaoPar
     (sel.taloes ?? [])
       .map((c) => parseCodigoTalao(c))
       .filter((p): p is { opSuffix: string; n: number } => !!p)
-      .map((p) => `${p.opSuffix}-T${String(p.n).padStart(2, '0')}`),
+      // Número da OP como número: 6277-T1 = 06277-T01.
+      .map((p) => `${Number(p.opSuffix)}:${p.n}`),
   );
   const out: TalaoParaImprimir[] = [];
   for (const op of ops) {
     const opInteira = pvs.has(norm(op.pv)) || opSet.has(norm(op.op));
     for (const l of op.lots.slice().sort((a, b) => a.n - b.n)) {
       const codigo = codigoTalao(op.op, l.n);
-      if (opInteira || codigos.has(codigo)) out.push({ op, talao: l, codigo });
+      const chave = `${Number(op.op.match(/(\d+)$/)?.[1] ?? NaN)}:${l.n}`;
+      if (opInteira || codigos.has(chave)) out.push({ op, talao: l, codigo });
     }
   }
   return out;

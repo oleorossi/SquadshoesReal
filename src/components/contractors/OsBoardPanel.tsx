@@ -22,6 +22,7 @@ import { useAtelierHubKpis } from '@/components/atelier/AtelierHubChrome';
 import { formatCurrency, cn } from '@/lib/utils';
 import { formatDateBR } from '@/lib/dateOnly';
 import { formatPeriodLabel } from '@/lib/contractorSettlement';
+import { SaldoFabricaDemandCard } from '@/components/contractors/TalaoParcialViews';
 import {
   deadlineLabel, previewSampleOsBoard, splitOsBoard, summarizeOsBoard,
   type OsBoardDemand, type OsBoardItem, type OsDeadlineState,
@@ -167,6 +168,8 @@ export function OsBoardPanel({ onTabChange }: { onTabChange?: (tab: string) => v
               )}
             />
           )}
+          {/* Envio parcial: o resto do talão que ficou na fábrica. */}
+          <SaldoFabricaDemandCard previa={previa} onGo={() => go('bipar')} />
         </div>
 
         <div className={colClass('enviar')} data-coluna="enviar">
