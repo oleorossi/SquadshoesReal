@@ -7,6 +7,7 @@ import { ModoCorte } from '@/components/taloes/ModoCorte';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useKnifeFacasDefault } from '@/hooks/useKnifeFacasDefault';
+import { buscarFichasModoCorte } from '@/lib/modoCorteFichas';
 import { estornarLocal, type FacasDaRef, type PlanoSetor, type RegistroLancamento } from '@/lib/modoCorte';
 import { codigoTalao } from '@/lib/taloes';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
@@ -96,11 +97,13 @@ export default function GestaoTaloes() {
       const q = supabase as unknown as { from: (t: string) => { select: (c: string) => { in: (c: string, v: string[]) => PromiseLike<{ data: Record<string, unknown>[] | null; error: { message: string } | null }> } } };
       const full = await q.from('technical_sheets').select('name, knife_size_ranges, corte_tiras_knife_ranges').in('name', refs);
       const missing = !!full.error && /corte_tiras_knife_ranges|does not exist|schema cache/i.test(full.error.message);
-      const rows = !full.error
+      let rows = !full.error
         ? (full.data ?? [])
         : missing
           ? ((await q.from('technical_sheets').select('name, knife_size_ranges').in('name', refs)).data ?? [])
           : (() => { throw new Error(full.error!.message); })();
+      // Operador de corte não lê technical_sheets: facas vêm pela RPC sem preço.
+      if (rows.length === 0) rows = (await buscarFichasModoCorte(refs))?.fichas ?? [];
       const out: Record<string, FacasDaRef> = {};
       for (const r of rows) {
         const name = String(r.name ?? '');

@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { FacaBoundary } from '@/lib/knifeFacas';
+import { buscarFichasModoCorte } from '@/lib/modoCorteFichas';
 
 // Padrão GLOBAL de facas de Corte Cabedal (faixas P/M/G), reutilizado por todas
 // as fichas. Guardado em system_settings.key='knife_facas_default' como JSON
@@ -40,7 +41,10 @@ export function useKnifeFacasDefault() {
         .eq('key', KEY)
         .maybeSingle();
       if (error) throw error;
-      return parseBoundaries((data as any)?.value);
+      if (data) return parseBoundaries((data as { value?: unknown }).value);
+      // Operador de corte não lê system_settings: o padrão vem pela RPC.
+      const viaRpc = await buscarFichasModoCorte([]);
+      return parseBoundaries(viaRpc?.facas_padrao ?? null);
     },
   });
 }
