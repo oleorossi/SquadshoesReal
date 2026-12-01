@@ -57,7 +57,7 @@ export function EtiquetasCartoesTaloes({ ops, previa = false, aviso }: Props) {
         return (
           <section key={op.order_id} aria-label={`Etiquetas e cartões da ${op.op}`} className="rounded-lg border border-border bg-card">
             <header className="flex flex-wrap items-center gap-2 border-b border-border p-3">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                 <div className="font-semibold">{op.op} · {op.pv}</div>
                 <div className="truncate text-xs text-muted-foreground">
                   {[op.ref, op.color, op.client].filter(Boolean).join(' · ')} · {lots.length} talões · corrugado de {corr}

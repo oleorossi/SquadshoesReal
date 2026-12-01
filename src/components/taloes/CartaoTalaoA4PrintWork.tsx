@@ -11,7 +11,7 @@ const INK = '#000';
 const GAP_MM = 3;
 const CARD_W_MM = (FOLHA_TALAO_W_MM - GAP_MM) / 2;
 const CARD_H_MM = (FOLHA_TALAO_H_MM - GAP_MM * 2) / 3;
-const cell: CSSProperties = { border: `1px solid ${INK}`, padding: '2px 3px', textAlign: 'center', fontSize: 12 };
+const cell: CSSProperties = { border: `1px solid ${INK}`, padding: '3px 3px', textAlign: 'center', fontSize: 13 };
 
 export function CartaoTalaoA4({ cartao }: { cartao: CartaoA4Talao }) {
   const { op, talao, codigo, setor, destino } = cartao;
@@ -49,10 +49,19 @@ export function CartaoTalaoA4({ cartao }: { cartao: CartaoA4Talao }) {
             : <span style={{ fontSize: 9, fontWeight: 700 }}>SEM FOTO</span>}
         </div>
       </div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: '2mm', marginTop: '1mm' }}>
+        <span style={{ fontSize: 30, fontWeight: 900, lineHeight: 1 }}>{gradeTotal(talao.grade)}</span>
+        <span style={{ fontSize: 13, fontWeight: 700 }}>PARES NESTA CAIXA</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2mm', fontSize: 10, marginTop: '1mm' }}>
+        {['Recebido em', 'Conferido por'].map((rotulo) => (
+          <div key={rotulo} style={{ borderBottom: `1px solid ${INK}`, paddingTop: '6mm' }}>{rotulo}</div>
+        ))}
+      </div>
       <table style={{ borderCollapse: 'collapse', width: '100%', marginTop: 'auto' }}>
         <tbody>
           <tr>{sizes.map((s) => <td key={s} style={{ ...cell, fontWeight: 700 }}>{s}</td>)}<td style={{ ...cell, fontWeight: 800 }}>TOTAL</td></tr>
-          <tr>{sizes.map((s) => <td key={s} style={{ ...cell, fontSize: 15 }}>{talao.grade[s]}</td>)}<td style={{ ...cell, fontSize: 16, fontWeight: 900 }}>{gradeTotal(talao.grade)}</td></tr>
+          <tr>{sizes.map((s) => <td key={s} style={{ ...cell, fontSize: 17, fontWeight: 700 }}>{talao.grade[s]}</td>)}<td style={{ ...cell, fontSize: 18, fontWeight: 900 }}>{gradeTotal(talao.grade)}</td></tr>
         </tbody>
       </table>
     </div>
