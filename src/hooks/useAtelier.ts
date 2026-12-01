@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import type { AtelierOpenRate } from '@/lib/atelierAdmin';
+import type { ComplexItemMark } from '@/lib/atelierComplexItems';
 import { describePostgrestError } from '@/lib/postgrestErrors';
 import type { AtelierOrderJobHit } from '@/lib/atelierOrderSupplement';
 import { printAtelierShipment } from '@/lib/printAtelierShipment';
@@ -26,6 +27,7 @@ export const atelierKeys = {
   kitCandidates: (referenceId: string, sector: string) =>
     [...atelierKeys.all, 'kit-candidates', referenceId, sector] as const,
   contractorSectors: () => [...atelierKeys.all, 'contractor-sectors'] as const,
+  complexItems: (referenceId: string) => [...atelierKeys.all, 'complex-items', referenceId] as const,
 };
 
 export interface AtelierReferenceSectorRow {
@@ -132,6 +134,60 @@ export function useSaveAtelierReferenceSector() {
     },
     // A recusa do cadastro vem do gatilho no banco com o motivo em português.
     onError: (e: Error) => toast.error(e.message || 'Não foi possível salvar o Ateliê'),
+  });
+}
+
+/**
+ * Itens da ficha marcados "Cabedal complexo (Ateliê)". `available` = false
+ * quando a migration 20270101073000 ainda não está no banco (a tela avisa).
+ */
+export function useAtelierComplexItems(referenceId: string | null | undefined) {
+  return useQuery({
+    queryKey: atelierKeys.complexItems(referenceId ?? ''),
+    enabled: !!referenceId,
+    queryFn: async (): Promise<{ marks: ComplexItemMark[]; available: boolean }> => {
+      const { data, error } = await supabase
+        .from('atelier_complex_items' as never)
+        .select('item_kind, item_key, label')
+        .eq('reference_id', referenceId as string);
+      if (error) {
+        if (error.code === '42P01' || error.code === 'PGRST205') return { marks: [], available: false };
+        throw error;
+      }
+      const rows = (data ?? []) as unknown as { item_kind: ComplexItemMark['kind']; item_key: string; label: string | null }[];
+      return {
+        marks: rows.map((r) => ({ kind: r.item_kind, key: r.item_key, label: r.label })),
+        available: true,
+      };
+    },
+    staleTime: 15_000,
+  });
+}
+
+export function useSaveAtelierComplexItems() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { referenceId: string; marks: ComplexItemMark[] }) => {
+      const { data, error } = await supabase.rpc(
+        'atelier_set_complex_items' as never,
+        {
+          p_reference_id: input.referenceId,
+          p_items: input.marks.map((m) => ({ kind: m.kind, key: m.key, label: m.label ?? null })),
+        } as never,
+      );
+      if (error) throw new Error(describePostgrestError(error));
+      return data as unknown as { ok: boolean; marked: number; kit_mode: 'items' | 'legacy' | null };
+    },
+    onSuccess: (res, input) => {
+      void qc.invalidateQueries({ queryKey: atelierKeys.complexItems(input.referenceId) });
+      void qc.invalidateQueries({ queryKey: ['cabedal-motor-purchase-snapshot'] });
+      toast.success(
+        res?.marked
+          ? `Cabedal complexo: ${res.marked} ${res.marked === 1 ? 'item marcado' : 'itens marcados'}. Só ${res.marked === 1 ? 'ele entra' : 'eles entram'} na compra e reserva antecipada.`
+          : 'Marcação limpa. A referência volta ao modo antigo.',
+      );
+    },
+    onError: (e: Error) => toast.error(e.message || 'Não foi possível salvar a marcação'),
   });
 }
 
