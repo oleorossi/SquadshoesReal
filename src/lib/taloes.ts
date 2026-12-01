@@ -34,6 +34,10 @@ export interface Talao {
     status: 'aguardando' | 'na_rua' | 'pronto';
     prestador?: string | null;
     os?: string | null;
+    /** Resumo por setor do Ateliê (ex.: "Costura Cabedal: aguardando envio · Aviamento: recebido (Claudio · OS-00395)"). */
+    detalhe?: string | null;
+    /** 'atelie' quando o estado veio dos jobs do Ateliê (Lançar e enviar). */
+    origem?: string | null;
   };
 }
 
