@@ -3659,7 +3659,7 @@ const PrintWorkSheetsPage = ({ orders, onBack, initialSectors, initialCartao, in
         grid: scaledGridExp,
         sole_name: soleName,
         pairs_per_box: pairsPerBox,
-        packaging_mode: (so as any)?.packaging_mode ?? null,
+        packaging_mode: so?.packaging_mode ?? null,
       });
     }
 
