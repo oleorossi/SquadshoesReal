@@ -1165,6 +1165,9 @@ REVOKE ALL ON FUNCTION public.talao_kit_sugestao(uuid[], jsonb) FROM PUBLIC, ano
 GRANT EXECUTE ON FUNCTION public.talao_kit_sugestao(uuid[], jsonb) TO authenticated, service_role;
 
 -- Consumo do kit sobre os pares DA REMESSA (não do talão inteiro).
+-- Base: a versão da 20270101073800 (#822, Lançar e enviar), mantendo o ramo
+-- atelier_prog (OS do Ateliê / atelier_job_parts) e o os_key. A única troca é
+-- o total de pares da OS de talões: COALESCE(i.qty_sent, l.quantity).
 CREATE OR REPLACE FUNCTION public.kit_prestador_linhas(p_contractor_id uuid)
 RETURNS TABLE (
   contractor_id uuid, product_id uuid, enviado numeric, consumo numeric, devolvido numeric,
@@ -1174,7 +1177,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path TO 'public'
-AS $$
+AS $function$
   WITH os_prog AS (
     SELECT o.id,
            COALESCE((SELECT sum(COALESCE(i.qty_sent, l.quantity)) FROM public.atelier_talao_os_items i
@@ -1184,13 +1187,32 @@ AS $$
       FROM public.atelier_talao_os o
      WHERE o.service_order_id IS NOT NULL
   ),
+  atelier_prog AS (
+    SELECT p.service_order_id AS id,
+           sum(p.pairs)::numeric AS pares,
+           sum(LEAST(COALESCE(p.received_pairs, 0), p.pairs))::numeric AS voltou,
+           bool_or(COALESCE(p.received_pairs, 0) < p.pairs) AS aberta
+      FROM public.atelier_job_parts p
+     WHERE p.service_order_id IS NOT NULL
+     GROUP BY p.service_order_id
+  ),
   mv AS (
-    SELECT m.contractor_id, m.product_id, m.kind, m.quantity, m.unit_cost, m.created_at, m.talao_os_id,
-           CASE WHEN m.kind = 'enviado' AND p.pares > 0
-                THEN m.quantity * LEAST(1, p.voltou / p.pares) ELSE 0 END AS consumo,
-           (m.kind = 'enviado' AND p.status IN ('enviada', 'parcial')) AS aberta
+    SELECT m.contractor_id, m.product_id, m.kind, m.quantity, m.unit_cost, m.created_at,
+           COALESCE(m.talao_os_id, m.service_order_id) AS os_key,
+           CASE
+             WHEN m.kind <> 'enviado' THEN 0
+             WHEN m.talao_os_id IS NOT NULL THEN
+               CASE WHEN p.pares > 0 THEN m.quantity * LEAST(1, p.voltou / p.pares) ELSE 0 END
+             ELSE
+               CASE WHEN a.pares > 0 THEN m.quantity * LEAST(1, a.voltou / a.pares) ELSE 0 END
+           END AS consumo,
+           (m.kind = 'enviado' AND (
+              (m.talao_os_id IS NOT NULL AND p.status IN ('enviada', 'parcial'))
+              OR (m.talao_os_id IS NULL AND COALESCE(a.aberta, false))
+           )) AS aberta
       FROM public.atelier_kit_movements m
       LEFT JOIN os_prog p ON p.id = m.talao_os_id
+      LEFT JOIN atelier_prog a ON m.talao_os_id IS NULL AND a.id = m.service_order_id
      WHERE p_contractor_id IS NULL OR m.contractor_id = p_contractor_id
   )
   SELECT mv.contractor_id, mv.product_id,
@@ -1204,10 +1226,10 @@ AS $$
                                     ELSE quantity END), 6)),
          (array_agg(unit_cost ORDER BY created_at DESC) FILTER (WHERE unit_cost IS NOT NULL))[1],
          min(created_at) FILTER (WHERE aberta),
-         count(DISTINCT talao_os_id) FILTER (WHERE aberta)::int
+         count(DISTINCT os_key) FILTER (WHERE aberta)::int
     FROM mv
    GROUP BY mv.contractor_id, mv.product_id;
-$$;
+$function$;
 REVOKE ALL ON FUNCTION public.kit_prestador_linhas(uuid) FROM PUBLIC, anon, authenticated;
 
 -- ---------------------------------------------------------------------------

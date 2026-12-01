@@ -4,7 +4,7 @@ import { resolve } from 'path';
 
 const root = resolve(__dirname, '..', '..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
-const FILE = '20270101073700_talao_envio_recebimento_parcial.sql';
+const FILE = '20270101073900_talao_envio_recebimento_parcial.sql';
 const MIG = read(`supabase/migrations/${FILE}`);
 const CODE = MIG.replace(/--.*$/gm, '');
 const PANEL = read('src/components/contractors/TalaoQrPanel.tsx');
@@ -22,7 +22,7 @@ describe('Talão · envio e recebimento parcial (contrato)', () => {
   it('número da migration não colide com os reservados', () => {
     const nums = readdirSync(resolve(root, 'supabase/migrations')).filter((f) => f.startsWith('20270101073'));
     for (const r of ['073100', '073400', '073500', '073600']) expect(FILE).not.toContain(r);
-    expect(nums.filter((f) => f.startsWith('20270101073700'))).toEqual([FILE]);
+    expect(nums.filter((f) => f.startsWith('20270101073900'))).toEqual([FILE]);
   });
 
   it('remessa guarda os pares e a grade; OS antiga segue com uma remessa aberta', () => {
@@ -76,5 +76,15 @@ describe('Talão · envio e recebimento parcial (contrato)', () => {
     expect(PANEL).toMatch(/envio: envioPayload\(list, grades\)/);
     expect(HOOK).toMatch(/\.\.\.\(p\.envio\?\.length \? \{ p_envio: p\.envio \} : \{\}\)/);
     expect(HOOK).toMatch(/\.\.\.\(p\.osId \? \{ p_os_id: p\.osId \} : \{\}\)/);
+  });
+  it('kit_prestador_linhas mantém o ramo do Ateliê da #822 (073800) e conta os pares da remessa', () => {
+    const i = CODE.indexOf('CREATE OR REPLACE FUNCTION public.kit_prestador_linhas(');
+    const k = CODE.slice(i, CODE.indexOf('$function$;', CODE.indexOf('AS $function$', i)));
+    expect(k).toMatch(/atelier_prog AS/);
+    expect(k).toMatch(/FROM public\.atelier_job_parts p/);
+    expect(k).toMatch(/COALESCE\(m\.talao_os_id, m\.service_order_id\) AS os_key/);
+    expect(k).toMatch(/count\(DISTINCT os_key\) FILTER \(WHERE aberta\)/);
+    expect(k).toMatch(/sum\(COALESCE\(i\.qty_sent, l\.quantity\)\)/);
+    expect(FILE > '20270101073800_atelie_lancar_e_enviar.sql').toBe(true);
   });
 });
