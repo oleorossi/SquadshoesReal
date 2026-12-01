@@ -10,7 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import { Panel } from '@/components/ui/panel';
 import {
   Select,
@@ -143,14 +143,14 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="relative lg:col-span-2">
-          <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
+        <div className="lg:col-span-2">
+          <SearchInput
+            className="min-h-11 w-full"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={setSearch}
             placeholder="Buscar pedido, cliente, tira, cor ou OS"
-            className="min-h-11 pl-9"
-            aria-label="Buscar necessidade de tiras"
+            resultCount={filtered.lines.length}
+            totalCount={board?.lines.length || 0}
           />
         </div>
         <Select value={strap} onValueChange={setStrap}>

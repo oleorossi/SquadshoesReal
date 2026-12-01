@@ -6,6 +6,7 @@
  * cancelados ou na lixeira ficam de fora.
  */
 import { isClosedSaleOrder } from '@/lib/saleOrderStateMachine';
+import { searchMatchesAllTerms } from '@/lib/searchUtils';
 
 export const CANCELLED_SALE_ORDER_ALIASES = ['Cancelado', 'Cancelada'] as const;
 
@@ -669,7 +670,6 @@ export function filterArtisanalStrapNeeds(
     status?: 'all' | StrapNeedCoverageStatus;
   },
 ): ArtisanalStrapNeedsBoard {
-  const search = text(filters.search).toLowerCase();
   const strap = text(filters.strap);
   const order = text(filters.order);
   const contractor = text(filters.contractor);
@@ -679,8 +679,8 @@ export function filterArtisanalStrapNeeds(
     if (order && line.orderNumber !== order && line.saleOrderId !== order) return false;
     if (contractor && !line.contractors.includes(contractor)) return false;
     if (status && line.coverageStatus !== status) return false;
-    if (!search) return true;
-    const hay = [
+    return searchMatchesAllTerms(
+      filters.search,
       line.orderNumber,
       line.clientName,
       line.referenceName,
@@ -691,8 +691,7 @@ export function filterArtisanalStrapNeeds(
       line.measureName,
       ...line.contractors,
       ...line.serviceOrders.map((os) => os.osNumber),
-    ].join(' ').toLowerCase();
-    return hay.includes(search);
+    );
   });
   const lineKeys = new Set(lines.map((line) => [line.strapName, line.measureName ?? '', line.strapCode ?? ''].join('|')));
   const totals = board.totals.filter((total) => lineKeys.has(total.key)).map((total) => {
