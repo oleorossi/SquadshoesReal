@@ -29,7 +29,8 @@ const EXTRA_ALIASES: Record<string, string[]> = {
   '/producao/kanban': ['modo gestão', 'kanban', 'gestão', 'central de produção'],
   '/producao/estouro': ['estouro de produção'],
   '/producao/calculadora-grade': ['calculadora grade', 'calculadora de grade'],
-  '/imprimir-fichas': ['imprimir fichas', 'fichas de operador', 'cartão do montador', 'cartao do montador', 'cartãozinho'],
+  '/expedicao/ficha-conferencia': ['conferencia por cliente', 'conferencia da expedicao'],
+  '/producao/taloes': ['fichas de operador', 'cartão do montador', 'cartao do montador', 'cartãozinho', 'cartoes e etiquetas', 'taloes'],
   '/estoque?tab=contagem': ['ajustes', 'ajuste de estoque', 'contagem', 'inventário'],
   '/estoque/qualidade': ['qualidade de estoque'],
   '/purchase-orders': ['ordens de compra', 'ordem de compra', 'OC'],
@@ -180,7 +181,7 @@ function rankHit(queryPhrase: string, entry: IndexedScreen): number {
   const labelPhrase = phrase(entry.label);
   let rank = 100;
   if (queryPhrase === labelPhrase) rank = 400;
-  else if (labelPhrase.startsWith(queryPhrase)) rank = 300;
+  else if (labelPhrase.startsWith(queryPhrase)) rank = entry.phrases.includes(queryPhrase) ? 350 : 300;
   else if (entry.phrases.includes(queryPhrase)) rank = 200;
   if (entry.isHub && (phrase(entry.sector) === queryPhrase || entry.phrases.includes(queryPhrase)) && rank < 250) {
     rank = 250;

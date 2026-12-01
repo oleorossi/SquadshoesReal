@@ -49,6 +49,9 @@ interface Props {
   /** Faixa de rastreio (OP · PV · cliente · entrega) do modelo 'lote'.
    *  Renderiza logo abaixo do hero. Ignorada quando ausente. */
   trace?: React.ReactNode;
+  /** Rótulo à direita do nome do setor quando não há lote. Default
+   *  'Ficha de Operador'. A ficha de Expedição passa 'Ficha de Conferência'. */
+  badgeLabel?: string;
 }
 
 /** Trilho do fluxo (11 setores canônicos) — wayfinding no topo da ficha.
@@ -112,7 +115,7 @@ const FlowRail = ({ current }: { current: number }) => (
 export const WorksheetHeader = ({
   sector, flowSector, icon: Icon,
   imageSlot, identification, qrLabel, qrValue, alerts, index, lotInfo, sizeBand,
-  model = 'legacy', trace,
+  model = 'legacy', trace, badgeLabel = 'Ficha de Operador',
 }: Props) => {
   const editorialIndex = index || `01 / ${sector.toUpperCase()}`;
   // Passo do fluxo (1–11) pro trilho.
@@ -180,7 +183,7 @@ export const WorksheetHeader = ({
             <span className="pl-3">LOTE {lotInfo.number}<span className="text-[15px] align-middle">/{lotInfo.total}</span></span>
           </span>
         ) : (
-          <span className="section-label hidden sm:inline" style={{ color: '#000' }}>Ficha de Operador</span>
+          <span className="section-label hidden sm:inline" style={{ color: '#000' }}>{badgeLabel}</span>
         )}
       </div>
 

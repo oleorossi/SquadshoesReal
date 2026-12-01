@@ -21,7 +21,8 @@ describe('Cartões do fardo · geração automática (contrato)', () => {
     expect(printRoute).toMatch(/setOpenAsCartao\(deepLinkFormat === 'fardo'\)/);
     expect(printRoute).toMatch(/setShowPrintView\(true\)/);
     expect(deepLink).toMatch(/format=fardo/);
-    expect(deepLink).toMatch(/sectors=\$\{encodeURIComponent\('Palmilha'\)\}/);
+    expect(deepLink).toMatch(/Palmilha/);
+    expect(deepLink).toMatch(/producao\/taloes/);
   });
 
   it('oferece atalho Cartões do fardo no Corte e nas OPs', () => {
@@ -55,7 +56,8 @@ describe('Cartões da caixa · geração automática (contrato)', () => {
 
   it('entende ?format=caixa e abre a prévia sozinho', () => {
     expect(printRoute).toMatch(/setOpenAsCaixa\(deepLinkFormat === 'caixa'\)/);
-    expect(deepLink).toMatch(/format=caixa/);
+    expect(deepLink).toMatch(/caixaPrintPath/);
+    expect(deepLink).toMatch(/format=\$\{format\}/);
     expect(deepLink).toMatch(/caixaPrintPath/);
   });
 

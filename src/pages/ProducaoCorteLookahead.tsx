@@ -274,9 +274,9 @@ export default function ProducaoCorteLookahead() {
         description="Bancadas internas (Cabedal · Fibra · Forração): esgota o que está em produção; se a bancada estiver ociosa, adianta PV aprovado. Corte pronto trava o resto até Entrar em produção."
         actions={
           <Button variant="outline" className="h-9 gap-2" asChild>
-            <Link to="/imprimir-fichas">
+            <Link to="/producao/taloes">
               <Printer className="h-4 w-4" />
-              Imprimir fichas
+              Talões
             </Link>
           </Button>
         }

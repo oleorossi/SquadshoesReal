@@ -8,16 +8,17 @@ import { itensDestaque } from '@/components/taloes/itensDestaque';
 import { DestaqueCodigosPrint } from '@/components/taloes/DestaqueCodigosPrintWork';
 import { formatPartConsumption, isCorteDeTiras, type CorteTirasPart } from '@/lib/corteTiras';
 import { isSetorPreparacao } from '@/lib/sectors';
+import { FOLHA_TALAO_H_MM, FOLHA_TALAO_W_MM, layoutFolhaTalao } from '@/lib/taloesLayout';
 
 /** Print: cores fixas em estilo inline (A4 precisa de tom garantido, não tema). */
 const INK = '#000';
 const page: CSSProperties = { width: '194mm', boxSizing: 'border-box', color: INK, background: '#fff', fontFamily: 'Inter, Arial, sans-serif' };
 const cell: CSSProperties = { border: `1px solid ${INK}`, padding: '4px 6px', textAlign: 'center' };
 
-function FotoSandalia({ op }: { op: TalaoOp }) {
+function FotoSandalia({ op, widthMm = 46, heightMm = 56 }: { op: TalaoOp; widthMm?: number; heightMm?: number }) {
   const photo = fotoTalao(op);
   const box: CSSProperties = {
-    width: '46mm', height: '56mm', flexShrink: 0, border: `2px solid ${INK}`,
+    width: `${widthMm}mm`, height: `${heightMm}mm`, flexShrink: 0, border: `2px solid ${INK}`,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     position: 'relative', background: '#fff', overflow: 'hidden',
   };
@@ -61,7 +62,7 @@ function FotoSandalia({ op }: { op: TalaoOp }) {
  * A quebra de página fica na classe `.folha-talao` (CSS da tela de impressão).
  */
 export const FOLHA_A4: CSSProperties = {
-  width: '194mm', height: '281mm', boxSizing: 'border-box', overflow: 'hidden',
+  width: `${FOLHA_TALAO_W_MM}mm`, height: `${FOLHA_TALAO_H_MM}mm`, boxSizing: 'border-box', overflow: 'hidden',
   display: 'flex', flexDirection: 'column', color: INK, background: '#fff',
   fontFamily: 'Inter, Arial, sans-serif',
 };
@@ -108,10 +109,11 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
   const photo = fotoTalao(op);
   const sizes = sortSizes(Object.keys(l.grade));
   const codigo = codigoTalao(op.op, l.n);
-  const rows = Math.max(1, Math.ceil(stages.length / 2));
-  const qrTicketPx = rows >= 6 ? 58 : 72;
+  const layout = layoutFolhaTalao(stages.length);
+  const rows = layout.rows;
+  const qrTicketPx = layout.qrTicketPx;
   return (
-    <section className="folha-talao" style={FOLHA_A4} data-ficha-talao={codigo}>
+    <section className="folha-talao" style={FOLHA_A4} data-ficha-talao={codigo} data-tickets={stages.length}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '4mm' }}>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: 10, letterSpacing: 1.6, textTransform: 'uppercase' }}>
@@ -122,18 +124,18 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
           </div>
         </div>
         <div style={{ textAlign: 'center', flexShrink: 0 }}>
-          <QRCodeSVG value={qrTalao(op.op, l.n)} size={112} />
+          <QRCodeSVG value={qrTalao(op.op, l.n)} size={layout.qrTalaoPx} />
           <div style={{ fontFamily: 'monospace', fontSize: 8, marginTop: 2, whiteSpace: 'nowrap' }}>{qrTalao(op.op, l.n)}</div>
         </div>
       </div>
 
       <div style={{ display: 'flex', gap: '4mm', marginTop: '3mm', border: `2px solid ${INK}`, padding: '2.5mm' }}>
-        <FotoSandalia op={op} />
+        <FotoSandalia op={op} widthMm={layout.photoWmm} heightMm={layout.photoHmm} />
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2mm' }}>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: '6mm' }}>
             <div>
               <div style={{ fontSize: 10, letterSpacing: 0.8, fontWeight: 700 }}>PARES DESTE TALÃO</div>
-              <div style={{ fontSize: 52, fontWeight: 800, lineHeight: 0.95 }}>{l.quantity}</div>
+              <div style={{ fontSize: layout.paresFontPx, fontWeight: 800, lineHeight: 0.95 }}>{l.quantity}</div>
             </div>
             <div style={{ fontSize: 13, lineHeight: 1.35 }}>
               <div>Talão <b>{l.n} de {op.lots.length}</b> · OP com {op.quantity} pares</div>
@@ -141,7 +143,7 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
               <div>Semana fat. {op.billing_week ?? '—'} · prazo {op.deadline ? new Date(op.deadline + 'T12:00').toLocaleDateString('pt-BR') : '—'}</div>
             </div>
           </div>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 17 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: layout.gradeFontPx }}>
             <thead>
               <tr>
                 <th style={{ ...cell, background: INK, color: '#fff', printColorAdjust: 'exact' } as CSSProperties}>Nº</th>
@@ -188,20 +190,21 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
           <div
             key={s}
             data-ticket={codigoTicket(op.op, l.n, i + 1)}
+            data-setor={s}
             style={{
               borderRight: `1.5px dashed ${INK}`, borderBottom: `1.5px dashed ${INK}`,
-              padding: '2mm 2.5mm', display: 'flex', gap: '3mm', minHeight: 0, overflow: 'hidden',
+              padding: `${layout.ticketPadMm}mm 2.5mm`, display: 'flex', gap: '2.5mm', minHeight: 0, overflow: 'hidden',
             }}
           >
             <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
               <QRCodeSVG value={qrTicket(op.op, l.n, i + 1)} size={qrTicketPx} />
             </div>
             <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column' }}>
-              <div style={{ flexShrink: 0, fontWeight: 800, fontSize: 12, background: INK, color: '#fff', padding: '2px 6px', alignSelf: 'flex-start', maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', printColorAdjust: 'exact' } as CSSProperties}>
+              <div style={{ flexShrink: 0, fontWeight: 800, fontSize: layout.ticketTitlePx, background: INK, color: '#fff', padding: '2px 6px', alignSelf: 'flex-start', maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', printColorAdjust: 'exact' } as CSSProperties}>
                 {String(i + 1).padStart(2, '0')} · {s}{isSetorPreparacao(s) ? ' · Preparação' : ''}
               </div>
-              <div style={{ flexShrink: 0, fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: rows >= 7 ? 15 : 18, marginTop: rows >= 7 ? 0 : 2, whiteSpace: 'nowrap', lineHeight: 1.1 }}>{codigoTicket(op.op, l.n, i + 1)}</div>
-              <div style={{ flexShrink: 0, fontSize: rows >= 7 ? 10 : 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div style={{ flexShrink: 0, fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: layout.ticketCodePx, marginTop: rows >= 7 ? 0 : 2, whiteSpace: 'nowrap', lineHeight: 1.1 }}>{codigoTicket(op.op, l.n, i + 1)}</div>
+              <div style={{ flexShrink: 0, fontSize: layout.ticketMetaPx, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {op.ref} {op.color} · <b>{l.quantity} p</b>{pedidoCliente(op) ? ` · Ped. ${pedidoCliente(op)}` : ''} · {op.pv}
               </div>
               {isCorteCabedal(s) && (

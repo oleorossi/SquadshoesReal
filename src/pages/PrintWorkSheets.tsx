@@ -12,10 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Printer, MagnifyingGlass as Search, CircleNotch as Loader2, FileText, Funnel as Filter, Baby, Warning as AlertTriangle, Cards, ArrowRight, Stack, QrCode, Package } from '@phosphor-icons/react';
+import { MagnifyingGlass as Search, CircleNotch as Loader2, FileText, Funnel as Filter, Baby, Warning as AlertTriangle, Cards, ArrowRight, Stack, QrCode, Package } from '@phosphor-icons/react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { toast } from 'sonner';
-import { printOperatorFichasFromRows } from '@/lib/printOperatorFichas';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { SALE_ORDER_STATUS } from '@/lib/saleOrderStateMachine';
@@ -97,7 +95,16 @@ function rowSizeBands(grade: Record<string, number> | null): { inf: boolean; ad:
   return { inf, ad };
 }
 
-export default function PrintWorkSheets() {
+export type PrintWorkPurpose = 'expedicao' | 'cartoes';
+
+interface PrintWorkSheetsProps {
+  purpose?: PrintWorkPurpose;
+  /** Quando embutido na aba Cartões e etiquetas dos Talões, esconde o header da página. */
+  embedded?: boolean;
+}
+
+export default function PrintWorkSheets({ purpose = 'cartoes', embedded = false }: PrintWorkSheetsProps) {
+
   // Deep-link da bulk bar de /ordens: "Imprimir fichas" navega pra cá com
   // ?orderIds=a,b,c. Antes o parâmetro era silenciosamente descartado — o
   // usuário caía com seleção VAZIA e imprimia outro conjunto sem perceber.
@@ -330,6 +337,7 @@ export default function PrintWorkSheets() {
   const autoOpenedRef = useRef(false);
   useEffect(() => {
     if (autoOpenedRef.current) return;
+    if (purpose === 'expedicao') return;
     if (deepLinkFormat !== 'fardo' && deepLinkFormat !== 'montador' && deepLinkFormat !== 'caixa') return;
     if (deepLinkIds.length === 0) return;
     if (isLoading) return;
@@ -346,10 +354,11 @@ export default function PrintWorkSheets() {
       <PrintWorkSheetsPage
         orders={selectedOrders}
         onBack={() => setShowPrintView(false)}
-        initialSectors={deepLinkSectors ?? undefined}
-        initialCartao={openAsCartao}
-        initialCartaoMontador={openAsMontador}
-        initialCaixa={openAsCaixa}
+        initialSectors={purpose === 'expedicao' ? new Set(['Expedição']) : (deepLinkSectors ?? undefined)}
+        initialCartao={purpose === 'expedicao' ? false : openAsCartao}
+        initialCartaoMontador={purpose === 'expedicao' ? false : openAsMontador}
+        initialCaixa={purpose === 'expedicao' ? false : openAsCaixa}
+        purpose={purpose}
       />
     );
   }
@@ -381,24 +390,20 @@ export default function PrintWorkSheets() {
     setShowPrintView(true);
   };
 
-  const printQuickOperatorSheets = async () => {
-    if (!confirmSelection('Imprimir fichas rápidas de')) return;
-    try {
-      await printOperatorFichasFromRows(selectedOrders);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Falha ao gerar fichas de operador.');
-    }
-  };
 
   return (
     <div className="space-y-5 pb-24 md:pb-6">
+      {!embedded && (
       <EditorialPageHeader
         sectionNumber="01"
-        sectionLabel="PRODUÇÃO · CHÃO DE FÁBRICA"
-        title="Fichas de operador"
-        description="Monte um lote confiável, confira a rota dos setores e só então emita as fichas que acompanham a produção."
+        sectionLabel={purpose === 'expedicao' ? 'EXPEDIÇÃO' : 'PRODUÇÃO · TALÕES'}
+        title={purpose === 'expedicao' ? 'Ficha de conferência' : 'Cartões e etiquetas'}
+        description={purpose === 'expedicao'
+          ? 'Uma ficha por cliente/CNPJ, com endereço completo, todos os pedidos e o checklist de saída.'
+          : 'Os mesmos cartões do fardo, da caixa e do montador, etiquetas Elgin e o pacote da OP — só mudaram de lugar. As fichas de operador foram substituídas pelos talões.'}
         meta={<span>{filtered.length} OP{filtered.length === 1 ? '' : 's'} NO RECORTE ATUAL</span>}
       />
+      )}
 
       {/* Dossiê de emissão: torna a sequência selecionar → conferir → emitir
           explícita e separa a impressão rápida legada do fluxo principal. */}
@@ -412,7 +417,9 @@ export default function PrintWorkSheets() {
                   <p className="eyebrow">LOTE DE IMPRESSÃO</p>
                   <h2 className="mt-1 text-xl font-bold tracking-tight">Manifesto da seleção</h2>
                   <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-                    O lote abaixo é exatamente o que seguirá para a conferência por setor.
+                    {purpose === 'expedicao'
+                      ? 'O lote abaixo sai numa ficha de conferência por cliente/CNPJ.'
+                      : 'O lote abaixo segue para os cartões, etiquetas e o pacote da OP — a mesma impressão de antes.'}
                   </p>
                 </div>
                 <Stack className="h-7 w-7 shrink-0 text-primary" weight="duotone" aria-hidden="true" />
@@ -421,7 +428,7 @@ export default function PrintWorkSheets() {
               <ol className="grid grid-cols-3" aria-label="Etapas da emissão">
                 {[
                   ['01', 'Selecionar OPs'],
-                  ['02', 'Conferir setores'],
+                  ['02', purpose === 'expedicao' ? 'Conferir a ficha' : 'Escolher o formato'],
                   ['03', 'Emitir PDF'],
                 ].map(([number, label], index) => {
                   const reached = index === 0 || selectedOrders.length > 0;
@@ -459,13 +466,25 @@ export default function PrintWorkSheets() {
               </dl>
 
               <div className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                {purpose === 'expedicao' ? (
                 <Button
                   disabled={selectedOrders.length === 0}
                   onClick={() => openPreview(false)}
                   className="gap-2 sm:col-span-2 lg:col-span-1 xl:col-span-2"
-                  title="Revise setores e conteúdo antes de emitir o PDF"
+                  title="Revise a ficha de conferência antes de emitir o PDF"
                 >
-                  Revisar e gerar fichas
+                  Revisar ficha de conferência
+                  <ArrowRight className="h-4 w-4" weight="bold" />
+                </Button>
+                ) : (
+                <>
+                <Button
+                  disabled={selectedOrders.length === 0}
+                  onClick={() => openPreview(true)}
+                  className="gap-2 sm:col-span-2 lg:col-span-1 xl:col-span-2"
+                  title="Prévia do fardo: 1 cartão por corrugado cheio (12/15/18), por OP"
+                >
+                  <Cards className="h-4 w-4" /> Revisar cartões do fardo
                   <ArrowRight className="h-4 w-4" weight="bold" />
                 </Button>
                 <Button
@@ -480,30 +499,14 @@ export default function PrintWorkSheets() {
                 <Button
                   variant="outline"
                   disabled={selectedOrders.length === 0}
-                  onClick={() => openPreview(true)}
-                  className="gap-2"
-                  title="Prévia do fardo: 1 cartão por corrugado cheio (12/15/18), por OP"
-                >
-                  <Cards className="h-4 w-4" /> Fardo
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={selectedOrders.length === 0}
                   onClick={() => openPreview(false, false, true)}
                   className="gap-2"
                   title="Prévia da caixa: 1 cartão por caixa de 15 fichas de palmilha, recortável em A4 paisagem"
                 >
                   <Package className="h-4 w-4" /> Caixa
                 </Button>
-                <Button
-                  variant="ghost"
-                  disabled={selectedOrders.length === 0}
-                  onClick={printQuickOperatorSheets}
-                  className="gap-2 text-muted-foreground"
-                  title="Impressão direta do modelo legado: Corte Forração, Aviamento e Montagem; duas vias por fornada"
-                >
-                  <Printer className="h-4 w-4" /> Rápida · 2 vias
-                </Button>
+                </>
+                )}
               </div>
             </div>
           </div>

@@ -3002,7 +3002,7 @@ export default function SaleOrders() {
                   })}
                   onPrintFichas={() => {
                     const ids = selectedOrderItems.flatMap((i) => (i.productionOrders ?? []).map((op: { id: string | number }) => String(op.id)));
-                    if (ids.length > 0) navigate(`/imprimir-fichas?orderIds=${ids.join(',')}`);
+                    if (ids.length > 0) navigate(`/producao/taloes?orderIds=${ids.join(',')}`);
                   }}
                 />
               )}

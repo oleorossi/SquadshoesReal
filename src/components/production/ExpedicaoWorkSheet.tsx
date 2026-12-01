@@ -10,6 +10,11 @@ import { PaginatedSheet, type SheetBlock } from './worksheet/PaginatedSheet';
 import { usePrintOrderIdentity } from './worksheet/PrintOrderIdentityContext';
 import { pageIdentityForOps } from './worksheet/pageIdentity';
 import { formatOpNumber } from './worksheet/stageOrder';
+import {
+  formatAddressLine, formatCnpj, formatIe, formatPhone,
+  qrValueForPvs, uniquePvNumbers,
+} from '@/lib/brDocuments';
+import { summarizeExpedicaoEmbalagem } from '@/lib/expedicaoEmbalagem';
 
 export interface ExpedicaoOrder {
   id: string;
@@ -24,6 +29,8 @@ export interface ExpedicaoOrder {
   sole_name?: string | null;
   /** URL da foto do produto (variante exata ou fallback). */
   image_url?: string | null;
+  /** Modo de embalagem do PV desta OP (colmeia, individual_fitilho…). */
+  packaging_mode?: string | null;
 }
 
 export interface ExpedicaoCustomerGroup {
@@ -33,14 +40,18 @@ export interface ExpedicaoCustomerGroup {
   client_ie?: string | null;
   client_endereco?: string | null;
   client_numero?: string | null;
+  client_complemento?: string | null;
   client_bairro?: string | null;
   client_city?: string | null;
   client_estado?: string | null;
   client_cep?: string | null;
   client_telefone?: string | null;
   sale_order_number?: string | null;
+  /** Todos os PVs deste cliente/CNPJ nesta impressão (cabeçalho e QR). */
+  sale_order_numbers?: string[] | null;
   /** NF emitida vinculada ao pedido (se houver). */
   nfe_numero?: string | null;
+  nfe_numeros?: string[] | null;
   nfe_chave?: string | null;
   /** Transportadora destinada (de sale_order.transport_company). */
   transport_name?: string | null;
@@ -100,6 +111,9 @@ const celNum: React.CSSProperties = {
 export const ExpedicaoWorkSheet = ({ group, sizeBand, sectorLabel }: Props) => {
   const totalPairs = group.orders.reduce((s, o) => s + (o.total_pairs || 0), 0);
   const allOps = group.orders.map((o) => o.op_number).filter(Boolean) as string[];
+  const pvNumbers = uniquePvNumbers(group.sale_order_numbers, group.sale_order_number);
+  const nfeNumeros = uniquePvNumbers(group.nfe_numeros, group.nfe_numero);
+  const embalagem = summarizeExpedicaoEmbalagem(group.orders);
   const orderIdentityByOp = usePrintOrderIdentity();
   const pageIdentity = pageIdentityForOps(
     sectorLabel || `Expedição · ${group.client_name}`,
@@ -107,26 +121,7 @@ export const ExpedicaoWorkSheet = ({ group, sizeBand, sectorLabel }: Props) => {
     orderIdentityByOp,
   );
 
-  // Agrega por solado + pares/caixa: a ficha é por CLIENTE e pode juntar PVs
-  // com packaging_mode diferente (12/caixa vs fitilho 1/volume). Agregar só
-  // por solado fazia o ppb do PRIMEIRO pedido valer pro solado inteiro e o
-  // nº de caixas sair errado. Mesmo solado com ppb distinto vira 2 linhas.
-  const boxesBySole = new Map<string, { soleName: string; pairs: number; pairsPerBox: number; boxes: number }>();
-  for (const order of group.orders) {
-    const soleName = order.sole_name || 'Sem Solado';
-    const ppb = order.pairs_per_box && order.pairs_per_box > 0 ? order.pairs_per_box : 12;
-    const key = `${soleName}::${ppb}`;
-    const existing = boxesBySole.get(key);
-    if (existing) {
-      existing.pairs += order.total_pairs || 0;
-    } else {
-      boxesBySole.set(key, { soleName, pairs: order.total_pairs || 0, pairsPerBox: ppb, boxes: 0 });
-    }
-  }
-  for (const v of boxesBySole.values()) {
-    v.boxes = Math.ceil(v.pairs / Math.max(v.pairsPerBox, 1));
-  }
-  const totalBoxes = Array.from(boxesBySole.values()).reduce((s, v) => s + v.boxes, 0);
+  const { boxesBySole, totalBoxes, totalCaixaPairs, volumesBySole, totalVolumes, totalVolumePairs, soVolumes, misto } = embalagem;
 
   const sizeSet = new Set<string>();
   for (const o of group.orders) {
@@ -167,13 +162,16 @@ export const ExpedicaoWorkSheet = ({ group, sizeBand, sectorLabel }: Props) => {
     total: dense ? 36 : 40,
   };
 
-  // Endereço completo formatado
-  const enderecoLinha1 = [group.client_endereco, group.client_numero].filter(Boolean).join(', ');
-  const enderecoLinha2 = [
-    group.client_bairro,
-    [group.client_city, group.client_estado].filter(Boolean).join('/'),
-    group.client_cep ? `CEP ${group.client_cep}` : null,
-  ].filter(Boolean).join(' · ');
+  // Endereço completo formatado (número + complemento; CEP com máscara).
+  const { linha1: enderecoLinha1, linha2: enderecoLinha2 } = formatAddressLine({
+    endereco: group.client_endereco,
+    numero: group.client_numero,
+    complemento: group.client_complemento,
+    bairro: group.client_bairro,
+    cidade: group.client_city,
+    estado: group.client_estado,
+    cep: group.client_cep,
+  });
 
   // ── Blocos atômicos pro PaginatedSheet (2026-06-12) ──
   // Header → embalagem → tally de caixas → tabela de itens em CHUNKS de
@@ -187,14 +185,14 @@ export const ExpedicaoWorkSheet = ({ group, sizeBand, sectorLabel }: Props) => {
           // PV adaptativo + razão social em vermelho logo abaixo (2026-06-12)
           // — o campo "Cliente" pequeno saiu, a razão social é o destaque.
           <HeaderIdentification
-            pvNumbers={group.sale_order_number ? [group.sale_order_number] : []}
+            pvNumbers={pvNumbers}
             clientNames={[group.client_name]}
           >
             <div className="flex items-baseline gap-3 flex-wrap text-[10px] font-mono text-black tracking-widest uppercase">
-              {group.client_cnpj && <span>CNPJ {group.client_cnpj}</span>}
-              {group.client_ie && <span>IE {group.client_ie}</span>}
+              {group.client_cnpj && <span>CNPJ {formatCnpj(group.client_cnpj)}</span>}
+              {group.client_ie && <span>IE {formatIe(group.client_ie)}</span>}
               {group.client_telefone && (
-                <span className="flex items-center gap-1"><Phone className="h-3 w-3" weight="bold" />{group.client_telefone}</span>
+                <span className="flex items-center gap-1"><Phone className="h-3 w-3" weight="bold" />{formatPhone(group.client_telefone)}</span>
               )}
             </div>
             {(enderecoLinha1 || enderecoLinha2) && (
@@ -205,11 +203,11 @@ export const ExpedicaoWorkSheet = ({ group, sizeBand, sectorLabel }: Props) => {
               </div>
             )}
             <div className="flex items-center gap-3 mt-1 flex-wrap text-[10px] font-mono tracking-widest uppercase">
-              {group.nfe_numero && (
+              {nfeNumeros.length > 0 && (
                 <span className="text-black flex items-center gap-1">
                   <Receipt className="h-3 w-3" weight="bold" />
-                  NF-e <span className="font-bold">{group.nfe_numero}</span>
-                  {group.nfe_chave && <span>…{group.nfe_chave.slice(-6)}</span>}
+                  NF-e <span className="font-bold">{nfeNumeros.join(' · ')}</span>
+                  {group.nfe_chave && nfeNumeros.length === 1 && <span>…{group.nfe_chave.slice(-6)}</span>}
                 </span>
               )}
               {group.transport_name && (
@@ -224,39 +222,33 @@ export const ExpedicaoWorkSheet = ({ group, sizeBand, sectorLabel }: Props) => {
             </div>
           </HeaderIdentification>
         }
-        qrValue={group.sale_order_number || undefined}
-        qrLabel={group.sale_order_number || 'EXPED.'}
+        qrValue={qrValueForPvs(pvNumbers)}
+        qrLabel={pvNumbers.length === 1 ? pvNumbers[0] : (pvNumbers.length ? `${pvNumbers.length} PVs` : 'EXPED.')}
         index={`OP ${formatOpNumber('Expedição')} / EXPEDIÇÃO`}
+        badgeLabel="Ficha de Conferência"
       />
   );
 
-  // Resumo embalagem — bloco atômico no paginador (se exceder 1 página
-  // inteira, flui linha a linha: tr atômico, thead repete).
-  const embalagemBlock = (
+  const anton = { fontFamily: "'Anton', Impact, sans-serif", fontSize: '25px', letterSpacing: '-0.02em' } as const;
+
+  // Resumo de caixas coletivas — só para PVs que não são fitilho/amarrado.
+  const embalagemBlock = totalBoxes > 0 ? (
       <div className="mb-1">
         <div className="flex items-baseline justify-between mb-1">
           <div className="flex items-center gap-2">
             <Package className="h-4 w-4 text-black" weight="bold" />
-            <span className="section-label" style={{ color: '#000' }}>02 / Embalagem · Caixas Coletivas</span>
+            <span className="section-label" style={{ color: '#000' }}>
+              02 / Embalagem · Caixas Coletivas{misto ? ' (parte do pedido)' : ''}
+            </span>
           </div>
           <div className="flex items-stretch gap-3 shrink-0">
             <div className="text-right">
               <span className="section-label block" style={{ color: '#000' }}>Caixas</span>
-              <span
-                className="text-black leading-none block mt-0.5"
-                style={{ fontFamily: "'Anton', Impact, sans-serif", fontSize: '25px', letterSpacing: '-0.02em' }}
-              >
-                {totalBoxes}
-              </span>
+              <span className="text-black leading-none block mt-0.5" style={anton}>{totalBoxes}</span>
             </div>
             <div className="text-right border-l border-black pl-3">
               <span className="section-label block" style={{ color: '#000' }}>Pares</span>
-              <span
-                className="text-black leading-none block mt-0.5"
-                style={{ fontFamily: "'Anton', Impact, sans-serif", fontSize: '25px', letterSpacing: '-0.02em' }}
-              >
-                {totalPairs}
-              </span>
+              <span className="text-black leading-none block mt-0.5" style={anton}>{totalCaixaPairs}</span>
             </div>
           </div>
         </div>
@@ -270,7 +262,7 @@ export const ExpedicaoWorkSheet = ({ group, sizeBand, sectorLabel }: Props) => {
             </tr>
           </thead>
           <tbody>
-            {Array.from(boxesBySole.values()).map((b, i) => (
+            {boxesBySole.map((b, i) => (
               <tr key={i} style={{ borderBottom: '1px solid #000' }}>
                 <td className="py-1 px-2 font-bold text-black uppercase">{b.soleName}</td>
                 <td className="py-1 px-2 text-right font-mono text-black">{b.pairs}</td>
@@ -281,11 +273,79 @@ export const ExpedicaoWorkSheet = ({ group, sizeBand, sectorLabel }: Props) => {
           </tbody>
         </table>
       </div>
+  ) : null;
+
+  // Fitilho / amarrado: 1 par = 1 volume. Sem tally gigante de "caixas".
+  const volumesBlock = totalVolumes > 0 ? (
+      <div className="mb-1">
+        <div className="flex items-baseline justify-between mb-1">
+          <div className="flex items-center gap-2">
+            <Package className="h-4 w-4 text-black" weight="bold" />
+            <span className="section-label" style={{ color: '#000' }}>
+              {misto ? '02b' : '02'} / Embalagem · Volumes (fitilho / amarrado)
+            </span>
+          </div>
+          <div className="flex items-stretch gap-3 shrink-0">
+            <div className="text-right">
+              <span className="section-label block" style={{ color: '#000' }}>Volumes</span>
+              <span className="text-black leading-none block mt-0.5" style={anton}>{totalVolumes}</span>
+            </div>
+            <div className="text-right border-l border-black pl-3">
+              <span className="section-label block" style={{ color: '#000' }}>Pares</span>
+              <span className="text-black leading-none block mt-0.5" style={anton}>{totalVolumePairs}</span>
+            </div>
+          </div>
+        </div>
+        <p className="mb-1 text-[10px] font-mono uppercase tracking-wider text-black">
+          1 par = 1 volume · conferir quantidade, não caixa coletiva
+        </p>
+        <table className="w-full text-xs" style={{ borderCollapse: 'collapse', border: '1px solid #000' }}>
+          <thead>
+            <tr style={{ borderBottom: '1.5px solid #000' }}>
+              <th className="section-label py-1 px-2 text-left" style={{ color: '#000' }}>Solado</th>
+              <th className="section-label py-1 px-2 text-right" style={{ color: '#000' }}>Pares</th>
+              <th className="section-label py-1 px-2 text-right" style={{ color: '#000' }}>Volumes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {volumesBySole.map((b, i) => (
+              <tr key={i} style={{ borderBottom: '1px solid #000' }}>
+                <td className="py-1 px-2 font-bold text-black uppercase">{b.soleName}</td>
+                <td className="py-1 px-2 text-right font-mono text-black">{b.pairs}</td>
+                <td className="py-1 px-2 text-right font-mono font-bold text-black">{b.volumes}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+  ) : null;
+
+  // Tally só para caixas coletivas (nunca para 1.000+ volumes de fitilho).
+  const tallyBlock = totalBoxes > 0 ? (
+    <TallyBox count={totalBoxes} pairsPerCard={1} unit="caixas" title="Caixas conferidas · marcar cada caixa coletiva" size={TALLY_SIZE} />
+  ) : null;
+
+  const checkItem = (label: string) => (
+    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-black">
+      <span
+        aria-hidden="true"
+        style={{ display: 'inline-block', width: 12, height: 12, border: '1.5px solid #000', background: '#fff' }}
+      />
+      {label}
+    </span>
   );
 
-  // Tally de caixas conferidas
-  const tallyBlock = (
-    <TallyBox count={totalBoxes} pairsPerCard={1} unit="caixas" title="Caixas conferidas · marcar cada caixa coletiva" size={TALLY_SIZE} />
+  const checklistBlock = (
+    <div className="mt-1 mb-1" data-testid="expedicao-checklist">
+      <span className="section-label mb-1 block" style={{ color: '#000' }}>
+        {soVolumes && totalBoxes === 0 ? '03' : '04'} / Checklist de saída
+      </span>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border border-black px-2 py-1.5">
+        {checkItem('NF impressa')}
+        {checkItem('Etiqueta')}
+        {checkItem('Romaneio')}
+      </div>
+    </div>
   );
 
   // ── Itens · Conferência — tabela longa quebrada em CHUNKS de linhas ──
@@ -539,9 +599,11 @@ export const ExpedicaoWorkSheet = ({ group, sizeBand, sectorLabel }: Props) => {
   const blocks: SheetBlock[] = [
     headerBlock,
     ...(resumoNumeracao ? [{ node: resumoNumeracao }] : []),
-    embalagemBlock,
-    tallyBlock,
+    ...(embalagemBlock ? [embalagemBlock] : []),
+    ...(tallyBlock ? [tallyBlock] : []),
+    ...(volumesBlock ? [volumesBlock] : []),
     ...itemBlocks,
+    checklistBlock,
   ];
 
   // Piso do auto-fit vindo do CONTEÚDO: o bucket mais denso desta ficha decide

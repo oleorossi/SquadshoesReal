@@ -18,8 +18,9 @@ import {
 import { codigoTalao, type TalaoOp } from '@/lib/taloes';
 import { abrirJanelaImpressao, urlImpressao, type SelecaoImpressao } from '@/lib/taloesImpressao';
 import type { OsTaloes } from '@/lib/taloesOs';
+import PrintWorkSheets from '@/pages/PrintWorkSheets';
 
-type Aba = 'chao' | 'os' | 'montagem';
+type Aba = 'chao' | 'os' | 'montagem' | 'cartoes';
 /**
  * Talões, OP, pedido e ficha de corte abrem a JANELA DEDICADA de impressão
  * (/producao/taloes/imprimir) — 1 talão = 1 folha A4, sem a UI do app.
@@ -45,6 +46,11 @@ export default function Taloes() {
   const [params, setParams] = useSearchParams();
   const previa = params.get('previa') === '1';
   const pvFiltro = params.get('pv');
+  const orderIdsParam = params.get('orderIds') || '';
+  const orderIdsFiltro = useMemo(
+    () => orderIdsParam.split(',').map((s) => s.trim()).filter(Boolean),
+    [orderIdsParam],
+  );
   const navigate = useNavigate();
   const abaRaw = (params.get('aba') as Aba | 'gerenciamento') || 'chao';
   const focoOp = params.get('op');
@@ -85,10 +91,12 @@ export default function Taloes() {
   const opsTodas = useTaloesTirasCorte(opsBase, !previa);
 
   const osList = previa ? simOs : osRemoto;
-  const ops = useMemo(
-    () => (pvFiltro ? opsTodas.filter((o) => o.pv === pvFiltro) : opsTodas),
-    [opsTodas, pvFiltro],
-  );
+  const ops = useMemo(() => {
+    let list = opsTodas;
+    if (pvFiltro) list = list.filter((o) => o.pv === pvFiltro);
+    if (orderIdsFiltro.length) list = list.filter((o) => orderIdsFiltro.includes(o.order_id));
+    return list;
+  }, [opsTodas, pvFiltro, orderIdsFiltro]);
   const prestadores = previa
     ? PRESTADORES_PREVIA
     : contractors.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name || c.trade_name || 'Prestador' }));
@@ -127,6 +135,7 @@ export default function Taloes() {
     { id: 'chao', label: 'Chão de fábrica' },
     { id: 'os', label: 'Remessa · OS' },
     { id: 'montagem', label: 'Montagem' },
+    { id: 'cartoes', label: 'Cartões e etiquetas' },
   ];
 
   return (
@@ -161,7 +170,9 @@ export default function Taloes() {
             <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
               {pvFiltro
                 ? `Nenhuma OP deste pedido (${pvFiltro}) com talões no momento.`
-                : 'Nenhuma OP aberta com talões no momento.'}
+                : orderIdsFiltro.length
+                  ? 'Nenhuma das OPs do link tem talões no momento. As fichas de operador foram substituídas pelos talões.'
+                  : 'Nenhuma OP aberta com talões no momento.'}
             </div>
           )}
           {isLoading && !previa && <div className="text-sm text-muted-foreground">Carregando talões…</div>}
@@ -213,6 +224,9 @@ export default function Taloes() {
       )}
       {aba === 'montagem' && (
         <CasamentoMontagem ops={ops} osList={osList} aviso={previa ? PREVIA_AVISO : null} />
+      )}
+      {aba === 'cartoes' && (
+        <PrintWorkSheets purpose="cartoes" embedded />
       )}
     </div>
   );
