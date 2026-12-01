@@ -243,3 +243,89 @@ export function positiveGrade(grade: SizeGrade): SizeGrade {
   }
   return out;
 }
+
+/**
+ * Situação do envio direto pela aba Lançar.
+ * - ready: kit fechado, sai a OS e o envio agora.
+ * - kit_pending: cortado e com saldo, mas o kit não fechou. Envia com ressalva:
+ *   a falta entra no estoque e é baixada na hora para o lote (nunca fica negativo).
+ * - not_cut: ainda no corte; só dá para reservar a divisão.
+ * - no_balance: tudo já foi enviado; o que falta é o recebimento.
+ */
+export type LaunchSendState = 'ready' | 'kit_pending' | 'not_cut' | 'no_balance';
+
+export function launchSendState(color: Pick<LaunchColor, 'pipelineStatus' | 'remaining' | 'canSend'>): LaunchSendState {
+  if (color.pipelineStatus === 'awaiting_cut') return 'not_cut';
+  if (gradeTotal(color.remaining) <= 0) return 'no_balance';
+  if (color.pipelineStatus !== 'cut' && color.pipelineStatus !== 'partially_sent') return 'not_cut';
+  return color.canSend ? 'ready' : 'kit_pending';
+}
+
+export interface LaunchSendRowInput {
+  contractorId: string;
+  contractorName?: string | null;
+  grade: SizeGrade;
+  price: number | null;
+}
+
+export interface LaunchSendPart {
+  mode: 'contractor';
+  contractor_id: string;
+  grade: SizeGrade;
+  unit_price: number;
+  save_reference_rate: false;
+}
+
+export interface LaunchSendPlan {
+  parts: LaunchSendPart[];
+  pairs: number;
+  value: number;
+  lines: Array<{ contractorId: string; contractorName: string; pairs: number; price: number; value: number }>;
+}
+
+/**
+ * Monta as partes do envio direto (uma OS por prestador) a partir do que foi
+ * digitado na aba Lançar. Linhas sem pares são ignoradas.
+ */
+export function buildLaunchSendPlan(
+  rows: readonly LaunchSendRowInput[],
+): { ok: true; plan: LaunchSendPlan } | { ok: false; error: string } {
+  const parts: LaunchSendPart[] = [];
+  const lines: LaunchSendPlan['lines'] = [];
+  for (const row of rows) {
+    const grade = positiveGrade(row.grade);
+    const pairs = gradeTotal(grade);
+    if (pairs <= 0) continue;
+    if (!row.contractorId) return { ok: false, error: 'Escolha o prestador de cada linha com pares.' };
+    const price = Number(row.price);
+    if (!Number.isFinite(price) || price <= 0) {
+      return { ok: false, error: 'Cada prestador precisa de R$/par maior que zero.' };
+    }
+    parts.push({ mode: 'contractor', contractor_id: row.contractorId, grade, unit_price: price, save_reference_rate: false });
+    lines.push({
+      contractorId: row.contractorId,
+      contractorName: row.contractorName?.trim() || 'Prestador',
+      pairs,
+      price,
+      value: Math.round(pairs * price * 100) / 100,
+    });
+  }
+  if (parts.length === 0) return { ok: false, error: 'Escolha o prestador e ao menos 1 par para enviar.' };
+  return {
+    ok: true,
+    plan: {
+      parts,
+      lines,
+      pairs: lines.reduce((sum, line) => sum + line.pairs, 0),
+      value: Math.round(lines.reduce((sum, line) => sum + line.value, 0) * 100) / 100,
+    },
+  };
+}
+
+/** Só a falta do kit ("O kit ainda não fechou: X faltam N m"), sem a instrução longa do banco. */
+export function kitShortageHeadline(message: string | null | undefined): string {
+  const text = String(message ?? '').trim();
+  if (!text) return 'O kit deste lote ainda não fechou.';
+  const cut = text.search(/\.\s*Confirme o envio com ressalva/i);
+  return (cut > 0 ? text.slice(0, cut) : text).replace(/\s+$/, '') + '.';
+}

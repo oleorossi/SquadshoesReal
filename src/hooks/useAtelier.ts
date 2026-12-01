@@ -611,6 +611,34 @@ export async function sendAtelierSplit(input: {
   return data as { service_order_ids?: string[]; remaining_pairs?: number } | null;
 }
 
+/**
+ * Aba Lançar: ressalva do kit (se pedida) + baixa da liberação + envio dividido,
+ * numa transação só (migration 20270101073800).
+ */
+export async function lancarEEnviarAtelier(input: {
+  jobId: string;
+  parts: Array<{
+    mode: 'contractor' | 'internal';
+    contractor_id: string | null;
+    grade: Record<string, number>;
+    unit_price: number | null;
+    save_reference_rate: boolean;
+  }>;
+  ressalva: boolean;
+}) {
+  const { data, error } = await supabase.rpc(
+    'atelier_lancar_e_enviar' as never,
+    { p_job_id: input.jobId, p_parts: input.parts, p_ressalva: input.ressalva } as never,
+  );
+  if (error) throw error;
+  return data as {
+    ok?: boolean;
+    kit_was_closed?: boolean;
+    service_order_ids?: string[];
+    remaining_pairs?: number;
+  } | null;
+}
+
 export async function sendAtelierRemessa(input: {
   lotId: string;
   sector: string;

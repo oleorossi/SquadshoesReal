@@ -133,12 +133,16 @@ export function SaleOrderCabedalHoldPanel({
         {items.map((item) => {
           const hasOp = withOp.has(item.itemId);
           const hold = holds.find((line) => line.itemId === item.itemId);
+          // O motivo "sem recebimento" também aparece quando a cor ainda nem foi
+          // enviada (PV-00255, 01/12/2026). Por isso o item abre a aba Lançar,
+          // que mostra o saldo a enviar e, para o que já está na rua, o recebimento.
           const href = avisoAtelieFromHold({
             orderNumber,
             referenceCode: hold?.referenceCode ?? item.label.split(' · ')[0],
             color: hold?.color ?? item.label.split(' · ').slice(1).join(' · '),
             itemId: item.itemId,
             reason: item.reason,
+            tab: 'lancar',
           });
           return (
             <li key={item.itemId}>
@@ -172,7 +176,15 @@ export function SaleOrderCabedalHoldPanel({
       </ul>
 
       {orderNumber ? (
-        <div className="mt-2">
+        <div className="mt-2 flex flex-wrap items-center gap-x-4">
+          <AvisoLink
+            to={avisoAtelieHref({ tab: 'lancar', pedido: orderNumber, acao: 'enviar' })}
+            chevron={false}
+            aria-label="Lançar e enviar este pedido aos prestadores no Ateliê"
+            className="inline-flex w-auto min-h-11 text-xs font-semibold text-foreground underline underline-offset-2 hover:bg-transparent hover:text-primary"
+          >
+            Lançar e enviar no Ateliê
+          </AvisoLink>
           <AvisoLink
             to={avisoAtelieHref({ tab: 'receber', pedido: orderNumber, acao: 'receber' })}
             chevron={false}

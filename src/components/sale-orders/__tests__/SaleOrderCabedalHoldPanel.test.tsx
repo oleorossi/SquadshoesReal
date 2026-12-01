@@ -37,7 +37,7 @@ describe('painel Aguardando cabedal', () => {
     );
 
     const nat = screen.getByRole('link', { name: /Resolver SP143 · NATURAL/i });
-    expect(nat).toHaveAttribute('href', expect.stringContaining('/terceirizados?tab=receber'));
+    expect(nat).toHaveAttribute('href', expect.stringContaining('/terceirizados?tab=lancar'));
     expect(nat.getAttribute('href')).toContain('pedido=PV-00255');
     expect(nat.getAttribute('href')).toContain('ref=SP143');
     expect(nat.getAttribute('href')).toContain('cor=NATURAL');

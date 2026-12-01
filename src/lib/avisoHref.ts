@@ -154,6 +154,8 @@ export function avisoAtelieFromHold(input: {
   color?: string | null;
   itemId?: string | null;
   reason?: string | null;
+  /** Força a aba (ex.: 'lancar' no painel do PV). Sem isso, deduz pelo motivo. */
+  tab?: AtelierAvisoTab | string | null;
 }): string {
   const solucao = inferAtelierAvisoSolucao(input.reason);
   return avisoAtelieHref({
@@ -163,7 +165,7 @@ export function avisoAtelieFromHold(input: {
     itemId: input.itemId,
     setor: solucao.setor || undefined,
     acao: solucao.acao,
-    tab: solucao.tab,
+    tab: input.tab || solucao.tab,
   });
 }
 

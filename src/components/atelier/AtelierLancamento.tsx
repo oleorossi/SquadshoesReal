@@ -1,14 +1,26 @@
 /**
  * Lançamento do pedido no Ateliê: quantos pares de cada cor vão para cada prestador.
- * O saldo ao vivo segue o lançamento por numeração. A OS nasce na aprovação do corte.
+ * O saldo ao vivo segue o lançamento por numeração.
+ * Com o job cortado, "Lançar e enviar" faz tudo de uma vez: cria a OS de cada
+ * prestador e registra o envio. Se o kit não fechou, é o envio com ressalva:
+ * a falta entra no estoque e é baixada na hora para o lote (nunca negativo).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleNotch as Loader2 } from '@phosphor-icons/react';
+import { CircleNotch as Loader2, Truck } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { AtelierReceiptDialog } from '@/components/atelier/AtelierReceiptDialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { NumberInput } from '@/components/ui/number-input';
 import { ReferenceThumb } from '@/components/production/kanban/CorteCabedalQueue';
@@ -18,10 +30,14 @@ import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useContractors, type Contractor } from '@/hooks/useContractors';
 import {
+  atelierKeys,
+  lancarEEnviarAtelier,
   useAtelierContractorSectors,
   useAtelierOpenRates,
   type AtelierLotJob,
 } from '@/hooks/useAtelier';
+import { useAccessControl } from '@/hooks/useAccessControl';
+import { printAtelierShipment } from '@/lib/printAtelierShipment';
 import { supabase } from '@/integrations/supabase/client';
 import {
   ATELIER_PIPELINE_LABEL,
@@ -31,7 +47,10 @@ import {
 } from '@/lib/atelier';
 import { atelierContractorCanTake, atelierOpenRatePrice, atelierRateSector, atelierTodayISO } from '@/lib/atelierAdmin';
 import {
+  buildLaunchSendPlan,
   colorSizeMeters,
+  kitShortageHeadline,
+  launchSendState,
   launchPriceSourceLabel,
   parseLaunchPayload,
   positiveGrade,
@@ -42,6 +61,7 @@ import {
   type LaunchColor,
   type LaunchPayload,
   type LaunchPriceSource,
+  type LaunchSendPlan,
   type ProviderColorLine,
 } from '@/lib/atelierLancamento';
 import { useOutsourcedPairLedger } from '@/hooks/useOutsourcedPairLedger';
@@ -156,6 +176,15 @@ export function AtelierLancamento() {
   const [busyJob, setBusyJob] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<ProviderColorLine | null>(null);
+  const [sendConfirm, setSendConfirm] = useState<{
+    color: LaunchColor;
+    plan: LaunchSendPlan;
+    kitPending: boolean;
+  } | null>(null);
+  const [kitAck, setKitAck] = useState(false);
+  const [sending, setSending] = useState(false);
+  const { roles } = useAccessControl();
+  const canEditPrice = roles.includes('admin') || roles.includes('gerente');
   const today = atelierTodayISO();
   const payload = launch.data;
   const ledger = useOutsourcedPairLedger('week');
@@ -359,6 +388,71 @@ export function AtelierLancamento() {
     }
   };
 
+  const contractorName = (id: string) => contractorRows.find((c) => c.id === id)?.name ?? null;
+
+  const openSend = (color: LaunchColor) => {
+    const state = launchSendState(color);
+    if (state !== 'ready' && state !== 'kit_pending') return;
+    const rows = rowsOf(color.jobId);
+    const grades = rows.map((row) => positiveGrade(row.sizes));
+    if (colorSizeMeters(color.remaining, grades).some((meter) => meter.over)) {
+      toast.error('Algum tamanho passou do saldo desta cor.');
+      return;
+    }
+    const inputs = rows.map((row, index) => {
+      const quote = row.contractorId ? quoteFor(color, row.contractorId) : { price: null, source: null };
+      const typed = row.price.trim() === '' ? quote.price : parsePrice(row.price);
+      return { contractorId: row.contractorId, contractorName: contractorName(row.contractorId), grade: grades[index], price: typed, quote: quote.price };
+    });
+    if (!canEditPrice && inputs.some((row) => row.contractorId && gradeTotal(row.grade) > 0 && priceWasEdited(row.price, row.quote))) {
+      toast.error('Só admin ou gerência altera o R$/par.');
+      return;
+    }
+    const result = buildLaunchSendPlan(inputs);
+    if ('error' in result) {
+      toast.error(result.error);
+      return;
+    }
+    setKitAck(false);
+    setSendConfirm({ color, plan: result.plan, kitPending: state === 'kit_pending' });
+  };
+
+  const confirmSend = async () => {
+    if (!sendConfirm) return;
+    const { color, plan, kitPending } = sendConfirm;
+    if (kitPending && !kitAck) return;
+    setSending(true);
+    try {
+      const data = await lancarEEnviarAtelier({ jobId: color.jobId, parts: plan.parts, ressalva: kitPending });
+      const ids = data?.service_order_ids ?? [];
+      toast.success(`${color.color}: ${plan.pairs} pares enviados · ${ids.length} OS criada${ids.length === 1 ? '' : 's'}.`);
+      setDrafts((current) => ({ ...current, [color.jobId]: [blankRow()] }));
+      defaults.current[color.jobId] = [blankRow()];
+      setSendConfirm(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['atelier-order-launch'] }),
+        qc.invalidateQueries({ queryKey: atelierKeys.all }),
+      ]);
+      if (ids[0]) void printAtelierShipment(ids[0]).catch(() => toast.error('A OS foi criada, mas a impressão não abriu'));
+    } catch (error) {
+      const message = error && typeof error === 'object' && 'message' in error
+        ? String((error as { message?: string }).message)
+        : 'Falha ao lançar e enviar';
+      if (/kit ainda não fechou/i.test(message) && !kitPending) {
+        // O kit abriu depois que a tela carregou: pede a ressalva na mesma janela.
+        setKitAck(false);
+        setSendConfirm({ color: { ...color, blockReason: message }, plan, kitPending: true });
+      } else if (/atelier_lancar_e_enviar/.test(message)) {
+        toast.error('Falta aplicar a atualização do banco do “Lançar e enviar”. Nada foi gravado.');
+      } else {
+        toast.error(message);
+      }
+      await qc.invalidateQueries({ queryKey: ['atelier-order-launch'] });
+    } finally {
+      setSending(false);
+    }
+  };
+
   const receiptJob: AtelierLotJob | null = receipt && payload ? {
     id: receipt.jobId,
     sector: receipt.sector as AtelierSector,
@@ -437,6 +531,8 @@ export function AtelierLancamento() {
                 const rows = rowsOf(color.jobId);
                 const grades = rows.map((row) => positiveGrade(row.sizes));
                 const sizes = gradeSizeKeys(color.remaining);
+                const sendState = launchSendState(color);
+                const sendable = sendState === 'ready' || sendState === 'kit_pending';
                 return (
                   <Panel flush key={color.jobId} className="space-y-3 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -475,10 +571,20 @@ export function AtelierLancamento() {
                         ))}
                       </ul>
                     )}
-                    {!color.canSend && (
+                    {sendState === 'kit_pending' && (
                       <p className="text-sm text-red-700 dark:text-red-400">
+                        {kitShortageHeadline(color.blockReason)}
+                        {' '}Dá para enviar daqui mesmo: em “Lançar e enviar” você confirma a ressalva e o sistema dá entrada na falta e baixa o material do lote na mesma operação.
+                      </p>
+                    )}
+                    {sendState === 'not_cut' && !color.canSend && (
+                      <p className="text-sm text-muted-foreground">
                         {color.blockReason || 'O envio espera o corte e o kit.'}
-                        {' '}Na aba Corte você vê exatamente o que falta e pode enviar com ressalva: o sistema lança a entrada do material que chegou e já faz a baixa para o lote. Depois disso, use Recebimento parcial ou Confirmar retorno total.
+                      </p>
+                    )}
+                    {sendState === 'no_balance' && (
+                      <p className="text-sm text-muted-foreground">
+                        Saldo zerado. O que falta é o recebimento.
                       </p>
                     )}
                     {(
@@ -600,18 +706,33 @@ export function AtelierLancamento() {
                           >
                             Outro prestador
                           </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="h-9"
-                            disabled={busyJob === color.jobId}
-                            onClick={() => void reserve(color)}
-                          >
-                            Reservar divisão
-                          </Button>
+                          {sendable ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-9 gap-2"
+                              disabled={sending}
+                              onClick={() => openSend(color)}
+                            >
+                              <Truck className="h-3.5 w-3.5" />
+                              Lançar e enviar ao prestador
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-9"
+                              disabled={busyJob === color.jobId || sendState === 'no_balance'}
+                              onClick={() => void reserve(color)}
+                            >
+                              Reservar divisão
+                            </Button>
+                          )}
                           <p className="text-xs text-muted-foreground">
-                            A OS desta cor nasce na aprovação do corte, uma por prestador e por lançamento.
+                            {sendable
+                              ? 'Cria a OS de cada prestador, registra o envio de hoje e baixa o kit do lote numa só confirmação.'
+                              : 'A OS desta cor nasce na aprovação do corte, uma por prestador e por lançamento.'}
                           </p>
                         </div>
                       </>
@@ -656,6 +777,73 @@ export function AtelierLancamento() {
           </Panel>
         </div>
       ) : null}
+      <Dialog open={!!sendConfirm} onOpenChange={(next) => { if (!next && !sending) setSendConfirm(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="pr-8 text-base leading-tight">
+              Lançar e enviar {sendConfirm?.color.color}
+              {sendConfirm?.color.referenceCode ? ` · ${sendConfirm.color.referenceCode}` : ''}
+            </DialogTitle>
+            <DialogDescription>
+              {sendConfirm ? `${sectorLabel(sendConfirm.color.sector)} · ${payload?.orderNumber ?? ''}` : ''}
+            </DialogDescription>
+          </DialogHeader>
+          {sendConfirm && (
+            <div className="space-y-3">
+              <ul className="divide-y divide-border/60 rounded-md border border-border">
+                {sendConfirm.plan.lines.map((line) => (
+                  <li key={line.contractorId} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                    <span className="font-medium text-foreground">{line.contractorName}</span>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {line.pairs} pares{canEditPrice ? ` · ${formatCurrency(line.price)}/par · ${formatCurrency(line.value)}` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-sm text-foreground">
+                Nesta confirmação o sistema cria {sendConfirm.plan.lines.length === 1 ? 'a OS' : `${sendConfirm.plan.lines.length} OS (uma por prestador)`},
+                registra o envio de hoje de {sendConfirm.plan.pairs} pares e abre a impressão da remessa.
+                {gradeTotal(sendConfirm.color.remaining) > sendConfirm.plan.pairs
+                  ? ` Ficam ${gradeTotal(sendConfirm.color.remaining) - sendConfirm.plan.pairs} pares no saldo para outro envio.`
+                  : ''}
+              </p>
+              {sendConfirm.kitPending ? (
+                <div className="space-y-2 rounded-md border border-red-500/40 bg-red-500/10 p-3">
+                  <p className="text-sm font-medium text-red-700 dark:text-red-400">
+                    {kitShortageHeadline(sendConfirm.color.blockReason)}
+                  </p>
+                  <label className="flex items-start gap-2 text-xs text-foreground">
+                    <Checkbox checked={kitAck} onCheckedChange={(v) => setKitAck(v === true)} aria-label="Confirmar envio com ressalva do kit" />
+                    <span>
+                      Confirmo o envio com ressalva. A quantidade que falta entra no estoque e é baixada na hora para este lote
+                      (o estoque não fica negativo). Fica registrado no histórico como “Entrada/Baixa automática por ressalva no Ateliê”.
+                    </span>
+                  </label>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  O kit deste lote está fechado: a napa já saiu no corte, e o que ainda faltar baixar da liberação do kit é baixado nesta mesma confirmação.
+                </p>
+              )}
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" size="sm" className="h-9" disabled={sending} onClick={() => setSendConfirm(null)}>
+              Voltar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 gap-2"
+              disabled={sending || (!!sendConfirm?.kitPending && !kitAck)}
+              onClick={() => void confirmSend()}
+            >
+              {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Truck className="h-3.5 w-3.5" />}
+              {sendConfirm?.kitPending ? 'Baixar o kit e enviar' : 'Enviar ao prestador'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <AtelierReceiptDialog
         job={receiptJob}
         initialPartId={receipt?.partId ?? null}
