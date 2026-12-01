@@ -23,10 +23,10 @@ DECLARE
   v_pv uuid := gen_random_uuid();
   v_op1 uuid := gen_random_uuid(); v_op2 uuid := gen_random_uuid(); v_op3 uuid := gen_random_uuid();
   v_la uuid := gen_random_uuid(); v_lb uuid := gen_random_uuid(); v_lc uuid := gen_random_uuid(); v_ld uuid := gen_random_uuid();
-  v_req uuid := gen_random_uuid();
+  v_req uuid := gen_random_uuid(); v_req2 uuid := gen_random_uuid();
   v_g jsonb := '{"36":15,"37":15,"38":15,"39":15}';
   v_r jsonb; v_s jsonb; v_e jsonb; v_m jsonb; v_tos uuid; v_n int;
-  v_linha uuid; v_kq numeric; v_cost numeric; v_x numeric;
+  v_linha uuid; v_extra2 uuid; v_kq numeric; v_cost numeric; v_x numeric;
   v_ok text := '';
 BEGIN
   IF v_admin IS NULL OR v_sheet IS NULL OR v_sheet2 IS NULL THEN RAISE EXCEPTION 'sem admin ou fichas para o teste'; END IF;
@@ -181,6 +181,23 @@ BEGIN
     RAISE EXCEPTION 'K11 funções internas expostas';
   END IF;
   v_ok := v_ok || 'K11 ';
+
+  -- K3b timeout + material a mais no mesmo request_id: grava o novo (v_lc ainda livre)
+  v_extra2 := (SELECT p.id FROM public.products p WHERE p.id NOT IN (v_linha, v_extra) AND COALESCE(p.active, true) ORDER BY p.name LIMIT 1);
+  IF v_extra2 IS NOT NULL THEN
+    v_r := public.enviar_taloes_prestador_com_kit(v_c, ARRAY[v_lc], NULL, NULL, 'teste kit extra', v_req2,
+             jsonb_build_array(jsonb_build_object('productId', v_extra, 'quantity', 1)));
+    v_tos := (v_r->>'os_id')::uuid;
+    IF (v_r->>'kitItens')::int <> 1 THEN RAISE EXCEPTION 'K3b envio: %', v_r; END IF;
+    v_r := public.enviar_taloes_prestador_com_kit(v_c, ARRAY[v_lc], NULL, NULL, 'teste kit extra', v_req2,
+             jsonb_build_array(jsonb_build_object('productId', v_extra, 'quantity', 1),
+                               jsonb_build_object('productId', v_extra2, 'quantity', 1)));
+    SELECT count(*) INTO v_n FROM public.atelier_kit_movements WHERE talao_os_id = v_tos AND kind = 'enviado';
+    IF v_n <> 2 THEN RAISE EXCEPTION 'K3b não gravou linha extra: n=% r=%', v_n, v_r; END IF;
+    v_ok := v_ok || 'K3b ';
+  ELSE
+    v_ok := v_ok || 'K3b(sem 3o produto) ';
+  END IF;
 
   RAISE EXCEPTION 'RESULTADO_ROLLBACK: %', v_ok;
   EXCEPTION WHEN OTHERS THEN

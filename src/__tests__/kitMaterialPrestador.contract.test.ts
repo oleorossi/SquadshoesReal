@@ -6,6 +6,7 @@ import { sampleTalaoCard } from '@/lib/talaoPrestador';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '..', '..', p), 'utf8');
 const MIG = read('supabase/migrations/20270101073400_kit_material_prestador.sql');
+const REPLAY = read('supabase/migrations/20270101073500_kit_envio_replay_por_produto.sql');
 const PANEL = read('src/components/contractors/TalaoQrPanel.tsx');
 const VIEWS = read('src/components/contractors/TalaoKitViews.tsx');
 const HOOK = read('src/hooks/useTalaoPrestador.ts');
@@ -24,6 +25,14 @@ describe('E5 · kit e material em poder do prestador (contrato)', () => {
     expect(MIG).toMatch(/public\.registrar_kit_envio\(\(v_res->>'os_id'\)::uuid, p_kit, p_client_request_id\)/);
     expect(HOOK).toContain("rpc('enviar_taloes_prestador_com_kit'");
     expect(HOOK).toContain('p_kit: p.kit ?? []');
+  });
+
+  it('replay do kit é por produto: material novo no mesmo request_id entra; o já gravado não duplica', () => {
+    expect(REPLAY).toMatch(/CREATE OR REPLACE FUNCTION public\.registrar_kit_envio\(/);
+    expect(REPLAY).toMatch(/client_request_id = p_client_request_id AND product_id = v_pid/);
+    expect(REPLAY).not.toMatch(/IF EXISTS \(SELECT 1 FROM public\.atelier_kit_movements WHERE client_request_id = p_client_request_id\) THEN\s+RETURN/);
+    expect(PANEL).toContain('setRequestId(newId())');
+    expect(PANEL).toContain('onError: (e) => toast.error');
   });
 
   it('não mexe no estoque nem na custódia das tiras', () => {
