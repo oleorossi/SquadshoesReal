@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowCounterClockwise, CaretDown, CaretRight } from '@phosphor-icons/react';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -25,6 +26,7 @@ const rpc = supabase.rpc as unknown as Rpc;
 
 const curto = (s: string) => s.replace('Palmilha · ', '');
 const SETORES_FILTRO = [...SETORES_CORTE, 'Costura Cabedal', 'Aviamento', 'Montagem', 'Colagem', 'Silk', 'Acabamento', 'Solagem', 'Expedição'];
+const TODOS = '__todos__';
 const campo = 'h-11 w-full rounded-md border border-input bg-background px-3 text-base lg:h-10 lg:text-sm';
 
 /**
@@ -97,6 +99,10 @@ function AbaHistorico({ previa }: { previa: boolean }) {
   const [setor, setSetor] = useState('');
   const [busca, setBusca] = useState('');
   const [buscaAplicada, setBuscaAplicada] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setBuscaAplicada(busca.trim()), 400);
+    return () => clearTimeout(t);
+  }, [busca]);
   const [abertos, setAbertos] = useState<string[]>([]);
   const [estornar, setEstornar] = useState<LancamentoAgrupado | null>(null);
   const [estornadosPrevia, setEstornadosPrevia] = useState<string[]>([]);
@@ -165,27 +171,34 @@ function AbaHistorico({ previa }: { previa: boolean }) {
         <label className="text-xs font-semibold text-muted-foreground">Até
           <input type="date" aria-label="Até" className={campo} value={ate} min={de} onChange={(e) => setAte(e.target.value || ate)} />
         </label>
-        <label className="text-xs font-semibold text-muted-foreground">Usuário
-          <select aria-label="Usuário" className={campo} value={usuario} onChange={(e) => setUsuario(e.target.value)}>
-            <option value="">Todos</option>
-            {(q.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-          </select>
-        </label>
-        <label className="text-xs font-semibold text-muted-foreground">Setor
-          <select aria-label="Setor" className={campo} value={setor} onChange={(e) => setSetor(e.target.value)}>
-            <option value="">Todos</option>
-            {SETORES_FILTRO.map((s) => <option key={s} value={s}>{curto(s)}</option>)}
-          </select>
-        </label>
-        <form
-          className="col-span-2 flex items-end gap-2"
-          onSubmit={(e) => { e.preventDefault(); setBuscaAplicada(busca.trim()); }}
-        >
-          <label className="flex-1 text-xs font-semibold text-muted-foreground">Pedido (OP, PV, ref, cor ou cliente)
-            <Input aria-label="Pedido" className="h-11 text-base lg:h-10 lg:text-sm" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: PV-00250, 06226, I701" />
-          </label>
-          <Button type="submit" className="h-11 lg:h-10">Filtrar</Button>
-        </form>
+        <div className="text-xs font-semibold text-muted-foreground">Usuário
+          <Select value={usuario || TODOS} onValueChange={(v) => setUsuario(v === TODOS ? '' : v)}>
+            <SelectTrigger aria-label="Usuário" className="h-11 text-base lg:h-10 lg:text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODOS}>Todos</SelectItem>
+              {(q.data?.users ?? []).map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="text-xs font-semibold text-muted-foreground">Setor
+          <Select value={setor || TODOS} onValueChange={(v) => setSetor(v === TODOS ? '' : v)}>
+            <SelectTrigger aria-label="Setor" className="h-11 text-base lg:h-10 lg:text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODOS}>Todos</SelectItem>
+              {SETORES_FILTRO.map((s) => <SelectItem key={s} value={s}>{curto(s)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="col-span-2 text-xs font-semibold text-muted-foreground">Pedido (OP, PV, ref, cor ou cliente)
+          <SearchInput
+            aria-label="Pedido"
+            inputClassName="h-11 text-base lg:h-10 lg:text-sm"
+            value={busca}
+            onChange={setBusca}
+            placeholder="Ex.: PV-00250, 06226, I701"
+            hideHint
+          />
+        </div>
       </div>
 
       <div className="text-sm text-muted-foreground" data-resumo-historico>
