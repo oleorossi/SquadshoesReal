@@ -19,8 +19,15 @@ import {
   isDraftCatalogFicha,
   isPublishBlockedByDraftMaterials,
   matchesCatalogScope,
+  normalizeStatusFicha,
+  stripPublishStatusFromPatch,
   type TechnicalSheetCatalogScope,
 } from '@/lib/technicalSheetCatalogScope';
+import {
+  isUnlinkedDraftMaterial,
+  lineDisplayName,
+  sumActivePricingLines,
+} from '@/lib/pricingSheetLineCost';
 import { SignedImage } from '@/components/ui/signed-image';
 import { ZoomableImage } from '@/components/ui/image-lightbox';
 import { useDisplaySizeKeys } from '@/lib/soleGradeKeys';
@@ -342,7 +349,7 @@ export default function TechnicalSheets({
     const name = publishTarget.name;
     setPublishingId(id);
     try {
-      await updateSheet.mutateAsync({ id, data: { status_ficha: 'publicada' } as any });
+      await updateSheet.mutateAsync({ id, data: { status_ficha: 'publicada' } as any, silentError: true });
       toast.success(`${name} publicada — agora aparece em Fichas Técnicas e no PV.`);
       setPublishTarget(null);
       if (expandedId === id) setExpandedId(null);
@@ -2320,6 +2327,33 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
         }
       }
 
+      const unlinkedNames = (sheetMaterials as Array<Parameters<typeof isUnlinkedDraftMaterial>[0] & Parameters<typeof lineDisplayName>[0]>)
+        .filter(isUnlinkedDraftMaterial)
+        .map(lineDisplayName);
+      const { patch: publishSafePatch, blockedMessage } = stripPublishStatusFromPatch(
+        patch as Record<string, unknown>,
+        persistedFormRef.current.status_ficha,
+        unlinkedNames,
+      );
+      if (blockedMessage) {
+        const remaining = publishSafePatch as Partial<SheetFormData>;
+        const persistedStatus = persistedFormRef.current.status_ficha;
+        if (Object.keys(remaining).length > 0) {
+          await updateSheet.mutateAsync({ id: sheet.id, data: remaining });
+          const savedPayload = { ...payload, status_ficha: persistedStatus } as SheetFormData;
+          persistedFormRef.current = cloneTechnicalSheetSnapshot(savedPayload);
+          setForm(savedPayload);
+          void queryClient.invalidateQueries({ queryKey: ['sheet_variant_cascade', sheet.id] });
+          onSaveSuccess();
+        } else {
+          setForm((current) => ({ ...current, status_ficha: persistedStatus }));
+        }
+        setDirty(false);
+        toast.error(blockedMessage, { duration: 10000 });
+        setAbaAtiva('costs');
+        return;
+      }
+
       await updateSheet.mutateAsync({ id: sheet.id, data: patch });
       // A ficha já foi persistida; a aba de variantes pode revalidar em
       // segundo plano sem manter a ação "Salvar" presa a outra ida à rede.
@@ -2329,34 +2363,27 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
       onSaveSuccess();
     } catch (err) {
       // toast is already handled by the hook
+      const message = err instanceof Error ? err.message : String(err);
+      if (isPublishBlockedByDraftMaterials(message)) setAbaAtiva('costs');
     }
   };
 
   const formatCurrency = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(v);
 
-  // Compute material cost from BOM (uses per-size average when available)
-  const materialCost = useMemo(() => {
-    if (!sheetMaterials.length) return 0;
-    const csMap: Record<string, any> = {};
-    componentSheets.forEach((cs: any) => { csMap[cs.product_id] = cs; });
-    let total = 0;
-    sheetMaterials.forEach((m: any) => {
-      const cs = csMap[m.product_id];
-      const unitPrice = Number(m.products?.unit_price || 0);
-      // Use average from per-size consumption when available
-      const perSize = m.consumption_per_size as Record<string, number> | null;
-      let avgConsumption = Number(m.quantity_per_unit);
-      if (perSize && Object.keys(perSize).length > 0) {
-        const vals = Object.values(perSize).filter(v => Number(v) > 0);
-        if (vals.length > 0) {
-          avgConsumption = vals.reduce((a, b) => a + Number(b), 0) / vals.length;
-        }
-      }
-      total += avgConsumption * unitPrice;
-    });
-    return total;
-  }, [sheetMaterials, componentSheets]);
+  // Precificação: kit/ajuste em R$/par + consumo × preço (média da grade quando houver).
+  const materialCost = useMemo(
+    () => sumActivePricingLines(sheetMaterials as Parameters<typeof sumActivePricingLines>[0]),
+    [sheetMaterials],
+  );
+  const unlinkedDraftMaterialNames = useMemo(
+    () => (sheetMaterials as Array<Parameters<typeof isUnlinkedDraftMaterial>[0] & Parameters<typeof lineDisplayName>[0]>)
+      .filter(isUnlinkedDraftMaterial)
+      .map(lineDisplayName),
+    [sheetMaterials],
+  );
+  const persistedStatusFicha = normalizeStatusFicha(sheet.status_ficha);
+  const formStatusFicha = normalizeStatusFicha(form.status_ficha);
 
   return (
     <div className="space-y-4">
@@ -2374,16 +2401,22 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                 {form.shoe_category && (
                   <Badge variant="secondary" className="text-xs h-4.5">{form.shoe_category}</Badge>
                 )}
-                {form.status_ficha && (
+                {persistedStatusFicha && (
                   <Badge
                     className={cn(
                       'text-xs h-4.5 uppercase tracking-wider',
-                      form.status_ficha === 'publicada' && 'bg-success/10 text-success border-success/30',
-                      form.status_ficha === 'em_revisao' && 'bg-warning/10 text-warning border-warning/30',
-                      form.status_ficha === 'rascunho' && 'bg-muted text-muted-foreground border-border',
+                      persistedStatusFicha === 'publicada' && 'bg-success/10 text-success border-success/30',
+                      persistedStatusFicha === 'validada' && 'bg-blue-500/10 text-blue-700 border-blue-500/30',
+                      persistedStatusFicha === 'em_revisao' && 'bg-warning/10 text-warning border-warning/30',
+                      persistedStatusFicha === 'rascunho' && 'bg-muted text-muted-foreground border-border',
                     )}
                   >
-                    {form.status_ficha === 'publicada' ? 'Publicada' : form.status_ficha === 'em_revisao' ? 'Em Revisão' : 'Rascunho'}
+                    {STATUS_FICHA_LABELS[persistedStatusFicha] || persistedStatusFicha}
+                  </Badge>
+                )}
+                {formStatusFicha !== persistedStatusFicha && (
+                  <Badge variant="outline" className="text-xs h-4.5 border-warning/40 text-warning">
+                    não salvo: {STATUS_FICHA_LABELS[formStatusFicha] || formStatusFicha}
                   </Badge>
                 )}
               </div>
@@ -2417,7 +2450,12 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
       </div>
 
       <TechnicalSheetReadinessRail
-        sheet={{ ...sheet, ...form, production_sectors: sheet.production_sectors }}
+        sheet={{
+          ...sheet,
+          ...form,
+          production_sectors: sheet.production_sectors,
+          unlinked_draft_materials: unlinkedDraftMaterialNames,
+        }}
         audit={sheetAudit || undefined}
         auditLoaded={sheetAuditLoaded}
         onSelectTab={setAbaAtiva}
@@ -2666,7 +2704,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                 </div>
               </div>
 
-              {form.status_ficha === 'publicada' && (
+              {persistedStatusFicha === 'publicada' && (
                 <div className="rounded-lg border border-success/30 bg-success/10 p-3 flex items-center gap-2">
                   <Shield className="h-4 w-4 text-success" />
                   <span className="text-xs text-success">
