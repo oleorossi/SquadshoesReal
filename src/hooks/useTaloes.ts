@@ -96,6 +96,46 @@ export function useApontarTalao() {
   });
 }
 
+export interface LoteItem { lotId: string; stageName: string; sizes: Grade }
+export interface LoteResult {
+  success?: boolean;
+  needs_confirmation?: boolean;
+  warnings?: { code: string; message: string }[];
+  batch_id?: string;
+  itens?: number;
+}
+
+/** Sem resposta do servidor em tanto tempo: pára de esperar (o lote é idempotente, repetir com o mesmo batchId é seguro). */
+export const LOTE_TIMEOUT_MS = 90_000;
+
+function lotePromise(args: Record<string, unknown>, timeoutMs: number): Promise<{ data: unknown; error: { message: string } | null }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<never>((_, rej) => {
+    timer = setTimeout(() => rej(new Error('O servidor não respondeu a tempo. Não lance de novo ainda: recarregue a tela e confira o saldo (se repetir, o mesmo lote não duplica).')), timeoutMs);
+  });
+  return Promise.race([Promise.resolve(rpc('apontar_talao_lote', args)), limite]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Lança vários talões × setores numa transação só (RPC apontar_talao_lote): atômico e idempotente por batchId.
+ * Devolve null se a RPC ainda não existe no banco (o chamador cai no lançamento um a um).
+ */
+export async function apontarTalaoLote(
+  p: { batchId: string; origem: OrigemLancamento; itens: LoteItem[]; confirmedWarnings?: string[] | null; timeoutMs?: number },
+): Promise<LoteResult | null> {
+  const { data, error } = await lotePromise({
+    p_batch_id: p.batchId,
+    p_origin: p.origem,
+    p_items: p.itens.map((i) => ({ lot_id: i.lotId, stage_name: i.stageName, sizes: i.sizes })),
+    p_confirmed_warnings: p.confirmedWarnings ?? null,
+  }, p.timeoutMs ?? LOTE_TIMEOUT_MS);
+  if (error) {
+    if (/apontar_talao_lote|PGRST202|Could not find the function|schema cache/i.test(error.message)) return null;
+    throw new Error(error.message);
+  }
+  return data as LoteResult;
+}
+
 /** Último lançamento do próprio usuário no banco (Desfazer sobrevive a recarregar a tela). */
 export interface MeuUltimoLancamento {
   batch_id: string;
