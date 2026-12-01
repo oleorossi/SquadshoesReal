@@ -20,12 +20,16 @@ describe('Ateliê › Lançar e enviar', () => {
     expect(sql).toContain('is_approved_user()');
     expect(sql).toContain('FROM PUBLIC, anon');
     expect(sql).not.toMatch(/CREATE TABLE/i);
+    expect(send).toBeLessThan(sql.indexOf('INSERT INTO public.atelier_kit_movements'));
+    expect(sql).toContain('CHECK (kind <> \'enviado\' OR talao_os_id IS NOT NULL OR service_order_id IS NOT NULL)');
+    expect(sql).toContain('atelier_prog AS (');
   });
 
   it('a tela chama a função única e pede a ressalva quando o kit não fechou', () => {
     expect(screen).toContain('lancarEEnviarAtelier');
     expect(screen).toContain('Lançar e enviar ao prestador');
     expect(screen).toContain('Baixar o kit e enviar');
+    expect(screen).toContain('buildLaunchSendPlan(inputs, { saveAsDefault: canEditPrice })');
     expect(screen).toContain('disabled={sending || (!!sendConfirm?.kitPending && !kitAck)}');
   });
 

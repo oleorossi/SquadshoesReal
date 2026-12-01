@@ -49,3 +49,12 @@ describe('kitShortageHeadline', () => {
     expect(kitShortageHeadline(null)).toBe('O kit deste lote ainda não fechou.');
   });
 });
+
+describe('buildLaunchSendPlan · preço padrão', () => {
+  it('admin/gerência grava o R$/par como padrão do prestador', () => {
+    const r = buildLaunchSendPlan([{ contractorId: 'c1', grade: { '34': 2 }, price: 1.2 }], { saveAsDefault: true });
+    expect('error' in r).toBe(false);
+    if ('error' in r) return;
+    expect(r.plan.parts[0].save_reference_rate).toBe(true);
+  });
+});

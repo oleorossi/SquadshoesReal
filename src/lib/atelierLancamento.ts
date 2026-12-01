@@ -273,7 +273,7 @@ export interface LaunchSendPart {
   contractor_id: string;
   grade: SizeGrade;
   unit_price: number;
-  save_reference_rate: false;
+  save_reference_rate: boolean;
 }
 
 export interface LaunchSendPlan {
@@ -289,6 +289,7 @@ export interface LaunchSendPlan {
  */
 export function buildLaunchSendPlan(
   rows: readonly LaunchSendRowInput[],
+  options: { saveAsDefault?: boolean } = {},
 ): { ok: true; plan: LaunchSendPlan } | { ok: false; error: string } {
   const parts: LaunchSendPart[] = [];
   const lines: LaunchSendPlan['lines'] = [];
@@ -301,7 +302,7 @@ export function buildLaunchSendPlan(
     if (!Number.isFinite(price) || price <= 0) {
       return { ok: false, error: 'Cada prestador precisa de R$/par maior que zero.' };
     }
-    parts.push({ mode: 'contractor', contractor_id: row.contractorId, grade, unit_price: price, save_reference_rate: false });
+    parts.push({ mode: 'contractor', contractor_id: row.contractorId, grade, unit_price: price, save_reference_rate: !!options.saveAsDefault });
     lines.push({
       contractorId: row.contractorId,
       contractorName: row.contractorName?.trim() || 'Prestador',

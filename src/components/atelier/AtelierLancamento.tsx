@@ -408,7 +408,7 @@ export function AtelierLancamento() {
       toast.error('Só admin ou gerência altera o R$/par.');
       return;
     }
-    const result = buildLaunchSendPlan(inputs);
+    const result = buildLaunchSendPlan(inputs, { saveAsDefault: canEditPrice });
     if ('error' in result) {
       toast.error(result.error);
       return;
@@ -731,7 +731,7 @@ export function AtelierLancamento() {
                           )}
                           <p className="text-xs text-muted-foreground">
                             {sendable
-                              ? 'Cria a OS de cada prestador, registra o envio de hoje e baixa o kit do lote numa só confirmação.'
+                              ? 'Cria a OS de cada prestador, registra o envio de hoje, baixa o kit do lote e anota o kit em poder do prestador numa só confirmação.'
                               : 'A OS desta cor nasce na aprovação do corte, uma por prestador e por lançamento.'}
                           </p>
                         </div>
@@ -802,7 +802,8 @@ export function AtelierLancamento() {
               </ul>
               <p className="text-sm text-foreground">
                 Nesta confirmação o sistema cria {sendConfirm.plan.lines.length === 1 ? 'a OS' : `${sendConfirm.plan.lines.length} OS (uma por prestador)`},
-                registra o envio de hoje de {sendConfirm.plan.pairs} pares e abre a impressão da remessa.
+                registra o envio de hoje de {sendConfirm.plan.pairs} pares, anota o kit em poder do prestador e abre a impressão da remessa.
+                {canEditPrice ? ' O R$/par fica como padrão deste prestador nesta ficha.' : ''}
                 {gradeTotal(sendConfirm.color.remaining) > sendConfirm.plan.pairs
                   ? ` Ficam ${gradeTotal(sendConfirm.color.remaining) - sendConfirm.plan.pairs} pares no saldo para outro envio.`
                   : ''}
