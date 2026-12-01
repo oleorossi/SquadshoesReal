@@ -35,9 +35,14 @@ describe('modelo só-talão (contrato)', () => {
     }
   });
 
-  it('etiqueta Elgin leva só o código do talão, sem código de barras', () => {
+  it('etiqueta Elgin leva só o código do talão, sem código de barras, e sai em PDF (sem .zpl)', () => {
     expect(elgin).toContain('codigoTalao');
-    expect(elgin).not.toMatch(/\^BC|code128|PM-/);
+    expect(elgin).not.toMatch(/\^BC|code128|PM-|zpl/i);
+    expect(elgin).toContain('STANDARD_TEXT_LABEL_PAGE_WIDTH_MM');
+    const dialogo = read('components/taloes/EtiquetasTalaoElgin.tsx');
+    expect(dialogo).toContain('Baixar PDF');
+    expect(dialogo).toContain('deliverJsPdf');
+    expect(dialogo).not.toMatch(/zpl/i);
   });
 
   it('Bipar fardo saiu da navegação; /bipar redireciona para as etiquetas do talão', () => {

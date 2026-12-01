@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cartoesA4, corrugadoDaOp, corrugadosDoTalao, folhasDeCartoes, opTemPalmilha, rotuloCorrugado, setoresCartaoA4,
 } from '../talaoCorrugados';
-import { etiquetasDoTalao, paresDeEtiquetas, zplEtiquetasTalao } from '../etiquetaTalaoElgin';
+import { etiquetasDoTalao, gerarPdfEtiquetasTalao, nomeArquivoPdfTalao, paresDeEtiquetas } from '../etiquetaTalaoElgin';
 import type { Talao, TalaoOp } from '../taloes';
 
 const stages = (names: string[]) => names.map((name, order) => ({ name, order, status: null, processed: 0, total: 0 }));
@@ -66,24 +66,36 @@ describe('etiqueta Elgin do talão', () => {
     expect(e[6]).toMatchObject({ n: 7, total: 10, pares: 12, op: 'OP-2026-06199', pv: 'PV-00252', ref: 'I90', cor: 'ROSADO' });
   });
 
-  it('ZPL: 2 corrugados por avanço, corrugado só como texto, sem código de barras nem PM', () => {
+  it('PDF: páginas 106 × 30 mm, 2 corrugados por página, texto vetorial com o código do talão e sem código de barras', async () => {
     const e = etiquetasDoTalao(o, t);
     expect(paresDeEtiquetas(e)).toHaveLength(5);
-    const zpl = zplEtiquetasTalao(e);
-    expect(zpl.match(/\^XA/g)).toHaveLength(5);
-    expect(zpl).toContain('06199-T03');
-    expect(zpl).toContain('CORRUGADO 07/10');
-    expect(zpl).not.toMatch(/\^BC|\^BQ|\^B3/);
-    expect(zpl).not.toMatch(/PM-\d/);
-    expect(zpl).toContain('^PW848');
+    const doc = await gerarPdfEtiquetasTalao(e, { compress: false });
+    expect(doc.getNumberOfPages()).toBe(5);
+    for (let n = 1; n <= doc.getNumberOfPages(); n++) {
+      const box = doc.getPageInfo(n).pageContext.mediaBox;
+      expect((box.topRightX - box.bottomLeftX) * 25.4 / 72).toBeCloseTo(106, 1);
+      expect((box.topRightY - box.bottomLeftY) * 25.4 / 72).toBeCloseTo(30, 1);
+    }
+    const bruto = doc.output();
+    expect(bruto).toContain('06199-T03');
+    expect(bruto).toContain('CORRUGADO 07/10');
+    expect(bruto).not.toMatch(/PM-\d/);
+    expect(bruto).not.toMatch(/\/Subtype\s*\/Image/);
+    expect(nomeArquivoPdfTalao('06199-T03')).toBe('etiquetas-06199-T03.pdf');
   });
 
-  it('ímpar: o último avanço sai só com a etiqueta da esquerda', () => {
+  it('ímpar: a última página sai só com a etiqueta da esquerda e marca SOBRA', async () => {
     const e = etiquetasDoTalao(o, talao(1, { 34: 7, 35: 9, 36: 11 }));
     const pares = paresDeEtiquetas(e);
     expect(pares).toHaveLength(2);
     expect(pares[1][1]).toBeNull();
-    expect(zplEtiquetasTalao(e)).toContain('CORRUGADO 03/03 SOBRA');
+    const doc = await gerarPdfEtiquetasTalao(e, { compress: false });
+    expect(doc.getNumberOfPages()).toBe(2);
+    expect(doc.output()).toContain('CORRUGADO 03/03 SOBRA');
+  });
+
+  it('sem corrugado não gera PDF', async () => {
+    await expect(gerarPdfEtiquetasTalao([])).rejects.toThrow('Nenhum corrugado');
   });
 });
 
