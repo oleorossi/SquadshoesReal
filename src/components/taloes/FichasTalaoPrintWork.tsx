@@ -1,7 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import type { CSSProperties } from 'react';
 import {
-  codigoTalao, codigoTicket, fotoTalao, gradeTotal, pedidoCliente, qrTalao, qrTicket, sortSizes,
+  canonicalStage, codigoTalao, codigoTicket, fotoTalao, gradeTotal, nomeSetorCanonico, pedidoCliente, qrTalao, qrTicket, sortSizes,
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import { itensDestaque } from '@/components/taloes/itensDestaque';
@@ -74,40 +74,117 @@ export const FOLHA_A4: CSSProperties = {
 };
 
 
-function isCorteCabedal(name: string): boolean {
-  return name === 'Corte Cabedal';
+/**
+ * Quantidade no ticket de setor (só Palmilha e Cabedal):
+ *  - Palmilha (Fibra, Forração, Acabamento Palmilha): grade do talão por numeração
+ *    (linha azul = 1 ficha, linha vermelha = talão).
+ *  - Cabedal (Corte Cabedal, Corte de Tiras, Costura Cabedal, Aviamento, Silk):
+ *    pares por faixa P/M/G das navalhas da ficha técnica (as mesmas do lançamento
+ *    por faca). Uma faixa só (ou sem cadastro) → só o total para conferência.
+ * Os demais setores (Colagem, Montagem, Solagem, Acabamento, Expedição) não mudam.
+ */
+export type TipoTicketQtd = 'palmilha' | 'cabedal' | null;
+
+const SETORES_CABEDAL_TICKET = new Set(
+  ['Corte Cabedal', 'Corte de Tiras', 'Costura Cabedal', 'Aviamento', 'Silk'].map((x) => canonicalStage(x)),
+);
+
+export function tipoTicketQtd(setor: string): TipoTicketQtd {
+  const nome = nomeSetorCanonico(setor);
+  const canon = canonicalStage(nome);
+  if (nome.startsWith('Palmilha') || canon === canonicalStage('Acabamento Palmilha') || canon.includes('palmilha')) return 'palmilha';
+  if (SETORES_CABEDAL_TICKET.has(canon)) return 'cabedal';
+  return null;
 }
 
-/** Tamanhos de navalha do próprio setor no ticket (a grade do talão fica para conferência). */
-function NavalhasTicket({
-  setor, buckets, grade, extra,
-}: {
-  setor: string;
-  buckets?: Array<{ label: string; sizes: string[]; code?: string }> | null;
-  grade: Grade;
-  /** Texto curto na mesma linha (ex.: partes/tiras da ficha). */
-  extra?: string | null;
-}) {
-  if (!buckets?.length) {
+export interface FaixaTicket { label: string; sizes: string[]; pares: number }
+
+/** Pares do talão por faixa P/M/G (Corte de Tiras usa as navalhas próprias; os outros, as do Cabedal). */
+export function faixasDoTicket(op: TalaoOp, setor: string, grade: Grade): FaixaTicket[] {
+  const buckets = canonicalStage(nomeSetorCanonico(setor)) === canonicalStage('Corte de Tiras') ? op.facasTiras : op.facasCabedal;
+  const out: FaixaTicket[] = [];
+  for (const b of buckets ?? []) {
+    const sizes = sortSizes(b.sizes.filter((k) => (grade[k] ?? 0) > 0));
+    const pares = sizes.reduce((sum, k) => sum + (grade[k] ?? 0), 0);
+    if (pares > 0) out.push({ label: b.label, sizes, pares });
+  }
+  return out;
+}
+
+const TQ_AZUL = { background: '#0B4F9C', color: '#fff', fontWeight: 700, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
+const TQ_VERM = { background: '#C00000', color: '#fff', fontWeight: 800, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
+const tqCell: CSSProperties = { border: `1px solid ${INK}`, padding: '1px 2px', textAlign: 'center', fontSize: 11, lineHeight: 1.15 };
+
+function QtdPalmilha({ grade, fichaGrade, fichaQtd }: { grade: Grade; fichaGrade: Grade | null; fichaQtd: number }) {
+  const sizes = sortSizes(Object.keys(grade));
+  return (
+    <table style={{ borderCollapse: 'collapse', width: '100%', marginTop: 2, tableLayout: 'fixed' }} data-qtd-ticket="palmilha">
+      <tbody>
+        <tr>{sizes.map((k) => <td key={k} style={{ ...tqCell, fontWeight: 700 }}>{k}</td>)}<td style={{ ...tqCell, fontWeight: 800, width: '13%' }}>TOT</td></tr>
+        {fichaGrade && (
+          <tr>{sizes.map((k) => <td key={k} style={{ ...tqCell, ...TQ_AZUL }}>{fichaGrade[k] ?? 0}</td>)}<td style={{ ...tqCell, ...TQ_AZUL, fontSize: 9 }}>×{fichaQtd}</td></tr>
+        )}
+        <tr>{sizes.map((k) => <td key={k} style={{ ...tqCell, ...TQ_VERM, fontSize: 12 }}>{grade[k]}</td>)}<td style={{ ...tqCell, ...TQ_VERM, fontSize: 12 }}>{gradeTotal(grade)}</td></tr>
+      </tbody>
+    </table>
+  );
+}
+
+function QtdCabedal({ setor, faixas, total }: { setor: string; faixas: FaixaTicket[]; total: number }) {
+  if (faixas.length <= 1) {
     return (
-      <div style={{ fontSize: 9, marginTop: 1, flexShrink: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} data-navalha={setor} data-navalha-vazia="1">
-        <b>Navalha:</b> sem cadastro · lançar número a número{extra ? ` · ${extra}` : ''}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3 }} data-qtd-ticket="cabedal-total" data-navalha={setor} data-navalha-vazia={faixas.length === 0 ? '1' : undefined}>
+        <span style={{ ...TQ_VERM, padding: '2px 8px', fontSize: 15, whiteSpace: 'nowrap', flexShrink: 0 }}>{total} pares</span>
+        <span style={{ fontSize: 10, lineHeight: 1.15 }}>
+          total do talão · conferência
+          {faixas.length === 0 && <><br />sem faixa cadastrada · número a número</>}
+        </span>
       </div>
     );
   }
   return (
-    <div style={{ fontSize: 9, marginTop: 1, lineHeight: 1.15, flexShrink: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} data-navalha={setor}>
-      <span style={{ fontWeight: 700 }}>Navalhas: </span>
-      {buckets.map((b, i) => {
-        const pares = b.sizes.reduce((sum, k) => sum + (grade[k] ?? 0), 0);
-        const faixa = b.sizes.length > 1 ? `${b.sizes[0]}–${b.sizes[b.sizes.length - 1]}` : b.sizes[0];
-        return (
-          <span key={b.label}>{i ? ' · ' : ''}<b>{b.label}</b> {pares}p ({faixa})</span>
-        );
-      })}
-      {extra ? <span> · {extra}</span> : null}
-    </div>
+    <table style={{ borderCollapse: 'collapse', width: '100%', marginTop: 2, tableLayout: 'fixed' }} data-qtd-ticket="cabedal-faixas" data-navalha={setor}>
+      <tbody>
+        <tr>
+          {faixas.map((f) => (
+            <td key={f.label} style={{ ...tqCell, fontWeight: 800 }}>
+              {f.label} <span style={{ fontWeight: 400, fontSize: 9 }}>({f.sizes.length > 1 ? `${f.sizes[0]}–${f.sizes[f.sizes.length - 1]}` : f.sizes[0]})</span>
+            </td>
+          ))}
+          <td style={{ ...tqCell, fontWeight: 800 }}>TOTAL</td>
+        </tr>
+        <tr>
+          {faixas.map((f) => <td key={f.label} style={{ ...tqCell, ...TQ_VERM, fontSize: 14 }}>{f.pares}</td>)}
+          <td style={{ ...tqCell, ...TQ_VERM, fontSize: 14 }}>{total}</td>
+        </tr>
+      </tbody>
+    </table>
   );
+}
+
+/** Altura (mm) da linha de tickets: com quantidade fica mais alta. */
+const LINHA_TICKET_MM = 25;
+const LINHA_TICKET_QTD_MM = 36;
+const CONTINUACAO_HEADER_MM = 14;
+
+interface TicketItem { setor: string; idx: number }
+
+/** Divide os tickets (2 por linha) em páginas, enchendo a 1ª até `primeiraMm`. */
+export function paginarTickets(setores: string[], primeiraMm: number, demaisMm: number): Array<Array<TicketItem[]>> {
+  const linhas: TicketItem[][] = [];
+  for (let i = 0; i < setores.length; i += 2) linhas.push(setores.slice(i, i + 2).map((setor, j) => ({ setor, idx: i + j })));
+  const paginas: Array<Array<TicketItem[]>> = [[]];
+  let livre = primeiraMm;
+  for (const linha of linhas) {
+    const h = linha.some((t) => tipoTicketQtd(t.setor)) ? LINHA_TICKET_QTD_MM : LINHA_TICKET_MM;
+    if (h > livre + 0.01 && paginas[paginas.length - 1].length > 0) {
+      paginas.push([]);
+      livre = demaisMm;
+    }
+    paginas[paginas.length - 1].push(linha);
+    livre -= h;
+  }
+  return paginas;
 }
 
 export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
@@ -115,12 +192,63 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
   const photo = fotoTalao(op);
   const sizes = sortSizes(Object.keys(l.grade));
   const codigo = codigoTalao(op.op, l.n);
-  const layout = layoutFolhaTalao(stages.length);
-  const rows = layout.rows;
-  const qrTicketPx = layout.qrTicketPx;
+  // Cabeçalho no tamanho normal; os tickets podem seguir numa 2ª folha.
+  const layout = layoutFolhaTalao(Math.min(stages.length, 8));
   const fichas = resumoFichasDoTalao(op, l);
+  const headerMm = 32 + layout.photoHmm + 6 + 10;
+  const paginas = paginarTickets(stages, FOLHA_TALAO_H_MM - headerMm, FOLHA_TALAO_H_MM - CONTINUACAO_HEADER_MM);
+  const fichaUnica = fichas.grupos.length === 1 ? fichas.grupos[0] : null;
+  const renderTicket = ({ setor: s, idx: i }: TicketItem) => {
+    const tipo = tipoTicketQtd(s);
+    const qr = tipo ? 72 : 62;
+    return (
+      <div
+        key={s + i}
+        data-ticket={codigoTicket(op.op, l.n, i + 1)}
+        data-setor={s}
+        data-qtd={tipo ?? undefined}
+        style={{
+          borderRight: `1.5px dashed ${INK}`, borderBottom: `1.5px dashed ${INK}`,
+          padding: '1.6mm 2.5mm', display: 'flex', gap: '2.5mm', minHeight: 0, overflow: 'hidden',
+        }}
+      >
+        <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <QRCodeSVG value={qrTicket(op.op, l.n, i + 1)} size={qr} />
+        </div>
+        <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ flexShrink: 0, fontWeight: 800, fontSize: 12, background: INK, color: '#fff', padding: '2px 6px', alignSelf: 'flex-start', maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', printColorAdjust: 'exact' } as CSSProperties}>
+            {String(i + 1).padStart(2, '0')} · {s}{isSetorPreparacao(s) ? ' · Preparação' : ''}
+          </div>
+          <div style={{ flexShrink: 0, fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: 15, marginTop: 1, whiteSpace: 'nowrap', lineHeight: 1.1 }}>{codigoTicket(op.op, l.n, i + 1)}</div>
+          <div style={{ flexShrink: 0, fontSize: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {op.ref} {op.color} · <b>{l.quantity} p</b>{pedidoCliente(op) ? ` · Ped. ${pedidoCliente(op)}` : ''} · {op.pv}
+          </div>
+          {tipo === 'palmilha' && <QtdPalmilha grade={l.grade} fichaGrade={fichaUnica?.grade ?? null} fichaQtd={fichaUnica?.qtd ?? 0} />}
+          {tipo === 'cabedal' && <QtdCabedal setor={nomeSetorCanonico(s)} faixas={faixasDoTicket(op, s, l.grade)} total={l.quantity} />}
+          {isCorteDeTiras(s) && op.tirasCorte?.length ? (
+            <div style={{ fontSize: 9, marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <b>Tiras:</b> {op.tirasCorte.map((p) => `${p.label}${p.group_name ? ` ${p.group_name}` : ''}${p.consumption != null ? ` ${p.consumption} cm/par` : ''}`).join(' · ')}
+            </div>
+          ) : null}
+          <div style={{ flexShrink: 0, fontSize: 12, marginTop: 'auto', whiteSpace: 'nowrap' }}>Qtd ______ Operador ____________ Data ___/___</div>
+        </div>
+      </div>
+    );
+  };
+  const gradeTickets = (linhas: TicketItem[][]) => (
+    <div
+      style={{
+        display: 'grid', gridTemplateColumns: '1fr 1fr',
+        gridTemplateRows: linhas.map((ln) => `${ln.some((t) => tipoTicketQtd(t.setor)) ? LINHA_TICKET_QTD_MM : LINHA_TICKET_MM}mm`).join(' '),
+        borderTop: `1.5px dashed ${INK}`, borderLeft: `1.5px dashed ${INK}`, alignContent: 'start',
+      }}
+    >
+      {linhas.flat().map(renderTicket)}
+    </div>
+  );
   return (
-    <section className="folha-talao" style={FOLHA_A4} data-ficha-talao={codigo} data-tickets={stages.length}>
+    <>
+    <section className="folha-talao" style={FOLHA_A4} data-ficha-talao={codigo} data-tickets={stages.length} data-folha={`1/${paginas.length}`}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '4mm' }}>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: 10, letterSpacing: 1.6, textTransform: 'uppercase' }}>
@@ -205,52 +333,22 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
         </span>
       </div>
 
-      <div
-        style={{
-          flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr',
-          gridTemplateRows: `repeat(${rows}, 1fr)`, borderTop: `1.5px dashed ${INK}`, borderLeft: `1.5px dashed ${INK}`,
-        }}
-      >
-        {stages.map((s, i) => (
-          <div
-            key={s}
-            data-ticket={codigoTicket(op.op, l.n, i + 1)}
-            data-setor={s}
-            style={{
-              borderRight: `1.5px dashed ${INK}`, borderBottom: `1.5px dashed ${INK}`,
-              padding: `${layout.ticketPadMm}mm 2.5mm`, display: 'flex', gap: '2.5mm', minHeight: 0, overflow: 'hidden',
-            }}
-          >
-            <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <QRCodeSVG value={qrTicket(op.op, l.n, i + 1)} size={qrTicketPx} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column' }}>
-              <div style={{ flexShrink: 0, fontWeight: 800, fontSize: layout.ticketTitlePx, background: INK, color: '#fff', padding: '2px 6px', alignSelf: 'flex-start', maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', printColorAdjust: 'exact' } as CSSProperties}>
-                {String(i + 1).padStart(2, '0')} · {s}{isSetorPreparacao(s) ? ' · Preparação' : ''}
-              </div>
-              <div style={{ flexShrink: 0, fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: layout.ticketCodePx, marginTop: rows >= 7 ? 0 : 2, whiteSpace: 'nowrap', lineHeight: 1.1 }}>{codigoTicket(op.op, l.n, i + 1)}</div>
-              <div style={{ flexShrink: 0, fontSize: layout.ticketMetaPx, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {op.ref} {op.color} · <b>{l.quantity} p</b>{pedidoCliente(op) ? ` · Ped. ${pedidoCliente(op)}` : ''} · {op.pv}
-              </div>
-              {isCorteCabedal(s) && (
-                <NavalhasTicket setor="Corte Cabedal" buckets={op.facasCabedal} grade={l.grade} />
-              )}
-              {isCorteDeTiras(s) && (
-                <NavalhasTicket
-                  setor="Corte de Tiras"
-                  buckets={op.facasTiras}
-                  grade={l.grade}
-                  extra={op.tirasCorte?.length
-                    ? op.tirasCorte.map((p) => `${p.label}${p.group_name ? ` ${p.group_name}` : ''}${p.consumption != null ? ` ${p.consumption} cm/par` : ''}`).join(' · ')
-                    : 'máquina de tiras'}
-                />
-              )}
-              <div style={{ flexShrink: 0, fontSize: 12, marginTop: 'auto', whiteSpace: 'nowrap' }}>Qtd ______ Operador ____________ Data ___/___</div>
-            </div>
-          </div>
-        ))}
-      </div>
+      {gradeTickets(paginas[0])}
+      {paginas.length > 1 && (
+        <div style={{ fontSize: 10, fontWeight: 700, marginTop: 'auto', textAlign: 'right' }}>continua na folha 2 de {paginas.length} →</div>
+      )}
     </section>
+    {paginas.slice(1).map((linhas, p) => (
+      <section key={p} className="folha-talao" style={FOLHA_A4} data-ficha-talao={codigo} data-folha={`${p + 2}/${paginas.length}`}>
+        <div style={{ height: `${CONTINUACAO_HEADER_MM - 2}mm`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: `2px solid ${INK}`, marginBottom: '2mm' }}>
+          <span style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 900, fontSize: 22 }}>{codigo}</span>
+          <span style={{ fontSize: 12 }}>{op.ref} {op.color} · {l.quantity} pares · {op.op} · {op.pv}</span>
+          <span style={{ fontSize: 12, fontWeight: 700 }}>tickets · folha {p + 2} de {paginas.length}</span>
+        </div>
+        {gradeTickets(linhas)}
+      </section>
+    ))}
+    </>
   );
 }
 
