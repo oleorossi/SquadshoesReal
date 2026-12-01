@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { TalaoOp } from '@/lib/taloes';
-import type { JobAtelierFicha, KitPendenteFicha, PedidoCabecalho } from '@/lib/fichaAcompanhamento';
+import type { ItemGradePedido, JobAtelierFicha, KitPendenteFicha, PedidoCabecalho, VinculoOp } from '@/lib/fichaAcompanhamento';
 import type { AtelierLotRow } from '@/hooks/useAtelier';
 import { parseBoundaries } from '@/hooks/useKnifeFacasDefault';
 import { facasDoSetor } from '@/lib/modoCorte';
@@ -33,6 +33,9 @@ export interface DadosFichaAcompanhamento {
   ops: TalaoOp[];
   jobs: JobAtelierFicha[];
   kitPendente: KitPendenteFicha[];
+  /** Itens do PV com a grade individual (uma ficha) e as OPs ligadas a eles. */
+  itens?: ItemGradePedido[];
+  vinculos?: VinculoOp[];
 }
 
 interface JobRow {
@@ -80,7 +83,7 @@ export async function carregarFichasAcompanhamento(sel: SelecaoFichas): Promise<
   const ids = pedidos.map((p) => p.id);
   if (!ids.length) return numeros.map(() => ({ pedido: null, ops: [], jobs: [], kitPendente: [] }));
 
-  const [minB, jobsRes, ops] = await Promise.all([
+  const [minB, jobsRes, ops, itensRes, opsRes] = await Promise.all([
     // Data mínima SÓ destes PVs. A view sale_order_min_billing calcula todos os
     // pedidos ativos antes de filtrar (~8 s até para 1 PV) e travava a ficha.
     rpc('compute_min_billing_dates', { p_sale_order_ids: ids }),
@@ -89,7 +92,23 @@ export async function carregarFichasAcompanhamento(sel: SelecaoFichas): Promise<
       .in('sale_order_id', ids)
       .neq('pipeline_status', 'cancelled'),
     anexarFacas(todasOps.filter((o) => numeros.includes(o.pv))),
+    // Grade individual do pedido (sale_order_items.grade = 1 ficha) e a OP de cada item.
+    from('sale_order_items')
+      .select('id, sale_order_id, reference_id, color, grade, quantity, fichas, created_at, production_excluded_at')
+      .in('sale_order_id', ids),
+    from('orders')
+      .select('id, order_number, sale_order_id, sale_order_item_id, reference_id, status, deleted_at')
+      .in('sale_order_id', ids),
   ]);
+  // Falha nessas leituras = ficha sem as linhas de grade do item (cai na grade da própria OP).
+  const itemRows = (itensRes.error ? [] : (itensRes.data ?? [])) as Array<{
+    id: string; sale_order_id: string; reference_id: string | null; color: string | null; grade: Record<string, number> | null;
+    quantity: number | null; fichas: number | null; created_at: string | null; production_excluded_at: string | null;
+  }>;
+  const opRows = (opsRes.error ? [] : (opsRes.data ?? [])) as Array<{
+    id: string; order_number: string; sale_order_id: string; sale_order_item_id: string | null; reference_id: string | null;
+    status: string | null; deleted_at: string | null;
+  }>;
   const minPorId = new Map(((minB.error ? [] : (minB.data ?? [])) as Array<{ sale_order_id: string; min_billing_date: string | null }>).map((m) => [m.sale_order_id, m.min_billing_date]));
 
   const jobRows = (jobsRes.error ? [] : (jobsRes.data ?? [])) as Array<JobRow & { sale_order_id: string }>;
@@ -127,11 +146,22 @@ export async function carregarFichasAcompanhamento(sel: SelecaoFichas): Promise<
         kitPendente.push({ lote: lot.lot_number, color: lot.color, produto: d.product_name, unidade: d.unit, falta: Number(d.pending_qty) });
       }
     }
+    const itens: ItemGradePedido[] = itemRows
+      .filter((i) => i.sale_order_id === so.id && !i.production_excluded_at)
+      .map((i) => ({
+        item_id: i.id, reference_id: i.reference_id, color: i.color, grade: i.grade,
+        quantity: Number(i.quantity) || 0, fichas: i.fichas == null ? null : Number(i.fichas), created_at: i.created_at,
+      }));
+    const vinculos: VinculoOp[] = opRows
+      .filter((o) => o.sale_order_id === so.id && !o.deleted_at && o.status !== 'Cancelada')
+      .map((o) => ({ order_id: o.id, op: o.order_number, sale_order_item_id: o.sale_order_item_id, reference_id: o.reference_id }));
     return {
       pedido: { ...so, min_billing_date: minPorId.get(so.id) ?? null },
       ops: ops.filter((o) => o.pv === so.order_number),
       jobs,
       kitPendente,
+      itens,
+      vinculos,
     };
   });
 }
