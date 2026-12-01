@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { fotoTalao, gradeTotal, pedidoCliente, sortSizes } from '@/lib/taloes';
-import { CARTOES_A4_POR_FOLHA, type CartaoA4Talao } from '@/lib/talaoCorrugados';
+import { CARTOES_A4_POR_FOLHA, resumoFichasDoTalao, rotuloFichas, textoGradeFicha, type CartaoA4Talao } from '@/lib/talaoCorrugados';
 import { FOLHA_TALAO_H_MM, FOLHA_TALAO_W_MM } from '@/lib/taloesLayout';
 
 /**
@@ -18,6 +18,7 @@ export function CartaoTalaoA4({ cartao }: { cartao: CartaoA4Talao }) {
   const sizes = sortSizes(Object.keys(talao.grade ?? {}));
   const foto = fotoTalao(op);
   const pedido = pedidoCliente(op);
+  const fichas = resumoFichasDoTalao(op, talao);
   return (
     <div
       data-cartao-a4={codigo}
@@ -52,6 +53,7 @@ export function CartaoTalaoA4({ cartao }: { cartao: CartaoA4Talao }) {
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '2mm', marginTop: '1mm' }}>
         <span style={{ fontSize: 30, fontWeight: 900, lineHeight: 1 }}>{gradeTotal(talao.grade)}</span>
         <span style={{ fontSize: 13, fontWeight: 700 }}>PARES NESTA CAIXA</span>
+        {fichas.fichas > 0 && <span style={{ fontSize: 12, fontWeight: 800, marginLeft: 'auto' }} data-fichas-talao={fichas.fichas}>{rotuloFichas(fichas.fichas, fichas.corrugado)}</span>}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2mm', fontSize: 10, marginTop: '1mm' }}>
         {['Recebido em', 'Conferido por'].map((rotulo) => (
@@ -62,6 +64,12 @@ export function CartaoTalaoA4({ cartao }: { cartao: CartaoA4Talao }) {
         <tbody>
           <tr>{sizes.map((s) => <td key={s} style={{ ...cell, fontWeight: 700 }}>{s}</td>)}<td style={{ ...cell, fontWeight: 800 }}>TOTAL</td></tr>
           <tr>{sizes.map((s) => <td key={s} style={{ ...cell, fontSize: 17, fontWeight: 700 }}>{talao.grade[s]}</td>)}<td style={{ ...cell, fontSize: 18, fontWeight: 900 }}>{gradeTotal(talao.grade)}</td></tr>
+          {fichas.grupos.map((g, i) => (
+            <tr key={i} data-grade-ficha={textoGradeFicha(g.grade, sizes)}>
+              {sizes.map((s) => <td key={s} style={{ ...cell, fontSize: 11 }}>{g.grade[s] ?? 0}</td>)}
+              <td style={{ ...cell, fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap' }}>{g.pares} ×{g.qtd}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>

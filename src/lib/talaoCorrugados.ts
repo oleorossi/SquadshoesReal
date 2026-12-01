@@ -87,6 +87,53 @@ export function corrugadosDoTalaoDaOp(op: TalaoOp, talao: Pick<Talao, 'grade'>):
   return corrugadosDoTalao(talao.grade, corrugadoDaOp(op));
 }
 
+export interface GrupoFichas {
+  /** Grade de UMA ficha deste grupo. */
+  grade: Grade;
+  pares: number;
+  /** Quantas fichas iguais a esta no talão. */
+  qtd: number;
+}
+
+export interface ResumoFichasTalao {
+  /** Nº de fichas (corrugados) no talão. */
+  fichas: number;
+  /** Pares do corrugado da OP (12/15/18). */
+  corrugado: number;
+  /** Fichas agrupadas por grade (1 grupo quando a grade é musical). */
+  grupos: GrupoFichas[];
+}
+
+/** Resumo das fichas de um talão para impressão: "10 fichas de 12" + grade de cada ficha. */
+export function resumoFichasDoTalao(op: TalaoOp, talao: Pick<Talao, 'grade'>): ResumoFichasTalao {
+  const corrugado = corrugadoDaOp(op);
+  const lista = corrugadosDoTalao(talao.grade, corrugado);
+  const grupos: GrupoFichas[] = [];
+  const idx = new Map<string, number>();
+  for (const c of lista) {
+    const sizes = sortSizes(Object.keys(c.grade));
+    const chave = sizes.map((s) => `${s}:${c.grade[s]}`).join('|');
+    const i = idx.get(chave);
+    if (i === undefined) {
+      idx.set(chave, grupos.length);
+      grupos.push({ grade: { ...c.grade }, pares: c.pares, qtd: 1 });
+    } else {
+      grupos[i].qtd += 1;
+    }
+  }
+  return { fichas: lista.length, corrugado, grupos };
+}
+
+/** "1-1-1-1-2-2-1-1-1-1" na ordem das numerações do talão (0 onde a ficha não tem o número). */
+export function textoGradeFicha(grade: Grade, sizes: string[]): string {
+  return sizes.map((s) => String(grade[s] ?? 0)).join('-');
+}
+
+/** "10 fichas de 12" / "1 ficha de 15". */
+export function rotuloFichas(fichas: number, corrugado: number): string {
+  return `${fichas} ${fichas === 1 ? 'ficha' : 'fichas'} de ${corrugado}`;
+}
+
 /** Texto do corrugado na etiqueta: "03/10". */
 export function rotuloCorrugado(n: number, total: number): string {
   return `${String(n).padStart(2, '0')}/${String(total).padStart(2, '0')}`;

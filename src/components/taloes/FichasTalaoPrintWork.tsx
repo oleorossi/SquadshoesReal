@@ -9,6 +9,7 @@ import { DestaqueCodigosPrint } from '@/components/taloes/DestaqueCodigosPrintWo
 import { formatPartConsumption, isCorteDeTiras, type CorteTirasPart } from '@/lib/corteTiras';
 import { isSetorPreparacao } from '@/lib/sectors';
 import { FOLHA_TALAO_H_MM, FOLHA_TALAO_W_MM, layoutFolhaTalao } from '@/lib/taloesLayout';
+import { resumoFichasDoTalao, rotuloFichas, textoGradeFicha } from '@/lib/talaoCorrugados';
 
 /** Print: cores fixas em estilo inline (A4 precisa de tom garantido, não tema). */
 const INK = '#000';
@@ -112,6 +113,7 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
   const layout = layoutFolhaTalao(stages.length);
   const rows = layout.rows;
   const qrTicketPx = layout.qrTicketPx;
+  const fichas = resumoFichasDoTalao(op, l);
   return (
     <section className="folha-talao" style={FOLHA_A4} data-ficha-talao={codigo} data-tickets={stages.length}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '4mm' }}>
@@ -138,7 +140,7 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
               <div style={{ fontSize: layout.paresFontPx, fontWeight: 800, lineHeight: 0.95 }}>{l.quantity}</div>
             </div>
             <div style={{ fontSize: 13, lineHeight: 1.35 }}>
-              <div>Talão <b>{l.n} de {op.lots.length}</b> · OP com {op.quantity} pares</div>
+              <div>Talão <b>{l.n} de {op.lots.length}</b> · <b data-fichas-talao={fichas.fichas}>{rotuloFichas(fichas.fichas, fichas.corrugado)}</b> · OP com {op.quantity} pares</div>
               {op.client && <div style={{ fontWeight: 700 }}>{op.client}</div>}
               <div>Semana fat. {op.billing_week ?? '—'} · prazo {op.deadline ? new Date(op.deadline + 'T12:00').toLocaleDateString('pt-BR') : '—'}</div>
             </div>
@@ -157,8 +159,25 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
                 {sizes.map((s) => <td key={s} style={cell}><b>{l.grade[s]}</b></td>)}
                 <td style={cell}><b>{l.quantity}</b></td>
               </tr>
+              {fichas.grupos.map((g, i) => (
+                <tr key={i} data-grade-ficha={textoGradeFicha(g.grade, sizes)}>
+                  <td style={{ ...cell, fontSize: 11, lineHeight: 1.1 }}>
+                    Ficha
+                    <div style={{ fontSize: 10 }}>×{g.qtd}</div>
+                  </td>
+                  {sizes.map((s) => <td key={s} style={cell}>{g.grade[s] ?? 0}</td>)}
+                  <td style={cell}>{g.pares}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
+          {fichas.grupos.length > 0 && (
+            <div style={{ fontSize: 12, fontWeight: 700 }}>
+              {fichas.grupos.length === 1
+                ? <>Grade da ficha: {textoGradeFicha(fichas.grupos[0].grade, sizes)} = {fichas.grupos[0].pares} pares · {rotuloFichas(fichas.fichas, fichas.corrugado)}</>
+                : <>{rotuloFichas(fichas.fichas, fichas.corrugado)} · {fichas.grupos.length} grades de ficha diferentes (ver linhas “Ficha”)</>}
+            </div>
+          )}
           {photo.match === 'fallback' && (
             <div style={{ fontSize: 10, fontWeight: 700 }}>
               A cor {op.color} não tem foto específica no cadastro — exibindo a foto da referência {op.ref}.
