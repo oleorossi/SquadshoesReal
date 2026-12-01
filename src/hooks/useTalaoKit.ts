@@ -1,19 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { normalizeKitSaldo, normalizeKitSugestao } from '@/lib/talaoKit';
+import { useEnvioParcial } from '@/hooks/useEnvioParcial';
 
 type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 const rpc = supabase.rpc as unknown as Rpc;
 
 export const KIT_SALDO_KEY = ['kit-prestador-saldo'] as const;
 
-/** Lista de separação da ficha para os talões bipados. */
+/**
+ * Lista de separação da ficha para os talões bipados. Com envio parcial, o
+ * kit é da grade que vai agora (a escolha do Enviar, useEnvioParcial).
+ */
 export function useKitSugestao(lotIds: string[], enabled = true) {
+  const grades = useEnvioParcial();
+  const envio = lotIds
+    .filter((id) => grades[id])
+    .map((id) => ({ lotId: id, grade: grades[id] }));
   return useQuery({
-    queryKey: ['talao-kit-sugestao', [...lotIds].sort().join(',')],
+    queryKey: ['talao-kit-sugestao', [...lotIds].sort().join(','), JSON.stringify(envio)],
     enabled: enabled && lotIds.length > 0,
     queryFn: async () => {
-      const { data, error } = await rpc('talao_kit_sugestao', { p_lot_ids: lotIds });
+      const { data, error } = await rpc('talao_kit_sugestao', envio.length
+        ? { p_lot_ids: lotIds, p_envio: envio }
+        : { p_lot_ids: lotIds });
       if (error) throw new Error(error.message);
       return normalizeKitSugestao(data);
     },

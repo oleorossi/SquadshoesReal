@@ -334,11 +334,20 @@ export function rotuloOpPvPedido(op: { op: string; pv: string; pedido_cliente?: 
   return oc ? `${op.op} · ${op.pv} · Ped. cliente ${oc}` : `${op.op} · ${op.pv}`;
 }
 
-/** Lê o texto bipado (QR ou digitado: 06203-T01, SQ:TALAO:OP-2026-06203:T01). */
+/** Lê o texto bipado (QR ou digitado: 06203-T01, 6203-T1, 6203 t1, SQ:TALAO:OP-2026-06203:T01). */
 export function parseCodigoTalao(raw: string): { opSuffix: string; n: number } | null {
-  const m = raw.trim().toUpperCase().match(/(\d{3,6})\s*[-:]?\s*T(\d{1,3})\s*$/);
+  const m = raw.trim().toUpperCase().match(/(\d{3,6})\s*[-:./ ]?\s*T\s*(\d{1,3})\s*$/);
   if (!m) return null;
   return { opSuffix: m[1], n: Number(m[2]) };
+}
+
+/**
+ * A OP "OP-2026-06203" é a do código digitado? Compara o número (6203 =
+ * 06203), em vez de "termina com" — "203" não pega mais a OP 06203.
+ */
+export function opTemSufixo(op: string, opSuffix: string): boolean {
+  const m = String(op ?? '').trim().toUpperCase().match(/(\d+)$/);
+  return !!m && Number(m[1]) === Number(opSuffix);
 }
 
 export interface ResumoSetor {

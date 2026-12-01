@@ -1,6 +1,6 @@
 import { formatCurrency } from '@/lib/utils';
 import { formatDateBR } from '@/lib/dateOnly';
-import { gradeLabel, type TalaoCard } from '@/lib/talaoPrestador';
+import { gradeLabel, type TalaoEnviado } from '@/lib/talaoPrestador';
 import { formatQty } from '@/lib/talaoKit';
 
 /**
@@ -8,6 +8,8 @@ import { formatQty } from '@/lib/talaoKit';
  * com os talões, a grade e a data de volta, para o prestador assinar no
  * recebimento. Controle interno: não substitui nota fiscal (a NF de remessa
  * fica para a etapa fiscal, E7). Desde a E5 lista também o kit de material.
+ * Envio parcial: cada talão mostra os pares desta remessa, a grade que foi e
+ * o saldo que fica na fábrica (sai depois com o mesmo QR).
  */
 
 const NOME_EMPRESA = 'SQUAD SHOES';
@@ -20,7 +22,7 @@ export interface TalaoRomaneioData {
   contractorName: string;
   sentAt: string;
   dueBackOn: string;
-  taloes: TalaoCard[];
+  taloes: TalaoEnviado[];
   /** Só aparece quando informado (a gestão imprime com preço). */
   unitPrice?: number | null;
   notes?: string | null;
@@ -29,18 +31,30 @@ export interface TalaoRomaneioData {
   kit?: { name: string; unit: string | null; quantity: number }[];
 }
 
+/** Pares e grade desta remessa (sem envio parcial = o talão inteiro). */
+const vaiQty = (t: TalaoEnviado) => t.envioQty ?? t.quantity;
+const vaiGrade = (t: TalaoEnviado) => t.envioGrade ?? t.grade;
+/** O que fica na fábrica depois desta remessa. */
+const ficaQty = (t: TalaoEnviado) => (t.envioQty == null ? 0 : Math.max(0, (t.saldo ?? t.quantity) - t.envioQty));
+
 export function buildTalaoRomaneioHtml(d: TalaoRomaneioData): string {
-  const pares = d.taloes.reduce((s, t) => s + t.quantity, 0);
+  const pares = d.taloes.reduce((s, t) => s + vaiQty(t), 0);
   const preco = d.unitPrice != null && d.unitPrice > 0 ? d.unitPrice : null;
-  const linhas = d.taloes.map((t) => `<tr>
-      <td><b>${esc(t.codigo)}</b></td>
+  const parcial = d.taloes.some((t) => vaiQty(t) < t.quantity);
+  const fica = d.taloes.reduce((s, t) => s + ficaQty(t), 0);
+  const linhas = d.taloes.map((t) => {
+    const p = vaiQty(t) < t.quantity;
+    return `<tr>
+      <td><b>${esc(t.codigo)}</b>${p ? '<br><span class="tag">PARCIAL</span>' : ''}</td>
       <td>${esc(t.op)}</td>
       <td>${esc(t.pv ?? '')}</td>
       <td>${esc([t.ref, t.color].filter(Boolean).join(' · '))}</td>
-      <td class="g">${esc(gradeLabel(t.grade))}</td>
-      <td class="n">${esc(t.quantity.toLocaleString('pt-BR'))}</td>
+      <td class="g">${esc(gradeLabel(vaiGrade(t)))}</td>
+      <td class="n">${esc(vaiQty(t).toLocaleString('pt-BR'))}${p ? `<br><span class="de">de ${esc(t.quantity.toLocaleString('pt-BR'))}</span>` : ''}</td>
+      ${parcial ? `<td class="n">${ficaQty(t) ? esc(ficaQty(t).toLocaleString('pt-BR')) : '—'}</td>` : ''}
       <td class="chk"></td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
   const kit = (d.kit ?? []).filter((k) => k.quantity > 0);
   const kitHtml = kit.length ? `<div class="kit"><b>Kit de material que vai junto</b> (fica em poder do prestador; a sobra volta)
     <table><thead><tr><th>Material</th><th class="n">Quantidade</th><th>Conf.</th></tr></thead>
@@ -64,6 +78,9 @@ export function buildTalaoRomaneioHtml(d: TalaoRomaneioData): string {
   td.n, th.n { text-align: right; white-space: nowrap; }
   td.g { font-family: 'Courier New', monospace; font-size: 8.5pt; }
   td.chk { width: 12mm; border-left: 1px solid #bbb; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 800; letter-spacing: 1px; border: 1px solid #111; padding: 0 3px; margin-top: 2px; }
+  .de { font-size: 7.5pt; color: #555; }
+  .saldo { margin-top: 6px; font-size: 9.5pt; border: 1px dashed #555; padding: 5px 7px; }
   .tot { margin-top: 8px; text-align: right; font-size: 11pt; font-weight: 800; }
   .obs { margin-top: 10px; font-size: 9.5pt; }
   .kit { margin-top: 12px; font-size: 9.5pt; }
@@ -77,7 +94,7 @@ export function buildTalaoRomaneioHtml(d: TalaoRomaneioData): string {
     <div class="empresa">${esc(NOME_EMPRESA)}</div>
     <div class="meta">ROMANEIO ${esc(d.osNumber)}<br>ENVIO: ${esc(formatDateBR(d.sentAt))}</div>
   </div>
-  <div class="title">Romaneio de remessa ao prestador</div>
+  <div class="title">Romaneio de remessa ao prestador${parcial ? ' · parcial' : ''}</div>
   <div class="info">
     <div>Prestador<br><b>${esc(d.contractorName)}</b></div>
     <div>Volta até<br><b>${esc(formatDateBR(d.dueBackOn))}</b></div>
@@ -85,10 +102,11 @@ export function buildTalaoRomaneioHtml(d: TalaoRomaneioData): string {
     <div>Total<br><b>${esc(d.taloes.length)} talões · ${esc(pares.toLocaleString('pt-BR'))} pares</b></div>
   </div>
   <table>
-    <thead><tr><th>Talão</th><th>OP</th><th>PV</th><th>Ref · cor</th><th>Grade (tam·pares)</th><th class="n">Pares</th><th>Conf.</th></tr></thead>
+    <thead><tr><th>Talão</th><th>OP</th><th>PV</th><th>Ref · cor</th><th>Grade (tam·pares)</th><th class="n">Pares</th>${parcial ? '<th class="n">Fica na fábrica</th>' : ''}<th>Conf.</th></tr></thead>
     <tbody>${linhas}</tbody>
   </table>
   <div class="tot">${esc(pares.toLocaleString('pt-BR'))} pares${preco ? ` · ${esc(formatCurrency(preco))}/par · ${esc(formatCurrency(Math.round(pares * preco * 100) / 100))}` : ''}</div>
+  ${parcial ? `<div class="saldo"><b>Remessa parcial.</b> ${esc(pares.toLocaleString('pt-BR'))} pares vão agora${fica ? `; ${esc(fica.toLocaleString('pt-BR'))} ficam na fábrica e saem em outra remessa` : ''}. O mesmo QR do talão serve para todas as parciais.</div>` : ''}
   ${kitHtml}
   ${d.notes ? `<div class="obs"><b>Obs.:</b> ${esc(d.notes)}</div>` : ''}
   <div class="obs">Cada talão volta com o mesmo código/QR. Defeito volta para corrigir; perda é conferida na volta.</div>

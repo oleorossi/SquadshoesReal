@@ -444,15 +444,23 @@ function ScannerBar({ sessionId, items }: { sessionId: string; items: any[] }) {
           <ScanLine className="h-5 w-5 text-primary" />
           <Label className="text-sm font-medium flex-1">Bipar EAN / código</Label>
         </div>
-        <Input
-          ref={inputRef}
-          value={code}
-          onChange={e => setCode(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && handleScan()}
-          placeholder="Aproxime o leitor e bipe..."
-          className="text-base font-mono h-11"
-          autoFocus
-        />
+        {/* iPhone sem leitor: digitar o código e tocar em Buscar. */}
+        <form className="flex gap-2" onSubmit={e => { e.preventDefault(); handleScan(); }}>
+          <Input
+            ref={inputRef}
+            value={code}
+            onChange={e => setCode(e.target.value)}
+            placeholder="Digite ou bipe o EAN / código"
+            className="text-base font-mono h-11 flex-1"
+            inputMode="text"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            autoFocus
+          />
+          <Button type="submit" className="h-11" disabled={!code.trim()}>Buscar</Button>
+        </form>
         {lastMatch && (
           <div className={`flex items-center gap-1.5 text-xs rounded px-2 py-1 ${
             lastMatch.ok

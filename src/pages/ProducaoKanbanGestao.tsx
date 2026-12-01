@@ -31,6 +31,7 @@ import {
 import { useIsCoarsePointer } from '@/hooks/use-mobile';
 import { usePersistedState } from '@/hooks/usePersistedState';
 import { searchMatchesAllTerms, searchMatchesAny, splitSearchTerms, normalizeForSearch } from '@/lib/searchUtils';
+import { orderNumberMatchesOpNumber, talaoCodeOpNumber } from '@/lib/orderCodeSearch';
 import { thumbUrl } from '@/lib/imageThumb';
 import { toast } from 'sonner';
 import { useMarqueeSelection } from '@/hooks/useMarqueeSelection';
@@ -406,6 +407,9 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
     return terms.length >= 2 && terms.every(t => normalizeForSearch(t).startsWith('pv')) ? terms : null;
   }, [search]);
 
+  // Talão digitado (iPhone sem câmera): 6277-T1 → a OP 6277.
+  const talaoOp = useMemo(() => talaoCodeOpNumber(search), [search]);
+
   const matchedIds = useMemo(() => {
     if (!searchActive) return null;
     const s = new Set<string>();
@@ -418,7 +422,9 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
       // social "ALCINEU DE MADUREIRA CALCADOS" não tem letra em comum com o
       // nome do grupo). A fantasia cobre o nome pelo qual a fábrica chama a
       // loja ("LOJAS NALIN" para "LNG 10 CONFECCOES LTDA").
-      const hit = scanTerms
+      const hit = talaoOp != null
+        ? orderNumberMatchesOpNumber(q.order_number, talaoOp)
+        : scanTerms
         ? scanTerms.some(t => searchMatchesAny(t, q.sale_order_number))
         : searchMatchesAllTerms(
             search,
@@ -429,7 +435,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
       if (hit) s.add(q.order_id);
     }
     return s;
-  }, [searchActive, scanTerms, search, allCards]);
+  }, [searchActive, scanTerms, talaoOp, search, allCards]);
 
   const matches = useMemo(
     () => (matchedIds ? allCards.filter(c => matchedIds.has(c.q.order_id)) : []),
@@ -1101,7 +1107,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
           onChange={setSearch}
           autoFocus={!coarsePointer}
           enterKeyHint="search"
-          placeholder="Buscar OP, referência, cor, cliente, PV…"
+          placeholder="Buscar OP, talão (6277-T1), ref, cor, cliente, PV…"
           resultCount={matchedOrders.length}
           totalCount={kpis.ops}
           className="w-full min-w-0 max-w-none 2xl:max-w-xl"

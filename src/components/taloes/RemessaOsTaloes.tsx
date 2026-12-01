@@ -3,7 +3,7 @@ import { CheckCircle, Printer, Truck } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { codigoTalao, parseCodigoTalao } from '@/lib/taloes';
+import { codigoTalao, opTemSufixo, parseCodigoTalao } from '@/lib/taloes';
 import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
 import { itensDestaque } from '@/components/taloes/itensDestaque';
 import { totaisOs, type OsTaloes, type ItemOsTalao } from '@/lib/taloesOs';
@@ -93,7 +93,7 @@ export function RemessaOsTaloes({ ops, osList, prestadores, onEnviar, onReceber,
   const biparRetorno = () => {
     const p = parseCodigoTalao(busca);
     if (!p) return;
-    const hit = osList.flatMap((o) => o.itens).find((i) => i.op.endsWith(p.opSuffix) && i.n === p.n && i.status === 'enviado');
+    const hit = osList.flatMap((o) => o.itens).find((i) => opTemSufixo(i.op, p.opSuffix) && i.n === p.n && i.status === 'enviado');
     if (hit) onReceber(hit.lotId);
     setBusca('');
   };

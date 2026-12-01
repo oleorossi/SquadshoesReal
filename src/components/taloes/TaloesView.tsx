@@ -9,7 +9,7 @@ import {
   BotaoFiltrosTaloes, FiltrosAtivosChips, FiltrosTaloesShell,
 } from '@/components/taloes/FiltrosTaloesPanel';
 import {
-  canonicalStage, codigoTalao, faltaTotal, fotosFaltando, parseCodigoTalao, resumoPorSetor, setorAtual,
+  canonicalStage, codigoTalao, faltaTotal, fotosFaltando, parseCodigoTalao, opTemSufixo, resumoPorSetor, setorAtual,
   type Talao, type TalaoOp,
 } from '@/lib/taloes';
 import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
@@ -97,7 +97,7 @@ export function TaloesView({ ops: opsTodas, onImprimirTalao, onImprimirOp, onImp
       setErroBusca(filtradas.length || !busca.trim() ? null : `Nenhum pedido, OP ou talão com "${busca}".`);
       return;
     }
-    const op = opsTodas.find((o) => o.op.endsWith(p.opSuffix));
+    const op = opsTodas.find((o) => opTemSufixo(o.op, p.opSuffix));
     const t = op?.lots.find((l) => l.n === p.n);
     if (!op || !t) { setErroBusca(`Talão ${busca} não encontrado nas OPs abertas.`); return; }
     setErroBusca(null); setBusca('');
