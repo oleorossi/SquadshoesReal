@@ -66,8 +66,8 @@ function offensesIn(src: string): string[] {
 }
 
 describe('embed sale_orders ↔ orders desambiguado', () => {
-  it('Conferência de Saída usa orders!orders_sale_order_id_fkey', () => {
-    const src = read('src/pages/OrderPickingPage.tsx');
+  it('Saída usa orders!orders_sale_order_id_fkey', () => {
+    const src = read('src/lib/saidaPedidos.ts');
     expect(src).toMatch(/orders!orders_sale_order_id_fkey\s*\(\s*id,\s*status\s*\)/);
     expect(offensesIn(src)).toEqual([]);
   });

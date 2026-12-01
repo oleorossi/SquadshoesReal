@@ -233,6 +233,7 @@ const QUICK_ACTIONS: { label: string; path: string; permPath: string; keywords: 
   { label: 'Ateliê e reservas do motor', path: '/motor?tab=atelie', permPath: '/motor', keywords: 'atelie reservas reserva kit prestador volta motor' },
   { label: 'Capacidade e equipe por setor', path: '/motor?tab=capacidade', permPath: '/motor', keywords: 'capacidade equipe setor setores prestador motor' },
   { label: 'Configurações do motor', path: '/motor?tab=config', permPath: '/motor', keywords: 'configuracoes configuracao motor automatico urgente chaves' },
+  { label: 'Saída (conferência e envio ao prestador)', path: '/expedicao/saida', permPath: '/expedicao/saida', keywords: 'saida conferencia expedicao prestador bipar talao' },
   { label: 'Ficha de conferência', path: '/expedicao/ficha-conferencia', permPath: '/expedicao/ficha-conferencia', keywords: 'ficha conferencia expedicao' },
   { label: 'Etiquetas e cartões do talão', path: '/producao/taloes?aba=cartoes', permPath: '/producao/taloes', keywords: 'etiqueta elgin corrugado palmilha cartao a4 talao costura aviamento caixa pacote do talao' },
 ];

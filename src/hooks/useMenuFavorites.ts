@@ -58,6 +58,7 @@ const LEGACY_PATH_CANON: Record<string, string> = {
   '/producao/sequencia':     '/motor?tab=sequencia',
   '/producao/setores':       '/motor?tab=capacidade',
   '/producao/planejamento':  '/motor?tab=plano',
+  '/conferencia-saida':      '/expedicao/saida',
 };
 
 // nome canônico por path (pra renomear o favorito reescrito → o nome do item de menu).

@@ -40,7 +40,7 @@ const EXTRA_ALIASES: Record<string, string[]> = {
   '/custos-insumos': ['custos de insumos'],
   '/purchase-planning': ['MRP', 'planejamento de compras'],
   '/picking': ['separação de materiais'],
-  '/conferencia-saida': ['conferência de saída'],
+  '/expedicao/saida': ['conferência de saída', 'conferencia de saida', 'saída', 'saida unificada'],
   '/label-system': ['etiquetagem'],
   '/etiquetagem-cliente': ['ETIQUETAGEM CLIENTE', 'etiquetagem cliente'],
   '/bank-reconciliation': ['conciliação bancária'],

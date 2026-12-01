@@ -21,8 +21,8 @@ export default function ExpedicaoHub() {
 
   const sections = [
     {
-      title: 'Conferência',
-      route: '/conferencia-saida',
+      title: 'Saída',
+      route: '/expedicao/saida',
       icon: Package,
       color: 'bg-primary/10 text-primary',
       kpis: [
