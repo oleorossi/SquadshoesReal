@@ -29,7 +29,12 @@ export default function ImprimirAcompanhamentoPedido() {
       return { ficha, folhas: paginarFicha(ficha) };
     }), [data, agora]);
   const folhas = useMemo(() => fichas.flatMap((f) => f.folhas), [fichas]);
-  const naoAchados = useMemo(() => (todos ? [] : pvs.filter((p) => !data?.some((d) => d.pedido?.order_number === p))), [todos, pvs, data]);
+  // Só depois de ler: enquanto carrega, `data` ainda não existe e todos os PVs
+  // pareciam "não encontrados".
+  const naoAchados = useMemo(
+    () => (todos || !data ? [] : pvs.filter((p) => !data.some((d) => d.pedido?.order_number === p))),
+    [todos, pvs, data],
+  );
 
   const [escala, setEscala] = useState(1);
   useEffect(() => {
@@ -110,7 +115,7 @@ export default function ImprimirAcompanhamentoPedido() {
   }, [todos, pvs, agora]);
 
   const carregando = isLoading && !!sel;
-  const vazio = !carregando && fichas.length === 0;
+  const vazio = !carregando && !error && fichas.length === 0;
   const ops = fichas.reduce((s, f) => s + f.ficha.blocos.length, 0);
   const taloes = fichas.reduce((s, f) => s + f.ficha.totalTaloes, 0);
   const pares = fichas.reduce((s, f) => s + f.ficha.totalPares, 0);
@@ -119,7 +124,7 @@ export default function ImprimirAcompanhamentoPedido() {
     : '';
 
   return (
-    <div className="min-h-screen bg-white text-black">
+    <div className="ficha-acomp-raiz min-h-screen bg-white text-black">
       <style>{CSS_FICHA_ACOMPANHAMENTO}</style>
       <div
         className="impressao-barra sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-neutral-300 bg-white px-3 py-2"
@@ -131,7 +136,7 @@ export default function ImprimirAcompanhamentoPedido() {
         <div className="min-w-0 flex-1 text-sm">
           <div className="font-semibold">{todos || pvs.length > 1 ? 'Relatório do encarregado' : 'Ficha de acompanhamento'} · {pv || '—'}</div>
           <div className="text-xs leading-tight text-neutral-600">
-            {carregando ? 'Carregando o pedido…' : vazio ? 'Nada para imprimir' : resumo}
+            {carregando ? (todos ? 'Carregando os pedidos em produção…' : pvs.length > 1 ? `Carregando ${pvs.length} pedidos…` : 'Carregando o pedido…') : vazio ? 'Nada para imprimir' : resumo}
           </div>
         </div>
         <button

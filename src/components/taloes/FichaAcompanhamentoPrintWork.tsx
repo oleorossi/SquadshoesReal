@@ -39,10 +39,17 @@ export const CSS_FICHA_ACOMPANHAMENTO = `
   .ficha-acomp-folhas .folha-acomp { padding: 7mm; box-shadow: 0 1px 8px rgba(0,0,0,.3); flex-shrink: 0; }
 }
 @media print {
-  html, body { background: #fff !important; margin: 0 !important; }
+  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; }
+  .ficha-acomp-raiz { min-height: 0 !important; }
   .impressao-barra { display: none !important; }
-  .ficha-acomp-folhas { display: block !important; padding: 0 !important; zoom: 1 !important; }
-  .ficha-acomp-folhas .folha-acomp { padding: 0 !important; box-shadow: none !important; width: ${FOLHA_ACOMP_W_MM}mm !important; height: ${FOLHA_ACOMP_H_MM}mm !important; }
+  .ficha-acomp-folhas { display: block !important; padding: 0 !important; margin: 0 !important; zoom: 1 !important; background: #fff !important; }
+  /* Uma folha = uma página: a folha é menor que a área imprimível (folga p/ arredondamento),
+     não quebra por dentro e a próxima começa na página seguinte. */
+  .ficha-acomp-folhas .folha-acomp {
+    padding: 0 !important; margin: 0 auto !important; box-shadow: none !important;
+    width: ${FOLHA_ACOMP_W_MM}mm !important; height: ${FOLHA_ACOMP_H_MM}mm !important;
+    break-inside: avoid; page-break-inside: avoid;
+  }
   .ficha-acomp-folhas .folha-acomp + .folha-acomp { break-before: page; page-break-before: always; }
 }
 `;
@@ -122,7 +129,8 @@ function Bloco({ pedaco, linhaMm }: { pedaco: PedacoBloco; linhaMm: number }) {
   const wTotal = 10;
   const wQtd = (q: ColunaQtd, g: GrupoColunas) => (g.familia === 'palmilha' ? wSize : q.sizes.length ? wFaixa : wTotal);
   const usado = wTalao + b.grupos.reduce((s, g) => s + g.qtd.reduce((t, q) => t + wQtd(q, g), 0), 0);
-  const wSetor = (FOLHA_ACOMP_W_MM - usado) / Math.max(1, nSet);
+  // 1 mm de reserva para as bordas (border-collapse) não empurrarem a tabela além da folha.
+  const wSetor = (FOLHA_ACOMP_W_MM - 1 - usado) / Math.max(1, nSet);
   const sizeFont = nSizes > 8 ? 9 : 10;
   const sep = (gi: number, j: number) => (j === 0 && gi > 0 ? { borderLeft: SEP } : {});
   return (
@@ -145,7 +153,7 @@ function Bloco({ pedaco, linhaMm }: { pedaco: PedacoBloco; linhaMm: number }) {
               <table style={{ borderCollapse: 'collapse', fontSize: 11, tableLayout: 'fixed' }}>
                 <tbody>
                   <tr>
-                    <td style={{ ...td, ...th, width: '22mm', fontSize: 8.5 }}>PALMILHA · Nº</td>
+                    <td style={{ ...td, ...th, width: '22mm', fontSize: 8.5, whiteSpace: 'nowrap' }}>PALMILHA · Nº</td>
                     {b.sizes.map((k) => <td key={k} style={{ ...td, ...th, width: '10mm' }}>{k}</td>)}
                     <td style={{ ...td, ...th, width: '13mm', fontSize: 9 }}>TOTAL</td>
                   </tr>
@@ -159,14 +167,18 @@ function Bloco({ pedaco, linhaMm }: { pedaco: PedacoBloco; linhaMm: number }) {
               <table style={{ borderCollapse: 'collapse', fontSize: 11, tableLayout: 'fixed' }}>
                 <tbody>
                   <tr>
-                    <td style={{ ...td, ...th, width: '20mm', fontSize: 8.5 }}>CABEDAL</td>
+                    <td style={{ ...td, ...th, width: '20mm', fontSize: 8.5, whiteSpace: 'nowrap' }}>CABEDAL</td>
                     {b.faixasCabedalOp
                       ? b.faixasCabedalOp.map((f) => (
-                        <td key={f.rotulo} style={{ ...td, ...th, width: '15mm', fontSize: 10 }}>
+                        <td key={f.rotulo} style={{ ...td, ...th, width: '15mm', fontSize: 10, whiteSpace: 'nowrap' }}>
                           {f.rotulo} <span style={{ fontSize: 7.5, fontWeight: 600 }}>{f.numeros}</span>
                         </td>
                       ))
-                      : <td style={{ ...td, ...th, width: '24mm', fontSize: 9 }}>1 TAMANHO · TOTAL</td>}
+                      : (
+                        <td style={{ ...td, ...th, width: '24mm', fontSize: 9, whiteSpace: 'nowrap' }}>
+                          TOTAL <span style={{ fontSize: 7.5, fontWeight: 600 }}>1 tam.</span>
+                        </td>
+                      )}
                   </tr>
                   <tr>
                     <td style={{ ...td, fontSize: 9, fontWeight: 700, height: '5.5mm' }}>Pares</td>
@@ -194,7 +206,8 @@ function Bloco({ pedaco, linhaMm }: { pedaco: PedacoBloco; linhaMm: number }) {
           {[op.ref, op.color].filter(Boolean).join(' · ')} · {op.op} (continuação)
         </div>
       )}
-      <table style={{ width: `${FOLHA_ACOMP_W_MM}mm`, borderCollapse: 'collapse', tableLayout: 'fixed', border: `1.5px solid ${INK}` }}>
+      {/* 1 mm a menos que a folha: com border-collapse metade da borda externa fica para fora. */}
+      <table style={{ width: `${FOLHA_ACOMP_W_MM - 1}mm`, borderCollapse: 'collapse', tableLayout: 'fixed', border: `1.5px solid ${INK}` }}>
         <colgroup>
           <col style={{ width: `${wTalao}mm` }} />
           {b.grupos.map((g) => (
