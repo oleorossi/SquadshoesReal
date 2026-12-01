@@ -357,8 +357,15 @@ export function montarFichaAcompanhamento(e: EntradaFicha): FichaAcompanhamento 
 // ── Paginação (A4 paisagem, alturas fixas em mm) ─────────────────────────────
 
 /** Área útil da folha A4 paisagem com margem de 7 mm. */
-export const FOLHA_ACOMP_W_MM = 283;
-export const FOLHA_ACOMP_H_MM = 196;
+/**
+ * Área da folha dentro da A4 paisagem (297×210) com margem de 7 mm (283×196),
+ * MENOS 4 mm de folga em cada sentido. Com a folha do tamanho exato da área
+ * imprimível, o arredondamento do Chrome no Mac (pt/px) deixava cada folha uma
+ * fração maior que a página: a sobra virava uma página em branco entre as
+ * folhas e a borda direita era cortada.
+ */
+export const FOLHA_ACOMP_W_MM = 279;
+export const FOLHA_ACOMP_H_MM = 192;
 
 export const ALTURA = {
   cabecalhoPedido: 34,

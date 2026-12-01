@@ -58,31 +58,39 @@ export type SelecaoFichas = { pvs: string[] } | { todos: true };
  * "todos", pelo nº do PV.
  */
 export async function carregarFichasAcompanhamento(sel: SelecaoFichas): Promise<DadosFichaAcompanhamento[]> {
-  const [painel, lotsRes] = await Promise.all([rpc('get_taloes_painel'), rpc('list_atelier_lots')]);
-  if (painel.error) throw new Error(painel.error.message);
-  const todasOps = (painel.data ?? []) as TalaoOp[];
-  const numeros = 'todos' in sel
-    ? [...new Set(todasOps.map((o) => o.pv))].sort()
-    : [...new Set(sel.pvs.map((p) => p.trim().toUpperCase()).filter(Boolean))];
-  if (!numeros.length) return [];
-
-  const { data: soRows, error: soErr } = await from('sale_orders')
+  // PVs digitados/marcados: o cabeçalho do pedido já pode ser lido junto com o
+  // painel e os lotes (antes era em cascata). Em "todos", os PVs vêm do painel.
+  const pvsPedidos = 'todos' in sel ? null : [...new Set(sel.pvs.map((p) => p.trim().toUpperCase()).filter(Boolean))];
+  const lerPedidos = (numeros: string[]) => from('sale_orders')
     .select('id, order_number, status, client_name, client_order_number, delivery_deadline, billing_week, notes')
     .in('order_number', numeros);
+  const [painel, lotsRes, soAntecipado] = await Promise.all([
+    rpc('get_taloes_painel'),
+    rpc('list_atelier_lots'),
+    pvsPedidos?.length ? lerPedidos(pvsPedidos) : Promise.resolve(null),
+  ]);
+  if (painel.error) throw new Error(painel.error.message);
+  const todasOps = (painel.data ?? []) as TalaoOp[];
+  const numeros = pvsPedidos ?? [...new Set(todasOps.map((o) => o.pv))].sort();
+  if (!numeros.length) return [];
+
+  const { data: soRows, error: soErr } = soAntecipado ?? await lerPedidos(numeros);
   if (soErr) throw new Error(soErr.message);
   const pedidos = (soRows ?? []) as Array<Omit<PedidoCabecalho, 'min_billing_date'>>;
   const ids = pedidos.map((p) => p.id);
   if (!ids.length) return numeros.map(() => ({ pedido: null, ops: [], jobs: [], kitPendente: [] }));
 
   const [minB, jobsRes, ops] = await Promise.all([
-    from('sale_order_min_billing').select('sale_order_id, min_billing_date').in('sale_order_id', ids),
+    // Data mínima SÓ destes PVs. A view sale_order_min_billing calcula todos os
+    // pedidos ativos antes de filtrar (~8 s até para 1 PV) e travava a ficha.
+    rpc('compute_min_billing_dates', { p_sale_order_ids: ids }),
     from('cabedal_prep_jobs')
       .select('sale_order_id, sector, pipeline_status, pairs, received_pairs, color, reference_code, execution_mode, contractor_id, service_order_id, atelier_service_number, target_end')
       .in('sale_order_id', ids)
       .neq('pipeline_status', 'cancelled'),
     anexarFacas(todasOps.filter((o) => numeros.includes(o.pv))),
   ]);
-  const minPorId = new Map(((minB.data ?? []) as Array<{ sale_order_id: string; min_billing_date: string | null }>).map((m) => [m.sale_order_id, m.min_billing_date]));
+  const minPorId = new Map(((minB.error ? [] : (minB.data ?? [])) as Array<{ sale_order_id: string; min_billing_date: string | null }>).map((m) => [m.sale_order_id, m.min_billing_date]));
 
   const jobRows = (jobsRes.error ? [] : (jobsRes.data ?? [])) as Array<JobRow & { sale_order_id: string }>;
   const contractorIds = [...new Set(jobRows.map((j) => j.contractor_id).filter(Boolean) as string[])];
@@ -168,5 +176,7 @@ export function useFichasAcompanhamento(sel: SelecaoFichas | null) {
     enabled: chave.length > 0,
     queryFn: () => carregarFichasAcompanhamento(sel!),
     staleTime: 15_000,
+    // Um erro real aparece logo (o padrão de 3 tentativas segurava o "Carregando").
+    retry: 1,
   });
 }
