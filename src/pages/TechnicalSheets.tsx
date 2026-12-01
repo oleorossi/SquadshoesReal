@@ -2406,7 +2406,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                     className={cn(
                       'text-xs h-4.5 uppercase tracking-wider',
                       persistedStatusFicha === 'publicada' && 'bg-success/10 text-success border-success/30',
-                      persistedStatusFicha === 'validada' && 'bg-blue-500/10 text-blue-700 border-blue-500/30',
+                      persistedStatusFicha === 'validada' && 'bg-blue-500/10 text-blue-600 border-blue-500/30',
                       persistedStatusFicha === 'em_revisao' && 'bg-warning/10 text-warning border-warning/30',
                       persistedStatusFicha === 'rascunho' && 'bg-muted text-muted-foreground border-border',
                     )}
