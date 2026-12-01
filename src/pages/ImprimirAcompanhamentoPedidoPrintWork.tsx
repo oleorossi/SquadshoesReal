@@ -3,11 +3,21 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFichasAcompanhamento, type SelecaoFichas } from '@/hooks/useFichaAcompanhamento';
 import { montarFichaAcompanhamento, paginarFicha } from '@/lib/fichaAcompanhamento';
 import { CSS_FICHA_ACOMPANHAMENTO, FolhaFichaAcompanhamento } from '@/components/taloes/FichaAcompanhamentoPrintWork';
+import {
+  baixarArquivo,
+  compartilharArquivo,
+  ehIOS,
+  gerarPdfDasFolhas,
+  nomePdfFicha,
+  podeCompartilharArquivo,
+} from '@/lib/pdfFichaAcompanhamento';
 
 /**
  * Ficha de acompanhamento do pedido (A4 paisagem) — janela própria de impressão,
  * sem a UI do app. `?pv=PV-00255`, `?pv=PV-00255,PV-00257` (em sequência) ou
  * `?todos=1` (Relatório do encarregado: todos os pedidos com talões em produção).
+ * `&auto=1` abre o diálogo de impressão; `&baixar=1` gera o arquivo .pdf
+ * (A4 paisagem, mesmo layout) para salvar e imprimir depois.
  * Só leitura: abrir, imprimir ou baixar o PDF não grava nada.
  */
 export default function ImprimirAcompanhamentoPedido() {
@@ -19,6 +29,7 @@ export default function ImprimirAcompanhamentoPedido() {
   const pv = todos ? 'todos em produção' : pvs.join(', ');
   const sel = useMemo<SelecaoFichas | null>(() => (todos ? { todos: true } : pvs.length ? { pvs } : null), [todos, pvs]);
   const auto = params.get('auto') === '1';
+  const baixarAuto = params.get('baixar') === '1';
   const { data, isLoading, error, dataUpdatedAt } = useFichasAcompanhamento(sel);
   // "Situação em" = hora em que os dados foram lidos.
   const agora = useMemo(() => new Date(dataUpdatedAt || Date.now()).toISOString(), [dataUpdatedAt]);
@@ -74,45 +85,40 @@ export default function ImprimirAcompanhamentoPedido() {
   }, [navigate]);
 
   const [gerandoPdf, setGerandoPdf] = useState<string | null>(null);
+  const [pdfPronto, setPdfPronto] = useState<{ blob: Blob; nome: string; url: string } | null>(null);
+  useEffect(() => () => { if (pdfPronto) URL.revokeObjectURL(pdfPronto.url); }, [pdfPronto]);
+  const ios = useMemo(() => ehIOS(), []);
   const baixarPdf = useCallback(async () => {
     const els = [...document.querySelectorAll<HTMLElement>('.ficha-acomp-folhas .folha-acomp')];
-    if (!els.length) return;
-    let fix: HTMLStyleElement | null = null;
+    if (!els.length || !sel) return;
     try {
-      setGerandoPdf(`Gerando PDF… 0/${els.length}`);
-      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
-      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true });
-      const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
-      // Mesmo ajuste da impressão de talões: o preflight (img block) desloca a linha de base no html2canvas.
-      fix = document.createElement('style');
-      fix.textContent = 'img { display: inline-block; }';
-      document.head.appendChild(fix);
-      for (let i = 0; i < els.length; i += 1) {
-        setGerandoPdf(`Gerando PDF… ${i + 1}/${els.length}`);
-        const canvas = await html2canvas(els[i], {
-          scale: ios ? 1.5 : 2,
-          useCORS: true,
-          backgroundColor: '#ffffff',
-          logging: false,
-          onclone: (doc) => {
-            const st = doc.createElement('style');
-            st.textContent = '.ficha-acomp-folhas { zoom: 1 !important; }';
-            doc.head.appendChild(st);
-          },
-        });
-        if (i > 0) pdf.addPage('a4', 'landscape');
-        const h = Math.min(210, (canvas.height / canvas.width) * 297);
-        pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, h);
-      }
-      const nome = todos ? `relatorio-encarregado-${agora.slice(0, 10)}` : `ficha-acompanhamento-${pvs.join('_')}`.slice(0, 120);
-      pdf.save(`${nome}.pdf`);
+      const blob = await gerarPdfDasFolhas(els, (f, t) => setGerandoPdf(`Gerando PDF… ${f}/${t}`));
+      const nome = nomePdfFicha(sel, agora);
+      setPdfPronto({ blob, nome, url: URL.createObjectURL(blob) });
+      // No Mac/desktop o download sai direto; no iPhone o toque já expirou,
+      // então a barra "PDF pronto" pede um toque para salvar/compartilhar.
+      if (!ios) baixarArquivo(blob, nome);
     } catch (e) {
       window.alert(`Não foi possível gerar o PDF: ${(e as Error).message}. Use "Imprimir" e escolha "Salvar como PDF".`);
     } finally {
-      fix?.remove();
       setGerandoPdf(null);
     }
-  }, [todos, pvs, agora]);
+  }, [sel, agora, ios]);
+  const [baixarFeito, setBaixarFeito] = useState(false);
+  useEffect(() => {
+    if (!baixarAuto || !pronto || baixarFeito) return;
+    setBaixarFeito(true);
+    setTimeout(() => void baixarPdf(), 150);
+  }, [baixarAuto, pronto, baixarFeito, baixarPdf]);
+  const salvarOuCompartilhar = useCallback(async () => {
+    if (!pdfPronto) return;
+    try {
+      if (podeCompartilharArquivo(pdfPronto.blob, pdfPronto.nome)) await compartilharArquivo(pdfPronto.blob, pdfPronto.nome);
+      else baixarArquivo(pdfPronto.blob, pdfPronto.nome);
+    } catch {
+      baixarArquivo(pdfPronto.blob, pdfPronto.nome);
+    }
+  }, [pdfPronto]);
 
   const carregando = isLoading && !!sel;
   const vazio = !carregando && !error && fichas.length === 0;
@@ -158,6 +164,40 @@ export default function ImprimirAcompanhamentoPedido() {
           {gerandoPdf ?? 'Baixar PDF'}
         </button>
       </div>
+      {pdfPronto && (
+        <div
+          role="status"
+          className="impressao-barra flex flex-wrap items-center gap-2 border-b border-neutral-300 bg-neutral-100 px-3 py-2 text-sm"
+          data-pdf-pronto={pdfPronto.nome}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">PDF pronto: {pdfPronto.nome}</div>
+            <div className="text-xs leading-tight text-neutral-600">
+              {ios
+                ? 'Toque em "Salvar / Compartilhar" e escolha "Salvar em Arquivos" (ou "Imprimir"). Depois é só abrir o arquivo e imprimir.'
+                : `Salvo em Downloads (${pdfPronto.nome}). Abra o arquivo e imprima direto na impressora (A4 paisagem).`}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void salvarOuCompartilhar()}
+            className="min-h-11 rounded-md bg-black px-4 text-sm font-semibold text-white"
+            data-acao="salvar-pdf"
+          >
+            {ios ? 'Salvar / Compartilhar' : 'Baixar de novo'}
+          </button>
+          <a
+            href={pdfPronto.url}
+            download={pdfPronto.nome}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center rounded-md border border-black px-4 text-sm font-semibold"
+            data-acao="abrir-pdf"
+          >
+            Abrir PDF
+          </a>
+        </div>
+      )}
       {error && (
         <div role="alert" className="impressao-barra m-3 rounded-md bg-red-100 p-3 text-sm text-red-700">
           Não foi possível carregar o pedido: {(error as Error).message}

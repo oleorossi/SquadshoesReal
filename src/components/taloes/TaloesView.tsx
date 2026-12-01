@@ -28,7 +28,7 @@ export interface TaloesViewProps {
   onImprimirOp?: (op: TalaoOp) => void;
   onImprimirPedido?: (pv: string) => void;
   /** Ficha de acompanhamento do pedido (A4 paisagem do encarregado). */
-  onFichaAcompanhamento?: (pv: string) => void;
+  onFichaAcompanhamento?: (pv: string, modo?: 'imprimir' | 'pdf') => void;
   onImprimirCorte?: () => void;
   /** Imprime os talões marcados (checkbox) ou um conjunto (pedido/OP/talões). */
   onImprimirSelecao?: (sel: SelecaoImpressao) => void;
@@ -219,6 +219,14 @@ export function TaloesView({ ops: opsTodas, onImprimirTalao, onImprimirOp, onImp
                     onSelect={() => { if (selOp) onFichaAcompanhamento(selOp.pv); }}
                   >
                     Ficha de acompanhamento do pedido{selOp ? ` (${selOp.pv})` : ' — abra um talão'}
+                  </DropdownMenuItem>
+                )}
+                {onFichaAcompanhamento && (
+                  <DropdownMenuItem
+                    disabled={!selOp}
+                    onSelect={() => { if (selOp) onFichaAcompanhamento(selOp.pv, 'pdf'); }}
+                  >
+                    Baixar PDF da ficha de acompanhamento{selOp ? ` (${selOp.pv})` : ' — abra um talão'}
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>

@@ -3193,6 +3193,12 @@ export default function SaleOrders() {
                       >
                         <ClipboardList className="h-4 w-4" /> Ficha de acompanhamento
                       </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="gap-2"
+                        onSelect={() => abrirJanelaImpressao(urlFichaAcompanhamento(selectedOrder.order_number, { baixar: '1' }))}
+                      >
+                        <Download className="h-4 w-4" /> Ficha de acompanhamento (baixar PDF)
+                      </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => setOperatorFichasOpen(true)} className="gap-2">
                         <Printer className="h-4 w-4" /> Fichas de operador (legado)
                       </DropdownMenuItem>
