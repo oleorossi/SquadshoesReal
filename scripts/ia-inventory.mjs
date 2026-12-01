@@ -481,6 +481,10 @@ const EXEMPT_FROM_MENU = [
     re: /^\/producao\/taloes\/imprimir$/,
     reason: 'Janela só de impressão dos talões, aberta pelo botão Imprimir de /producao/taloes — herda permissão de /producao/taloes',
   },
+  {
+    re: /^\/tiras-artesanais\/necessidade$/,
+    reason: 'Tela alcançada pela aba Necessidade da Central de Tiras e pelo atalho no Ateliê — herda navegação e permissão de /tiras-artesanais',
+  },
   { re: /^\/(sales|orders)\/(new|edit)/, reason: 'Formulário — alcançado por ação, não por menu' },
   {
     re: /^\/orders\/(summary|grouped-summary)$/,

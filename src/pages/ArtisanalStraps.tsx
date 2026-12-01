@@ -111,12 +111,14 @@ import {
 } from '@/hooks/useArtisanalStraps';
 import { printArtisanalStrapBatch } from '@/lib/printArtisanalStrapBatch';
 import { useUpdateGroup } from '@/hooks/useGroups';
+import { ArtisanalStrapNeedsBoard } from '@/components/artisanal-straps/ArtisanalStrapNeedsBoard';
 import StrapCalculator from './StrapCalculator';
 
 const TAB_VALUES = [
   'operacao',
   'configuracao',
   'controle',
+  'necessidade',
   'demandas',
   'producao',
   'cadastro',
@@ -130,7 +132,7 @@ const TAB_VALUES = [
 
 type HubTab = (typeof TAB_VALUES)[number];
 type PrimaryTab = 'operacao' | 'configuracao' | 'controle';
-type OperationView = 'demandas' | 'producao';
+type OperationView = 'necessidade' | 'demandas' | 'producao';
 type ConfigurationView = 'cadastro' | 'variantes' | 'ferramentas';
 type ControlView = 'desempenho' | 'historico-estoque' | 'diagnostico';
 
@@ -138,6 +140,7 @@ const PRIMARY_TAB_BY_HUB_TAB: Record<HubTab, PrimaryTab> = {
   operacao: 'operacao',
   configuracao: 'configuracao',
   controle: 'controle',
+  necessidade: 'operacao',
   demandas: 'operacao',
   producao: 'operacao',
   cadastro: 'configuracao',
@@ -652,7 +655,11 @@ export default function ArtisanalStraps() {
   const [searchParams, setSearchParams] = useSearchParams();
   const focusedServiceOrderNumber = searchParams.get('q')?.trim() || null;
   const activeArea = PRIMARY_TAB_BY_HUB_TAB[activeTab];
-  const operationView: OperationView = activeTab === 'producao' ? 'producao' : 'demandas';
+  const operationView: OperationView = activeTab === 'producao'
+    ? 'producao'
+    : activeTab === 'necessidade'
+      ? 'necessidade'
+      : 'demandas';
   const configurationView: ConfigurationView = activeTab === 'variantes'
     ? 'variantes'
     : activeTab === 'receitas' || activeTab === 'calculadora'
@@ -763,7 +770,7 @@ export default function ArtisanalStraps() {
     { value: 'controle', label: 'Controle', description: 'Desempenho e integridade', icon: Wrench },
   ];
 
-  if (catalogQuery.isLoading) {
+  if (catalogQuery.isLoading && operationView !== 'necessidade') {
     return (
       <div className="space-y-5">
         <Skeleton className="h-9 w-72" />
@@ -773,7 +780,7 @@ export default function ArtisanalStraps() {
     );
   }
 
-  if (catalogQuery.isError) {
+  if (catalogQuery.isError && operationView !== 'necessidade') {
     return (
       <div className="flex min-h-[420px] items-center justify-center px-4">
         <Alert variant="destructive" className="max-w-xl">
@@ -884,11 +891,14 @@ export default function ArtisanalStraps() {
             value={operationView}
             onChange={(value) => setActiveTab(value)}
             items={[
+              { value: 'necessidade', label: 'Necessidade', description: 'Tiras artesanais dos pedidos ativos', icon: ListChecks },
               { value: 'demandas', label: 'Demandas', description: 'Necessidades de PV e reposição', icon: ListChecks, badge: openDemands || undefined },
               { value: 'producao', label: 'Produção e planejamento', description: 'Lotes, capacidade e terceirização', icon: Factory },
             ]}
           />
-          {operationView === 'demandas'
+          {operationView === 'necessidade'
+            ? <ArtisanalStrapNeedsBoard embedded />
+            : operationView === 'demandas'
             ? <DemandsTab catalog={catalog} query={demandsQuery} />
             : (
               <ProductionTab

@@ -367,6 +367,15 @@ export function AtelierStrapsView() {
 
   return (
     <div className="space-y-6">
+      <div className="rounded-lg border border-border bg-card p-3 sm:flex sm:items-center sm:justify-between sm:gap-3">
+        <p className="text-sm text-foreground">
+          Ver todas as tiras artesanais que os pedidos ativos precisam, com estoque, OS na rua e o que falta.
+        </p>
+        <Button asChild size="sm" variant="outline" className="mt-2 min-h-11 sm:mt-0">
+          <Link to="/tiras-artesanais/necessidade">Necessidade de tiras artesanais</Link>
+        </Button>
+      </div>
+
       <p className="text-sm text-muted-foreground">
         Produção interna de tiras dos PVs aprovados, agrupada por família e cor. O material
         base (napa) é o mesmo para todos os tipos da mesma cor — a tela mostra a quantidade

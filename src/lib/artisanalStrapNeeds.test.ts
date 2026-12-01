@@ -1,0 +1,271 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildArtisanalStrapNeeds,
+  filterArtisanalStrapNeeds,
+  isArtisanalSourcingEntry,
+  isArtisanalStrapServiceOrder,
+  isExcludedSaleOrder,
+  type StrapNeedInputs,
+} from '@/lib/artisanalStrapNeeds';
+
+const baseInputs = (): StrapNeedInputs => ({
+  orders: [
+    {
+      id: 'so-250',
+      order_number: 'PV-00250',
+      client_name: 'DAKOTOON CD',
+      delivery_deadline: '2026-11-23',
+      status: 'Aprovado',
+    },
+    {
+      id: 'so-145',
+      order_number: 'PV-00145',
+      client_name: 'LNG 10 CONFECCOES LTDA',
+      delivery_deadline: '2026-07-10',
+      status: 'Faturado',
+    },
+    {
+      id: 'so-del',
+      order_number: 'PV-00211',
+      client_name: 'Apagado',
+      delivery_deadline: '2026-09-01',
+      status: 'Aprovado',
+      deleted_at: '2026-09-25T00:00:00Z',
+    },
+  ],
+  items: [
+    {
+      id: 'item-250',
+      sale_order_id: 'so-250',
+      reference_id: 'ref-i701',
+      color: 'CHAMPAGNE',
+      quantity: 420,
+      fichas: 35,
+      strap_sourcing: {
+        'line-a': {
+          origin: 'prestador',
+          source_mode: 'internal',
+          required_m: 193.2,
+          product_name: 'TIRA CHATA 20MM · GLOW METALIC · CHAMPAGNE',
+          strap_variant_id: 'var-20',
+          finished_product_id: 'fin-20',
+        },
+        'line-buy': {
+          source_mode: 'buy_ready',
+          required_m: 80,
+          product_name: 'TIRA STRASS 6MM',
+        },
+      },
+    },
+    {
+      id: 'item-145',
+      sale_order_id: 'so-145',
+      reference_id: 'ref-cog',
+      color: 'COGUMELO',
+      quantity: 600,
+      fichas: 50,
+      strap_sourcing: {
+        'line-old': {
+          origin: 'prestador',
+          source_mode: 'internal',
+          required_m: 600,
+          product_name: 'TIRA 2 COGUMELO',
+        },
+      },
+    },
+  ],
+  sheets: [
+    { id: 'ref-i701', name: 'I701', code: 'I701' },
+    { id: 'ref-cog', name: 'COGUMELO', code: 'COGUMELO' },
+  ],
+  demands: [
+    {
+      id: 'd-250',
+      sale_order_id: 'so-250',
+      sale_order_item_id: 'item-250',
+      technical_strap_line_id: 'line-a',
+      strap_variant_id: 'var-20',
+      finished_product_id: 'fin-20',
+      source_mode: 'internal',
+      status: 'pending',
+      gross_required_m: 193.2,
+      fulfilled_m: 0,
+      finished_stock_reserved_m: 0,
+      identity_snapshot: {
+        resolved: {
+          strap_product_name: 'TIRA CHATA 20MM · GLOW METALIC · CHAMPAGNE',
+          measure_name: '20 mm',
+        },
+      },
+    },
+    {
+      id: 'd-145',
+      sale_order_id: 'so-145',
+      sale_order_item_id: 'item-145',
+      technical_strap_line_id: 'line-old',
+      strap_variant_id: null,
+      finished_product_id: null,
+      source_mode: 'internal',
+      status: 'pending',
+      gross_required_m: 600,
+    },
+  ],
+  serviceOrders: [
+    {
+      id: 'os-365',
+      order_number: 'OS-00365',
+      status: 'Em Andamento',
+      service_order_domain: 'generic',
+      material_name: 'TIRA TIRA 2 COGUMELO',
+      description: 'TIRA ARTESANAL · TIRA 2 COGUMELO · Ref COGUMELO · 599 un faltam',
+      quantity: 600,
+      sale_order_id: 'so-145',
+      contractor_name: 'FÁBRICA',
+    },
+  ],
+  stocks: [{ id: 'fin-20', name: 'TIRA CHATA 20MM · GLOW METALIC · CHAMPAGNE', sku: 'TCH-20-CH', current_stock: 0 }],
+});
+
+describe('necessidade de tiras artesanais', () => {
+  it('exclui pedido faturado, cancelado, na lixeira e tira comprada pronta', () => {
+    expect(isExcludedSaleOrder({ status: 'Faturado' })).toBe(true);
+    expect(isExcludedSaleOrder({ status: 'Expedido' })).toBe(true);
+    expect(isExcludedSaleOrder({ status: 'Concluído' })).toBe(true);
+    expect(isExcludedSaleOrder({ status: 'Finalizado s/ NF' })).toBe(true);
+    expect(isExcludedSaleOrder({ status: 'Cancelado' })).toBe(true);
+    expect(isExcludedSaleOrder({ status: 'Cancelada' })).toBe(true);
+    expect(isExcludedSaleOrder({ status: 'Aprovado', deleted_at: '2026-09-25' })).toBe(true);
+    expect(isExcludedSaleOrder({ status: 'Aprovado' })).toBe(false);
+    expect(isExcludedSaleOrder({ status: 'Em Produção' })).toBe(false);
+    expect(isExcludedSaleOrder({ status: 'Rascunho' })).toBe(false);
+    expect(isArtisanalSourcingEntry({ source_mode: 'buy_ready' })).toBe(false);
+    expect(isArtisanalSourcingEntry({ source_mode: 'internal', origin: 'prestador' })).toBe(true);
+  });
+
+  it('não lista PV-00145/OS-00365 e mostra a necessidade ativa do PV-00250', () => {
+    const board = buildArtisanalStrapNeeds(baseInputs());
+    expect(board.lines.map((line) => line.orderNumber)).toEqual(['PV-00250']);
+    expect(board.lines.some((line) => line.orderNumber === 'PV-00145')).toBe(false);
+    expect(board.lines.some((line) => line.serviceOrders.some((os) => os.osNumber === 'OS-00365'))).toBe(false);
+    expect(board.lines.some((line) => line.strapName.includes('STRASS'))).toBe(false);
+    const line = board.lines[0];
+    expect(line.clientName).toBe('DAKOTOON CD');
+    expect(line.referenceName).toBe('I701');
+    expect(line.itemColor).toBe('CHAMPAGNE');
+    expect(line.pairs).toBe(420);
+    expect(line.neededM).toBe(193.2);
+    expect(line.stockOrProducedM).toBe(0);
+    expect(line.onTheStreetM).toBe(0);
+    expect(line.returnedM).toBe(0);
+    expect(line.missingM).toBe(193.2);
+    expect(line.coverageStatus).toBe('falta');
+    expect(board.totals).toHaveLength(1);
+    expect(board.totals[0].neededM).toBe(193.2);
+    expect(board.totals[0].missingM).toBe(193.2);
+  });
+
+  it('soma totais por tira e marca na rua quando a OS cobre a falta', () => {
+    const input = baseInputs();
+    input.serviceOrders.push({
+      id: 'os-new',
+      order_number: 'OS-01000',
+      status: 'Em Andamento',
+      service_order_domain: 'strap',
+      description: 'TIRA ARTESANAL CHAMPAGNE',
+      material_name: 'TIRA CHATA 20MM · GLOW METALIC · CHAMPAGNE',
+      sale_order_id: 'so-250',
+      contractor_name: 'PATRÍCIA',
+      quantity: 420,
+      items: [{
+        sale_order_id: 'so-250',
+        sale_order_strap_demand_id: 'd-250',
+        strap_variant_id: 'var-20',
+        color: 'CHAMPAGNE',
+        quantity: 420,
+        unit: 'par',
+        delivered_qty: 0,
+      }],
+    });
+    const board = buildArtisanalStrapNeeds(input);
+    const line = board.lines[0];
+    expect(line.sentM).toBe(193.2);
+    expect(line.onTheStreetM).toBe(193.2);
+    expect(line.returnedM).toBe(0);
+    expect(line.missingM).toBe(193.2);
+    expect(line.coverageStatus).toBe('na_rua');
+    expect(line.serviceOrders[0].osNumber).toBe('OS-01000');
+    expect(line.contractors).toEqual(['PATRÍCIA']);
+  });
+
+  it('desconta o retorno e ignora remessa de ateliê que não é tira', () => {
+    const input = baseInputs();
+    input.serviceOrders.push({
+      id: 'os-atelie',
+      order_number: 'OS-00391',
+      status: 'Em Andamento',
+      service_order_domain: 'generic',
+      description: 'Remessa do Ateliê',
+      notes: 'Uma OS para o prestador neste envio dividido.',
+      quantity: 360,
+      sale_order_id: 'so-250',
+      contractor_name: 'PATRÍCIA',
+      items: [{ material_name: 'I90', description: 'Aviamento · LOTE-00002 · ROSADO · PV-00250', color: 'ROSADO', quantity: 360, unit: 'par' }],
+    });
+    input.demands[0].fulfilled_m = 40;
+    input.serviceOrders.push({
+      id: 'os-back',
+      order_number: 'OS-01001',
+      status: 'Concluído',
+      service_order_domain: 'strap',
+      material_name: 'TIRA CHATA 20MM · GLOW METALIC · CHAMPAGNE',
+      sale_order_id: 'so-250',
+      contractor_name: 'Silvio',
+      delivered_at: '2026-11-29T12:00:00Z',
+      items: [{
+        sale_order_strap_demand_id: 'd-250',
+        strap_variant_id: 'var-20',
+        color: 'CHAMPAGNE',
+        quantity: 100,
+        unit: 'par',
+        delivered_qty: 100,
+        delivered_at: '2026-11-29T12:00:00Z',
+      }],
+    });
+    expect(isArtisanalStrapServiceOrder(input.serviceOrders[1])).toBe(false);
+    const board = buildArtisanalStrapNeeds(input);
+    const line = board.lines[0];
+    expect(line.serviceOrders.some((os) => os.osNumber === 'OS-00391')).toBe(false);
+    expect(line.stockOrProducedM).toBe(40);
+    expect(line.returnedM).toBeCloseTo(100 * (193.2 / 420));
+    expect(line.missingM).toBeCloseTo(193.2 - 40 - (100 * (193.2 / 420)));
+    expect(line.coverageStatus).toBe('falta');
+  });
+
+  it('filtra por tira, pedido, prestador e status', () => {
+    const input = baseInputs();
+    input.items.push({
+      id: 'item-250-ow',
+      sale_order_id: 'so-250',
+      reference_id: 'ref-i701',
+      color: 'OFF WHITE',
+      quantity: 588,
+      fichas: 49,
+      strap_sourcing: {
+        'line-b': {
+          source_mode: 'internal',
+          gross_required_m: 211.68,
+          product_name: 'TIRA CHATA 8 mm · NAPA SOFT · OFF WHITE',
+        },
+      },
+    });
+    const board = buildArtisanalStrapNeeds(input);
+    expect(board.lines).toHaveLength(2);
+    const onlyChampagne = filterArtisanalStrapNeeds(board, { strap: 'TIRA CHATA 20MM · GLOW METALIC · CHAMPAGNE' });
+    expect(onlyChampagne.lines).toHaveLength(1);
+    expect(onlyChampagne.totals).toHaveLength(1);
+    const none = filterArtisanalStrapNeeds(board, { contractor: 'Ninguém' });
+    expect(none.lines).toHaveLength(0);
+    const byOrder = filterArtisanalStrapNeeds(board, { order: 'PV-00250', status: 'falta' });
+    expect(byOrder.lines).toHaveLength(2);
+  });
+});

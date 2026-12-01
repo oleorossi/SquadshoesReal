@@ -11,7 +11,7 @@ export default function EngenhariaHub() {
         '/engenharia/fichas-rascunho': 'Referências em elaboração (ainda não publicadas)',
         '/engenharia/materiais-base': 'Kits e preços base por categoria',
         '/escalonamento': 'Grade e conversões de numeração',
-        '/tiras-artesanais': 'Receitas, rendimento e estoque de tiras',
+        '/tiras-artesanais': 'Receitas, rendimento, estoque e necessidade dos pedidos',
         '/solados': 'Specs e consumo por numeração',
         '/silks': 'Cadastro de silks e montagem',
       }}
