@@ -9,11 +9,15 @@
  * prestador corrigir) e perda, com motivo e foto. Vira o retorno canônico da
  * OS: conta a pagar por par bom e entra no fechamento do prestador (E2).
  * Valores só para admin/gerente (o banco devolve o preço só para a gestão).
+ *
+ * E5: no Enviar, a lista de separação do kit pela ficha (vai na mesma
+ * transação do envio e sai no romaneio); aba Material = saldo em poder do
+ * prestador, sobra que voltou e ajuste (gestão).
  */
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowCounterClockwise, Camera, CheckCircle, CircleNotch as Loader2, Printer, QrCode, Trash, Truck, Package, Warning,
+  ArrowCounterClockwise, Camera, CheckCircle, CircleNotch as Loader2, Printer, QrCode, Trash, Truck, Package, Warning, Stack,
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -24,6 +28,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { QrScanDialog } from '@/components/production/kanban/QrScanDialog';
 import { useContractors } from '@/hooks/useContractors';
+import { useCurrentUserRoles } from '@/hooks/useUserManagement';
+import { useKitSugestao } from '@/hooks/useTalaoKit';
+import { KitMaterialView, KitSeparacao } from '@/components/contractors/TalaoKitViews';
+import { formatQty as formatQtyShort, kitLinhas, kitPayload, linhaQty, validateKit, type KitLinha } from '@/lib/talaoKit';
 import {
   buscarTalao, useConferirTalao, useEnviarTaloes, useTalaoPainel, useTalaoSugestao,
 } from '@/hooks/useTalaoPrestador';
@@ -37,19 +45,22 @@ import {
   type TalaoCard, type TalaoEnvioResult,
 } from '@/lib/talaoPrestador';
 
-type Mode = 'enviar' | 'receber';
+type Mode = 'enviar' | 'receber' | 'material';
 const fmt = (n: number) => n.toLocaleString('pt-BR');
 const todayIso = () => new Date().toLocaleDateString('sv-SE');
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
 
 export function TalaoQrPanel() {
   const [mode, setMode] = useState<Mode>('enviar');
+  const { data: roles = [] } = useCurrentUserRoles();
+  const canManage = roles.some((r) => r.role === 'admin' || r.role === 'gerente');
   return (
-    <section className="mx-auto w-full max-w-3xl space-y-4" data-talao-qr>
-      <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-muted/40 p-1" role="tablist" aria-label="Bipar talão">
+    <section className={cn('mx-auto w-full space-y-4', mode === 'material' ? 'max-w-5xl' : 'max-w-3xl')} data-talao-qr>
+      <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-muted/40 p-1" role="tablist" aria-label="Bipar talão">
         {([
           { id: 'enviar', label: 'Enviar', icon: Truck },
           { id: 'receber', label: 'Receber', icon: Package },
+          { id: 'material', label: 'Material', icon: Stack },
         ] as const).map((m) => (
           <button
             key={m.id}
@@ -67,7 +78,7 @@ export function TalaoQrPanel() {
           </button>
         ))}
       </div>
-      {mode === 'enviar' ? <EnvioView /> : <ConferenciaView />}
+      {mode === 'enviar' ? <EnvioView /> : mode === 'receber' ? <ConferenciaView /> : <KitMaterialView canManage={canManage} />}
     </section>
   );
 }
@@ -137,7 +148,8 @@ function EnvioView() {
   const [due, setDue] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [requestId, setRequestId] = useState(newId);
-  const [done, setDone] = useState<{ result: TalaoEnvioResult; list: TalaoCard[]; notes: string } | null>(null);
+  const [done, setDone] = useState<{ result: TalaoEnvioResult; list: TalaoCard[]; notes: string; kit: KitLinha[] } | null>(null);
+  const [kit, setKit] = useState<KitLinha[]>([]);
   const enviar = useEnviarTaloes();
 
   const options = useMemo(
@@ -148,6 +160,10 @@ function EnvioView() {
   const lotIds = useMemo(() => list.map((c) => c.lotId), [list]);
   const sug = useTalaoSugestao(contractorId, lotIds);
   const s = sug.data;
+  const kitQ = useKitSugestao(lotIds);
+  useEffect(() => {
+    setKit((prev) => (lotIds.length ? kitLinhas(kitQ.data?.items ?? [], prev) : []));
+  }, [kitQ.data, lotIds.length]);
 
   const unitPrice = priceText != null && s?.canEditPrice
     ? (Number(priceText.replace(',', '.')) || null)
@@ -157,7 +173,7 @@ function EnvioView() {
   const errors = validateEnvio({
     contractorId, list, unitPrice, suggestedPrice: s?.unitPrice ?? null,
     canEditPrice: !!s?.canEditPrice, mixed: !!s?.mixed, dueBackOn, today: todayIso(),
-  });
+  }).concat(validateKit(kit));
 
   const onCard = (card: TalaoCard) => {
     const r = addToEnvio(list, card);
@@ -166,17 +182,17 @@ function EnvioView() {
   };
 
   const reset = () => {
-    setList([]); setPriceText(null); setDue(null); setNotes(''); setRequestId(newId()); setDone(null);
+    setList([]); setPriceText(null); setDue(null); setNotes(''); setRequestId(newId()); setDone(null); setKit([]);
   };
 
   const confirm = () => {
     if (!contractorId || errors.length) return;
     enviar.mutate(
-      { contractorId, lotIds, unitPrice, dueBackOn, notes: notes.trim() || null, requestId },
+      { contractorId, lotIds, unitPrice, dueBackOn, notes: notes.trim() || null, requestId, kit: kitPayload(kit) },
       {
         onSuccess: (result) => {
           toast.success(`${result.os} enviada · ${fmt(result.pares ?? totals.pares)} pares`);
-          setDone({ result, list, notes: notes.trim() });
+          setDone({ result, list, notes: notes.trim(), kit: kit.filter((k) => k.separado && linhaQty(k) > 0) });
         },
         onError: (e) => toast.error((e as Error).message),
       },
@@ -193,6 +209,7 @@ function EnvioView() {
       taloes: done.list,
       unitPrice: s?.canEditPrice ? (r.unitPrice ?? unitPrice) : null,
       notes: done.notes || null,
+      kit: done.kit.map((k) => ({ name: k.name, unit: k.unit, quantity: linhaQty(k) })),
     });
     return (
       <div className="space-y-4 rounded-lg border border-success/40 bg-success/10 p-4" data-envio-ok>
@@ -202,6 +219,11 @@ function EnvioView() {
         <p className="text-sm">
           {r.contractorName ?? contractor?.name} · {fmt(r.taloes)} talões · {fmt(r.pares ?? totals.pares)} pares · volta {formatDateBR(r.dueBackOn ?? dueBackOn)}
         </p>
+        {done.kit.length > 0 && (
+          <p className="text-sm" data-kit-enviado>
+            Kit em poder do prestador: {done.kit.map((k) => `${k.name} ${formatQtyShort(linhaQty(k), k.unit)}`).join(' · ')}
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">
           A OS já está no Quadro, na rua. Imprima o romaneio para o prestador assinar.
         </p>
@@ -261,6 +283,16 @@ function EnvioView() {
         )}
       </div>
 
+      {list.length > 0 && (
+        <KitSeparacao
+          pares={totals.pares}
+          linhas={kit}
+          semKit={kitQ.data?.semKit ?? []}
+          loading={kitQ.isFetching && !kitQ.data}
+          onChange={setKit}
+        />
+      )}
+
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="talao-preco" className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Preço/par</Label>
@@ -306,12 +338,12 @@ function EnvioView() {
         </ul>
       )}
 
-      <Button className="h-12 w-full text-base" disabled={errors.length > 0 || enviar.isPending || sug.isFetching} onClick={confirm} data-confirmar-envio>
+      <Button className="h-12 w-full text-base" disabled={errors.length > 0 || enviar.isPending || sug.isFetching || kitQ.isFetching} onClick={confirm} data-confirmar-envio>
         {enviar.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
         Confirmar envio{totals.pares ? ` · ${fmt(totals.pares)} pares` : ''}{totals.total != null && s?.canEditPrice ? ` · ${formatCurrency(totals.total)}` : ''}
       </Button>
       <p className="text-xs text-muted-foreground">
-        Gera a OS com preço e prazo, põe os talões na rua (Quadro) e imprime o romaneio. O kit de material entra na próxima etapa.
+        Gera a OS com preço e prazo, põe os talões na rua (Quadro), registra o kit marcado como em poder do prestador e imprime o romaneio. Não mexe no estoque.
       </p>
     </div>
   );
