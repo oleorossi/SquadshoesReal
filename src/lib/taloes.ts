@@ -1,6 +1,6 @@
 /**
  * Talões de produção (modelo B). A OP continua sendo o item do PV; o chão anda
- * por talão de grades musicais inteiras. Espelha `talao_split_grade` do banco
+ * por talão de 10 fichas (12/15/18 pares). Espelha `talao_lots_for_order` do banco
  * para a prévia e para os contadores do que falta.
  */
 import { resolveReferenceImageUrl } from '@/lib/referenceImage';
@@ -166,8 +166,102 @@ export function gradeTotal(grade: Grade | null | undefined): number {
   return Object.values(cleanGrade(grade)).reduce((s, v) => s + v, 0);
 }
 
-/** Quebra a grade da OP em talões (mesma regra do SQL). */
-export function splitGradeIntoTaloes(gradeIn: Grade | null | undefined, size = TALAO_PADRAO): Grade[] {
+/** Fichas (corrugados) por talão — regra combinada em 29/11/2026. */
+export const FICHAS_POR_TALAO = 10;
+
+const CORRUGADOS_TALAO = [12, 15, 18] as const;
+
+/**
+ * Pares da ficha (corrugado 12/15/18) de uma grade: a curva-base quando ela já
+ * soma 12/15/18, senão o primeiro corrugado que divide o total. Espelha
+ * `talao_ficha_pares_for_order` (que prefere a grade da ficha do item do PV).
+ */
+export function fichaParesDaGrade(gradeIn: Grade | null | undefined, quantity?: number | null): number | null {
+  const grade = cleanGrade(gradeIn);
+  const sum = gradeTotal(grade);
+  const total = Number(quantity) > 0 ? Math.trunc(Number(quantity)) : sum;
+  if (total <= 0) return null;
+  if ((CORRUGADOS_TALAO as readonly number[]).includes(sum) && total % sum === 0) return sum;
+  for (const c of CORRUGADOS_TALAO) if (total % c === 0) return c;
+  return null;
+}
+
+/**
+ * Talões de N fichas (padrão 10) de `ficha` pares; o último leva o resto.
+ * Mesma conta de `talao_lots_por_fichas` no banco: cada talão recebe a
+ * numeração em proporção ao que sobra (maior resto; empate na menor numeração).
+ * Grade musical sai exata (curva da ficha × nº de fichas do talão).
+ * Devolve null quando a ficha não fecha o total.
+ */
+export function splitGradeEmFichas(
+  gradeIn: Grade | null | undefined,
+  ficha: number,
+  fichasPorTalao = FICHAS_POR_TALAO,
+  quantity?: number | null,
+): Grade[] | null {
+  const base = cleanGrade(gradeIn);
+  const keys = sortSizes(Object.keys(base));
+  let sum = gradeTotal(base);
+  if (!keys.length || ficha <= 0 || fichasPorTalao <= 0 || sum <= 0) return null;
+  const pool: number[] = keys.map((k) => base[k]);
+  const q = Math.trunc(Number(quantity) || 0);
+  if (q > 0 && q !== sum && q % sum === 0) {
+    const f = q / sum;
+    for (let i = 0; i < pool.length; i++) pool[i] *= f;
+    sum = q;
+  }
+  if (sum % ficha !== 0) return null;
+  const bloco = ficha * fichasPorTalao;
+  const n = Math.ceil(sum / bloco);
+  let restante = sum;
+  const out: Grade[] = [];
+  for (let t = 1; t <= n; t++) {
+    const lot: Grade = {};
+    if (t === n) {
+      keys.forEach((k, i) => { if (pool[i] > 0) lot[k] = pool[i]; });
+      out.push(lot);
+      break;
+    }
+    const baseRow = pool.map((v) => Math.floor((v * bloco) / restante));
+    const frac = pool.map((v) => (v * bloco) % restante);
+    let falta = bloco - baseRow.reduce((a, b) => a + b, 0);
+    while (falta > 0) {
+      let best = -1;
+      for (let i = 0; i < frac.length; i++) if (frac[i] > 0 && (best < 0 || frac[i] > frac[best])) best = i;
+      if (best < 0) break;
+      baseRow[best] += 1;
+      frac[best] = 0;
+      falta -= 1;
+    }
+    keys.forEach((k, i) => { if (baseRow[i] > 0) lot[k] = baseRow[i]; pool[i] -= baseRow[i]; });
+    restante -= bloco;
+    out.push(lot);
+  }
+  return out;
+}
+
+/**
+ * Quebra a grade da OP em talões (mesma regra do SQL `talao_lots_for_order`):
+ * 10 fichas por talão, último com o resto. `size` diferente do padrão (talão
+ * da ficha técnica, em pares) vira `size / ficha` fichas. Quando a quantidade
+ * não fecha em ficha de 12/15/18, cai na quebra antiga por pares.
+ */
+export function splitGradeIntoTaloes(
+  gradeIn: Grade | null | undefined,
+  size = TALAO_PADRAO,
+  quantity?: number | null,
+): Grade[] {
+  const ficha = fichaParesDaGrade(gradeIn, quantity);
+  if (ficha) {
+    const fpt = size === TALAO_PADRAO ? FICHAS_POR_TALAO : Math.max(1, Math.floor(size / ficha));
+    const lots = splitGradeEmFichas(gradeIn, ficha, fpt, quantity);
+    if (lots && lots.length) return lots;
+  }
+  return splitGradeIntoTaloesPorPares(gradeIn, size);
+}
+
+/** Regra antiga por pares (fallback quando a ficha não fecha). */
+function splitGradeIntoTaloesPorPares(gradeIn: Grade | null | undefined, size = TALAO_PADRAO): Grade[] {
   const grade = cleanGrade(gradeIn);
   const keys = Object.keys(grade);
   const total = gradeTotal(grade);
@@ -176,12 +270,12 @@ export function splitGradeIntoTaloes(gradeIn: Grade | null | undefined, size = T
   const g = keys.reduce((acc, k) => gcd(acc, grade[k]), 0);
   const per = total / g;
   if (per <= size && g > 1) {
+    // Enche talões com grades mínimas inteiras; o resto vai no último.
     const gpt = Math.max(1, Math.floor(size / per));
-    const k = Math.ceil(g / gpt);
-    const base = Math.floor(g / k);
-    const extra = g % k;
-    return Array.from({ length: k }, (_, i) => {
-      const c = base + (i < extra ? 1 : 0);
+    const full = Math.floor(g / gpt);
+    const rem = g % gpt;
+    const counts = [...Array.from({ length: full }, () => gpt), ...(rem > 0 ? [rem] : [])];
+    return counts.map((c) => {
       const lot: Grade = {};
       for (const key of keys) lot[key] = (grade[key] / g) * c;
       return lot;
@@ -373,7 +467,7 @@ export function resumoPorSetor(ops: TalaoOp[]): ResumoSetor[] {
 
 /** Monta talões só para visualização (prévia de OPs que ainda não têm talão). */
 export function simularTaloes(op: Omit<TalaoOp, 'lots'>, size = TALAO_PADRAO): TalaoOp {
-  const lots = splitGradeIntoTaloes(op.grade, size).map((grade, i) => ({
+  const lots = splitGradeIntoTaloes(op.grade, size, op.quantity).map((grade, i) => ({
     id: `${op.order_id}::T${i + 1}`,
     n: i + 1,
     quantity: gradeTotal(grade),
