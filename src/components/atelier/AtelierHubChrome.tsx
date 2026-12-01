@@ -8,6 +8,7 @@ import {
   ChartBar,
   ClipboardText,
   Package,
+  QrCode,
   Receipt,
   Scissors,
   Tag,
@@ -31,6 +32,7 @@ export const ATELIER_HUB_TABS = new Set([
   'modelos',
   'tiras',
   'fechamento',
+  'bipar',
 ]);
 
 export const ATELIER_TAB_ALIAS: Record<string, string> = {
@@ -48,6 +50,9 @@ export const ATELIER_TAB_ALIAS: Record<string, string> = {
   pagamentos: 'fechamento',
   'quadro-os': 'quadro',
   board: 'quadro',
+  talao: 'bipar',
+  qr: 'bipar',
+  'bipar-talao': 'bipar',
 };
 
 type TabIcon = typeof Scissors;
@@ -67,6 +72,7 @@ export const ATELIER_FLOW_TABS: AtelierHubTab[] = [
   { id: 'lancar', label: 'Lançar', icon: ClipboardText, badgeKey: 'readyToLaunchJobs' },
   { id: 'rua', label: 'Na rua', icon: Truck, badgeKey: 'onStreetJobs' },
   { id: 'receber', label: 'Receber', icon: Package, badgeKey: 'toReceiveJobs' },
+  { id: 'bipar', label: 'Bipar talão', icon: QrCode },
 ];
 
 export const ATELIER_SUPPORT_TABS: AtelierHubTab[] = [
