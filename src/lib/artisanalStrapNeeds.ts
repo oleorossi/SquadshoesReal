@@ -308,7 +308,7 @@ function nested(record: SourcingEntry | null | undefined, path: string[]): unkno
 }
 
 
-function identityFromDemand(demand: StrapNeedDemand | undefined): SourcingEntry {
+function identityFromDemand(demand: Partial<StrapNeedDemand> | undefined): SourcingEntry {
   const snap = asRecord(demand?.identity_snapshot);
   const resolved = asRecord(snap?.resolved) ?? snap ?? {};
   return resolved;
@@ -370,7 +370,7 @@ export function baseMaterialFrom(entry: SourcingEntry, demand?: StrapNeedDemand)
 /** Metros de material base = metros de tira ÷ rendimento confirmado (m de tira por m de base). Sem rendimento, não inventa. */
 export function baseMaterialNeeded(
   neededStrapM: number,
-  demand?: StrapNeedDemand,
+  demand?: Partial<StrapNeedDemand>,
 ): { meters: number | null; yieldPerM: number | null; source: 'yield' | 'demand' | 'missing' } {
   const resolved = identityFromDemand(demand);
   const yieldPerM = asNumber(demand?.confirmed_yield_snapshot ?? resolved.confirmed_yield_m_per_m);

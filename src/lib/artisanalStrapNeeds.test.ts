@@ -357,14 +357,14 @@ const STRAP_TYPES = [
 
 describe('filtros e material base da necessidade', () => {
   it('calcula metros de base como tira ÷ rendimento e não inventa sem cadastro', () => {
-    expect(baseMaterialNeeded(646.8, { confirmed_yield_snapshot: 60 } as any).meters).toBeCloseTo(10.78, 4);
-    expect(baseMaterialNeeded(211.68, { confirmed_yield_snapshot: 70 } as any).meters).toBeCloseTo(3.024, 4);
-    expect(baseMaterialNeeded(360, { confirmed_yield_snapshot: 60, base_required_m: 0 } as any)).toMatchObject({
+    expect(baseMaterialNeeded(646.8, { confirmed_yield_snapshot: 60 }).meters).toBeCloseTo(10.78, 4);
+    expect(baseMaterialNeeded(211.68, { confirmed_yield_snapshot: 70 }).meters).toBeCloseTo(3.024, 4);
+    expect(baseMaterialNeeded(360, { confirmed_yield_snapshot: 60, base_required_m: 0 })).toMatchObject({
       meters: 6,
       source: 'yield',
     });
-    expect(baseMaterialNeeded(100, { base_required_m: 0 } as any).source).toBe('missing');
-    expect(baseMaterialNeeded(100, { base_required_m: 2.5 } as any)).toMatchObject({ meters: 2.5, source: 'demand' });
+    expect(baseMaterialNeeded(100, { base_required_m: 0 }).source).toBe('missing');
+    expect(baseMaterialNeeded(100, { base_required_m: 2.5 })).toMatchObject({ meters: 2.5, source: 'demand' });
   });
 
   it('resolve o tipo pelo cadastro e, se faltar, deriva do nome', () => {
