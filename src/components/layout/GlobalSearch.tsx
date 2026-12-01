@@ -234,7 +234,7 @@ const QUICK_ACTIONS: { label: string; path: string; permPath: string; keywords: 
   { label: 'Capacidade e equipe por setor', path: '/motor?tab=capacidade', permPath: '/motor', keywords: 'capacidade equipe setor setores prestador motor' },
   { label: 'Configurações do motor', path: '/motor?tab=config', permPath: '/motor', keywords: 'configuracoes configuracao motor automatico urgente chaves' },
   { label: 'Ficha de conferência', path: '/expedicao/ficha-conferencia', permPath: '/expedicao/ficha-conferencia', keywords: 'ficha conferencia expedicao' },
-  { label: 'Cartões e etiquetas', path: '/producao/taloes?aba=cartoes', permPath: '/producao/taloes', keywords: 'cartao fardo caixa montador elgin fichas operador' },
+  { label: 'Etiquetas e cartões do talão', path: '/producao/taloes?aba=cartoes', permPath: '/producao/taloes', keywords: 'etiqueta elgin corrugado palmilha cartao a4 talao costura aviamento caixa pacote do talao' },
 ];
 
 // Singleton guard: AppLayout renderiza o GlobalSearch em 3 lugares (sidebar

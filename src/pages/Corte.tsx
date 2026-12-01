@@ -39,7 +39,7 @@ import {
 } from '@/lib/orderCodeSearch';
 import { matchesDeliveryWeek } from '@/lib/deliveryWeekOptions';
 import { confirmIfHiddenSelection } from '@/lib/confirmHiddenSelection';
-import { caixaPrintPath, fardoPrintPath } from '@/lib/printWorkSheetsDeepLink';
+import { etiquetasTalaoPath } from '@/lib/printWorkSheetsDeepLink';
 import { TableSkeleton } from '@/components/layout/PageSkeleton';
 import { RefChip } from '@/components/ui/ref-chip';
 import { normalizeSector } from '@/lib/sectors';
@@ -1547,18 +1547,10 @@ if (totalPairsAll !== palmTotal) {
                 )}
                 {sel.count > 0 && (
                   <DropdownMenuItem disabled={sel.count === 0} onClick={() => {
-                if (!confirmSelection('Imprimir cartões do fardo de')) return;
-                navigate(fardoPrintPath(Array.from(sel.selectedIds)));
+                if (!confirmSelection('Imprimir etiquetas e cartões do talão de')) return;
+                navigate(etiquetasTalaoPath(Array.from(sel.selectedIds)));
               }}>
-                    <Cards className="h-3.5 w-3.5 mr-2" /> Cartões do fardo {sel.count > 0 ? `(${sel.count})` : ''}
-                  </DropdownMenuItem>
-                )}
-                {sel.count > 0 && (
-                  <DropdownMenuItem disabled={sel.count === 0} onClick={() => {
-                if (!confirmSelection('Imprimir cartões da caixa de')) return;
-                navigate(caixaPrintPath(Array.from(sel.selectedIds)));
-              }}>
-                    <Package className="h-3.5 w-3.5 mr-2" /> Cartões da caixa {sel.count > 0 ? `(${sel.count})` : ''}
+                    <Cards className="h-3.5 w-3.5 mr-2" /> Etiquetas e cartões {sel.count > 0 ? `(${sel.count})` : ''}
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>

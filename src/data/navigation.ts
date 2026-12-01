@@ -95,7 +95,6 @@ export const navigationCatalog: NavigationResource[] = [
   { path: '/producao/gestao', label: 'Gestão', group: 'Produção', icon: BarChart3, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/GestaoTaloes') },
   { path: '/producao/apontamento', label: 'Apontamento', group: 'Produção', icon: ListChecks, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Setores') },
   { path: '/producao/calculadora-grade', label: 'Grade', group: 'Produção', icon: Calculator, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/CalculadoraGrade') },
-  { path: '/bipar', label: 'Bipar fardo', group: 'Produção', icon: Barcode, surfaces: ['hub-child', 'command', 'hub-shortcut'], preload: () => import('@/pages/BiparFardo') },
   { path: '/producao/analises', label: 'Análises', group: 'Produção', icon: BarChart3, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoAnalises') },
   { path: '/producao/produtividade', label: 'Produtividade por Modelo', group: 'Produção', icon: Gauge, surfaces: ['command', 'hub-shortcut'], preload: () => import('@/pages/ProdutividadeModelos') },
   // Ordens não ocupa a sidebar por decisão do dono, mas é aberta pela FAB e
@@ -242,7 +241,6 @@ const hubsDeclarados: NavigationHub[] = [
       resource('/producao/apontamento'),
       resource('/terceirizados'),
       resource('/producao/corte-lookahead'),
-      resource('/bipar'),
       resource('/producao/calculadora-grade'),
       resource('/producao/analises'),
       resource('/producao/estouro'),

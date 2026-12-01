@@ -30,7 +30,7 @@ const EXTRA_ALIASES: Record<string, string[]> = {
   '/producao/estouro': ['estouro de produção'],
   '/producao/calculadora-grade': ['calculadora grade', 'calculadora de grade'],
   '/expedicao/ficha-conferencia': ['conferencia por cliente', 'conferencia da expedicao'],
-  '/producao/taloes': ['fichas de operador', 'cartão do montador', 'cartao do montador', 'cartãozinho', 'cartoes e etiquetas', 'taloes'],
+  '/producao/taloes': ['fichas de operador', 'etiquetas e cartoes', 'etiqueta elgin', 'cartao a4 do talao', 'pacote do talao', 'taloes'],
   '/estoque?tab=contagem': ['ajustes', 'ajuste de estoque', 'contagem', 'inventário'],
   '/estoque/qualidade': ['qualidade de estoque'],
   '/purchase-orders': ['ordens de compra', 'ordem de compra', 'OC'],

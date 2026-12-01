@@ -25,7 +25,6 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
       '/producao/apontamento',
       '/terceirizados',
       '/producao/corte-lookahead',
-      '/bipar',
       '/producao/calculadora-grade',
       '/producao/analises',
       '/producao/estouro',

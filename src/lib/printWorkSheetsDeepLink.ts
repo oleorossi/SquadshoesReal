@@ -1,10 +1,9 @@
 /**
- * Deep-links dos cartões (fardo, caixa, montador) e da ficha de conferência.
+ * Deep-links das etiquetas/cartões do talão e da ficha de conferência.
  *
- * Os cartões em si não mudam: o cálculo e os códigos continuam os mesmos.
- * Só o endereço da tela mudou — de /imprimir-fichas para a aba
- * "Cartões e etiquetas" dos Talões, ou para Expedição › Ficha de conferência.
- * A rota antiga /imprimir-fichas redireciona para o destino certo.
+ * Modelo só-talão: o cartão do fardo, o da caixa e o do montador saíram da
+ * tela. Links antigos (format=fardo|caixa|montador) caem na aba
+ * "Etiquetas e cartões" dos Talões. A rota antiga /imprimir-fichas redireciona.
  */
 
 export type PrintWorkSheetsFormat = 'fardo' | 'montador' | 'caixa';
@@ -28,31 +27,22 @@ function joinOrderIds(orderIds: readonly string[]): string {
   return orderIds.map((id) => String(id).trim()).filter(Boolean).join(',');
 }
 
-/** Prévia dos cartões no mesmo formato de antes, agora na aba dos Talões. */
+/**
+ * Modelo só-talão: não há mais cartão do fardo, da caixa nem do montador.
+ * Qualquer link antigo desses formatos abre a aba "Etiquetas e cartões" dos
+ * Talões (etiqueta Elgin por corrugado e cartão A4 do talão), com as mesmas OPs.
+ */
+export function etiquetasTalaoPath(orderIds: readonly string[] = []): string {
+  const ids = joinOrderIds(orderIds);
+  return `${ROTA_CARTOES_ETIQUETAS}?aba=cartoes${ids ? `&orderIds=${ids}` : ''}`;
+}
+
+/** @deprecated Formato antigo; abre as etiquetas/cartões do talão. */
 export function cartoesPrintPath(
   orderIds: readonly string[],
-  format: PrintWorkSheetsFormat,
+  _format?: PrintWorkSheetsFormat,
 ): string {
-  const ids = joinOrderIds(orderIds);
-  const parts = ['aba=cartoes'];
-  if (ids) parts.push(`orderIds=${ids}`);
-  parts.push(`sectors=${encodeURIComponent('Palmilha')}`);
-  parts.push(`format=${format}`);
-  return `${ROTA_CARTOES_ETIQUETAS}?${parts.join('&')}`;
-}
-
-/** Caminho direto: prévia dos cartões de palmilha da(s) OP(s), já prontos. */
-export function fardoPrintPath(orderIds: readonly string[]): string {
-  return cartoesPrintPath(orderIds, 'fardo');
-}
-
-/** Caminho direto: prévia dos cartões de caixa de palmilha da(s) OP(s), já prontos. */
-export function caixaPrintPath(orderIds: readonly string[]): string {
-  return cartoesPrintPath(orderIds, 'caixa');
-}
-
-export function montadorPrintPath(orderIds: readonly string[]): string {
-  return cartoesPrintPath(orderIds, 'montador');
+  return etiquetasTalaoPath(orderIds);
 }
 
 export function fichaConferenciaPath(orderIds: readonly string[] = []): string {
@@ -67,7 +57,7 @@ function isExpedicaoSector(name: string): boolean {
 /**
  * Destino da rota antiga /imprimir-fichas.
  *  - sectors=Expedição (sem format) → ficha de conferência
- *  - format=fardo|caixa|montador → aba Cartões e etiquetas, mesmo formato
+ *  - format=fardo|caixa|montador → aba Etiquetas e cartões dos Talões
  *  - demais (ficha A4 de operador) → Talões (substituíram as fichas de operador)
  */
 export function destinoImprimirFichas(search: URLSearchParams | string): string {
@@ -79,7 +69,7 @@ export function destinoImprimirFichas(search: URLSearchParams | string): string 
   const sectors = (p.get('sectors') || '').split(',').map((s) => s.trim()).filter(Boolean);
   const isExpedicao = !format && sectors.some(isExpedicaoSector);
   if (isExpedicao) return fichaConferenciaPath(orderIds);
-  if (format) return cartoesPrintPath(orderIds, format);
+  if (format) return etiquetasTalaoPath(orderIds);
   const q = new URLSearchParams();
   if (orderIds.length) q.set('orderIds', orderIds.join(','));
   return `${ROTA_CARTOES_ETIQUETAS}${q.toString() ? `?${q}` : ''}`;
