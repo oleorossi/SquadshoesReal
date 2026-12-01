@@ -43,6 +43,7 @@ describe('Ateliê — ressalva com entrada automática e baixa imediata', () => 
     expect(remessa).toContain('lançada no estoque e baixada na hora');
     expect(board).toContain('Confirma o envio com ressalva?');
     expect(board).toContain('lançada no estoque e baixada na hora para este lote');
-    expect(lancamento).toContain('lança a entrada do material que chegou e já faz a baixa para o lote');
+    expect(lancamento).toContain('dá entrada na falta e baixa o material do lote na mesma operação');
+    expect(lancamento).toContain('Confirmo o envio com ressalva');
   });
 });
