@@ -1,26 +1,35 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useFichaAcompanhamento } from '@/hooks/useFichaAcompanhamento';
+import { useFichasAcompanhamento, type SelecaoFichas } from '@/hooks/useFichaAcompanhamento';
 import { montarFichaAcompanhamento, paginarFicha } from '@/lib/fichaAcompanhamento';
 import { CSS_FICHA_ACOMPANHAMENTO, FolhaFichaAcompanhamento } from '@/components/taloes/FichaAcompanhamentoPrintWork';
 
 /**
  * Ficha de acompanhamento do pedido (A4 paisagem) — janela própria de impressão,
- * sem a UI do app. `?pv=PV-00255`. Só leitura: abrir, imprimir ou baixar o PDF
- * não grava nada.
+ * sem a UI do app. `?pv=PV-00255`, `?pv=PV-00255,PV-00257` (em sequência) ou
+ * `?todos=1` (Relatório do encarregado: todos os pedidos com talões em produção).
+ * Só leitura: abrir, imprimir ou baixar o PDF não grava nada.
  */
 export default function ImprimirAcompanhamentoPedido() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const pv = (params.get('pv') ?? '').trim().toUpperCase();
+  const pvParam = params.get('pv') ?? '';
+  const todos = params.get('todos') === '1';
+  const pvs = useMemo(() => pvParam.split(',').map((p) => p.trim().toUpperCase()).filter(Boolean), [pvParam]);
+  const pv = todos ? 'todos em produção' : pvs.join(', ');
+  const sel = useMemo<SelecaoFichas | null>(() => (todos ? { todos: true } : pvs.length ? { pvs } : null), [todos, pvs]);
   const auto = params.get('auto') === '1';
-  const { data, isLoading, error, dataUpdatedAt } = useFichaAcompanhamento(pv);
+  const { data, isLoading, error, dataUpdatedAt } = useFichasAcompanhamento(sel);
   // "Situação em" = hora em que os dados foram lidos.
   const agora = useMemo(() => new Date(dataUpdatedAt || Date.now()).toISOString(), [dataUpdatedAt]);
-  const ficha = useMemo(() => (data?.pedido
-    ? montarFichaAcompanhamento({ pedido: data.pedido, ops: data.ops, jobs: data.jobs, kitPendente: data.kitPendente, agora })
-    : null), [data, agora]);
-  const folhas = useMemo(() => (ficha ? paginarFicha(ficha) : []), [ficha]);
+  const fichas = useMemo(() => (data ?? [])
+    .filter((d) => d.pedido)
+    .map((d) => {
+      const ficha = montarFichaAcompanhamento({ pedido: d.pedido!, ops: d.ops, jobs: d.jobs, kitPendente: d.kitPendente, agora });
+      return { ficha, folhas: paginarFicha(ficha) };
+    }), [data, agora]);
+  const folhas = useMemo(() => fichas.flatMap((f) => f.folhas), [fichas]);
+  const naoAchados = useMemo(() => (todos ? [] : pvs.filter((p) => !data?.some((d) => d.pedido?.order_number === p))), [todos, pvs, data]);
 
   const [escala, setEscala] = useState(1);
   useEffect(() => {
@@ -32,9 +41,9 @@ export default function ImprimirAcompanhamentoPedido() {
 
   useEffect(() => {
     const antes = document.title;
-    document.title = `Ficha de acompanhamento · ${pv || 'pedido'}`;
+    document.title = `${todos || pvs.length > 1 ? 'Relatório do encarregado' : 'Ficha de acompanhamento'} · ${pv || 'pedido'}`;
     return () => { document.title = antes; };
-  }, [pv]);
+  }, [pv, todos, pvs.length]);
 
   const [pronto, setPronto] = useState(false);
   useEffect(() => {
@@ -90,19 +99,23 @@ export default function ImprimirAcompanhamentoPedido() {
         const h = Math.min(210, (canvas.height / canvas.width) * 297);
         pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, h);
       }
-      pdf.save(`ficha-acompanhamento-${pv}.pdf`);
+      const nome = todos ? `relatorio-encarregado-${agora.slice(0, 10)}` : `ficha-acompanhamento-${pvs.join('_')}`.slice(0, 120);
+      pdf.save(`${nome}.pdf`);
     } catch (e) {
       window.alert(`Não foi possível gerar o PDF: ${(e as Error).message}. Use "Imprimir" e escolha "Salvar como PDF".`);
     } finally {
       fix?.remove();
       setGerandoPdf(null);
     }
-  }, [pv]);
+  }, [todos, pvs, agora]);
 
-  const carregando = isLoading && !!pv;
-  const vazio = !carregando && !ficha;
-  const resumo = ficha
-    ? `${ficha.blocos.length} OP(s) · ${ficha.totalTaloes} talões · ${ficha.totalPares.toLocaleString('pt-BR')} pares · ${folhas.length} folha(s) A4 paisagem`
+  const carregando = isLoading && !!sel;
+  const vazio = !carregando && fichas.length === 0;
+  const ops = fichas.reduce((s, f) => s + f.ficha.blocos.length, 0);
+  const taloes = fichas.reduce((s, f) => s + f.ficha.totalTaloes, 0);
+  const pares = fichas.reduce((s, f) => s + f.ficha.totalPares, 0);
+  const resumo = fichas.length
+    ? `${fichas.length} pedido(s) · ${ops} OP(s) · ${taloes} talões · ${pares.toLocaleString('pt-BR')} pares · ${folhas.length} folha(s) A4 paisagem`
     : '';
 
   return (
@@ -116,7 +129,7 @@ export default function ImprimirAcompanhamentoPedido() {
           ← Voltar
         </button>
         <div className="min-w-0 flex-1 text-sm">
-          <div className="font-semibold">Ficha de acompanhamento · {pv || '—'}</div>
+          <div className="font-semibold">{todos || pvs.length > 1 ? 'Relatório do encarregado' : 'Ficha de acompanhamento'} · {pv || '—'}</div>
           <div className="text-xs leading-tight text-neutral-600">
             {carregando ? 'Carregando o pedido…' : vazio ? 'Nada para imprimir' : resumo}
           </div>
@@ -145,19 +158,26 @@ export default function ImprimirAcompanhamentoPedido() {
           Não foi possível carregar o pedido: {(error as Error).message}
         </div>
       )}
-      {!pv && (
+      {!sel && (
         <div className="impressao-barra m-3 rounded-md border border-neutral-300 p-4 text-sm">
           Abra a ficha a partir do pedido (Imprimir / Documentos › Ficha de acompanhamento) ou dos Talões.
         </div>
       )}
-      {pv && vazio && !error && (
+      {sel && vazio && !error && (
         <div className="impressao-barra m-3 rounded-md border border-neutral-300 p-4 text-sm">
-          Pedido {pv} não encontrado.
+          {todos ? 'Nenhum pedido com talões em produção.' : `Pedido ${pv} não encontrado.`}
         </div>
       )}
-      {ficha && (
+      {!vazio && naoAchados.length > 0 && (
+        <div className="impressao-barra m-3 rounded-md border border-neutral-300 p-3 text-sm">
+          Não encontrado: {naoAchados.join(', ')}.
+        </div>
+      )}
+      {fichas.length > 0 && (
         <div className="ficha-acomp-folhas" style={{ '--escala-folha': escala } as CSSProperties}>
-          {folhas.map((f) => <FolhaFichaAcompanhamento key={f.numero} ficha={ficha} folha={f} totalFolhas={folhas.length} />)}
+          {fichas.map(({ ficha, folhas: fl }) => fl.map((f) => (
+            <FolhaFichaAcompanhamento key={`${ficha.pedido.order_number}-${f.numero}`} ficha={ficha} folha={f} totalFolhas={fl.length} />
+          )))}
         </div>
       )}
     </div>

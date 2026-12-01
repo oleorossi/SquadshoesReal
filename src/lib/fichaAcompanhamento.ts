@@ -107,6 +107,63 @@ export interface BlocoOp {
   alertas: string[];
   /** Pares de cada setor já feitos na OP inteira (rodapé da tabela). */
   feitosPorSetor: number[];
+  /**
+   * Colunas agrupadas por família: Palmilha (grade por numeração), Cabedal
+   * (faixas P/M/G da ficha técnica, ou total quando só há um tamanho) e Par.
+   * Dentro de cada grupo os setores seguem a ordem da rota da OP.
+   */
+  grupos: GrupoColunas[];
+  /** Faixas do Cabedal na OP inteira (resumo do cabeçalho). */
+  faixasCabedalOp: Array<{ rotulo: string; numeros: string; pares: number }> | null;
+}
+
+export type FamiliaSetor = 'palmilha' | 'cabedal' | 'par';
+
+export interface ColunaQtd {
+  rotulo: string;
+  /** Numerações somadas nesta coluna (vazio = todas = total do talão). */
+  sizes: string[];
+}
+
+export interface GrupoColunas {
+  familia: FamiliaSetor;
+  titulo: string;
+  qtd: ColunaQtd[];
+  /** Índices em `setores` / `celulas`, na ordem da rota. */
+  setores: number[];
+}
+
+/**
+ * Família do setor (para o que a ficha mostra na quantidade):
+ *  · Palmilha — Fibra, Forração, Acabamento Palmilha: grade por numeração.
+ *  · Cabedal — Corte Cabedal, Corte de Tiras, Costura Cabedal, Aviamento: faixas P/M/G da ficha técnica.
+ *  · Par — Silk, Colagem, Montagem, Solagem, Acabamento, Expedição: total de pares.
+ */
+export function familiaDoSetor(nome: string): FamiliaSetor {
+  const c = canonicalStage(nomeSetorCanonico(nome));
+  if (c.includes('palmilha') || c.includes('fibra') || c.includes('forracao')) return 'palmilha';
+  if (['corte cabedal', 'corte de tiras', 'costura cabedal', 'aviamento'].includes(c)) return 'cabedal';
+  return 'par';
+}
+
+type Faca = { label: string; sizes: string[] };
+
+/** Faixas do setor de Cabedal: Corte de Tiras usa as próprias e, sem cadastro, as do Cabedal. */
+function facasDoSetorFicha(op: TalaoOp, nome: string): Faca[] | null {
+  const tiras = canonicalStage(nomeSetorCanonico(nome)) === 'corte de tiras';
+  const f = (tiras ? (op.facasTiras?.length ? op.facasTiras : op.facasCabedal) : op.facasCabedal) ?? null;
+  return f && f.length > 1 ? f.map((x) => ({ label: x.label, sizes: x.sizes.map(String) })) : null;
+}
+
+function faixaNumeros(sizes: string[]): string {
+  const o = sortSizes(sizes);
+  if (o.length === 0) return '';
+  return o.length === 1 ? o[0] : `${o[0]}–${o[o.length - 1]}`;
+}
+
+export function somaGrade(grade: Grade, sizes: string[]): number {
+  if (!sizes.length) return gradeTotal(grade);
+  return sizes.reduce((s, k) => s + (Number(grade[k]) || 0), 0);
 }
 
 export interface FichaAcompanhamento {
@@ -218,6 +275,37 @@ export function montarFichaAcompanhamento(e: EntradaFicha): FichaAcompanhamento 
       }),
     }));
     const feitosPorSetor = stages.map((s) => (s.status === 'concluido' ? Math.max(s.total, op.quantity) : s.processed));
+    const sizesOp = sortSizes(Object.keys(op.grade ?? {}).filter((k) => !k.startsWith('_')));
+
+    // Grupos de colunas: Palmilha → Cabedal (um por conjunto de faixas) → Par.
+    const grupos: GrupoColunas[] = [];
+    const idxPalm = stages.map((s, i) => (familiaDoSetor(s.name) === 'palmilha' ? i : -1)).filter((i) => i >= 0);
+    if (idxPalm.length) {
+      grupos.push({ familia: 'palmilha', titulo: 'PALMILHA · grade', qtd: sizesOp.map((k) => ({ rotulo: k, sizes: [k] })), setores: idxPalm });
+    }
+    const cab = new Map<string, GrupoColunas>();
+    stages.forEach((s, i) => {
+      if (familiaDoSetor(s.name) !== 'cabedal') return;
+      const f = facasDoSetorFicha(op, s.name);
+      const chave = f ? f.map((x) => `${x.label}:${x.sizes.join(',')}`).join('|') : 'total';
+      const g = cab.get(chave) ?? {
+        familia: 'cabedal' as const,
+        titulo: f ? `CABEDAL · ${f.map((x) => x.label).join('/')} da ficha técnica` : 'CABEDAL · 1 tamanho',
+        qtd: f ? f.map((x) => ({ rotulo: x.label, sizes: x.sizes })) : [{ rotulo: 'TOTAL', sizes: [] }],
+        setores: [],
+      };
+      g.setores.push(i);
+      cab.set(chave, g);
+    });
+    grupos.push(...cab.values());
+    const idxPar = stages.map((s, i) => (familiaDoSetor(s.name) === 'par' ? i : -1)).filter((i) => i >= 0);
+    if (idxPar.length) grupos.push({ familia: 'par', titulo: 'PAR', qtd: [{ rotulo: 'PARES', sizes: [] }], setores: idxPar });
+
+    const facasCab = stages.find((s) => familiaDoSetor(s.name) === 'cabedal' && canonicalStage(nomeSetorCanonico(s.name)) !== 'corte de tiras');
+    const fOp = facasCab ? facasDoSetorFicha(op, facasCab.name) : (op.facasCabedal && op.facasCabedal.length > 1 ? op.facasCabedal : null);
+    const faixasCabedalOp = fOp
+      ? fOp.map((x) => ({ rotulo: x.label, numeros: faixaNumeros(x.sizes.map(String)), pares: somaGrade(op.grade ?? {}, x.sizes.map(String)) }))
+      : null;
 
     const alertas: string[] = [];
     for (const k of e.kitPendente.filter((k) => norm(k.color) === norm(op.color))) {
@@ -232,7 +320,7 @@ export function montarFichaAcompanhamento(e: EntradaFicha): FichaAcompanhamento 
     return {
       op,
       opCurta: op.op.replace(/^OP-\d{4}-/, ''),
-      sizes: sortSizes(Object.keys(op.grade ?? {}).filter((k) => !k.startsWith('_'))),
+      sizes: sizesOp,
       setores,
       linhas,
       atelie: jobsOp
@@ -241,6 +329,8 @@ export function montarFichaAcompanhamento(e: EntradaFicha): FichaAcompanhamento 
         .map(rotuloJob),
       alertas,
       feitosPorSetor,
+      grupos,
+      faixasCabedalOp,
     };
   });
 
@@ -273,9 +363,11 @@ export const FOLHA_ACOMP_H_MM = 196;
 export const ALTURA = {
   cabecalhoPedido: 34,
   alertaPedido: 6,
-  cabecalhoOp: 31,
-  linhaInfo: 5,
-  cabecalhoTabela: 10,
+  /** Cabeçalho da OP: foto de 30 mm + respiro. As linhas de Ateliê/aviso correm ao lado da foto. */
+  cabecalhoOp: 34,
+  cabecalhoOpTexto: 24,
+  linhaInfo: 4.5,
+  cabecalhoTabela: 15,
   linha: 10.5,
   rodapeTabela: 6,
   continua: 6,
@@ -301,7 +393,7 @@ export interface FolhaFicha {
 }
 
 export function alturaInfoBloco(b: BlocoOp): number {
-  return ALTURA.cabecalhoOp + (b.atelie.length + b.alertas.length) * ALTURA.linhaInfo;
+  return Math.max(ALTURA.cabecalhoOp, ALTURA.cabecalhoOpTexto + (b.atelie.length + b.alertas.length) * ALTURA.linhaInfo);
 }
 
 /** Linha mínima (piso) e máxima do talão: a maior que mantém o nº de folhas do piso. */
@@ -368,7 +460,46 @@ export function paginarFicha(f: FichaAcompanhamento, linhaMm?: number): FolhaFic
 
 export const ROTA_FICHA_ACOMPANHAMENTO = '/producao/taloes/acompanhamento';
 
-export function urlFichaAcompanhamento(pv: string, extra: Record<string, string> = {}): string {
-  const p = new URLSearchParams({ pv, ...extra });
+/** URL da ficha: um PV, vários PVs (em sequência) ou `todos` (todos os pedidos com talões em produção). */
+export function urlFichaAcompanhamento(pv: string | string[] | 'todos', extra: Record<string, string> = {}): string {
+  const p = new URLSearchParams(pv === 'todos' ? { todos: '1', ...extra } : { pv: Array.isArray(pv) ? pv.join(',') : pv, ...extra });
   return `${ROTA_FICHA_ACOMPANHAMENTO}?${p.toString()}`;
+}
+
+/** Linha do seletor do Relatório do encarregado (um PV com talões em produção). */
+export interface PedidoParaRelatorio {
+  pv: string;
+  client: string | null;
+  refs: string[];
+  ops: number;
+  taloes: number;
+  pares: number;
+  deadline: string | null;
+}
+
+export function pedidosParaRelatorio(ops: TalaoOp[]): PedidoParaRelatorio[] {
+  const m = new Map<string, PedidoParaRelatorio>();
+  for (const o of ops) {
+    const p = m.get(o.pv) ?? { pv: o.pv, client: o.client, refs: [], ops: 0, taloes: 0, pares: 0, deadline: o.deadline };
+    const rc = [o.ref, o.color].filter(Boolean).join(' ');
+    if (rc && !p.refs.includes(rc)) p.refs.push(rc);
+    p.ops += 1;
+    p.taloes += o.lots.length;
+    p.pares += o.quantity || 0;
+    if (o.deadline && (!p.deadline || o.deadline < p.deadline)) p.deadline = o.deadline;
+    m.set(o.pv, p);
+  }
+  return [...m.values()].sort((a, b) => a.pv.localeCompare(b.pv));
+}
+
+const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Busca digitada (PV, cliente, referência ou cor). "255" acha PV-00255. */
+export function filtrarPedidosRelatorio(lista: PedidoParaRelatorio[], busca: string): PedidoParaRelatorio[] {
+  const termos = semAcento(busca).split(/\s+/).filter(Boolean);
+  if (!termos.length) return lista;
+  return lista.filter((p) => {
+    const alvo = semAcento([p.pv, p.pv.replace(/^PV-0*/, ''), p.client ?? '', ...p.refs].join(' '));
+    return termos.every((t) => alvo.includes(t.replace(/^pv-?0*/, '') || t));
+  });
 }
