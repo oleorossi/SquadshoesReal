@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { GestaoLancamento } from '@/components/taloes/GestaoLancamento';
 import { ModoCorte } from '@/components/taloes/ModoCorte';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useKnifeFacasDefault } from '@/hooks/useKnifeFacasDefault';
 import { buscarFichasModoCorte } from '@/lib/modoCorteFichas';
@@ -12,7 +12,7 @@ import { estornarLocal, type FacasDaRef, type PlanoSetor, type RegistroLancament
 import { codigoTalao } from '@/lib/taloes';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
 import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
-import { useApontarTalao, useMeuUltimoLancamento, useTaloesPainel } from '@/hooks/useTaloes';
+import { TALOES_QUERY_KEY, MEU_ULTIMO_QUERY_KEY, apontarTalaoLote, useApontarTalao, useMeuUltimoLancamento, useTaloesPainel, type LoteItem } from '@/hooks/useTaloes';
 import type { OrigemLancamento } from '@/lib/lancamentosHistorico';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useOsTaloesPainel } from '@/hooks/useTaloesOs';
@@ -44,6 +44,10 @@ export default function GestaoTaloes() {
   const { data, isLoading, error } = useTaloesPainel(!previa);
   const { data: osRemoto = [] } = useOsTaloesPainel(!previa);
   const apontar = useApontarTalao();
+  const qc = useQueryClient();
+  // Toque duplo: um lançamento por vez; e o mesmo lote (mesmo batchId) é reaproveitado se a tentativa anterior falhou/expirou.
+  const emCurso = useRef(false);
+  const lotePendente = useRef<{ assinatura: string; batchId: string } | null>(null);
 
   const seed = useMemo(() => (previa ? previaCompleta() : { ops: [] as TalaoOp[], osList: [] as OsTaloes[] }), [previa]);
   const [simOps, setSimOps] = useState<TalaoOp[]>(() => seed.ops);
@@ -116,6 +120,52 @@ export default function GestaoTaloes() {
     },
   });
 
+
+  /**
+   * Grava os itens numa transação só (apontar_talao_lote). Se o banco ainda não tem a RPC, cai no lançamento um a um.
+   * Devolve quantos itens entraram (todos ou nenhum no caminho em lote).
+   */
+  const gravarLote = async (itens: LoteItem[], origem: OrigemLancamento, batchId: string, rotulo: string): Promise<number> => {
+    const aviso = toast.loading(`Gravando ${itens.length} lançamentos de ${rotulo}…`);
+    const lento = setTimeout(() => {
+      toast.loading('Ainda gravando. Não toque de novo: o sistema está atualizando a agenda de produção.', { id: aviso });
+    }, 12_000);
+    try {
+      let r = await apontarTalaoLote({ batchId, origem, itens });
+      if (r?.needs_confirmation) {
+        const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
+        if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) throw new Error('Lançamento cancelado. Nada foi gravado.');
+        r = await apontarTalaoLote({ batchId, origem, itens, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
+      }
+      if (r) {
+        qc.invalidateQueries({ queryKey: TALOES_QUERY_KEY });
+        qc.invalidateQueries({ queryKey: ['order_stages'] });
+        qc.invalidateQueries({ queryKey: MEU_ULTIMO_QUERY_KEY });
+        qc.invalidateQueries({ queryKey: ['historico-lancamentos'] });
+        return itens.length;
+      }
+      // RPC ausente (front antes da migration): modo antigo, um a um.
+      let feitos = 0;
+      for (const it of itens) {
+        let rr = await apontar.mutateAsync({ lotId: it.lotId, stageName: it.stageName, sizes: it.sizes, batchId, origem });
+        if (rr?.needs_confirmation) {
+          const msg = (rr.warnings ?? []).map((w) => w.message).join('\n');
+          if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) throw new Error('Lançamento interrompido. O que já entrou pode ser desfeito.');
+          rr = await apontar.mutateAsync({ lotId: it.lotId, stageName: it.stageName, sizes: it.sizes, batchId, origem, confirmedWarnings: (rr.warnings ?? []).map((w) => w.code) });
+        }
+        feitos += 1;
+      }
+      return feitos;
+    } finally {
+      clearTimeout(lento);
+      toast.dismiss(aviso);
+    }
+  };
+  const batchParaItens = (itens: LoteItem[]) => {
+    const assinatura = JSON.stringify(itens.map((i) => [i.lotId, i.stageName, i.sizes]));
+    if (lotePendente.current?.assinatura !== assinatura) lotePendente.current = { assinatura, batchId: crypto.randomUUID() };
+    return lotePendente.current.batchId;
+  };
   const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const lancarLote = async (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento = 'numero') => {
     const itens: RegistroLancamento['itens'] = [];
@@ -127,23 +177,20 @@ export default function GestaoTaloes() {
       toast.success(`Lançado na prévia: ${refLabel} em ${planos.length} setor(es) (nada gravado)`);
       return;
     }
+    if (emCurso.current) return;
+    emCurso.current = true;
     setLancando(true);
+    const itensLote: LoteItem[] = planos.flatMap((pl) => pl.partes.map((p) => ({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes })));
+    const batchLote = batchParaItens(itensLote);
     try {
-      for (const pl of planos) {
-        for (const p of pl.partes) {
-          let r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes, batchId, origem });
-          if (r?.needs_confirmation) {
-            const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
-            if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) throw new Error('Lançamento interrompido. O que já entrou pode ser desfeito.');
-            r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes, batchId, origem, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
-          }
-          itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
-        }
-      }
+      await gravarLote(itensLote, origem, batchLote, refLabel);
+      lotePendente.current = null;
+      for (const pl of planos) for (const p of pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
       toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}`);
     } finally {
+      emCurso.current = false;
       setLancando(false);
-      if (itens.length) setUltimo({ batchId, quando: hora(), refLabel, itens });
+      if (itens.length) setUltimo({ batchId: batchLote, quando: hora(), refLabel, itens });
     }
   };
   const desfazer = async () => {
@@ -265,23 +312,18 @@ export default function GestaoTaloes() {
               toast.success(`Lançado na prévia: ${total} pares de ${linha.ref} · ${linha.color} (nada gravado)`);
               return;
             }
+            if (emCurso.current) return;
+            emCurso.current = true;
             setLancando(true);
             let feitos = 0;
-            const batchId = crypto.randomUUID();
+            const itensSetor: LoteItem[] = partes.map((p) => ({ lotId: p.talao.id, stageName: setor, sizes: p.sizes }));
+            const batchId = batchParaItens(itensSetor);
             try {
-              for (const p of partes) {
-                const r = await apontar.mutateAsync({ lotId: p.talao.id, stageName: setor, sizes: p.sizes, batchId, origem: 'setor' });
-                if (r?.needs_confirmation) {
-                  const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
-                  if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) break;
-                  await apontar.mutateAsync({
-                    lotId: p.talao.id, stageName: setor, sizes: p.sizes, batchId, origem: 'setor',
-                    confirmedWarnings: (r.warnings ?? []).map((w) => w.code),
-                  });
-                }
-                feitos += Object.values(p.sizes).reduce((a, b) => a + b, 0);
-              }
+              await gravarLote(itensSetor, 'setor', batchId, `${linha.ref} · ${linha.color}`);
+              lotePendente.current = null;
+              feitos = total;
             } finally {
+              emCurso.current = false;
               setLancando(false);
             }
             if (feitos > 0) toast.success(`Lançado: ${feitos} pares de ${linha.ref} · ${linha.color} em ${setor}`);
