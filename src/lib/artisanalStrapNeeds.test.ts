@@ -479,3 +479,54 @@ describe('filtros e material base da necessidade', () => {
     expect(both.lines[0].neededM).toBe(646.8);
   });
 });
+
+describe('necessidade líquida (dados reais de 30/11)', () => {
+  const pv255 = (): StrapNeedInputs => ({
+    orders: [{ id: 'so-255', order_number: 'PV-00255', client_name: 'LNG 10', delivery_deadline: '2026-11-23', status: 'Aprovado' }],
+    items: [
+      {
+        id: 'item-ow', sale_order_id: 'so-255', reference_id: 'ref-sp143', color: 'OFF WHITE', quantity: 1200, fichas: 100,
+        strap_sourcing: { 'line-d9': { source_mode: 'internal', base_group_name: 'NAPA SOFT', gross_required_m: 360, strap_variant_id: 'var-ow' } },
+      },
+      {
+        id: 'item-nat', sale_order_id: 'so-255', reference_id: 'ref-sp143', color: 'NATURAL', quantity: 960, fichas: 80,
+        strap_sourcing: { 'line-d9': { source_mode: 'internal', base_group_name: 'NAPA SOFT', strap_variant_id: 'var-nat' } },
+      },
+    ],
+    sheets: [{ id: 'ref-sp143', name: 'SP143', code: 'SP143' }],
+    demands: [
+      {
+        id: 'd-ow', sale_order_id: 'so-255', sale_order_item_id: 'item-ow', technical_strap_line_id: 'line-d9', strap_variant_id: 'var-ow',
+        finished_product_id: null, source_mode: 'internal', status: 'fulfilled', gross_required_m: 360, fulfilled_m: 0, cancelled_m: 360,
+        finished_stock_reserved_m: 0, confirmed_yield_snapshot: 60,
+        identity_snapshot: { resolved: { strap_product_name: 'TIRA OVERLOCK 5 mm · NAPA SOFT · OFF WHITE', measure_name: '5 mm' } },
+      },
+      {
+        id: 'd-nat', sale_order_id: 'so-255', sale_order_item_id: 'item-nat', technical_strap_line_id: 'line-d9', strap_variant_id: 'var-nat',
+        finished_product_id: null, source_mode: 'internal', status: 'fulfilled', gross_required_m: 288, fulfilled_m: 0, cancelled_m: 288,
+        finished_stock_reserved_m: 0, confirmed_yield_snapshot: 60,
+        identity_snapshot: { resolved: { strap_product_name: 'TIRA OVERLOCK 5 mm · NAPA SOFT · NATURAL', measure_name: '5 mm' } },
+      },
+    ],
+    serviceOrders: [],
+    stocks: [],
+  });
+
+  it('PV-00255: demanda encerrada (cancelada inteira) não aparece como falta nem soma material base', () => {
+    const board = buildArtisanalStrapNeeds(pv255());
+    expect(board.lines).toHaveLength(0);
+    expect(board.totals).toHaveLength(0);
+    expect(board.baseTotals).toHaveLength(0);
+  });
+
+  it('cancelamento parcial abate do necessário; base conta só o que falta produzir', () => {
+    const input = pv255();
+    input.demands = [{ ...input.demands[0], status: 'pending', cancelled_m: 60, fulfilled_m: 60 }];
+    const board = buildArtisanalStrapNeeds(input);
+    const line = board.lines.find((row) => row.demandId === 'd-ow');
+    expect(line?.neededM).toBe(300);
+    expect(line?.stockOrProducedM).toBe(60);
+    expect(line?.missingM).toBe(240);
+    expect(line?.baseNeededM).toBeCloseTo(4, 4); // 240 m ÷ 60
+  });
+});

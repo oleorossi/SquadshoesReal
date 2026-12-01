@@ -50,6 +50,8 @@ export interface StrapNeedDemand {
   gross_required_m?: number | null;
   required_m?: number | null;
   fulfilled_m?: number | null;
+  /** Metros que deixaram de ser necessários (OP finalizada, item alterado). Abatem do necessário. */
+  cancelled_m?: number | null;
   finished_stock_reserved_m?: number | null;
   committed_finished_inbound_m?: number | null;
   identity_snapshot?: unknown;
@@ -449,8 +451,20 @@ function strapCodeFrom(entry: SourcingEntry, demand?: StrapNeedDemand, stock?: S
 
 function neededFrom(entry: SourcingEntry, demand?: StrapNeedDemand): number {
   const fromDemand = demand?.gross_required_m ?? demand?.required_m;
-  if (fromDemand != null && Number.isFinite(Number(fromDemand))) return asNumber(fromDemand);
+  if (fromDemand != null && Number.isFinite(Number(fromDemand))) {
+    // cancelled_m = parte da demanda que deixou de existir (ex.: PV-00255 com as OPs
+    // finalizadas: a demanda fica "fulfilled" com cancelled_m = bruto). Não é falta.
+    return Math.max(0, asNumber(fromDemand) - asNumber(demand?.cancelled_m));
+  }
   return asNumber(entry.gross_required_m ?? entry.required_m);
+}
+
+/** Demanda encerrada sem nada a produzir (bruto todo cancelado ou atendido): some da tela. */
+export function isSettledDemand(demand?: Partial<StrapNeedDemand>): boolean {
+  if (!demand) return false;
+  const gross = asNumber(demand.gross_required_m ?? demand.required_m);
+  const open = gross - asNumber(demand.cancelled_m) - asNumber(demand.fulfilled_m);
+  return open <= 0.0005 && ['fulfilled', 'cancelled', 'superseded'].includes(String(demand.status ?? ''));
 }
 
 function stockOrProducedFrom(demand?: StrapNeedDemand): number {
@@ -685,8 +699,9 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
       const resolved = identityFromDemand(demand);
       const typeId = text(resolved.strap_type_id ?? nested(resolved, ['catalog', 'strap_type_id'])) || null;
       const strapType = resolveStrapType(strapTypes, { typeId, strapName, measureName });
+      if (isSettledDemand(demand)) continue;
       const neededM = roundMeters(neededFrom(entry, demand));
-      const base = baseMaterialNeeded(neededM, demand);
+      const base = baseMaterialNeeded(Math.max(0, neededM - stockOrProducedFrom(demand)), demand);
       putDraft({
         key: lineKey(item.id, lineId, variantId, finishedId, lineId),
         saleOrderId: order.id,
@@ -750,8 +765,9 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
     const resolved = identityFromDemand(demand);
     const typeId = text(resolved.strap_type_id ?? nested(resolved, ['catalog', 'strap_type_id'])) || null;
     const strapType = resolveStrapType(strapTypes, { typeId, strapName, measureName });
+    if (isSettledDemand(demand)) continue;
     const neededM = roundMeters(neededFrom({}, demand));
-    const base = baseMaterialNeeded(neededM, demand);
+    const base = baseMaterialNeeded(Math.max(0, neededM - stockOrProducedFrom(demand)), demand);
     putDraft({
       key,
       saleOrderId: order.id,
