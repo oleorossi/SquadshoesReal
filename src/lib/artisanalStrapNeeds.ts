@@ -733,3 +733,21 @@ export function coverageStatusLabel(status: StrapNeedCoverageStatus): string {
   if (status === 'na_rua') return 'Na rua';
   return 'Falta';
 }
+
+const DEMAND_STATUS_LABELS: Record<string, string> = {
+  pending: 'Pendente',
+  fulfilled: 'Atendida',
+  partial: 'Parcial',
+  cancelled: 'Cancelada',
+  canceled: 'Cancelada',
+  superseded: 'Substituída',
+  error: 'Erro',
+};
+
+/** Rótulo em pt-BR do status interno da demanda; null se não houver. */
+export function demandStatusLabel(status: string | null | undefined): string | null {
+  if (!status) return null;
+  const key = status.trim().toLowerCase();
+  if (!key) return null;
+  return DEMAND_STATUS_LABELS[key] ?? status.trim();
+}

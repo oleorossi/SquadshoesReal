@@ -23,6 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
 import {
   coverageStatusLabel,
+  demandStatusLabel,
   filterArtisanalStrapNeeds,
   formatDeadline,
   formatMeters,
@@ -116,7 +117,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-28 lg:pb-10">
       {!embedded && (
         <p className="text-sm text-muted-foreground">
           Só entram pedidos ativos (não faturados, entregues ou cancelados). A quantidade vem da grade e da ficha técnica.
@@ -200,7 +201,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex justify-start sm:justify-end">
         <Button size="sm" variant="outline" className="min-h-11 gap-2" onClick={() => query.refetch()}>
           <RefreshCw className="h-4 w-4" /> Atualizar
         </Button>
@@ -220,12 +221,17 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
             </Panel>
           ) : (
             <div className="space-y-2">
-              {filtered.totals.map((total) => (
+              {filtered.totals.map((total) => {
+                const selected = strap === total.strapName;
+                return (
                 <button
                   type="button"
                   key={total.key}
-                  onClick={() => setStrap(total.strapName)}
-                  className="w-full rounded-lg border border-border bg-card p-3 text-left transition-colors hover:bg-accent/40"
+                  onClick={() => setStrap(selected ? 'all' : total.strapName)}
+                  aria-pressed={selected}
+                  className={`w-full rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${
+                    selected ? 'border-foreground/30 bg-muted/40' : 'border-border bg-card'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -244,7 +250,8 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
                     <Qty label="Falta" value={total.missingM} emphasize />
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -280,7 +287,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
                       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
                         {line.measureName ? `${line.measureName} · ` : ''}
                         {line.strapCode || 'sem código'}
-                        {line.demandStatus ? ` · demanda ${line.demandStatus}` : ''}
+                        {demandStatusLabel(line.demandStatus) ? ` · demanda ${demandStatusLabel(line.demandStatus)}` : ''}
                       </p>
                     </div>
                     <Badge className={`w-fit ${statusClass(line.coverageStatus)}`}>{coverageStatusLabel(line.coverageStatus)}</Badge>

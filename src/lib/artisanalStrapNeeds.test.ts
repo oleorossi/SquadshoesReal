@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildArtisanalStrapNeeds,
+  demandStatusLabel,
   filterArtisanalStrapNeeds,
   isArtisanalSourcingEntry,
   isArtisanalStrapServiceOrder,
@@ -267,5 +268,16 @@ describe('necessidade de tiras artesanais', () => {
     expect(none.lines).toHaveLength(0);
     const byOrder = filterArtisanalStrapNeeds(board, { order: 'PV-00250', status: 'falta' });
     expect(byOrder.lines).toHaveLength(2);
+  });
+});
+
+describe('demandStatusLabel', () => {
+  it('traduz status internos para pt-BR e ignora vazio', () => {
+    expect(demandStatusLabel('pending')).toBe('Pendente');
+    expect(demandStatusLabel('FULFILLED')).toBe('Atendida');
+    expect(demandStatusLabel('cancelled')).toBe('Cancelada');
+    expect(demandStatusLabel(null)).toBeNull();
+    expect(demandStatusLabel('')).toBeNull();
+    expect(demandStatusLabel('custom-status')).toBe('custom-status');
   });
 });
