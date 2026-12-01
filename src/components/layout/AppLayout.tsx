@@ -49,7 +49,7 @@ export function QuickActionsFAB() {
   // rodar ANTES deste return: o FAB permanece montado no AppLayout ao navegar
   // de outra rota para /terceirizados, e o early-return condicional disparava
   // React error #300 (Rendered fewer hooks than expected).
-  if (location.pathname === '/terceirizados' || location.pathname === '/atelie') return null;
+  if (location.pathname === '/terceirizados' || location.pathname === '/atelie' || location.pathname.startsWith('/tiras-artesanais')) return null;
 
   // O FAB não pode oferecer um atalho que o RouteGuard bloquearia ao clicar.
   if (!canCreateSales && !canManageOrders && !canManageStock) return null;

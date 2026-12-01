@@ -55,6 +55,7 @@ const Atelie = lazy(() => import("./pages/Atelie"));
 const ColorStandards = lazy(() => import("./pages/ColorStandards"));
 const EscalonamentoCadPage = lazy(() => import("./pages/EscalonamentoCadPage"));
 const ArtisanalStraps = lazy(() => import("./pages/ArtisanalStraps"));
+const ArtisanalStrapNeedsPage = lazy(() => import("./pages/ArtisanalStrapNeedsPage"));
 const Silks = lazy(() => import("./pages/Silks"));
 const ProductDetail = lazy(() => import("./pages/ProductDetail"));
 const Orders = lazy(() => import("./pages/Orders"));
@@ -1054,6 +1055,10 @@ const router = createBrowserRouter([
          // em 2026-06-28). Escaneia molde / importa DXF → curva de consumo por nº.
          path: "escalonamento",
          element: <EscalonamentoCadPage />,
+       },
+       {
+         path: "tiras-artesanais/necessidade",
+         element: <ArtisanalStrapNeedsPage />,
        },
        {
          path: "tiras-artesanais",

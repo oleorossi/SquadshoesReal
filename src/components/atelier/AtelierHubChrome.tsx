@@ -68,7 +68,6 @@ export const ATELIER_SUPPORT_TABS: AtelierHubTab[] = [
   { id: 'prestadores', label: 'Prestadores', icon: Users },
   { id: 'fechamento', label: 'Fechamento', icon: Receipt },
   { id: 'modelos', label: 'Modelos', icon: Tag },
-  { id: 'tiras', label: 'Tiras', icon: Scissors },
   { id: 'relatorio', label: 'Relatório', icon: ChartBar },
 ];
 
