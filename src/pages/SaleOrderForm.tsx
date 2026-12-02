@@ -1,7 +1,7 @@
 import { FormSkeleton } from '@/components/layout/PageSkeleton';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, FileMagnifyingGlass as FileSearch, ArrowCounterClockwise as RotateCcw, Handshake, Warning as AlertTriangle } from '@phosphor-icons/react';
+import { ArrowLeft, FileMagnifyingGlass as FileSearch, ArrowCounterClockwise as RotateCcw, Handshake, ArrowsLeftRight, Warning as AlertTriangle } from '@phosphor-icons/react';
 // `newISO` é date-only: `new Date(iso)` parseia UTC e o toast confirmava o dia
 // ANTERIOR ao que era gravado em `delivery_deadline`.
 import { formatDateBR } from '@/lib/dateOnly';
@@ -31,6 +31,17 @@ import {
 } from '@/hooks/useSaleOrders';
 import { calculateOrderCost, type OrderCostResult } from '@/services/costingService';
 import { CancelOpsAndEditDialog, type BlockingOp } from '@/components/sale-orders/CancelOpsAndEditDialog';
+import { ItemEmProducaoDialog } from '@/components/sale-orders/ItemEmProducaoDialog';
+import { MoveItemDialog } from '@/components/sale-orders/MoveItemDialog';
+import { checkStockBatch, fetchItemProductionBlockers } from '@/hooks/useSaleOrderItemMove';
+import {
+  buildItemProductionKey,
+  buildItemStockKey,
+  diffSaleOrderItems,
+  itemsNeedingStockCheck,
+  opsRequiringCancelConsent,
+  type UpdateProductionBlocker,
+} from '@/lib/saleOrderItemMove';
 import {
   StrapSourcingAdminOverrideDialog,
   type StrapSourcingAdminOverrideTarget,
@@ -40,7 +51,7 @@ import { useClients } from '@/hooks/useClients';
 import { useRepresentatives } from '@/hooks/useRepresentatives';
 import { useAuth } from '@/hooks/useAuth';
 import { useCan } from '@/hooks/useAccessControl';
-import { useIsAdmin } from '@/hooks/useUserManagement';
+import { useCurrentUserRoles, useIsAdmin } from '@/hooks/useUserManagement';
 import { useCheckStockAvailability } from '@/hooks/useOrders';
 import { getCanonicalReferenceIdMap, getCanonicalSaleOrderReferences } from '@/lib/saleOrderReferences';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -562,6 +573,10 @@ export function mapLoadedSaleOrderForm(
   };
 }
 
+
+type RefLite = { id: string; code?: string | null; name?: string | null };
+type ItemStockExtras = { grade?: Record<string, number> | null; strap_colors?: unknown[] | null; material_variant_id?: string | null };
+
 export default function SaleOrderForm() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -659,6 +674,9 @@ export default function SaleOrderForm() {
   // envia cancelamento + liberação de reservas pendentes + save ao writer
   // transacional único; nenhum
   // cancelamento acontece antecipadamente no browser.
+  // pv_mover_item_20270101075100
+  const [itemProductionBlockers, setItemProductionBlockers] = useState<UpdateProductionBlocker[]>([]);
+  const [moveDialog, setMoveDialog] = useState<{ open: boolean; itemId: string | null }>({ open: false, itemId: null });
   const [cancelOpsDialog, setCancelOpsDialog] = useState<{
     open: boolean;
     ops: BlockingOp[];
@@ -680,6 +698,9 @@ export default function SaleOrderForm() {
   // hook canônico pra este componente ler OBJETOS e `includes('admin')` dar
   // false. Admin de verdade era barrado ao faturar antes da semana mínima.
   const isAdmin = useIsAdmin();
+  const { data: currentRoles = [] } = useCurrentUserRoles();
+  // Correções entre pedidos são de Admin e Gerência (regra do Leonardo).
+  const canMoveItems = currentRoles.some((r) => r.role === 'admin' || r.role === 'gerente');
 
   const canonicalReferenceIdMap = useMemo(
     () => getCanonicalReferenceIdMap(references as unknown as Array<{ id: string; code?: string | null; name?: string | null; updated_at?: string | null; retired_at?: string | null }>),
@@ -1054,6 +1075,12 @@ export default function SaleOrderForm() {
   const originalProductionSigRef = useRef<string | null>(null);
   const originalDeadlineRef = useRef<string | null>(null);
   const originalItemReferenceByIdRef = useRef(new Map<string, string>());
+  // pv_mover_item_20270101075100: chave por item para saber o que de fato mudou
+  // (só a OP do item mexido pede cancelamento; só item novo/alterado checa estoque).
+  const originalItemProdKeyByIdRef = useRef<Map<string, string> | null>(null);
+  const originalItemStockKeyByIdRef = useRef<Map<string, string> | null>(null);
+  const originalHeaderProdSigRef = useRef<string | null>(null);
+  const originalItemsSnapshotRef = useRef<SaleOrderItemFormData[] | null>(null);
   // Versão observada junto do cabeçalho+itens. O save envia exatamente esta
   // revisão ao command boundary; reler a versão só no clique esconderia uma
   // edição concorrente feita em outra aba entre a carga e o submit.
@@ -1276,6 +1303,20 @@ export default function SaleOrderForm() {
       originalDeadlineRef.current = nextForm.delivery_deadline || '';
       originalItemReferenceByIdRef.current = new Map(nextItems.flatMap((item) =>
         item.id ? [[item.id, item.reference_id] as const] : []));
+      originalItemProdKeyByIdRef.current = new Map(filterProductionSaleOrderItems(nextItems).flatMap((item) =>
+        item.id ? [[item.id, buildItemProductionKey(item)] as const] : []));
+      originalItemStockKeyByIdRef.current = new Map(filterProductionSaleOrderItems(nextItems).flatMap((item) =>
+        item.id ? [[item.id, buildItemStockKey(item)] as const] : []));
+      originalHeaderProdSigRef.current = buildSaleOrderProductionSignature({
+        items: [],
+        packagingMode: nextForm.packaging_mode,
+        boxGrouping: nextForm.box_grouping,
+        packagingProductId: nextPackagingProductId,
+        packagingQuantity: nextPackagingQuantity,
+        outsourceToContractorId: nextForm.outsource_to_contractor_id,
+        outsourceToSector: nextForm.outsource_to_sector,
+      });
+      originalItemsSnapshotRef.current = nextItems;
       editorBaselineRevisionRef.current = buildSaleOrderEditorRevision({
         form: nextForm,
         items: nextItems,
@@ -1774,6 +1815,64 @@ export default function SaleOrderForm() {
     }
   };
 
+  /** O que a edição mexe por item (pv_mover_item_20270101075100). */
+  const computeEditDiff = (currentItems: SaleOrderItemFormData[], f: SaleOrderFormData) => {
+    const prodItems = filterProductionSaleOrderItems(currentItems.filter((item) => item.reference_id));
+    const diff = diffSaleOrderItems(originalItemProdKeyByIdRef.current || new Map(), prodItems);
+    const headerSig = buildSaleOrderProductionSignature({
+      items: [],
+      packagingMode: f.packaging_mode,
+      boxGrouping: f.box_grouping,
+      packagingProductId,
+      packagingQuantity,
+      outsourceToContractorId: f.outsource_to_contractor_id,
+      outsourceToSector: f.outsource_to_sector,
+    });
+    const headerChanged = originalHeaderProdSigRef.current !== null && originalHeaderProdSigRef.current !== headerSig;
+    return { diff, headerChanged, prodItems };
+  };
+
+  /**
+   * Antes de checar estoque: a edição tira ou recria cor em produção / com
+   * prestador? Mostra qual OP/OS e os caminhos, em vez do erro de FK no fim.
+   */
+  const guardProductionBeforeSave = async (currentItems: SaleOrderItemFormData[], f: SaleOrderFormData): Promise<boolean> => {
+    if (!isEdit || !id || !originalItemProdKeyByIdRef.current) return false;
+    const { diff, headerChanged } = computeEditDiff(currentItems, f);
+    if (diff.removedIds.length === 0 && diff.changedIds.length === 0 && !headerChanged) return false;
+    try {
+      const blockers = await fetchItemProductionBlockers({
+        removedIds: diff.removedIds,
+        changedIds: diff.changedIds,
+        headerChanged,
+        allItemIds: [...originalItemProdKeyByIdRef.current.keys()],
+      });
+      if (blockers && blockers.length > 0) {
+        setItemProductionBlockers(blockers);
+        return true;
+      }
+    } catch (err) {
+      // Prévia indisponível não trava o salvar: o servidor recusa com PZ124.
+      console.warn('[pv-save] prévia de produção indisponível', err);
+    }
+    return false;
+  };
+
+  const restoreOriginalItems = () => {
+    const original = originalItemsSnapshotRef.current;
+    if (!original) return;
+    const currentById = new Map(items.filter((item) => item.id).map((item) => [item.id as string, item]));
+    const restoredIds = new Set(itemProductionBlockers.map((b) => b.item_id));
+    // Devolve as cores bloqueadas como estavam gravadas; o resto da edição fica.
+    const next = original.map((item) => (item.id && restoredIds.has(item.id)
+      ? item
+      : (item.id ? currentById.get(item.id) : undefined))).filter(Boolean) as SaleOrderItemFormData[];
+    const added = items.filter((item) => !item.id);
+    setItems([...next, ...added]);
+    setItemProductionBlockers([]);
+    toast.info('Item mantido no pedido como estava gravado. Nada foi salvo ainda.');
+  };
+
   const doSubmit = async (statusOverride?: string) => {
     const f = formLatestRef.current;
     const validItems = items.filter(i => i.reference_id).map(normalizeItemReference);
@@ -1842,12 +1941,17 @@ export default function SaleOrderForm() {
       currentProductionSig,
     );
     if (isEdit && id && productionChanged) {
-      const { data: blocking } = await supabase
+      const { data: advanced } = await supabase
         .from('orders')
-        .select('id, order_number, status')
+        .select('id, order_number, status, sale_order_item_id')
         .eq('sale_order_id', id)
+        .is('deleted_at', null)
         .in('status', ['Em Produção', 'Concluída', 'Finalizado']);
-      if (blocking && blocking.length > 0) {
+      // pv_mover_item_20270101075100: só a OP do item tirado/alterado é
+      // cancelada; as cores que ficaram iguais seguem em produção.
+      const { diff, headerChanged } = computeEditDiff(items, f);
+      const blocking = opsRequiringCancelConsent(advanced || [], diff, headerChanged);
+      if (blocking.length > 0) {
         setCancelOpsPreflight({
           isRunning: false,
           error: null,
@@ -2070,6 +2174,10 @@ export default function SaleOrderForm() {
       }
     }
 
+    // pv_mover_item_20270101075100: cor em produção / com prestador não sai
+    // nem é recriada pelo salvar. Avisa antes de qualquer checagem demorada.
+    if (await guardProductionBeforeSave(itemsForSubmit, f)) return;
+
     // Bug fix (2026-06-02): em EDIÇÃO, não re-perguntar sobre compra/capacidade
     // quando nada relevante mudou. Itens de compra inalterados (ref/qtd/cor/grade/
     // tiras) → não re-checa estoque/solado (prévia da compra). Se a
@@ -2093,33 +2201,89 @@ export default function SaleOrderForm() {
       return;
     }
 
-    // Check stock availability for all items in parallel
+    // pv_mover_item_20270101075100: em edição só checa estoque de item novo ou
+    // alterado. Cor igual à gravada já tem reserva/consumo; checar a quantidade
+    // cheia de novo apontava falta que não existe e abria diálogos à toa.
+    const packagingChanged = isEdit && originalHeaderProdSigRef.current !== null
+      && computeEditDiff(itemsForSubmit, f).headerChanged;
+    const stockItems = isEdit
+      ? itemsNeedingStockCheck(productionItems, originalItemStockKeyByIdRef.current, packagingChanged)
+      : productionItems;
+    if (isEdit && stockItems.length === 0) {
+      if (originalDeadlineRef.current !== null && (f.delivery_deadline || '') === originalDeadlineRef.current) {
+        doSubmit();
+        return;
+      }
+      await runCapacityCheck(productionItems);
+      return;
+    }
+
     setCheckingStock(true);
-    // Run all stock checks concurrently. `allSettled` nunca rejeita — quem diz se
-    // a consulta de cada item respondeu é o status do resultado, checado abaixo.
-    const stockResults = await Promise.allSettled(
-      productionItems.map(async (item) => {
-        const ref = canonicalReferences.find((r: any) => r.id === item.reference_id);
-        const refLabel = ref ? `${(ref as any).code || ''} - ${(ref as any).name || ''}`.trim() : item.reference_id.substring(0, 8);
-        // Passa strap_colors + grade pra que a checagem detecte shortage
-        // de TIRAS (não só componentes regulares). Sem isso, tiras sem estoque
-        // passavam invisíveis pelo PV → OS pra terceiro nunca era criada.
-        const availability = await checkStock(
-          item.reference_id,
-          item.quantity,
-          item.color || '',
-          (item as any).grade ?? null,
-          (item as any).strap_colors ?? null,
-          // Modo de embalagem do PV: filtra a caixa do modo errado quando a
-          // ficha tem colmeia E individual no BOM (paridade com o custeio).
-          f.packaging_mode || null,
-          // Variante de material do item (CONS-4): sem ela a checagem
-          // avaliava o material da FICHA, não o da variante escolhida.
-          (item as any).material_variant_id ?? null,
-        );
-        return { availability, refLabel, color: item.color };
-      })
+    const stockStartedAt = performance.now();
+    const labelFor = (item: SaleOrderItemFormData) => {
+      const ref = (canonicalReferences as unknown as RefLite[]).find((r) => r.id === item.reference_id);
+      return ref ? `${ref.code || ''} - ${ref.name || ''}`.trim() : item.reference_id.substring(0, 8);
+    };
+    const extrasOf = (item: SaleOrderItemFormData) => item as unknown as ItemStockExtras;
+    type StockCheckOutcome = { availability: Awaited<ReturnType<typeof checkStock>>; refLabel: string; color: string };
+    let stockResults: PromiseSettledResult<StockCheckOutcome>[] = stockItems.map(
+      () => ({ status: 'rejected', reason: new Error('A checagem de estoque não respondeu.') }) as PromiseRejectedResult,
     );
+    let batch: Awaited<ReturnType<typeof checkStockBatch>> = null;
+    try {
+      // Uma chamada para o PV inteiro, com limite de 20 s.
+      batch = await checkStockBatch(stockItems.map((item, index) => ({
+        key: String(index),
+        reference_id: item.reference_id,
+        quantity: item.quantity,
+        color: item.color || '',
+        grade: extrasOf(item).grade ?? null,
+        strap_colors: extrasOf(item).strap_colors ?? null,
+        material_variant_id: extrasOf(item).material_variant_id ?? null,
+      })), f.packaging_mode || null, 20000);
+    } catch (err: unknown) {
+      stockResults = stockItems.map(() => ({ status: 'rejected', reason: err }) as PromiseRejectedResult);
+      batch = new Map();
+    }
+    if (batch && batch.size > 0) {
+      stockResults = stockItems.map((item, index) => {
+        const entry = batch!.get(String(index));
+        if (!entry || !entry.ok) {
+          return { status: 'rejected', reason: new Error(entry?.error || 'sem resposta') } as PromiseRejectedResult;
+        }
+        return {
+          status: 'fulfilled',
+          value: { availability: entry.rows as StockCheckOutcome['availability'], refLabel: labelFor(item), color: item.color },
+        } as PromiseFulfilledResult<StockCheckOutcome>;
+      });
+    } else if (batch === null) {
+      // RPC em lote ainda não existe: caminho antigo, item por item em paralelo.
+      stockResults = await Promise.allSettled(
+        stockItems.map(async (item) => {
+          // Passa strap_colors + grade pra que a checagem detecte shortage
+          // de TIRAS (não só componentes regulares).
+          const availability = await checkStock(
+            item.reference_id,
+            item.quantity,
+            item.color || '',
+            extrasOf(item).grade as Parameters<typeof checkStock>[3],
+            extrasOf(item).strap_colors as Parameters<typeof checkStock>[4],
+            // Modo de embalagem do PV: filtra a caixa do modo errado quando a
+            // ficha tem colmeia E individual no BOM (paridade com o custeio).
+            f.packaging_mode || null,
+            // Variante de material do item (CONS-4).
+            extrasOf(item).material_variant_id ?? null,
+          );
+          return { availability, refLabel: labelFor(item), color: item.color };
+        })
+      );
+    }
+    console.info('[pv-save] checagem de estoque', {
+      itens: stockItems.length,
+      de: productionItems.length,
+      lote: batch !== null,
+      ms: Math.round(performance.now() - stockStartedAt),
+    });
 
     // Segunda metade da checagem (materiais → solado → capacidade). Extraída pra
     // poder ser RETOMADA depois que o usuário confirmar um "não consegui verificar"
@@ -2132,7 +2296,7 @@ export default function SaleOrderForm() {
         // `mat.sufficient` perderia faltas agregadas (ex.: 3 × 17 kg > 29 kg,
         // embora cada uma das três respostas isoladas diga "suficiente").
         const rawAvailability: RawMaterialAvailability[] = [];
-        const validItemsList = productionItems;
+        const validItemsList = stockItems;
         let resultIdx = 0;
         for (const result of stockResults) {
           const sourceItem = validItemsList[resultIdx];
@@ -2208,7 +2372,7 @@ export default function SaleOrderForm() {
 
         // Material OK — check sole availability and offer to generate POs
         const soleCheck = await checkSoleAvailability(
-          productionItems.map((it) => {
+          stockItems.map((it) => {
             const ref = canonicalReferences.find((r: any) => r.id === it.reference_id);
             const refLabel = ref ? `${(ref as any).code || ''} - ${(ref as any).name || ''}`.trim() : it.reference_id.substring(0, 8);
             return {
@@ -2251,7 +2415,7 @@ export default function SaleOrderForm() {
     const unverifiedItems: string[] = [];
     stockResults.forEach((result, idx) => {
       if (result.status === 'fulfilled' && result.value.availability) return;
-      const item = productionItems[idx];
+      const item = stockItems[idx];
       const ref = canonicalReferences.find((r: any) => r.id === item?.reference_id);
       const refLabel = result.status === 'fulfilled'
         ? result.value.refLabel
@@ -2556,6 +2720,16 @@ export default function SaleOrderForm() {
                   <Handshake className="h-4 w-4" /> Gerar OS
                 </Button>
               )}
+              {isEdit && id && canMoveItems && ['Aprovado', 'Em Produção'].includes(String(form?.status || '')) && (
+                <Button
+                  variant="outline" size="sm" className="h-9 gap-1.5"
+                  onClick={() => setMoveDialog({ open: true, itemId: null })}
+                  disabled={hasUnsavedEdits}
+                  title={hasUnsavedEdits ? 'Salve ou descarte a edição antes de mover um item.' : 'Levar uma cor, com OP e OS, para outro pedido'}
+                >
+                  <ArrowsLeftRight className="h-4 w-4" /> Mover item
+                </Button>
+              )}
             </>
           }
         />
@@ -2849,6 +3023,41 @@ export default function SaleOrderForm() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ItemEmProducaoDialog
+        open={itemProductionBlockers.length > 0}
+        blockers={itemProductionBlockers}
+        canMove={canMoveItems}
+        onKeep={restoreOriginalItems}
+        onOpenAtelier={() => {
+          setItemProductionBlockers([]);
+          navigate('/terceirizados?tab=saldo');
+        }}
+        onMove={(itemId) => {
+          // Volta a cor ao formulário (nada foi salvo) e abre o mover com ela.
+          restoreOriginalItems();
+          setMoveDialog({ open: true, itemId });
+        }}
+      />
+
+      {isEdit && id && (
+        <MoveItemDialog
+          open={moveDialog.open}
+          onOpenChange={(open) => setMoveDialog((prev) => ({ ...prev, open }))}
+          saleOrderId={id}
+          clientId={selectedClientId || null}
+          initialItemId={moveDialog.itemId}
+          items={filterProductionSaleOrderItems((originalItemsSnapshotRef.current || items).filter((item) => item.id && item.reference_id))
+            .map((item) => {
+              const ref = (canonicalReferences as unknown as RefLite[]).find((r) => r.id === item.reference_id);
+              const code = ref ? (ref.code || ref.name || '') : '';
+              return { id: item.id as string, label: `${code} ${item.color || ''} · ${item.quantity} pares`.trim() };
+            })}
+          onMoved={(result) => {
+            navigate(`/sales/edit/${result.target.id}`);
+          }}
+        />
+      )}
 
       <CancelOpsAndEditDialog
         open={cancelOpsDialog.open}
