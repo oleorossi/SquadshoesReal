@@ -307,7 +307,7 @@ export const AJUSTES: Record<AjusteKind, AjusteInfo> = {
     kind: 'transferir',
     titulo: 'Passar para outro prestador',
     curto: 'Transferir',
-    descricao: 'Tira pares desta OS e leva para outro prestador. O que já estava na rua volta primeiro como devolução sem produção.',
+    descricao: 'Tira pares desta OS e leva para outro prestador, na tarifa dele. O que já estava na rua volta primeiro como devolução sem produção.',
     restrito: false,
     pedeDestino: true,
     botao: 'Transferir pares',
@@ -325,7 +325,7 @@ export const AJUSTES: Record<AjusteKind, AjusteInfo> = {
     kind: 'cancelar_saldo',
     titulo: 'Cancelar saldo (perda/refugo)',
     curto: 'Cancelar saldo',
-    descricao: 'Os pares não voltam e não vão voltar. Fecha o saldo como perda: sem título e fica como falta do pedido.',
+    descricao: 'Os pares se perderam ou foram refugados com o prestador. Voltam para "a enviar" (novo envio) e o prestador é descontado no próximo fechamento.',
     restrito: true,
     pedeDestino: false,
     botao: 'Cancelar saldo',
@@ -351,6 +351,10 @@ export interface AjusteEntrada {
   reason: string;
   targetContractorId?: string | null;
   receiptId?: string | null;
+  /** R$/par digitado para o destino sem tarifa cadastrada (origem manual). */
+  targetPrice?: number | null;
+  /** R$/par do débito de perda digitado quando o custo do kit não está cadastrado. */
+  debitPerPair?: number | null;
 }
 
 export interface AjusteErro {
@@ -364,9 +368,14 @@ export function osEncerrada(status: string | null): boolean {
   return OS_ENCERRADA.includes(normalizeForSearch(status ?? ''));
 }
 
+export function osTravadaMensagem(parte: Pick<SaldoParte, 'orderNumber' | 'osStatus'>): string {
+  const cancelada = normalizeForSearch(parte.osStatus ?? '').startsWith('cancel');
+  return `${parte.orderNumber ?? 'A OS'} está ${cancelada ? 'cancelada' : 'concluída'}: ajustes travados. Para mexer, reabra a OS no fluxo dela.`;
+}
+
 export function validarAjuste(parte: SaldoParte, entrada: AjusteEntrada): AjusteErro | null {
   if (osEncerrada(parte.osStatus)) {
-    return { campo: 'os', mensagem: `A ${parte.orderNumber ?? 'OS'} já está encerrada. Não se ajusta saldo de OS concluída.` };
+    return { campo: 'os', mensagem: osTravadaMensagem(parte) };
   }
   if (entrada.kind === 'estornar_devolucao') {
     const recibo = parte.recibos.find((r) => r.id === entrada.receiptId);
@@ -416,9 +425,9 @@ export function efeitosDoAjuste(parte: SaldoParte, entrada: AjusteEntrada, desti
     out.push({ area: 'Contas a pagar', texto: price > 0 ? `Gera o título de ${n} pares bons × ${brl(price)} = ${brl(n * price)}. Defeito não gera título.` : 'Gera o título dos pares bons pela tarifa travada no envio.' });
     out.push({ area: 'Saldo e produção', texto: `Libera ${n} pares para a próxima etapa da produção.` });
   } else if (entrada.kind === 'transferir') {
-    out.push({ area: 'OS e recibo', texto: `A ${os} diminui ${n} pares e o valor da OS cai ${price > 0 ? brl(n * price) : 'na mesma proporção'}. ${destinoNome ? `${destinoNome} recebe os pares` : 'O destino recebe os pares'} em OS própria, com o mesmo R$/par desta OS.` });
+    out.push({ area: 'OS e recibo', texto: `A ${os} diminui ${n} pares e o valor da OS cai ${price > 0 ? brl(n * price) : 'na mesma proporção'}. ${destinoNome ? `${destinoNome} recebe os pares` : 'O destino recebe os pares'} na OS dele, pela tarifa dele${entrada.targetPrice ? ` (${brl(entrada.targetPrice)}/par digitado)` : ''}. Sem tarifa cadastrada, a tela pede o R$/par.` });
     out.push({ area: 'Kit do prestador', texto: 'Os pares que já estavam na rua saem como devolução sem produção e o kit deles segue com o novo prestador. Não mexe no estoque.' });
-    out.push({ area: 'Contas a pagar', texto: 'Título pendente da OS é reduzido. Pares bons já recebidos continuam com o prestador de origem.' });
+    out.push({ area: 'Contas a pagar', texto: 'Origem: título pendente da OS é reduzido; pares bons já recebidos continuam pagos a ele. Destino: título nasce quando os pares voltarem, pela tarifa do destino.' });
     out.push({ area: 'Saldo e produção', texto: 'O saldo da cor não muda; só muda quem está com os pares e o prazo de volta.' });
   } else if (entrada.kind === 'reduzir_envio') {
     out.push({ area: 'OS e recibo', texto: `A ${os} cai de ${parte.pairs} para ${parte.pairs - n} pares (valor ${price > 0 ? `−${brl(n * price)}` : 'na mesma proporção'}). O envio já feito fica no histórico; a correção entra como devolução sem produção.` });
@@ -441,10 +450,10 @@ export function efeitosDoAjuste(parte: SaldoParte, entrada: AjusteEntrada, desti
     });
     out.push({ area: 'Saldo e produção', texto: `A produção perde a liberação de ${recibo?.pairs ?? 0} pares bons. Se algum já foi apontado adiante, o sistema recusa.`, alerta: true });
   } else {
-    out.push({ area: 'OS e recibo', texto: `Lança um recibo só de perda de ${n} pares na ${os}. ${restante <= 0 ? `Com isso a OS fecha como Concluída e não reabre.` : `Em aberto passa a ${restante}.`}`, alerta: restante <= 0 });
-    out.push({ area: 'Kit do prestador', texto: 'O kit desses pares não volta e continua baixado. Se a perda for culpa do prestador, a cobrança é tratada à parte.' });
-    out.push({ area: 'Contas a pagar', texto: 'Perda não gera título. Nada é descontado do prestador por aqui.' });
-    out.push({ area: 'Saldo e produção', texto: `A produção libera só o que voltou bom. Fica falta de ${n} pares no pedido, e o saldo da cor não reabre sozinho.`, alerta: true });
+    out.push({ area: 'OS e recibo', texto: `A ${os} cai de ${parte.osQuantity || parte.pairs} para ${(parte.osQuantity || parte.pairs) - n} pares${price > 0 ? ` (valor −${brl(n * price)})` : ''}. A OS é revisada para reimprimir.` });
+    out.push({ area: 'Kit do prestador', texto: `O kit de ${n} pares foi perdido com o prestador. Não cria entrada no estoque (nada entra sem nota).`, alerta: true });
+    out.push({ area: 'Contas a pagar', texto: 'Perda não gera título. O prestador é descontado no próximo fechamento (débito por par na prévia acima). Título já pago não muda.', alerta: true });
+    out.push({ area: 'Saldo e produção', texto: `Os ${n} pares voltam para "a enviar" da cor e podem ser enviados de novo em Lançar.` });
   }
   out.push(hist);
   return out;
@@ -459,6 +468,8 @@ export interface AjusteRpcArgs {
   p_target_contractor: string | null;
   p_defect: number;
   p_receipt_id: string | null;
+  p_target_price: number | null;
+  p_debit_per_pair: number | null;
 }
 
 export function montarAjusteRpc(parte: SaldoParte, entrada: AjusteEntrada, grade: SizeGrade): AjusteRpcArgs {
@@ -470,14 +481,32 @@ export function montarAjusteRpc(parte: SaldoParte, entrada: AjusteEntrada, grade
     p_target_contractor: AJUSTES[entrada.kind].pedeDestino ? entrada.targetContractorId ?? null : null,
     p_defect: entrada.kind === 'receber_parcial' ? Math.max(0, Math.trunc(entrada.defect ?? 0)) : 0,
     p_receipt_id: entrada.kind === 'estornar_devolucao' ? entrada.receiptId ?? null : null,
+    p_target_price: entrada.kind === 'transferir' && (entrada.targetPrice ?? 0) > 0 ? Number(entrada.targetPrice) : null,
+    p_debit_per_pair: entrada.kind === 'cancelar_saldo' && (entrada.debitPerPair ?? 0) > 0 ? Number(entrada.debitPerPair) : null,
   };
 }
 
 // ── Prévia do ajuste (resposta de atelier_ajuste_previa) ───────────────────
 
+export interface PreviaPerda {
+  enabled: boolean;
+  base: string;
+  pairs: number;
+  perPair: number;
+  servicePerPair: number;
+  kitPerPair: number;
+  amount: number;
+  source: string;
+  precisaValor: boolean;
+  nota: string | null;
+}
+
 export interface PreviaAjuste {
   ok: boolean;
   erro: string | null;
+  /** OS concluída/cancelada: ajuste travado. */
+  travada?: boolean;
+  perda?: PreviaPerda | null;
   pairs: number;
   os: {
     orderNumber: string | null; qtyBefore: number; qtyAfter: number;
@@ -490,7 +519,8 @@ export interface PreviaAjuste {
   } | null;
   destino: {
     contractorName: string | null; orderNumber: string | null; novaOs: boolean;
-    qtyBefore: number; qtyAfter: number; valueBefore: number; valueAfter: number;
+    qtyBefore: number; qtyAfter: number; valueBefore: number; valueAfter: number | null;
+    unitPrice: number | null; priceSource: string | null; precisaPreco: boolean;
   } | null;
   saldo: {
     emAbertoBefore: number; emAbertoAfter: number; aEnviarBefore: number; aEnviarAfter: number;
@@ -505,11 +535,17 @@ function obj(value: unknown): Record<string, unknown> | null {
 export function parsePrevia(raw: unknown): PreviaAjuste | null {
   const r = obj(raw);
   if (!r) return null;
-  if (r.ok !== true) return { ok: false, erro: str(r.erro) ?? 'Não foi possível calcular a prévia.', pairs: 0, os: null, financeiro: null, destino: null, saldo: null };
-  const os = obj(r.os); const fin = obj(r.financeiro); const dest = obj(r.destino); const sal = obj(r.saldo);
+  if (r.ok !== true) return { ok: false, erro: str(r.erro) ?? 'Não foi possível calcular a prévia.', travada: r.travada === true, pairs: 0, os: null, financeiro: null, destino: null, saldo: null, perda: null };
+  const os = obj(r.os); const fin = obj(r.financeiro); const dest = obj(r.destino); const sal = obj(r.saldo); const pe = obj(r.perda);
+  const numOrNull = (v: unknown) => (v === null || v === undefined || v === '' ? null : num(v));
   return {
     ok: true,
     erro: null,
+    perda: pe && {
+      enabled: pe.enabled !== false, base: str(pe.base) ?? 'custo_kit', pairs: num(pe.pairs),
+      perPair: num(pe.per_pair), servicePerPair: num(pe.service_per_pair), kitPerPair: num(pe.kit_per_pair),
+      amount: num(pe.amount), source: str(pe.source) ?? '', precisaValor: pe.precisa_valor === true, nota: str(pe.nota),
+    },
     pairs: num(r.pairs),
     os: os && {
       orderNumber: str(os.order_number), qtyBefore: num(os.qty_before), qtyAfter: num(os.qty_after),
@@ -525,7 +561,8 @@ export function parsePrevia(raw: unknown): PreviaAjuste | null {
     destino: dest && {
       contractorName: str(dest.contractor_name), orderNumber: str(dest.order_number), novaOs: dest.nova_os === true,
       qtyBefore: num(dest.qty_before), qtyAfter: num(dest.qty_after),
-      valueBefore: num(dest.value_before), valueAfter: num(dest.value_after),
+      valueBefore: num(dest.value_before), valueAfter: numOrNull(dest.value_after),
+      unitPrice: numOrNull(dest.unit_price), priceSource: str(dest.price_source), precisaPreco: dest.precisa_preco === true,
     },
     saldo: sal && {
       emAbertoBefore: num(sal.em_aberto_before), emAbertoAfter: num(sal.em_aberto_after),
@@ -557,6 +594,25 @@ function linha(label: string, antes: number, depois: number, fmt: (n: number) =>
 }
 
 /** "O que vai mudar": antes → depois, por área, para o modal. */
+const ORIGEM_PRECO: Record<string, string> = {
+  os_destino: 'contrato da OS que o destino já tem aberta neste pedido',
+  referencia: 'tarifa do destino para esta referência',
+  setor: 'tarifa do destino para o serviço',
+  manual: 'digitada agora (origem manual)',
+};
+const BASE_PERDA: Record<string, string> = {
+  custo_kit: 'Custo do kit/material do par',
+  tarifa_servico: 'Tarifa do serviço',
+  custo_kit_mais_tarifa: 'Kit + tarifa',
+};
+const ORIGEM_PERDA: Record<string, string> = {
+  custo_kit_cadastro: 'cadastro do Fechamento',
+  manual: 'digitado',
+  tarifa_servico: 'tarifa da OS',
+  sem_desconto_material: 'sem desconto de material',
+  sem_custo: 'sem custo cadastrado',
+};
+
 export function resumoDaPrevia(p: PreviaAjuste, nomePrestador: string): ResumoGrupo[] {
   if (!p.ok) return [];
   const grupos: ResumoGrupo[] = [];
@@ -574,8 +630,20 @@ export function resumoDaPrevia(p: PreviaAjuste, nomePrestador: string): ResumoGr
       titulo: `${p.destino.novaOs ? 'Nova OS' : `OS ${p.destino.orderNumber ?? ''}`} · ${p.destino.contractorName ?? 'destino'}`,
       linhas: [
         linha('Pares na OS', p.destino.qtyBefore, p.destino.qtyAfter, pares),
-        linha('Valor da OS', p.destino.valueBefore, p.destino.valueAfter, brl),
+        p.destino.valueAfter === null
+          ? { label: 'Valor da OS', antes: brl(p.destino.valueBefore), depois: 'falta o R$/par', mudou: true, alerta: true }
+          : linha('Valor da OS', p.destino.valueBefore, p.destino.valueAfter, brl),
+        {
+          label: 'Tarifa do destino',
+          antes: '—',
+          depois: p.destino.unitPrice === null ? 'sem tarifa' : `${brl(p.destino.unitPrice)}/par`,
+          mudou: true,
+          alerta: p.destino.unitPrice === null,
+        },
       ],
+      nota: p.destino.precisaPreco
+        ? `${p.destino.contractorName ?? 'O destino'} não tem tarifa cadastrada para este serviço/referência. Digite o R$/par abaixo (fica gravado como origem manual).`
+        : `Tarifa: ${ORIGEM_PRECO[p.destino.priceSource ?? ''] ?? 'do destino'}.`,
     });
   }
   if (p.financeiro) {
@@ -591,6 +659,24 @@ export function resumoDaPrevia(p: PreviaAjuste, nomePrestador: string): ResumoGr
       titulo: `Financeiro de ${nomePrestador}`,
       linhas,
       nota: [f.nota, f.pagoOuFechado > 0 ? `${brl(f.pagoOuFechado)} já pagos não são alterados.` : null].filter(Boolean).join(' '),
+    });
+  }
+  if (p.perda) {
+    const d = p.perda;
+    grupos.push({
+      titulo: `Débito de perda de ${nomePrestador}`,
+      linhas: d.enabled ? [
+        { label: 'Base do débito', antes: '—', depois: BASE_PERDA[d.base] ?? d.base, mudou: true },
+        { label: 'Valor por par', antes: '—', depois: d.precisaValor ? 'falta o valor' : `${brl(d.perPair)} (${ORIGEM_PERDA[d.source] ?? d.source})`, mudou: true, alerta: d.precisaValor },
+        { label: 'Débito no próximo fechamento', antes: brl(0), depois: d.precisaValor ? '—' : `−${brl(d.amount)}`, mudou: true, alerta: true },
+      ] : [
+        { label: 'Débito no próximo fechamento', antes: brl(0), depois: brl(0), mudou: false },
+      ],
+      nota: !d.enabled
+        ? (d.nota ?? 'Prestador sem desconto de perda.')
+        : d.precisaValor
+          ? 'Custo do kit por par não cadastrado para este prestador. Digite o valor por par abaixo (ou cadastre nas regras do Fechamento).'
+          : `${d.pairs} pares × ${brl(d.perPair)}. Entra como linha de perda no próximo fechamento mensal; título pago não muda.`,
     });
   }
   if (p.saldo) {

@@ -3,8 +3,9 @@
  * com os ajustes de quantidade (devolução, transferência, correção de envio e
  * cancelamento de saldo) sempre com motivo e histórico.
  */
-import { useMemo, useState } from 'react';
-import { CaretDown, CaretRight, CircleNotch as Loader2, ClockCounterClockwise, PencilSimpleLine, Printer } from '@phosphor-icons/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { CaretDown, CaretRight, CircleNotch as Loader2, ClockCounterClockwise, LockSimple, PencilSimpleLine, Printer } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -23,10 +24,12 @@ import {
   FILTRO_VAZIO,
   filtrarPartes,
   osEncerrada,
+  osTravadaMensagem,
   paresEmAberto,
   saldoPorNumeracao,
   SERVICO_LABEL,
   servicoDoSetor,
+  type AjusteKind,
   type GrupoPrestador,
   type SaldoFiltro,
   type SaldoParte,
@@ -194,6 +197,13 @@ function ParteCard({
 
       <TabelaTamanho parte={parte} ranges={ranges} />
 
+      {encerrada && (
+        <p className="flex items-start gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-xs font-medium text-foreground">
+          <LockSimple className="mt-0.5 h-4 w-4 shrink-0" />
+          {osTravadaMensagem(parte)}
+        </p>
+      )}
+
       <div className="flex items-center gap-2">
         <Button
           type="button"
@@ -201,8 +211,8 @@ function ParteCard({
           disabled={encerrada || aberto <= 0}
           onClick={() => onAjustar(parte)}
         >
-          <PencilSimpleLine className="h-4 w-4" />
-          Ajustar quantidade
+          {encerrada ? <LockSimple className="h-4 w-4" /> : <PencilSimpleLine className="h-4 w-4" />}
+          {encerrada ? 'Ajustes travados' : 'Ajustar quantidade'}
         </Button>
         {parte.osRevision > 0 && parte.serviceOrderId && (
           <Button
@@ -307,10 +317,32 @@ export function AtelierSaldoPrestador() {
   const podeRestrito = roles.includes('admin') || roles.includes('gerente');
   const partes = useMemo(() => saldo.data ?? [], [saldo.data]);
   const ranges = useAtelierTamanhoRanges(partes.map((p) => p.sheetId ?? '')).data;
-  const [filtro, setFiltro] = useState<SaldoFiltro>(FILTRO_VAZIO);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const osLink = searchParams.get('os');
+  const acaoLink = searchParams.get('acao');
+  const [filtro, setFiltro] = useState<SaldoFiltro>(() => (osLink ? { ...FILTRO_VAZIO, busca: osLink } : FILTRO_VAZIO));
   const [fechados, setFechados] = useState<Set<string>>(new Set());
   const [ajuste, setAjuste] = useState<SaldoParte | null>(null);
+  const [inicial, setInicial] = useState<AjusteKind | undefined>(undefined);
   const now = useMemo(() => new Date(), []);
+  const linkTratado = useRef(false);
+
+  // Atalho vindo de "Na rua" (?tab=saldo&os=OS-…&acao=transferir): filtra pela OS e
+  // abre o ajuste já na ação pedida, no primeiro envio da OS com saldo em aberto.
+  useEffect(() => {
+    if (linkTratado.current || !osLink || !saldo.data) return;
+    linkTratado.current = true;
+    if (osLink) setFiltro((cur) => ({ ...cur, busca: osLink }));
+    const alvo = saldo.data.find((p) => p.orderNumber === osLink && paresEmAberto(p) > 0 && !osEncerrada(p.osStatus));
+    if (alvo && acaoLink && acaoLink in AJUSTES) {
+      setInicial(acaoLink as AjusteKind);
+      setAjuste(alvo);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('os');
+    next.delete('acao');
+    setSearchParams(next, { replace: true });
+  }, [osLink, acaoLink, saldo.data, searchParams, setSearchParams]);
 
   const visiveis = useMemo(() => filtrarPartes(partes, filtro), [partes, filtro]);
   const grupos = useMemo(() => agruparPorPrestador(visiveis, now), [visiveis, now]);
@@ -432,7 +464,8 @@ export function AtelierSaldoPrestador() {
         ranges={ranges}
         destinos={destinos}
         podeRestrito={podeRestrito}
-        onClose={() => setAjuste(null)}
+        inicial={inicial}
+        onClose={() => { setAjuste(null); setInicial(undefined); }}
       />
     </div>
   );

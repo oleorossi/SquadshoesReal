@@ -3,7 +3,7 @@
  * tamanho (P/M/G da ficha) e o que cada uma mexe antes de confirmar.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowsLeftRight, ArrowUUpLeft, ArrowBendUpLeft, CircleNotch as Loader2, Prohibit, PencilSimpleLine } from '@phosphor-icons/react';
+import { ArrowsLeftRight, ArrowUUpLeft, ArrowBendUpLeft, CircleNotch as Loader2, LockSimple, Prohibit, PencilSimpleLine } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -17,6 +17,8 @@ import {
   AJUSTE_ORDEM,
   efeitosDoAjuste,
   montarAjusteRpc,
+  osEncerrada,
+  osTravadaMensagem,
   paresEmAberto,
   resumoDaPrevia,
   saldoPorNumeracao,
@@ -88,6 +90,8 @@ function AjusteCorpo({
   const [reason, setReason] = useState('');
   const [target, setTarget] = useState('');
   const [receiptId, setReceiptId] = useState('');
+  const [targetPrice, setTargetPrice] = useState(0);
+  const [debitPerPair, setDebitPerPair] = useState(0);
   const [tentou, setTentou] = useState(false);
 
   useEffect(() => {
@@ -97,6 +101,8 @@ function AjusteCorpo({
     setReason('');
     setTarget('');
     setReceiptId('');
+    setTargetPrice(0);
+    setDebitPerPair(0);
     setTentou(false);
   }, [parte?.partId, inicial]);
 
@@ -111,7 +117,7 @@ function AjusteCorpo({
   const pairs = tamanhoTotal(typed);
   const estorno = kind === 'estornar_devolucao';
   const recibo = parte.recibos.find((r) => r.id === receiptId);
-  const entrada = { kind, pairs: estorno && recibo ? recibo.pairs + recibo.defect + recibo.loss : pairs, defect, reason, targetContractorId: target || null, receiptId: receiptId || null };
+  const entrada = { kind, pairs: estorno && recibo ? recibo.pairs + recibo.defect + recibo.loss : pairs, defect, reason, targetContractorId: target || null, receiptId: receiptId || null, targetPrice: targetPrice || null, debitPerPair: debitPerPair || null };
   const erro = validarAjuste(parte, entrada);
   const destinoNome = destinos.find((d) => d.id === target)?.name ?? null;
   const efeitos = efeitosDoAjuste(parte, entrada, destinoNome);
@@ -119,12 +125,20 @@ function AjusteCorpo({
   const previaPronta = estorno ? !!recibo : pairs > 0 && (!info.pedeDestino || !!target);
   const previa = useAjustePrevia(previaPronta ? montarAjusteRpc(parte, { ...entrada, reason: 'prévia' }, estorno ? {} : grade) : null);
   const resumo = previa.data ? resumoDaPrevia(previa.data, parte.contractorName) : [];
+  const travada = osEncerrada(parte.osStatus) || previa.data?.travada === true;
+  const destPrev = previa.data?.destino ?? null;
+  const pedePreco = kind === 'transferir' && !!destPrev && (destPrev.precisaPreco || destPrev.priceSource === 'manual');
+  const faltaPreco = kind === 'transferir' && !!destPrev?.precisaPreco;
+  const perdaPrev = previa.data?.perda ?? null;
+  const pedeDebito = kind === 'cancelar_saldo' && !!perdaPrev && (perdaPrev.precisaValor || perdaPrev.source === 'manual');
+  const faltaDebito = kind === 'cancelar_saldo' && !!perdaPrev?.precisaValor;
   const aberto = paresEmAberto(parte);
 
   const confirmar = async () => {
     setTentou(true);
     if (erro || bloqueado) return;
     if (previa.data && !previa.data.ok) return;
+    if (faltaPreco || faltaDebito) return;
     try {
       const res = await ajustar.mutateAsync(montarAjusteRpc(parte, entrada, estorno ? {} : grade));
       const reimprimir = (kind === 'reduzir_envio' || kind === 'transferir') && parte.serviceOrderId;
@@ -160,6 +174,12 @@ function AjusteCorpo({
             {parte.color ? ` · ${parte.color}` : ''} · {aberto} pares em aberto
           </DialogDescription>
         </DialogHeader>
+        {travada && (
+          <p role="alert" className="mx-4 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+            <LockSimple className="mt-0.5 h-4 w-4 shrink-0" />
+            {osTravadaMensagem(parte)}
+          </p>
+        )}
 
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
           <div role="radiogroup" aria-label="Tipo de ajuste" className="grid grid-cols-2 gap-2">
@@ -291,7 +311,39 @@ function AjusteCorpo({
                     ))}
                   </SelectContent>
                 </Select>
+                {pedePreco && (
+                  <label className="mt-2 block space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2">
+                    <span className="block text-sm font-medium text-foreground">
+                      R$/par para {destPrev?.contractorName ?? 'o destino'} (sem tarifa cadastrada)
+                    </span>
+                    <NumberInput
+                      value={targetPrice || ''}
+                      onChange={(v) => setTargetPrice(Math.max(0, Number(v) || 0))}
+                      min={0}
+                      decimals={2}
+                      inputMode="decimal"
+                      aria-label="R$ por par do destino"
+                      className="h-11 font-mono text-base"
+                    />
+                    <span className="block text-[11px] text-muted-foreground">Grava na OS de destino com origem manual. Não usa o R$/par da origem.</span>
+                  </label>
+                )}
               </div>
+            )}
+            {pedeDebito && (
+              <label className="block space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
+                <span className="block font-medium text-foreground">Débito por par perdido (custo do kit)</span>
+                <NumberInput
+                  value={debitPerPair || ''}
+                  onChange={(v) => setDebitPerPair(Math.max(0, Number(v) || 0))}
+                  min={0}
+                  decimals={2}
+                  inputMode="decimal"
+                  aria-label="Débito por par perdido"
+                  className="h-11 font-mono text-base"
+                />
+                <span className="block text-[11px] text-muted-foreground">Sem custo do kit cadastrado nas regras do Fechamento deste prestador. O valor digitado fica gravado no ajuste (origem manual).</span>
+              </label>
             )}
           </fieldset>
 
@@ -380,7 +432,7 @@ function AjusteCorpo({
               type="button"
               className="h-11 flex-[2] gap-2"
               variant={kind === 'cancelar_saldo' ? 'destructive' : 'default'}
-              disabled={ajustar.isPending || bloqueado || (previa.data?.ok === false)}
+              disabled={ajustar.isPending || bloqueado || travada || faltaPreco || faltaDebito || (previa.data?.ok === false)}
               onClick={() => void confirmar()}
             >
               {ajustar.isPending && <Loader2 className="h-4 w-4 animate-spin" />}

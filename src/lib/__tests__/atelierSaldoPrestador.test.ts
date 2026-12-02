@@ -8,6 +8,7 @@ import {
   filtrarPartes,
   FILTRO_VAZIO,
   montarAjusteRpc,
+  osTravadaMensagem,
   paresEmAberto,
   parsePrevia,
   parseSaldoPartes,
@@ -154,13 +155,13 @@ describe('efeitos e RPC', () => {
     const dev = efeitosDoAjuste(parte(), { kind: 'receber_parcial', pairs: 100, reason: 'x' });
     expect(dev.find((l) => l.area === 'Contas a pagar')?.texto).toContain('120,00');
     const perda = efeitosDoAjuste(parte(), { kind: 'cancelar_saldo', pairs: 320, reason: 'x' });
-    expect(perda.find((l) => l.area === 'OS e recibo')).toMatchObject({ alerta: true });
-    expect(perda.find((l) => l.area === 'Contas a pagar')?.texto).toContain('não gera título');
+    expect(perda.find((l) => l.area === 'Saldo e produção')?.texto).toMatch(/voltam para "a enviar"/);
+    expect(perda.find((l) => l.area === 'Contas a pagar')?.texto).toMatch(/descontado no próximo fechamento/);
   });
   it('monta os argumentos da RPC sem destino fora da transferência', () => {
     const p = parte();
     expect(montarAjusteRpc(p, { kind: 'cancelar_saldo', pairs: 10, reason: ' perda ', targetContractorId: 'c9' }, { '36': 10 })).toEqual({
-      p_part_id: 'p1', p_action: 'cancelar_saldo', p_reason: 'perda', p_receipt_id: null, p_grade: { '36': 10 }, p_target_contractor: null, p_defect: 0,
+      p_part_id: 'p1', p_action: 'cancelar_saldo', p_reason: 'perda', p_receipt_id: null, p_grade: { '36': 10 }, p_target_contractor: null, p_defect: 0, p_target_price: null, p_debit_per_pair: null,
     });
     expect(montarAjusteRpc(p, { kind: 'transferir', pairs: 10, reason: 'x', targetContractorId: 'c9' }, { '36': 10 }).p_target_contractor).toBe('c9');
     expect(paresEmAberto(p)).toBe(320);
@@ -207,5 +208,59 @@ describe('desfazer devolução e prévia do ajuste', () => {
     expect(prev).toMatchObject({ ok: false, erro: 'OS concluída' });
     expect(resumoDaPrevia(prev!, 'X')).toEqual([]);
     expect(parsePrevia(null)).toBeNull();
+  });
+});
+
+
+describe('decisões do Leonardo: tarifa do destino, perda com débito e OS travada', () => {
+  it('OS concluída trava qualquer ajuste com mensagem clara', () => {
+    const p = parte({ osStatus: 'Concluído' });
+    expect(validarAjuste(p, { kind: 'receber_parcial', pairs: 10, reason: 'voltou parte' })?.mensagem).toMatch(/concluída: ajustes travados/);
+    expect(osTravadaMensagem(p)).toMatch(/OS-00395 está concluída/);
+  });
+
+  it('manda o preço do destino só na transferência e o débito só no cancelar', () => {
+    const t = montarAjusteRpc(parte(), { kind: 'transferir', pairs: 10, reason: 'atraso', targetContractorId: 'c9', targetPrice: 2.5 }, { '36': 10 });
+    expect(t.p_target_price).toBe(2.5);
+    expect(t.p_debit_per_pair).toBeNull();
+    const c = montarAjusteRpc(parte(), { kind: 'cancelar_saldo', pairs: 10, reason: 'perda', debitPerPair: 3.5 }, { '36': 10 });
+    expect(c.p_debit_per_pair).toBe(3.5);
+    expect(c.p_target_price).toBeNull();
+  });
+
+  it('prévia da transferência mostra o valor da OS de destino pela tarifa dele, e pede o preço se faltar', () => {
+    const ok = parsePrevia({
+      ok: true, pairs: 10,
+      os: { order_number: 'OS-00391', qty_before: 360, qty_after: 350, value_before: 432, value_after: 420, unit_price: 1.2, revision_after: 2, closes: false, reprint: true },
+      destino: { contractor_name: 'MARCO', nova_os: true, qty_before: 0, qty_after: 10, value_before: 0, value_after: 25, unit_price: 2.5, price_source: 'manual', precisa_preco: false },
+      financeiro: { a_pagar_before: 288, a_pagar_after: 276, titulos_abertos_before: 144, titulos_abertos_after: 144, pago_ou_fechado: 0, fechamentos: 0, credito_proximo_fechamento: 0, nota: null },
+      saldo: { em_aberto_before: 240, em_aberto_after: 230, a_enviar_before: 0, a_enviar_after: 0, producao_liberada_before: 120, producao_liberada_after: 120 },
+    });
+    const g = resumoDaPrevia(ok!, 'PATRÍCIA');
+    const dest = g.find((x) => /MARCO/.test(x.titulo));
+    expect(dest?.linhas.some((l) => l.label === 'Valor da OS' && /25/.test(l.depois))).toBe(true);
+    expect(dest?.linhas.some((l) => /Tarifa/.test(l.label) && /2,50/.test(l.depois))).toBe(true);
+
+    const falta = parsePrevia({
+      ok: true, pairs: 10, os: ok!.os, financeiro: ok!.financeiro, saldo: ok!.saldo,
+      destino: { contractor_name: 'MARCO', nova_os: true, qty_before: 0, qty_after: 10, value_before: 0, value_after: null, unit_price: null, price_source: null, precisa_preco: true },
+    });
+    const f = resumoDaPrevia(falta!, 'PATRÍCIA').find((x) => /MARCO/.test(x.titulo));
+    expect(f?.linhas.some((l) => /falta o R\$\/par/.test(l.depois))).toBe(true);
+    expect(f?.nota).toMatch(/não tem tarifa/);
+  });
+
+  it('prévia do cancelar mostra débito no fechamento e pares voltando a enviar', () => {
+    const prev = parsePrevia({
+      ok: true, pairs: 10,
+      os: { order_number: 'OS-00391', qty_before: 360, qty_after: 350, value_before: 432, value_after: 420, unit_price: 1.2, revision_after: 2, closes: false, reprint: true },
+      financeiro: { a_pagar_before: 288, a_pagar_after: 276, titulos_abertos_before: 144, titulos_abertos_after: 144, pago_ou_fechado: 0, fechamentos: 0, credito_proximo_fechamento: -35, nota: null },
+      perda: { enabled: true, base: 'custo_kit', pairs: 10, per_pair: 3.5, service_per_pair: 0, kit_per_pair: 3.5, amount: 35, source: 'manual', precisa_valor: false, nota: null },
+      saldo: { em_aberto_before: 240, em_aberto_after: 230, a_enviar_before: 0, a_enviar_after: 10, producao_liberada_before: 120, producao_liberada_after: 120 },
+    });
+    const g = resumoDaPrevia(prev!, 'PATRÍCIA');
+    expect(g.find((x) => /Débito de perda/.test(x.titulo))?.linhas.some((l) => /35/.test(l.depois))).toBe(true);
+    expect(g.find((x) => x.titulo === 'Saldo e estoque')?.linhas.find((l) => /A enviar/.test(l.label))).toMatchObject({ depois: expect.stringContaining('10') });
+    expect(efeitosDoAjuste(parte(), { kind: 'cancelar_saldo', pairs: 10, reason: 'perda' }).some((e) => /voltam para "a enviar"/.test(e.texto))).toBe(true);
   });
 });

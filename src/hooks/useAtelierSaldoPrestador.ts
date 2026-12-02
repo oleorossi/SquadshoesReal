@@ -43,6 +43,8 @@ export function useAjustePrevia(args: Omit<AjusteRpcArgs, 'p_reason'> | null) {
           p_target_contractor: args!.p_target_contractor,
           p_defect: args!.p_defect,
           p_receipt_id: args!.p_receipt_id,
+          p_target_price: args!.p_target_price,
+          p_debit_per_pair: args!.p_debit_per_pair,
         } as never,
       );
       if (error) throw error;
