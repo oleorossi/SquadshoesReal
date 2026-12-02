@@ -1,12 +1,13 @@
 /**
  * Papel da remessa do Ateliê: o recibo da OS mais a ficha do operador
- * de cabedal, com a grade desta parte (numeração e P/M/G).
+ * de cabedal, com a quantidade desta parte por tamanho (P/M/G da ficha técnica).
  */
 import { supabase } from '@/integrations/supabase/client';
 import { thumbUrl } from '@/lib/imageThumb';
-import { resolveSheetFacas, type FacaBoundary, type KnifeBucket } from '@/lib/knifeFacas';
+import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
+import { gradeToTamanho, tamanhoBuckets, tamanhoFaixa } from '@/lib/atelierTamanho';
 import { printServiceOrderReceipt, type ReceiptItem } from '@/lib/printServiceOrderReceipt';
-import { gradeSizeKeys, gradeTotal, rollupGradeByFaca, type SizeGrade } from '@/lib/atelierSplit';
+import { gradeSizeKeys, gradeTotal, type SizeGrade } from '@/lib/atelierSplit';
 import { formatDateBR } from '@/lib/dateOnly';
 import { formatCurrency } from '@/lib/utils';
 
@@ -43,19 +44,24 @@ function appendixHtml(input: {
   sector: string;
   notes: string | null;
   grade: SizeGrade;
-  facas: { label: string; pairs: number }[];
+  facas: { label: string; pairs: number; faixa?: string }[];
   price: number | null;
   returnOn: string | null;
   pv: string | null;
 }): string {
-  const sizes = gradeSizeKeys(input.grade);
-  const gradeRow = sizes.length === 0 ? '' : `
+  // Cabedal vai por TAMANHO (P/M/G da ficha técnica), como o talão do setor.
+  // Ficha com um tamanho só (ou sem faixa): só o total.
+  const total = gradeTotal(input.grade);
+  const gradeRow = total <= 0 ? '' : input.facas.length > 1 ? `
     <table class="grade">
-      <thead><tr><th class="rowlbl">Nº</th>${sizes.map((size) => `<th>${esc(size === 'pares' ? 'Pares' : size)}</th>`).join('')}<th class="tot">TOT</th></tr></thead>
-      <tbody><tr><td class="rowlbl">Qtd</td>${sizes.map((size) => `<td>${input.grade[size]}</td>`).join('')}<td class="tot">${gradeTotal(input.grade)}</td></tr></tbody>
+      <thead><tr><th class="rowlbl">Tam.</th>${input.facas.map((faca) => `<th>${esc(faca.label)}${faca.faixa ? `<br><small>${esc(faca.faixa)}</small>` : ''}</th>`).join('')}<th class="tot">TOT</th></tr></thead>
+      <tbody><tr><td class="rowlbl">Qtd</td>${input.facas.map((faca) => `<td>${faca.pairs}</td>`).join('')}<td class="tot">${total}</td></tr></tbody>
+    </table>` : `
+    <table class="grade">
+      <thead><tr><th class="rowlbl">Pares</th><th class="tot">TOT</th></tr></thead>
+      <tbody><tr><td class="rowlbl">Qtd</td><td class="tot">${total}</td></tr></tbody>
     </table>`;
-  const facaRow = input.facas.length === 0 ? '' : `
-    <p class="faca">${input.facas.map((faca) => `<b>${esc(faca.label)}</b> ${faca.pairs}`).join(' · ')}</p>`;
+  const facaRow = '';
   return `
     <section class="ficha">
       <div class="sectitle"><span>Ficha do operador de cabedal</span></div>
@@ -63,7 +69,7 @@ function appendixHtml(input: {
       <p>${esc(input.sector)}${input.pv ? ` · ${esc(input.pv)}` : ''}${input.returnOn ? ` · volta ${esc(formatDateBR(input.returnOn))}` : ''}${input.price != null ? ` · ${esc(formatCurrency(input.price))}/par` : ''}</p>
       ${input.notes ? `<p>Obs.: ${esc(input.notes)}</p>` : ''}
       ${facaRow}
-      ${gradeRow || '<p>Grade por numeração não informada.</p>'}
+      ${gradeRow || '<p>Quantidade não informada.</p>'}
     </section>`;
 }
 
@@ -184,16 +190,18 @@ export async function printAtelierShipment(
     } | null;
     const grade = asGrade(part?.grade);
     const photo = sheet ? thumbUrl(firstImage(sheet.images, sheet.image_url), 240) : null;
+    const override = Array.isArray(sheet?.knife_size_ranges) ? sheet.knife_size_ranges as KnifeBucket[] : null;
+    // Cabedal por tamanho (P/M/G da ficha), como o talão do setor; um tamanho só = total.
+    const buckets = tamanhoBuckets(gradeSizeKeys(grade), override, boundaries);
+    const porTamanho = gradeToTamanho(grade, buckets);
     items.push({
       ref_code: line.material_name,
       ref_name: line.description,
       color: line.color,
       pairs: Number(line.quantity) || gradeTotal(grade),
-      size_breakdown: gradeSizeKeys(grade).length ? grade : null,
+      size_breakdown: gradeSizeKeys(grade).length ? porTamanho : null,
       photo_url: photo ?? null,
     });
-    const override = Array.isArray(sheet?.knife_size_ranges) ? sheet.knife_size_ranges as KnifeBucket[] : null;
-    const buckets = resolveSheetFacas(override, boundaries, gradeSizeKeys(grade).filter((size) => size !== 'pares'));
     sections.push(appendixHtml({
       reference: sheet?.code || sheet?.model || line.material_name || 'Referência',
       color: line.color,
@@ -201,7 +209,9 @@ export async function printAtelierShipment(
       sector: order.target_sector === 'mesa' ? 'Aviamento' : 'Costura de cabedal',
       notes: sheet?.description ?? null,
       grade,
-      facas: rollupGradeByFaca(grade, buckets),
+      facas: buckets.length > 1
+        ? buckets.map((bucket) => ({ label: bucket.label, faixa: tamanhoFaixa(bucket), pairs: porTamanho[bucket.label] || 0 })).filter((row) => row.pairs > 0)
+        : [],
       price: part?.unit_price != null ? Number(part.unit_price) : (line.unit_price != null ? Number(line.unit_price) : null),
       returnOn: part?.return_on ?? order.quoted_deadline,
       pv: line.sale_order_id ? pvById.get(line.sale_order_id) ?? null : null,
