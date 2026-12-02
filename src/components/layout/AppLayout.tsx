@@ -1,5 +1,5 @@
 import React, { useState, useEffect, createContext, useContext } from 'react';
-import { SignOut as LogOut, List as Menu, X, SidebarSimple as PanelLeftClose, SidebarSimple as PanelLeftOpen, Gear as Settings, ArrowLeft, Plus, ShoppingCart, Package, Star, CaretDown } from '@phosphor-icons/react';
+import { SignOut as LogOut, List as Menu, X, SidebarSimple as PanelLeftClose, SidebarSimple as PanelLeftOpen, Gear as Settings, ArrowLeft, Plus, ShoppingCart, Package, Star, CaretDown, Stethoscope } from '@phosphor-icons/react';
 import {
   HUBS,
   systemItems,
@@ -33,6 +33,8 @@ import { usePrefetchRoute } from '@/hooks/usePrefetchRoute';
 import { useNavOrder, reorderKeys } from '@/hooks/useNavOrder';
 import { NavigationAuditWatcher } from './NavigationAuditWatcher';
 import { DiagnosticsFab } from '@/components/DiagnosticsFab';
+import { useFabsVisiveis } from '@/hooks/useFabsVisiveis';
+import { tituloLongoNoCelular } from '@/lib/fabsVisiveis';
 import InboundAllocationHost from '@/components/inventory/InboundAllocationHost';
 import { AvisoVoltar } from '@/components/ui/aviso-voltar';
 import { useArtisanalStrapPurchaseOrderApprovalCount } from '@/hooks/useArtisanalStraps';
@@ -44,11 +46,13 @@ export function QuickActionsFAB() {
   const canCreateSales = canAccessRoute('/sales');
   const canManageOrders = canAccessRoute('/orders');
   const canManageStock = canAccessRoute('/estoque');
+  const fabsVisiveis = useFabsVisiveis();
 
   // Some no Ateliê para não cobrir a barra de abas. Os hooks acima precisam
   // rodar ANTES deste return: o FAB permanece montado no AppLayout ao navegar
   // de outra rota para /terceirizados, e o early-return condicional disparava
   // React error #300 (Rendered fewer hooks than expected).
+  if (!fabsVisiveis) return null;
   if (location.pathname === '/terceirizados' || location.pathname === '/atelie' || location.pathname.startsWith('/tiras-artesanais')) return null;
 
   // O FAB não pode oferecer um atalho que o RouteGuard bloquearia ao clicar.
@@ -839,7 +843,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
   };
 
   // Mobile top bar — sistema agora via Settings icon (mantém acesso móvel)
-  const mobileSystemMenu = filteredSystemItems.length > 0 ? (
+  const mobileSystemMenu = (filteredSystemItems.length > 0 || !enxuto) ? (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="Menu do sistema" className="h-9 w-9 text-foreground/60 hover:text-foreground">
@@ -858,6 +862,14 @@ export default function AppLayout({ children, printMode = false }: { children: R
             )}
           </DropdownMenuItem>
         ))}
+        {/* O botão flutuante do diagnóstico saiu do celular (cobria a aba "Mais"):
+            aqui fica o atalho equivalente. */}
+        {!enxuto && (
+          <DropdownMenuItem onClick={() => navigate('/system-diagnostics')} className="gap-2 cursor-pointer" data-testid="menu-diagnostico">
+            <Stethoscope className="h-4 w-4" />
+            <span>Diagnóstico do sistema</span>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   ) : null;
@@ -929,7 +941,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
                   <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                 </Button>
               )}
-              <div className="h-8 w-8 rounded-md overflow-hidden ring-1 ring-border bg-card shrink-0">
+              <div className={cn('h-8 w-8 rounded-md overflow-hidden ring-1 ring-border bg-card shrink-0', !isDashboard && tituloLongoNoCelular(mobileNavMeta.label) && 'hidden')}>
                 <img src={logoImg} alt="Squad Shoes" className="h-full w-full object-contain" />
               </div>
               <div className="flex-1 min-w-0">

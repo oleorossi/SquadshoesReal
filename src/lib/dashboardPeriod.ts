@@ -4,6 +4,7 @@
  * queries por created_at.
  */
 import { startOfMonth, endOfMonth, subMonths, startOfYear, endOfYear, format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
 
 export type DashboardPeriod = 'current_month' | 'last_3m' | 'last_6m' | 'current_year' | 'all';
 
@@ -29,7 +30,7 @@ export function getDashboardPeriodRange(period: DashboardPeriod): PeriodRange {
         startISO: s.toISOString(),
         endISO:   e.toISOString(),
         bucketMonths: 1,
-        label: format(now, 'MMMM/yyyy'),
+        label: format(now, 'MMMM/yyyy', { locale: ptBR }),
         cacheKey: `cm:${format(now, 'yyyy-MM')}`,
       };
     }
