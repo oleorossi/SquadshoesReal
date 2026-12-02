@@ -27,23 +27,28 @@ describe('Ateliê — ressalva com entrada automática e baixa imediata', () => 
     expect(SQL).toContain('tg_atelier_os_only_from_cut');
   });
 
-  it('a confirmação da ressalva passa a liquidar o kit e os textos descrevem entrada e baixa', () => {
+  it('a migration 066200 liquidava o kit com entrada fictícia (substituída por 074500)', () => {
     expect(SQL).toContain('v_settle := public.atelier_settle_open_kit_shortages(p_lot_id)');
-    expect(SQL).toContain('entra automaticamente a quantidade que falta, baixa o material do lote na mesma transação');
+  });
+
+  it('os textos da ressalva dizem que nada entra no estoque sem nota', () => {
     const board = readFileSync(resolve(ROOT, 'src/components/atelier/AtelierOperacao.tsx'), 'utf8');
     const split = readFileSync(resolve(ROOT, 'src/components/atelier/AtelierSplitDialog.tsx'), 'utf8');
     const remessa = readFileSync(resolve(ROOT, 'src/components/atelier/AtelierRemessaPanel.tsx'), 'utf8');
     const shortage = readFileSync(resolve(ROOT, 'src/lib/atelierKitShortage.ts'), 'utf8');
     const lancamento = readFileSync(resolve(ROOT, 'src/components/atelier/AtelierLancamento.tsx'), 'utf8');
-    expect(shortage).toContain('entrada automática na quantidade que falta');
-    expect(shortage).toContain('baixa o material necessário para o lote');
+    for (const src of [board, split, remessa, shortage, lancamento]) {
+      expect(src).not.toContain('baixada na hora');
+      expect(src).not.toContain('entrada automática na quantidade que falta');
+    }
+    expect(shortage).toContain('Nada entra no estoque sem nota');
     expect(split).toContain('Confirmo o envio com ressalva');
     expect(remessa).toContain('Confirmo o envio com ressalva');
-    expect(split).toContain('lançada no estoque e baixada na hora');
-    expect(remessa).toContain('lançada no estoque e baixada na hora');
+    expect(split).toContain('baixada do estoque quando a nota de entrada chegar');
+    expect(remessa).toContain('baixada do estoque quando a nota de entrada chegar');
     expect(board).toContain('Confirma o envio com ressalva?');
-    expect(board).toContain('lançada no estoque e baixada na hora para este lote');
-    expect(lancamento).toContain('dá entrada na falta e baixa o material do lote na mesma operação');
+    expect(board).toContain('Nada entra no estoque sem nota');
     expect(lancamento).toContain('Confirmo o envio com ressalva');
+    expect(lancamento).toContain('baixada quando a nota de entrada chegar');
   });
 });

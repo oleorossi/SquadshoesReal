@@ -230,7 +230,7 @@ export function AtelierSplitDialog({ job, lot, contractors, onClose }: Props) {
       return;
     }
     if (kitPending && !kitAck) {
-      toast.error('Confirme a ressalva do kit pendente para lançar a entrada e a baixa do material que falta e enviar');
+      toast.error('Confirme a ressalva do kit pendente para enviar. A falta fica registrada no lote até a nota de entrada chegar');
       return;
     }
     setBusy(true);
@@ -375,7 +375,7 @@ export function AtelierSplitDialog({ job, lot, contractors, onClose }: Props) {
             </p>
             <label className="flex items-start gap-2 text-xs text-foreground">
               <Checkbox checked={kitAck} onCheckedChange={(v) => setKitAck(v === true)} aria-label="Confirmar envio com kit pendente" />
-              <span>Confirmo o envio com ressalva. A quantidade que falta será lançada no estoque e baixada na hora para este lote, e a OS será criada normalmente.</span>
+              <span>Confirmo o envio com ressalva. A falta fica registrada no lote e é baixada do estoque quando a nota de entrada chegar. Nada entra no estoque sem nota. A OS é criada normalmente.</span>
             </label>
           </div>
         )}

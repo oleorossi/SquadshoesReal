@@ -3,7 +3,7 @@
  * O saldo ao vivo segue o lançamento por numeração.
  * Com o job cortado, "Lançar e enviar" faz tudo de uma vez: cria a OS de cada
  * prestador e registra o envio. Se o kit não fechou, é o envio com ressalva:
- * a falta entra no estoque e é baixada na hora para o lote (nunca negativo).
+ * a falta fica registrada no lote e é baixada quando a nota de entrada chegar.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -574,7 +574,7 @@ export function AtelierLancamento() {
                     {sendState === 'kit_pending' && (
                       <p className="text-sm text-red-700 dark:text-red-400">
                         {kitShortageHeadline(color.blockReason)}
-                        {' '}Dá para enviar daqui mesmo: em “Lançar e enviar” você confirma a ressalva e o sistema dá entrada na falta e baixa o material do lote na mesma operação.
+                        {' '}Dá para enviar daqui mesmo: em “Lançar e enviar” você confirma a ressalva. O que tem em estoque é baixado agora; a falta fica registrada no lote e é baixada quando a nota de entrada chegar.
                       </p>
                     )}
                     {sendState === 'not_cut' && !color.canSend && (
@@ -816,8 +816,8 @@ export function AtelierLancamento() {
                   <label className="flex items-start gap-2 text-xs text-foreground">
                     <Checkbox checked={kitAck} onCheckedChange={(v) => setKitAck(v === true)} aria-label="Confirmar envio com ressalva do kit" />
                     <span>
-                      Confirmo o envio com ressalva. A quantidade que falta entra no estoque e é baixada na hora para este lote
-                      (o estoque não fica negativo). Fica registrado no histórico como “Entrada/Baixa automática por ressalva no Ateliê”.
+                      Confirmo o envio com ressalva. A falta fica registrada no lote e é baixada do estoque quando a nota de entrada
+                      chegar. Nada entra no estoque sem nota.
                     </span>
                   </label>
                 </div>

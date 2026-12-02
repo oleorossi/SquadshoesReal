@@ -248,7 +248,7 @@ export function positiveGrade(grade: SizeGrade): SizeGrade {
  * Situação do envio direto pela aba Lançar.
  * - ready: kit fechado, sai a OS e o envio agora.
  * - kit_pending: cortado e com saldo, mas o kit não fechou. Envia com ressalva:
- *   a falta entra no estoque e é baixada na hora para o lote (nunca fica negativo).
+ *   a falta fica registrada no lote e é baixada quando a nota de entrada chegar.
  * - not_cut: ainda no corte; só dá para reservar a divisão.
  * - no_balance: tudo já foi enviado; o que falta é o recebimento.
  */
