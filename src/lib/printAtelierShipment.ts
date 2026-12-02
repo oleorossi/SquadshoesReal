@@ -75,7 +75,7 @@ function appendixHtml(input: {
 
 export async function printAtelierShipment(
   serviceOrderId: string,
-  options?: { partId?: string },
+  options?: { partId?: string; revision?: { number: number; text: string } },
 ) {
   const { data: order, error } = await supabase
     .from('service_orders')
@@ -225,9 +225,12 @@ export async function printAtelierShipment(
       description: order.description,
       service_date: order.service_date,
       quantity: printedPairs,
-      notes: options?.partId
-        ? [order.notes, `Acumulado da OS: ${Number(order.quantity) || 0} pares`].filter(Boolean).join(' · ')
-        : order.notes,
+      notes: [
+        options?.revision ? `REVISÃO ${options.revision.number} — ${options.revision.text}. Vale esta via; descarte a anterior.` : null,
+        options?.partId
+          ? [order.notes, `Acumulado da OS: ${Number(order.quantity) || 0} pares`].filter(Boolean).join(' · ')
+          : order.notes,
+      ].filter(Boolean).join(' · '),
       target_sector: order.target_sector,
       quoted_deadline: order.quoted_deadline,
     },

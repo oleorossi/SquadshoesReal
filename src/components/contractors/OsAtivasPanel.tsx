@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ArrowsClockwise, Warning } from '@phosphor-icons/react';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowRight, ArrowsClockwise, Warning } from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -14,7 +15,6 @@ import { totalsFromLedger } from '@/lib/outsourcedPairLedger';
 import { useActiveServiceOrders, useServiceOrderRedistributions, type OsAtivaRow } from '@/hooks/useOsAtivas';
 import { gradeTotal } from '@/lib/atelierSplit';
 import { capacityAlert, formatGrade } from '@/lib/osRedistribuicao';
-import { OsRedistribuirDialog } from '@/components/contractors/OsRedistribuirDialog';
 
 type GroupMode = 'pedido' | 'prestador';
 
@@ -45,7 +45,7 @@ export function OsAtivasPanel() {
   const [reference, setReference] = useState('');
   const [color, setColor] = useState('');
   const [contractorId, setContractorId] = useState('');
-  const [selected, setSelected] = useState<OsAtivaRow | null>(null);
+  const [, setSearchParams] = useSearchParams();
 
   const rows = useMemo(
     () => (board.data ?? []).filter((row) => matches(row, { pv, reference, color, contractorId })),
@@ -182,10 +182,13 @@ export function OsAtivasPanel() {
                         type="button"
                         size="sm"
                         variant="outline"
+                        className="gap-1"
                         disabled={gradeTotal(row.movableGrade) <= 0}
-                        onClick={() => setSelected(row)}
+                        onClick={() => setSearchParams({ tab: 'saldo', os: row.osNumber, acao: 'transferir' })}
+                        aria-label={`Transferir pares da ${row.osNumber} em Com prestadores`}
                       >
-                        Redistribuir
+                        Transferir
+                        <ArrowRight className="h-3.5 w-3.5" />
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -231,11 +234,6 @@ export function OsAtivasPanel() {
         )}
       </Panel>
 
-      <OsRedistribuirDialog
-        row={selected}
-        contractors={(contractors.data ?? []).map((person) => ({ id: person.id, name: person.name }))}
-        onClose={() => setSelected(null)}
-      />
     </div>
   );
 }
