@@ -109,6 +109,7 @@ import { useArtisanalStrapCatalog, useStrapBaseGroupCandidates } from '@/hooks/u
 import { useProducts } from '@/hooks/useProducts';
 import { useReadyStock } from '@/hooks/useReadyStock';
 import { useCan } from '@/hooks/useAccessControl';
+import { SensitiveValue, ValueGate, ValoresRestritos } from '@/components/permissions/SensitiveValue';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -1429,7 +1430,7 @@ function TechnicalSheetExpandedPanel({
                 Sem cores
               </span>
               <ChevronRight className="h-2.5 w-2.5" />
-              <span className="bg-primary/10 text-primary px-1 rounded">{globalFormatCurrency(sheet.sale_price || 0)}</span>
+              <SensitiveValue field="ref.preco_venda"><span className="bg-primary/10 text-primary px-1 rounded">{globalFormatCurrency(sheet.sale_price || 0)}</span></SensitiveValue>
             </div>
           </div>
           {(materialVariantsBySheet?.get(sheet.id)?.length ?? 0) > 0 && (
@@ -2430,7 +2431,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                   <span>Solado: <span className="font-semibold text-foreground">{form.sole_material}</span></span>
                 )}
                 <span>Materiais: <span className="font-semibold text-foreground">{sheetMaterials.length}</span></span>
-                <span>Custo/par: <span className="font-mono font-bold text-foreground">{formatCurrency(materialCost)}</span></span>
+                <span>Custo/par: <SensitiveValue field="ref.custo"><span className="font-mono font-bold text-foreground">{formatCurrency(materialCost)}</span></SensitiveValue></span>
               </div>
             </div>
           </div>
@@ -2480,7 +2481,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
             </div>
             <div className="shrink-0 px-1 text-xs text-muted-foreground">
               {abaAtiva === 'engineering' ? `${sheetMaterials.length} material${sheetMaterials.length === 1 ? '' : 'is'} no BOM` :
-                abaAtiva === 'costs' ? `Custo material: ${formatCurrency(materialCost)}/par` :
+                abaAtiva === 'costs' ? <>Custo material: <SensitiveValue field="ref.custo">{formatCurrency(materialCost)}/par</SensitiveValue></> :
                   abaAtiva === 'production' ? 'Rota e capacidade do modelo' : null}
             </div>
           </div>
@@ -2520,14 +2521,14 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
               <span className="ml-1 inline-flex items-center justify-center h-4 w-4 rounded-full bg-muted text-muted-foreground text-xs font-bold">·</span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="costs" className="gap-1.5 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm rounded-md px-3 py-1.5">
+          <ValueGate anyOf={['ref.custo', 'ref.preco_venda']}><TabsTrigger value="costs" className="gap-1.5 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm rounded-md px-3 py-1.5">
             <DollarSign className="h-3.5 w-3.5" /> Precificação
             {materialCost > 0 && (
               <span className="ml-1 text-xs font-mono text-muted-foreground">
                 {formatCurrency(materialCost).replace('R$', '')}
               </span>
             )}
-          </TabsTrigger>
+          </TabsTrigger></ValueGate>
           <TabsTrigger value="variants" className="gap-1.5 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm rounded-md px-3 py-1.5">
             <Palette className="h-3.5 w-3.5" /> Variantes
           </TabsTrigger>
@@ -4829,6 +4830,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
 
         {/* TAB: Precificação — grade BOM+valores + preço de venda */}
         <TabsContent value="costs" className="mt-4 space-y-4">
+<ValueGate anyOf={['ref.custo', 'ref.preco_venda']} fallback={<ValoresRestritos title="Precificação restrita" />}>
           <div className="rounded-lg border bg-muted/20 px-4 py-2.5 flex items-center gap-3">
             <DollarSign className="h-4 w-4 text-primary shrink-0" />
             <div>
@@ -4893,7 +4895,8 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
           <Suspense fallback={<div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>}>
             <CostsTab sheetId={sheet.id} form={form} groups={groups || []} />
           </Suspense>
-        </TabsContent>
+        </ValueGate>
+</TabsContent>
 
          {/* TAB: Variantes — apenas MATERIAL (cor é definida no PV)
               Conforme requisito: a mesma referência pode ter até 5 opções de
