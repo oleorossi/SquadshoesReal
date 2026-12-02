@@ -24,6 +24,15 @@ export interface TamanhoBucket {
 export type TamanhoGrade = Record<string, number>;
 
 export const TAMANHO_TOTAL = 'Pares';
+export const TAMANHO_OUTROS = 'Outros';
+
+function sortTamanhoSizes(sizes: string[]): string[] {
+  return [...sizes].sort((a, b) => {
+    if (a === 'pares') return 1;
+    if (b === 'pares') return -1;
+    return parseInt(a, 10) - parseInt(b, 10);
+  });
+}
 
 /** Tamanhos da linha. Sem faixa ou com uma só → um balde "Pares" com todas as numerações. */
 export function tamanhoBuckets(
@@ -38,7 +47,21 @@ export function tamanhoBuckets(
   if (!facas || facas.length <= 1 || numeros.includes('pares')) {
     return [{ label: TAMANHO_TOTAL, sizes: all }];
   }
-  return facas.map((faca) => ({ label: faca.label, sizes: faca.sizes.map(String) }));
+  const buckets: TamanhoBucket[] = facas.map((faca) => ({
+    label: faca.label,
+    sizes: faca.sizes.map(String),
+  }));
+  // Navalha explícita da ficha lista tamanhos um a um. O que o pedido tem e a
+  // ficha não listou (ex.: P={34} G={40} com 35–39 no PV) não pode sumir: a
+  // régua mostraria "completo" e o Lançar/Enviar deixaria esses pares no job.
+  const covered = new Set(buckets.flatMap((bucket) => bucket.sizes));
+  const uncovered = all.filter((size) => !covered.has(size));
+  if (uncovered.length === 1 && uncovered[0] !== 'pares') {
+    buckets.push({ label: uncovered[0], sizes: uncovered });
+  } else if (uncovered.length > 0) {
+    buckets.push({ label: TAMANHO_OUTROS, sizes: sortTamanhoSizes(uncovered) });
+  }
+  return buckets;
 }
 
 /** Soma a grade por numeração em cada tamanho. */

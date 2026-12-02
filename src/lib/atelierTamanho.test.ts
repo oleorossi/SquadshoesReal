@@ -33,6 +33,31 @@ describe('cabedal do Ateliê por tamanho', () => {
     expect(tamanhoBuckets(['pares'], null, PADRAO)).toEqual([{ label: TAMANHO_TOTAL, sizes: ['pares'] }]);
   });
 
+  it('numerações fora das navalhas da ficha não somem — entram em Outros (ou no próprio número)', () => {
+    // Mesmo recorte do teste de corte parcial: P={34} G={40}, PV com 34–40.
+    const override = [
+      { label: 'P', sizes: ['34'] },
+      { label: 'G', sizes: ['40'] },
+    ];
+    const buckets = tamanhoBuckets(NUMS, override, PADRAO);
+    expect(buckets.map((b) => b.label)).toEqual(['P', 'G', 'Outros']);
+    expect(buckets.find((b) => b.label === 'Outros')?.sizes).toEqual(['35', '36', '37', '38', '39']);
+    const remaining = { 34: 10, 35: 20, 36: 20, 37: 20, 38: 20, 39: 20, 40: 10 };
+    expect(gradeToTamanho(remaining, buckets)).toEqual({ P: 10, G: 10, Outros: 100 });
+    expect(tamanhoToGrade({ P: 10, G: 10, Outros: 100 }, remaining, buckets)).toEqual(remaining);
+  });
+
+  it('uma numeração órfã aparece com o próprio número, não some da régua', () => {
+    const override = [
+      { label: 'P', sizes: ['34', '35'] },
+      { label: 'M', sizes: ['36', '37'] },
+      { label: 'G', sizes: ['38', '39'] },
+    ];
+    const buckets = tamanhoBuckets(['33', '34', '35', '36', '37', '38', '39'], override, PADRAO);
+    expect(buckets.map((b) => b.label)).toEqual(['P', 'M', 'G', '33']);
+    expect(gradeToTamanho({ 33: 12, 34: 10, 38: 8 }, buckets)).toEqual({ P: 10, M: 0, G: 8, 33: 12 });
+  });
+
   it('tamanho cheio volta exato para as numerações', () => {
     const buckets = tamanhoBuckets(NUMS, null, PADRAO);
     expect(tamanhoToGrade({ P: 200, M: 500, G: 500 }, OFF_WHITE, buckets)).toEqual(OFF_WHITE);
