@@ -28,6 +28,7 @@ import { OsAtivasPanel, OsRedistribuicaoHistorico } from '@/components/contracto
 import { OutsourcingPlanPanel } from '@/components/contractors/OutsourcingPlanPanel';
 import { TerceirizacaoCoberturaPanel } from '@/components/contractors/TerceirizacaoCoberturaPanel';
 import { AtelierLancamento } from '@/components/atelier/AtelierLancamento';
+import { AtelierSaldoPrestador } from '@/components/atelier/AtelierSaldoPrestador';
 import { AtelierReceberPanel } from '@/components/atelier/AtelierReceberPanel';
 import { AtelierRelatorioView } from '@/components/atelier/AtelierRelatorioView';
 import { AtelierStrapsView } from '@/components/atelier/AtelierStrapsView';
@@ -104,6 +105,9 @@ export default function TerceirizadosHub() {
           <OsAtivasPanel />
           <OsRedistribuicaoHistorico />
           <ContractorsPage embedded activeTab="orders" onActiveTabChange={() => undefined} />
+        </TabsContent>
+        <TabsContent value="saldo" className="mt-4">
+          <AtelierSaldoPrestador />
         </TabsContent>
         <TabsContent value="receber" className="mt-4 space-y-3">
           <p className="text-sm text-muted-foreground">
