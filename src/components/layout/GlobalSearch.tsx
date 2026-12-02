@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useQueries, keepPreviousData } from '@tanstack/react-query';
+import { useState, useEffect, useMemo, useCallback, useRef, useContext, createContext, type ReactNode } from 'react';
+import { useQueries, useQuery, keepPreviousData } from '@tanstack/react-query';
+import { Command as CommandPrimitive } from 'cmdk';
 import { useDebounce } from 'use-debounce';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -7,11 +8,10 @@ import {
   X, ArrowRight, House as Home, Buildings, ClockCounterClockwise as Clock, Star,
   Receipt, ShoppingBag, Truck, FolderOpen, UserCircle, Lightning, Plus, Scissors,
 } from '@phosphor-icons/react';
-import { menuGroups } from '@/data/navigation';
 import { useMenuFavorites } from '@/hooks/useMenuFavorites';
 import { useAccessControl } from '@/hooks/useAccessControl';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
+import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 import { Badge } from '@/components/ui/badge';
 import { cn, formatCurrency } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
@@ -22,6 +22,13 @@ import { isStrapServiceOrder } from '@/lib/strapServiceOrderIdentity';
 import { isMissingPostgrestRelation } from '@/lib/postgrestErrors';
 import { narrowPostgrestRelation } from '@/lib/narrowPostgrestClient';
 import type { Database } from '@/integrations/supabase/types';
+import {
+  commandItemValue,
+  isMissingRpc,
+  rankDocumentNumber,
+  sortBuscaRows,
+  type BuscaRapidaRow,
+} from '@/lib/globalSearchQuery';
 
 type QueryType = 'cnpj' | 'barcode' | 'invoice' | 'order_number' | 'group' | 'general';
 type Scope =
@@ -237,41 +244,32 @@ const QUICK_ACTIONS: { label: string; path: string; permPath: string; keywords: 
   { label: 'Etiquetas e cartões do talão', path: '/producao/taloes?aba=cartoes', permPath: '/producao/taloes', keywords: 'etiqueta elgin corrugado palmilha cartao a4 talao costura aviamento caixa pacote do talao' },
 ];
 
-// Singleton guard: AppLayout renderiza o GlobalSearch em 3 lugares (sidebar
-// expanded/collapsed/mobile). Sem isso, cada instância escuta o cmd+K e o
-// usuário via 3 dialogs sobrepostos.
-let activeShortcutOwner: symbol | null = null;
+const GlobalSearchContext = createContext<{
+  open: boolean;
+  setOpen: (open: boolean) => void;
+} | null>(null);
 
-export function GlobalSearch({ compact }: { compact?: boolean }) {
-  const [open, setOpen] = useState(false);
+function GlobalSearchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [recent, setRecent] = useState<string[]>([]);
+  const [legacySearch, setLegacySearch] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
-  const [debouncedQuery] = useDebounce(query.trim(), 180);
-
-  // Keyboard shortcut: Ctrl+K / Cmd+K — só a 1ª instância montada registra.
-  useEffect(() => {
-    const id = Symbol('global-search');
-    if (activeShortcutOwner) return;
-    activeShortcutOwner = id;
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        setOpen(prev => !prev);
-      }
-    };
-    document.addEventListener('keydown', handler);
-    return () => {
-      document.removeEventListener('keydown', handler);
-      if (activeShortcutOwner === id) activeShortcutOwner = null;
-    };
-  }, []);
+  const [debouncedQuery] = useDebounce(query.trim(), 250);
 
   // Recarrega buscas recentes toda vez que abre.
   useEffect(() => { if (open) setRecent(loadRecent()); }, [open]);
-  // Reseta scope ao fechar.
-  useEffect(() => { if (!open) setScope('all'); }, [open]);
+  // Reseta scope e termo ao fechar; foca o campo ao abrir (iPhone Safari incluso).
+  useEffect(() => {
+    if (!open) {
+      setScope('all');
+      setQuery('');
+      return;
+    }
+    const t = window.setTimeout(() => inputRef.current?.focus(), 50);
+    return () => window.clearTimeout(t);
+  }, [open]);
 
   const detectedType = useMemo(() => detectQueryType(query), [query]);
   const isGroupSearch = detectedType === 'group';
@@ -304,11 +302,36 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
   const canSearchContractorServiceOrders = canAccessRoute('/terceirizados');
   const canSearchStrapServiceOrders = canAccessRoute('/tiras-artesanais');
 
+  const buscaRpcQuery = useQuery({
+    queryKey: ['busca-rapida', searchTerm],
+    enabled: searchEnabled && !legacySearch,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async (): Promise<BuscaRapidaRow[]> => {
+      const rpc = supabase.rpc as unknown as (
+        fn: 'busca_rapida',
+        args: { p_query: string; p_limite: number },
+      ) => Promise<{ data: BuscaRapidaRow[] | null; error: unknown }>;
+      const { data, error } = await rpc('busca_rapida', {
+        p_query: searchTerm,
+        p_limite: 8,
+      });
+      if (error) {
+        if (isMissingRpc(error)) {
+          setLegacySearch(true);
+          return [];
+        }
+        throw error;
+      }
+      return ((data ?? []) as BuscaRapidaRow[]);
+    },
+  });
+
   const [ordersQuery, clientsQuery, productsQuery, saleOrdersQuery, referencesQuery, suppliersQuery, purchaseOrdersQuery, contractorServiceOrdersQuery, strapServiceOrdersQuery, nfeQuery, employeesQuery, stockGroupsQuery, groupQuery] = useQueries({
     queries: [
       {
         queryKey: ['global-search-orders', searchTerm],
-        enabled: searchEnabled && inScope('orders') && canAccessRoute('/orders'),
+        enabled: searchEnabled && inScope('orders') && canAccessRoute('/orders') && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -326,7 +349,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
       },
       {
         queryKey: ['global-search-clients', searchTerm, cnpjDigits],
-        enabled: searchEnabled && inScope('clients') && canAccessRoute('/clients'),
+        enabled: searchEnabled && inScope('clients') && canAccessRoute('/clients') && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -346,7 +369,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
       },
       {
         queryKey: ['global-search-products', searchTerm],
-        enabled: searchEnabled && inScope('products') && canAccessRoute('/estoque'),
+        enabled: searchEnabled && inScope('products') && canAccessRoute('/estoque') && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -364,7 +387,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
       },
       {
         queryKey: ['global-search-sale-orders', searchTerm, cnpjDigits],
-        enabled: searchEnabled && inScope('sales') && canAccessRoute('/sales'),
+        enabled: searchEnabled && inScope('sales') && canAccessRoute('/sales') && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -389,7 +412,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
         // Nomes de modelo vivem em technical_sheets.name (product_references
         // costuma ficar vazia neste DB). Buscamos as duas fontes e unimos.
         queryKey: ['global-search-references', searchTerm],
-        enabled: searchEnabled && inScope('references') && canAccessRoute('/fichas-tecnicas'),
+        enabled: searchEnabled && inScope('references') && canAccessRoute('/fichas-tecnicas') && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -411,7 +434,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
       },
       {
         queryKey: ['global-search-suppliers', searchTerm],
-        enabled: searchEnabled && inScope('suppliers') && canAccessRoute('/suppliers'),
+        enabled: searchEnabled && inScope('suppliers') && canAccessRoute('/suppliers') && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -432,7 +455,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
       {
         // OCs — nº, fornecedor, status, notas via search_norm (spec R8).
         queryKey: ['global-search-purchase-orders', searchTerm],
-        enabled: searchEnabled && inScope('purchases') && canAccessRoute('/purchase-orders'),
+        enabled: searchEnabled && inScope('purchases') && canAccessRoute('/purchase-orders') && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -450,7 +473,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
         // Domínio Terceirizados: a view exclui Tiras no servidor. Esta consulta
         // nem é habilitada para quem só possui acesso à Central de Tiras.
         queryKey: ['global-search-contractor-service-orders', searchTerm],
-        enabled: searchEnabled && inScope('os') && canSearchContractorServiceOrders,
+        enabled: searchEnabled && inScope('os') && canSearchContractorServiceOrders && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async (): Promise<ServiceOrderSearchResult[]> => {
@@ -530,7 +553,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
         // identidade legada/canônica, preservando OS antigas sem consultar o
         // dataset de Terceirizados para quem não pode acessá-lo.
         queryKey: ['global-search-strap-service-orders', searchTerm],
-        enabled: searchEnabled && inScope('os') && canSearchStrapServiceOrders,
+        enabled: searchEnabled && inScope('os') && canSearchStrapServiceOrders && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async (): Promise<ServiceOrderSearchResult[]> => {
@@ -624,7 +647,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
       {
         // NF-e — nº, série, chave de acesso, destinatário (nome/CNPJ) via search_norm.
         queryKey: ['global-search-nfe', searchTerm],
-        enabled: searchEnabled && inScope('nfe') && canAccessRoute('/nfe'),
+        enabled: searchEnabled && inScope('nfe') && canAccessRoute('/nfe') && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -641,7 +664,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
       {
         // Funcionários — nome/cargo/setor/CPF/telefone via search_norm.
         queryKey: ['global-search-employees', searchTerm],
-        enabled: searchEnabled && inScope('employees') && canAccessRoute('/rh'),
+        enabled: searchEnabled && inScope('employees') && canAccessRoute('/rh') && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -658,7 +681,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
       {
         // Grupos de estoque — nome/descrição/cores/setor via search_norm.
         queryKey: ['global-search-stock-groups', searchTerm],
-        enabled: searchEnabled && inScope('groups') && canAccessRoute('/grupos'),
+        enabled: searchEnabled && inScope('groups') && canAccessRoute('/grupos') && legacySearch,
         staleTime: 60_000,
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -724,22 +747,74 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
     ],
   });
 
-  const orders = searchEnabled ? (ordersQuery.data ?? []) : [];
-  const clients = searchEnabled ? (clientsQuery.data ?? []) : [];
-  const products = searchEnabled ? (productsQuery.data ?? []) : [];
-  const saleOrders = searchEnabled ? (saleOrdersQuery.data ?? []) : [];
-  const references = searchEnabled ? (referencesQuery.data ?? []) : [];
-  const suppliers = searchEnabled ? (suppliersQuery.data ?? []) : [];
-  const purchaseOrders = searchEnabled ? (purchaseOrdersQuery.data ?? []) : [];
-  const serviceOrders = searchEnabled && canSearchContractorServiceOrders
-    ? (contractorServiceOrdersQuery.data ?? [])
-    : [];
-  const strapServiceOrders = searchEnabled && canSearchStrapServiceOrders
-    ? (strapServiceOrdersQuery.data ?? [])
-    : [];
-  const nfes = searchEnabled ? (nfeQuery.data ?? []) : [];
-  const employees = searchEnabled ? (employeesQuery.data ?? []) : [];
-  const stockGroups = searchEnabled ? (stockGroupsQuery.data ?? []) : [];
+  const rpcRows = (!legacySearch && Array.isArray(buscaRpcQuery.data))
+    ? sortBuscaRows(searchTerm, buscaRpcQuery.data.filter((row) => {
+        if (!inScope(
+          row.tipo === 'pv' ? 'sales'
+          : row.tipo === 'op' ? 'orders'
+          : row.tipo === 'cliente' ? 'clients'
+          : row.tipo === 'referencia' ? 'references'
+          : row.tipo === 'oc' ? 'purchases'
+          : row.tipo === 'os' || row.tipo === 'os_tira' ? 'os'
+          : row.tipo === 'produto' ? 'products'
+          : row.tipo === 'fornecedor' ? 'suppliers'
+          : row.tipo === 'nfe' ? 'nfe'
+          : row.tipo === 'pessoa' ? 'employees'
+          : row.tipo === 'grupo' ? 'groups'
+          : 'all'
+        )) return false;
+        if (row.tipo === 'pv') return canAccessRoute('/sales');
+        if (row.tipo === 'op') return canAccessRoute('/orders');
+        if (row.tipo === 'cliente') return canAccessRoute('/clients');
+        if (row.tipo === 'referencia') return canAccessRoute('/fichas-tecnicas');
+        if (row.tipo === 'oc') return canAccessRoute('/purchase-orders');
+        if (row.tipo === 'os') return canSearchContractorServiceOrders;
+        if (row.tipo === 'os_tira') return canSearchStrapServiceOrders;
+        if (row.tipo === 'produto') return canAccessRoute('/estoque');
+        if (row.tipo === 'fornecedor') return canAccessRoute('/suppliers');
+        if (row.tipo === 'nfe') return canAccessRoute('/nfe');
+        if (row.tipo === 'pessoa') return canAccessRoute('/rh');
+        if (row.tipo === 'grupo') return canAccessRoute('/grupos');
+        return true;
+      }))
+    : null;
+
+  const orders = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'op').map((r) => ({ id: r.id, order_number: r.titulo, status: r.meta ?? null, color: r.subtitulo ?? null }))
+    : (searchEnabled ? [...(ordersQuery.data ?? [])].sort((a, b) => rankDocumentNumber(searchTerm, b.order_number) - rankDocumentNumber(searchTerm, a.order_number)) : []);
+  const clients = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'cliente').map((r) => ({ id: r.id, razao_social: r.titulo, nome_fantasia: r.subtitulo, cnpj: null, client_number: r.meta, cidade: r.subtitulo }))
+    : (searchEnabled ? (clientsQuery.data ?? []) : []);
+  const products = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'produto').map((r) => ({ id: r.id, name: r.titulo, sku: r.meta, color: r.subtitulo, quantity: null, unit: null, product_groups: { name: null } }))
+    : (searchEnabled ? (productsQuery.data ?? []) : []);
+  const saleOrders = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'pv').map((r) => ({ id: r.id, order_number: r.titulo, client_name: r.subtitulo, client_cnpj: null, status: r.meta, total: null }))
+    : (searchEnabled ? [...(saleOrdersQuery.data ?? [])].sort((a, b) => rankDocumentNumber(searchTerm, b.order_number) - rankDocumentNumber(searchTerm, a.order_number)) : []);
+  const references = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'referencia').map((r) => ({ id: r.id, name: r.titulo, category: r.subtitulo, source: 'technical_sheets' as const }))
+    : (searchEnabled ? (referencesQuery.data ?? []) : []);
+  const suppliers = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'fornecedor').map((r) => ({ id: r.id, name: r.subtitulo || r.titulo, trade_name: r.titulo, cnpj: r.meta, active: true }))
+    : (searchEnabled ? (suppliersQuery.data ?? []) : []);
+  const purchaseOrders = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'oc').map((r) => ({ id: r.id, order_number: r.titulo, supplier_name: r.subtitulo, status: r.meta, total_value: null }))
+    : (searchEnabled ? [...(purchaseOrdersQuery.data ?? [])].sort((a, b) => rankDocumentNumber(searchTerm, b.order_number) - rankDocumentNumber(searchTerm, a.order_number)) : []);
+  const serviceOrders = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'os').map((r) => ({ id: r.id, order_number: r.titulo, sector: r.meta, status: null, total_value: null, contractors: { name: r.subtitulo ?? null } }))
+    : (searchEnabled && canSearchContractorServiceOrders ? (contractorServiceOrdersQuery.data ?? []) : []);
+  const strapServiceOrders = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'os_tira').map((r) => ({ id: r.id, order_number: r.titulo, sector: r.meta, status: null, total_value: null, contractors: { name: r.subtitulo ?? null }, is_canonical_strap: true }))
+    : (searchEnabled && canSearchStrapServiceOrders ? (strapServiceOrdersQuery.data ?? []) : []);
+  const nfes = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'nfe').map((r) => ({ id: r.id, numero: r.titulo?.replace(/^NF\s+/i, '') , nome_destinatario: r.subtitulo, chave_acesso: r.meta, valor_total: null, status: null }))
+    : (searchEnabled ? (nfeQuery.data ?? []) : []);
+  const employees = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'pessoa').map((r) => ({ id: r.id, name: r.titulo, role: r.subtitulo, department: r.meta, active: true }))
+    : (searchEnabled ? (employeesQuery.data ?? []) : []);
+  const stockGroups = rpcRows
+    ? rpcRows.filter((r) => r.tipo === 'grupo').map((r) => ({ id: r.id, name: r.titulo, sector: r.subtitulo }))
+    : (searchEnabled ? (stockGroupsQuery.data ?? []) : []);
   const groupResult = groupEnabled ? (groupQuery.data ?? null) : null;
 
   // Páginas (atalhos) — busca local, instantânea. A superfície `command` do
@@ -754,10 +829,10 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
   const goTo = useCallback((path: string, persistTerm?: string, recentItem?: RecentItem) => {
     if (persistTerm) pushRecent(persistTerm);
     if (recentItem) pushRecentItem(recentItem);
-    setOpen(false);
+    onOpenChange(false);
     setQuery('');
     navigate(path);
-  }, [navigate]);
+  }, [navigate, onOpenChange]);
 
   // Itens acessados recentemente (spec R9b) — recarrega a cada abertura.
   const [recentItems, setRecentItems] = useState<RecentItem[]>([]);
@@ -798,10 +873,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
   };
 
   const isLoading = searchEnabled && (
-    ordersQuery.isFetching || clientsQuery.isFetching || productsQuery.isFetching ||
-    saleOrdersQuery.isFetching || referencesQuery.isFetching || suppliersQuery.isFetching ||
-    purchaseOrdersQuery.isFetching || contractorServiceOrdersQuery.isFetching || strapServiceOrdersQuery.isFetching || nfeQuery.isFetching ||
-    employeesQuery.isFetching || stockGroupsQuery.isFetching
+    legacySearch
+      ? (ordersQuery.isFetching || clientsQuery.isFetching || productsQuery.isFetching ||
+        saleOrdersQuery.isFetching || referencesQuery.isFetching || suppliersQuery.isFetching ||
+        purchaseOrdersQuery.isFetching || contractorServiceOrdersQuery.isFetching || strapServiceOrdersQuery.isFetching || nfeQuery.isFetching ||
+        employeesQuery.isFetching || stockGroupsQuery.isFetching)
+      : buscaRpcQuery.isFetching
   );
   const groupLoading = groupEnabled && groupQuery.isFetching;
   const totalResults = filteredNavItems.length + quickActions.length + orders.length + clients.length +
@@ -813,60 +890,49 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
   const queryError = ordersQuery.error || clientsQuery.error || productsQuery.error ||
     saleOrdersQuery.error || referencesQuery.error || suppliersQuery.error ||
     purchaseOrdersQuery.error || contractorServiceOrdersQuery.error || strapServiceOrdersQuery.error || nfeQuery.error ||
-    employeesQuery.error || stockGroupsQuery.error || groupQuery.error;
+    employeesQuery.error || stockGroupsQuery.error || groupQuery.error || (!legacySearch && buscaRpcQuery.error);
 
   return (
-    <>
-      {compact ? (
-        <button
-          onClick={() => setOpen(true)}
-          title="Buscar (⌘K) — pedidos, clientes, páginas"
-          aria-label="Abrir busca global (atalho Command+K)"
-          className="flex items-center justify-center h-7 w-7 rounded-lg text-sidebar-muted hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
-        >
-          <Search className="h-3.5 w-3.5 shrink-0" />
-        </button>
-      ) : (
-        <button
-          onClick={() => setOpen(true)}
-          aria-label="Abrir busca global (atalho Command+K)"
+    <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent
+          hideCloseButton
+          onOpenAutoFocus={(e) => { e.preventDefault(); inputRef.current?.focus(); }}
           className={cn(
-            'w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors',
-            'text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/60',
-            'border border-sidebar-border/40 bg-sidebar-accent/20'
+            'p-0 gap-0 overflow-hidden border-2',
+            'w-[100vw] max-w-none left-0 top-0 translate-x-0 translate-y-0 rounded-none h-[100dvh] max-h-[100dvh]',
+            'sm:left-[50%] sm:top-[10%] sm:translate-x-[-50%] sm:translate-y-0 sm:w-[95vw] sm:max-w-3xl sm:h-auto sm:max-h-[min(85dvh,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] sm:rounded-sm',
           )}
         >
-          <Search className="h-3.5 w-3.5 shrink-0" />
-          <span className="flex-1 text-left">Buscar pedidos, clientes...</span>
-          <kbd className="inline-flex h-5 items-center gap-0.5 rounded border border-sidebar-border/60 bg-sidebar-background/80 px-1.5 font-mono text-xs font-semibold text-sidebar-foreground/80 shrink-0">
-            ⌘K
-          </kbd>
-        </button>
-      )}
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="p-0 max-w-2xl gap-0 overflow-hidden [&>button]:hidden">
-          <DialogTitle className="sr-only">Busca global</DialogTitle>
-          <DialogDescription className="sr-only">Busque pedidos, clientes, modelos e fornecedores. Atalho: Command+K</DialogDescription>
-          <Command shouldFilter={false} className="rounded-lg">
-            <div className="flex items-center border-b border-border px-3">
-              <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
-              <CommandInput
-                placeholder="Buscar pedidos, clientes, OCs, OSs, NF-e, pessoas…  ( / = grupo econômico )"
+          <DialogTitle className="sr-only">Busca rápida</DialogTitle>
+          <DialogDescription className="sr-only">Busque pedidos, clientes, OPs, OCs, referências e telas. Atalho: Command+K</DialogDescription>
+          <Command shouldFilter={false} className="rounded-none sm:rounded-sm flex flex-col h-full max-h-[inherit] overflow-hidden">
+            <div className="flex items-center gap-2 border-b border-border px-3 sm:px-4">
+              <Search className="h-5 w-5 shrink-0 text-muted-foreground" />
+              <CommandPrimitive.Input
+                ref={inputRef}
                 value={query}
                 onValueChange={setQuery}
-                className="border-0 focus:ring-0"
+                placeholder="Buscar pedidos, clientes, OPs, OCs, telas…"
+                className="flex h-14 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground"
               />
               {q && detectedType !== 'general' && (
-                <Badge variant="secondary" className="text-xs shrink-0 mr-2">
+                <Badge variant="secondary" className="text-xs shrink-0">
                   {TYPE_LABELS[detectedType]}
                 </Badge>
               )}
               {q && (
-                <button onClick={() => setQuery('')} aria-label="Limpar busca" className="p-1 rounded hover:bg-muted">
-                  <X className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                <button type="button" onClick={() => setQuery('')} aria-label="Limpar busca" className="min-h-11 min-w-11 flex items-center justify-center rounded-md hover:bg-muted">
+                  <X className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                aria-label="Fechar busca"
+                className="min-h-11 min-w-11 flex items-center justify-center rounded-md hover:bg-muted shrink-0"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
             </div>
 
             {/* Chips de escopo — só na busca geral (busca por grupo tem fluxo próprio) */}
@@ -878,7 +944,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     onClick={() => setScope(s.key)}
                     aria-pressed={scope === s.key}
                     className={cn(
-                      'shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold tracking-tight transition-colors',
+                      'shrink-0 px-3 py-2 rounded-md text-sm font-semibold tracking-tight transition-colors min-h-11',
                       scope === s.key
                         ? 'bg-foreground text-background'
                         : 'bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground',
@@ -890,18 +956,18 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
               </div>
             )}
 
-            <CommandList className="max-h-[420px]">
+            <CommandList className="flex-1 max-h-none sm:max-h-[min(60vh,520px)] overflow-y-auto">
               {/* Estado vazio: itens acessados + buscas recentes + atalhos */}
               {!q && (
-                <div className="overflow-y-auto max-h-[320px]">
+                <div className="overflow-y-auto">
                   {recentItems.length > 0 && (
                     <CommandGroup heading="Acessados recentemente">
                       {recentItems.map(item => {
                         const Icon = RECENT_ITEM_ICON[item.type] ?? ArrowRight;
                         return (
-                          <CommandItem key={`${item.type}:${item.id}`} onSelect={() => goTo(item.href, undefined, item)}>
+                          <CommandItem key={`${item.type}:${item.id}`} value={commandItemValue(item.type, item.id, item.href)} onSelect={() => goTo(item.href, undefined, item)}>
                             <Icon className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="text-xs font-medium truncate">{item.label}</span>
+                            <span className="text-sm font-medium truncate">{item.label}</span>
                             {item.meta && <span className="ml-2 text-xs text-muted-foreground truncate">{item.meta}</span>}
                             <ArrowRight className="ml-auto h-3 w-3 text-muted-foreground shrink-0" />
                           </CommandItem>
@@ -912,7 +978,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                   {recent.length > 0 && (
                     <CommandGroup heading="Buscas recentes">
                       {recent.map(term => (
-                        <CommandItem key={term} onSelect={() => setQuery(term)}>
+                        <CommandItem key={term} value={commandItemValue('recent', term)} onSelect={() => setQuery(term)}>
                           <Clock className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
                           <span className="text-xs">{term}</span>
                         </CommandItem>
@@ -920,12 +986,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     </CommandGroup>
                   )}
                   <CommandGroup heading="Favoritos / Atalhos">
-                    <CommandItem onSelect={() => goTo('/dashboard')}>
+                    <CommandItem value={commandItemValue('page', '/dashboard')} onSelect={() => goTo('/dashboard')}>
                       <Home className="mr-2 h-3.5 w-3.5 text-primary" />
                       Início (Dashboard)
                     </CommandItem>
                     {favorites.filter(fav => canAccessRoute(fav.path)).map((fav) => (
-                      <CommandItem key={fav.path} onSelect={() => goTo(fav.path)}>
+                      <CommandItem key={fav.path} value={commandItemValue('fav', fav.path)} onSelect={() => goTo(fav.path)}>
                         <Star className="mr-2 h-3.5 w-3.5 text-primary" weight="fill" />
                         <span className="text-sm">{fav.name}</span>
                         <span className="ml-auto flex items-center gap-0.5 shrink-0">
@@ -935,23 +1001,9 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                       </CommandItem>
                     ))}
                   </CommandGroup>
-                  {menuGroups.map((group) => {
-                    const allowedItems = group.items.filter(item => canAccessRoute(item.path));
-                    if (allowedItems.length === 0) return null;
-                    return (
-                      <CommandGroup key={group.label} heading={group.label}>
-                        {allowedItems.map((item) => (
-                          <CommandItem key={item.path} onSelect={() => goTo(item.path)}>
-                            <item.icon className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                            {item.label}
-                            <span className="ml-auto shrink-0">
-                              <FavStar name={item.label} path={item.path} />
-                            </span>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    );
-                  })}
+                  <p className="px-3 py-3 text-sm text-muted-foreground">
+                    Digite um pedido, cliente, OP, OC ou o nome de uma tela.
+                  </p>
                 </div>
               )}
 
@@ -984,10 +1036,10 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     <>
                       <CommandGroup heading="Grupo econômico">
                         {groupResult.groups.map(g => (
-                          <CommandItem key={g.id} onSelect={() => goTo(`/grupos-economicos/${g.id}`, query)}>
+                          <CommandItem key={g.id} value={commandItemValue('grupo_economico', g.id)} onSelect={() => goTo(`/grupos-economicos/${g.id}`, query)}>
                             <Buildings className="mr-2 h-3.5 w-3.5 text-primary" />
                             <div className="flex-1 min-w-0">
-                              <span className="text-xs font-semibold truncate">
+                              <span className="text-sm font-semibold truncate">
                                 <Highlight text={g.name} term={groupTerm} />
                               </span>
                               {g.group_number != null && (
@@ -1005,10 +1057,10 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                           <CommandSeparator />
                           <CommandGroup heading={`Pedidos de venda do grupo (${groupResult.saleOrders.length})`}>
                             {groupResult.saleOrders.map(so => (
-                              <CommandItem key={so.id} onSelect={() => goTo(`/sales/edit/${so.id}`, query)}>
+                              <CommandItem key={so.id} value={commandItemValue('pv', so.id)} onSelect={() => goTo(`/sales/edit/${so.id}`, query)}>
                                 <FileText className="mr-2 h-3.5 w-3.5 text-success" />
                                 <div className="flex-1 min-w-0">
-                                  <span className="font-mono text-xs font-semibold">{so.order_number}</span>
+                                  <span className="font-mono text-sm font-semibold">{so.order_number}</span>
                                   <span className="text-muted-foreground text-xs ml-2 truncate">{so.client_name}</span>
                                 </div>
                                 <Badge variant="outline" className="text-xs shrink-0">{so.status}</Badge>
@@ -1023,10 +1075,10 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                           <CommandSeparator />
                           <CommandGroup heading={`Ordens de produção do grupo (${groupResult.orders.length})`}>
                             {groupResult.orders.map(op => (
-                              <CommandItem key={op.id} onSelect={() => goTo(`/orders/${op.id}/edit`, query)}>
+                              <CommandItem key={op.id} value={commandItemValue('op', op.id)} onSelect={() => goTo(`/orders/${op.id}/edit`, query)}>
                                 <ClipboardList className="mr-2 h-3.5 w-3.5 text-primary" />
                                 <div className="flex-1 min-w-0">
-                                  <span className="font-mono text-xs font-semibold">{op.order_number}</span>
+                                  <span className="font-mono text-sm font-semibold">{op.order_number}</span>
                                 </div>
                                 <Badge variant="outline" className="text-xs shrink-0">{op.status}</Badge>
                               </CommandItem>
@@ -1071,7 +1123,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
               {!isGroupSearch && q && quickActions.length > 0 && (
                 <CommandGroup heading="Ações rápidas">
                   {quickActions.map(a => (
-                    <CommandItem key={a.path} onSelect={() => goTo(a.path)}>
+                    <CommandItem key={a.path} value={commandItemValue('acao', a.path)} onSelect={() => goTo(a.path)}>
                       {a.label.startsWith('Criar') || a.label.startsWith('Novo') || a.label.startsWith('Nova')
                         ? <Plus className="mr-2 h-3.5 w-3.5 text-primary" />
                         : <Lightning className="mr-2 h-3.5 w-3.5 text-primary" />}
@@ -1085,7 +1137,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
               {filteredNavItems.length > 0 && (
                 <CommandGroup heading="Páginas">
                   {filteredNavItems.map(item => (
-                    <CommandItem key={item.path} onSelect={() => goTo(item.path, undefined, { type: 'page', id: item.path, label: item.name, href: item.path, meta: item.groupLabel })}>
+                    <CommandItem key={item.path} value={commandItemValue('tela', item.path)} onSelect={() => goTo(item.path, undefined, { type: 'page', id: item.path, label: item.name, href: item.path, meta: item.groupLabel })}>
                       <item.icon className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
                       <span className="text-xs font-medium"><Highlight text={item.name} term={q} /></span>
                       {item.groupLabel !== item.name && (
@@ -1105,11 +1157,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                   {orders.map(op => (
                     <CommandItem
                       key={op.id}
+                      value={commandItemValue('hit', op.id)}
                       onSelect={() => goTo(`/orders/${op.id}/edit`, query, { type: 'op', id: op.id, label: op.order_number, href: `/orders/${op.id}/edit`, meta: op.color || undefined })}
                     >
                       <ClipboardList className="mr-2 h-3.5 w-3.5 text-primary" />
                       <div className="flex-1 min-w-0">
-                        <span className="font-mono text-xs font-semibold">
+                        <span className="font-mono text-sm font-semibold">
                           <Highlight text={op.order_number} term={searchTerm} />
                         </span>
                         {op.color && <span className="text-muted-foreground text-xs ml-2">{op.color}</span>}
@@ -1127,11 +1180,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     {saleOrders.map(so => (
                       <CommandItem
                         key={so.id}
+                        value={commandItemValue('hit', so.id)}
                         onSelect={() => goTo(`/sales/edit/${so.id}`, query, { type: 'pv', id: so.id, label: `${so.order_number} · ${so.client_name ?? ''}`.trim(), href: `/sales/edit/${so.id}` })}
                       >
                         <FileText className="mr-2 h-3.5 w-3.5 text-success" />
                         <div className="flex-1 min-w-0">
-                          <span className="font-mono text-xs font-semibold">
+                          <span className="font-mono text-sm font-semibold">
                             <Highlight text={so.order_number} term={searchTerm} />
                           </span>
                           <span className="text-muted-foreground text-xs ml-2 truncate">
@@ -1155,11 +1209,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     {clients.map(c => (
                       <CommandItem
                         key={c.id}
+                        value={commandItemValue('hit', c.id)}
                         onSelect={() => goTo(`/clients?q=${encodeURIComponent(c.razao_social || c.cnpj || '')}`, query, { type: 'client', id: c.id, label: c.razao_social || c.nome_fantasia || c.cnpj || 'Cliente', href: `/clients?q=${encodeURIComponent(c.razao_social || c.cnpj || '')}`, meta: c.cidade || undefined })}
                       >
                         <Users className="mr-2 h-3.5 w-3.5 text-warning" />
                         <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
+                          <span className="text-sm font-semibold truncate">
                             <Highlight text={c.razao_social} term={searchTerm} />
                           </span>
                           {c.cidade && <span className="text-muted-foreground text-xs ml-2">{c.cidade}</span>}
@@ -1182,11 +1237,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     {suppliers.map(s => (
                       <CommandItem
                         key={s.id}
+                        value={commandItemValue('hit', s.id)}
                         onSelect={() => goTo(`/suppliers?q=${encodeURIComponent(s.trade_name || s.name || '')}`, query)}
                       >
                         <Buildings className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
                         <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
+                          <span className="text-sm font-semibold truncate">
                             <Highlight text={s.trade_name || s.name} term={searchTerm} />
                           </span>
                           {s.cnpj && (
@@ -1209,11 +1265,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     {products.map(p => (
                       <CommandItem
                         key={p.id}
+                        value={commandItemValue('hit', p.id)}
                         onSelect={() => goTo(`/estoque?q=${encodeURIComponent(p.sku || p.name || '')}`, query, { type: 'product', id: p.id, label: p.name, href: `/estoque?q=${encodeURIComponent(p.sku || p.name || '')}`, meta: p.product_groups?.name || undefined })}
                       >
                         <Package className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
                         <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
+                          <span className="text-sm font-semibold truncate">
                             <Highlight text={p.name} term={searchTerm} />
                           </span>
                           {p.color && <span className="text-muted-foreground text-xs ml-1">({p.color})</span>}
@@ -1242,11 +1299,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     {references.map(r => (
                       <CommandItem
                         key={r.id}
+                        value={commandItemValue('hit', r.id)}
                         onSelect={() => goTo(`/fichas-tecnicas?q=${encodeURIComponent(r.name)}`, query)}
                       >
                         <Package className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
                         <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
+                          <span className="text-sm font-semibold truncate">
                             <Highlight text={r.name} term={searchTerm} />
                           </span>
                           {r.category && <span className="text-muted-foreground text-xs ml-2">({r.category})</span>}
@@ -1264,11 +1322,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     {purchaseOrders.map(po => (
                       <CommandItem
                         key={po.id}
+                        value={commandItemValue('hit', po.id)}
                         onSelect={() => goTo(`/purchase-orders?q=${encodeURIComponent(po.order_number || '')}`, query, { type: 'oc', id: po.id, label: `${po.order_number} · ${po.supplier_name ?? 'Sem fornecedor'}`, href: `/purchase-orders?q=${encodeURIComponent(po.order_number || '')}` })}
                       >
                         <ShoppingBag className="mr-2 h-3.5 w-3.5 text-primary" />
                         <div className="flex-1 min-w-0">
-                          <span className="font-mono text-xs font-semibold">
+                          <span className="font-mono text-sm font-semibold">
                             <Highlight text={po.order_number} term={searchTerm} />
                           </span>
                           <span className="text-muted-foreground text-xs ml-2 truncate">
@@ -1292,11 +1351,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     {serviceOrders.map(os => (
                       <CommandItem
                         key={os.id}
+                        value={commandItemValue('hit', os.id)}
                         onSelect={() => goTo(`/terceirizados?tab=orders&q=${encodeURIComponent(os.order_number || '')}`, query, { type: 'os', id: os.id, label: `${os.order_number} · ${os.contractors?.name ?? 'Sem prestador'}`, href: `/terceirizados?tab=orders&q=${encodeURIComponent(os.order_number || '')}`, meta: os.sector || undefined })}
                       >
                         <Truck className="mr-2 h-3.5 w-3.5 text-primary" />
                         <div className="flex-1 min-w-0">
-                          <span className="font-mono text-xs font-semibold">
+                          <span className="font-mono text-sm font-semibold">
                             <Highlight text={os.order_number} term={searchTerm} />
                           </span>
                           {os.contractors?.name && (
@@ -1324,6 +1384,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                       return (
                         <CommandItem
                           key={os.id}
+                          value={commandItemValue('hit', os.id)}
                           onSelect={() => goTo(href, query, {
                             type: 'os',
                             id: os.id,
@@ -1334,7 +1395,7 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                         >
                           <Scissors className="mr-2 h-3.5 w-3.5 text-primary" />
                           <div className="min-w-0 flex-1">
-                            <span className="font-mono text-xs font-semibold">
+                            <span className="font-mono text-sm font-semibold">
                               <Highlight text={os.order_number} term={searchTerm} />
                             </span>
                             {os.contractors?.name && (
@@ -1360,11 +1421,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     {nfes.map(nf => (
                       <CommandItem
                         key={nf.id}
+                        value={commandItemValue('hit', nf.id)}
                         onSelect={() => goTo(`/nfe?q=${encodeURIComponent(nf.numero || nf.chave_acesso || '')}`, query, { type: 'nfe', id: nf.id, label: `NF ${nf.numero ?? 's/nº'} · ${nf.nome_destinatario ?? ''}`.trim(), href: `/nfe?q=${encodeURIComponent(nf.numero || nf.chave_acesso || '')}` })}
                       >
                         <Receipt className="mr-2 h-3.5 w-3.5 text-primary" />
                         <div className="flex-1 min-w-0">
-                          <span className="font-mono text-xs font-semibold">
+                          <span className="font-mono text-sm font-semibold">
                             <Highlight text={nf.numero ? `NF ${nf.numero}` : 'NF s/nº'} term={searchTerm} />
                           </span>
                           {nf.nome_destinatario && (
@@ -1390,11 +1452,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     {employees.map(e => (
                       <CommandItem
                         key={e.id}
+                        value={commandItemValue('hit', e.id)}
                         onSelect={() => goTo(`/rh?tab=funcionarios&q=${encodeURIComponent(e.name || '')}`, query, { type: 'employee', id: e.id, label: e.name, href: `/rh?tab=funcionarios&q=${encodeURIComponent(e.name || '')}`, meta: e.role || undefined })}
                       >
                         <UserCircle className="mr-2 h-3.5 w-3.5 text-warning" />
                         <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
+                          <span className="text-sm font-semibold truncate">
                             <Highlight text={e.name} term={searchTerm} />
                           </span>
                           {e.role && <span className="text-muted-foreground text-xs ml-2">{e.role}</span>}
@@ -1414,11 +1477,12 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
                     {stockGroups.map(g => (
                       <CommandItem
                         key={g.id}
+                        value={commandItemValue('hit', g.id)}
                         onSelect={() => goTo(`/grupos?q=${encodeURIComponent(g.name || '')}`, query, { type: 'group', id: g.id, label: g.name, href: `/grupos?q=${encodeURIComponent(g.name || '')}`, meta: g.sector || undefined })}
                       >
                         <FolderOpen className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
                         <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
+                          <span className="text-sm font-semibold truncate">
                             <Highlight text={g.name} term={searchTerm} />
                           </span>
                           {g.sector && <span className="text-muted-foreground text-xs ml-2">{g.sector}</span>}
@@ -1444,6 +1508,61 @@ export function GlobalSearch({ compact }: { compact?: boolean }) {
           </Command>
         </DialogContent>
       </Dialog>
-    </>
+  );
+}
+
+export function GlobalSearchProvider({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        setOpen((prev) => !prev);
+      }
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, []);
+  return (
+    <GlobalSearchContext.Provider value={{ open, setOpen }}>
+      {children}
+      <GlobalSearchDialog open={open} onOpenChange={setOpen} />
+    </GlobalSearchContext.Provider>
+  );
+}
+
+export function GlobalSearch({ compact }: { compact?: boolean }) {
+  const ctx = useContext(GlobalSearchContext);
+  const open = () => ctx?.setOpen(true);
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={open}
+        title="Buscar (⌘K) — pedidos, clientes, páginas"
+        aria-label="Abrir busca global (atalho Command+K)"
+        className="flex items-center justify-center h-11 w-11 rounded-lg text-sidebar-muted hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
+      >
+        <Search className="h-5 w-5 shrink-0" />
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={open}
+      aria-label="Abrir busca global (atalho Command+K)"
+      className={cn(
+        'w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors min-h-11',
+        'text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/60',
+        'border border-sidebar-border/40 bg-sidebar-accent/20'
+      )}
+    >
+      <Search className="h-4 w-4 shrink-0" />
+      <span className="flex-1 text-left">Buscar pedidos, clientes...</span>
+      <kbd className="hidden sm:inline-flex h-6 items-center gap-0.5 rounded border border-sidebar-border/60 bg-sidebar-background/80 px-1.5 font-mono text-sm font-semibold text-sidebar-foreground/80 shrink-0">
+        ⌘K
+      </kbd>
+    </button>
   );
 }

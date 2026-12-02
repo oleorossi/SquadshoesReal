@@ -21,7 +21,7 @@ import { useCurrentProfile, useCurrentUserRoles, ROLES } from '@/hooks/useUserMa
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import NotificationBell from './NotificationBell';
-import { GlobalSearch } from './GlobalSearch';
+import { GlobalSearch, GlobalSearchProvider } from './GlobalSearch';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
@@ -884,6 +884,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
 
   return (
     <AppLayoutContext.Provider value={true}>
+      <GlobalSearchProvider>
       <TooltipProvider delayDuration={300}>
         <NavigationAuditWatcher />
         {/* Skip-link — fica oculto até receber foco por Tab. Permite usuários
@@ -1000,6 +1001,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
           </div>
         </div>
       </TooltipProvider>
+      </GlobalSearchProvider>
     </AppLayoutContext.Provider>
   );
 }

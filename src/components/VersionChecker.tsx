@@ -42,8 +42,9 @@
    // este reload de versão NÃO empilhe com os do chunkErrorHandler/preloadError.
    tryReserveReload();
 
-   // Navigate to root with timestamp — CDN must re-evaluate this URL
-   const url = new URL(window.location.origin);
+   // Recarrega a rota atual (não joga o usuário no /) com cache-bust.
+   const url = new URL(window.location.href);
+   url.hash = "";
    if (serverVersion) url.searchParams.set("v", serverVersion);
    url.searchParams.set("t", Date.now().toString());
    window.location.replace(url.toString());
@@ -137,11 +138,25 @@
        return;
      }
      const timer = setTimeout(() => {
+       if (document.querySelector('[role="dialog"][data-state="open"]')) {
+         console.log("[VersionChecker] Adiando reload: há um diálogo aberto");
+         return;
+       }
        handleReloadNow();
      }, 2000);
      return () => clearTimeout(timer);
    }, [pendingVersion, cdnStuck, handleReloadNow]);
  
+  // Depois de um reload com ?v=&t=, limpa os parâmetros sem recarregar de novo.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("v") && !url.searchParams.has("t")) return;
+    url.searchParams.delete("v");
+    url.searchParams.delete("t");
+    const search = url.searchParams.toString();
+    window.history.replaceState(null, "", `${url.pathname}${search ? `?${search}` : ""}${url.hash}`);
+  }, []);
+
   useEffect(() => {
     const check = () => checkVersionLogic(false, handleMismatch);
     check();
