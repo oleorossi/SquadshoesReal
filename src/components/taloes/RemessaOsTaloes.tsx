@@ -179,7 +179,7 @@ export function RemessaOsTaloes({ ops, osList, prestadores, onEnviar, onReceber,
                   key={os.id}
                   type="button"
                   onClick={() => setOsFoco(os.id)}
-                  className={`min-h-14 rounded-md border px-3 py-1.5 text-left ${on ? 'border-primary bg-primary/5' : 'border-border bg-background'}`}
+                  className={`min-h-14 rounded-md border px-3 py-1.5 text-left ${on ? 'border-foreground bg-muted' : 'border-border bg-background'}`}
                 >
                   <div className="font-mono text-sm font-bold">{os.os}</div>
                   <div className="text-[11px] text-muted-foreground">{os.prestador}</div>
@@ -238,7 +238,7 @@ function PainelOs({ os, onReceber, onImprimir }: { os: OsTaloes; onReceber: (id:
 
 function Contador({ label, valor, detalhe, destaque }: { label: string; valor: number; detalhe?: string; destaque?: boolean }) {
   return (
-    <div className={`rounded-md border p-2 ${destaque ? 'border-primary bg-primary/5' : 'border-border bg-background'}`}>
+    <div className={`rounded-md border p-2 ${destaque ? 'border-foreground bg-muted' : 'border-border bg-background'}`}>
       <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
       <div className="font-mono text-2xl font-bold leading-tight">{valor}</div>
       {detalhe && <div className="text-[10px] text-muted-foreground">{detalhe}</div>}

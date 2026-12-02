@@ -10,6 +10,7 @@ import {
   Package,
   QrCode,
   Receipt,
+  Scales,
   Scissors,
   Tag,
   Truck,
@@ -25,6 +26,7 @@ export const ATELIER_HUB_TABS = new Set([
   'planejar',
   'lancar',
   'rua',
+  'saldo',
   'receber',
   'corte',
   'prestadores',
@@ -71,6 +73,7 @@ export const ATELIER_FLOW_TABS: AtelierHubTab[] = [
   { id: 'corte', label: 'Corte', icon: Scissors, badgeKey: 'awaitingCutLots' },
   { id: 'lancar', label: 'Lançar', icon: ClipboardText, badgeKey: 'readyToLaunchJobs' },
   { id: 'rua', label: 'Na rua', icon: Truck, badgeKey: 'onStreetJobs' },
+  { id: 'saldo', label: 'Com prestadores', icon: Scales },
   { id: 'receber', label: 'Receber', icon: Package, badgeKey: 'toReceiveJobs' },
   { id: 'bipar', label: 'Bipar talão', icon: QrCode },
 ];

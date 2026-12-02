@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ClipboardText, Package, Printer, Tag } from '@phosphor-icons/react';
+import { ClipboardText, DownloadSimple, Package, Printer, Tag } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { codigoTalao, type Talao, type TalaoOp } from '@/lib/taloes';
@@ -63,15 +63,25 @@ export function EtiquetasCartoesTaloes({ ops, previa = false, aviso }: Props) {
           </div>
           <div className="flex flex-wrap gap-2">
             {pvs.map((p) => (
-              <Button
-                key={p.pv}
-                variant="outline"
-                className="min-h-11 gap-1.5"
-                onClick={() => abrirJanelaImpressao(urlFichaAcompanhamento(p.pv))}
-                title={p.client ? `${p.pv} · ${p.client}` : p.pv}
-              >
-                <ClipboardText className="h-4 w-4" aria-hidden /> {p.pv} ({p.ops} OP{p.ops > 1 ? 's' : ''})
-              </Button>
+              <div key={p.pv} className="flex">
+                <Button
+                  variant="outline"
+                  className="min-h-11 gap-1.5 rounded-r-none"
+                  onClick={() => abrirJanelaImpressao(urlFichaAcompanhamento(p.pv))}
+                  title={p.client ? `${p.pv} · ${p.client}` : p.pv}
+                >
+                  <ClipboardText className="h-4 w-4" aria-hidden /> {p.pv} ({p.ops} OP{p.ops > 1 ? 's' : ''})
+                </Button>
+                <Button
+                  variant="outline"
+                  className="min-h-11 gap-1 rounded-l-none border-l-0 px-3"
+                  onClick={() => abrirJanelaImpressao(urlFichaAcompanhamento(p.pv, { baixar: '1' }))}
+                  aria-label={`Baixar PDF da ficha de acompanhamento ${p.pv}`}
+                  title={`Baixar PDF · ${p.pv}`}
+                >
+                  <DownloadSimple className="h-4 w-4" aria-hidden /> PDF
+                </Button>
+              </div>
             ))}
           </div>
         </section>

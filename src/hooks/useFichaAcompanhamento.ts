@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { TalaoOp } from '@/lib/taloes';
-import type { JobAtelierFicha, KitPendenteFicha, PedidoCabecalho } from '@/lib/fichaAcompanhamento';
+import type { ItemGradePedido, JobAtelierFicha, KitPendenteFicha, PedidoCabecalho, VinculoOp } from '@/lib/fichaAcompanhamento';
 import type { AtelierLotRow } from '@/hooks/useAtelier';
 import { parseBoundaries } from '@/hooks/useKnifeFacasDefault';
 import { facasDoSetor } from '@/lib/modoCorte';
@@ -33,6 +33,9 @@ export interface DadosFichaAcompanhamento {
   ops: TalaoOp[];
   jobs: JobAtelierFicha[];
   kitPendente: KitPendenteFicha[];
+  /** Itens do PV com a grade individual (uma ficha) e as OPs ligadas a eles. */
+  itens?: ItemGradePedido[];
+  vinculos?: VinculoOp[];
 }
 
 interface JobRow {
@@ -58,31 +61,55 @@ export type SelecaoFichas = { pvs: string[] } | { todos: true };
  * "todos", pelo nº do PV.
  */
 export async function carregarFichasAcompanhamento(sel: SelecaoFichas): Promise<DadosFichaAcompanhamento[]> {
-  const [painel, lotsRes] = await Promise.all([rpc('get_taloes_painel'), rpc('list_atelier_lots')]);
-  if (painel.error) throw new Error(painel.error.message);
-  const todasOps = (painel.data ?? []) as TalaoOp[];
-  const numeros = 'todos' in sel
-    ? [...new Set(todasOps.map((o) => o.pv))].sort()
-    : [...new Set(sel.pvs.map((p) => p.trim().toUpperCase()).filter(Boolean))];
-  if (!numeros.length) return [];
-
-  const { data: soRows, error: soErr } = await from('sale_orders')
+  // PVs digitados/marcados: o cabeçalho do pedido já pode ser lido junto com o
+  // painel e os lotes (antes era em cascata). Em "todos", os PVs vêm do painel.
+  const pvsPedidos = 'todos' in sel ? null : [...new Set(sel.pvs.map((p) => p.trim().toUpperCase()).filter(Boolean))];
+  const lerPedidos = (numeros: string[]) => from('sale_orders')
     .select('id, order_number, status, client_name, client_order_number, delivery_deadline, billing_week, notes')
     .in('order_number', numeros);
+  const [painel, lotsRes, soAntecipado] = await Promise.all([
+    rpc('get_taloes_painel'),
+    rpc('list_atelier_lots'),
+    pvsPedidos?.length ? lerPedidos(pvsPedidos) : Promise.resolve(null),
+  ]);
+  if (painel.error) throw new Error(painel.error.message);
+  const todasOps = (painel.data ?? []) as TalaoOp[];
+  const numeros = pvsPedidos ?? [...new Set(todasOps.map((o) => o.pv))].sort();
+  if (!numeros.length) return [];
+
+  const { data: soRows, error: soErr } = soAntecipado ?? await lerPedidos(numeros);
   if (soErr) throw new Error(soErr.message);
   const pedidos = (soRows ?? []) as Array<Omit<PedidoCabecalho, 'min_billing_date'>>;
   const ids = pedidos.map((p) => p.id);
   if (!ids.length) return numeros.map(() => ({ pedido: null, ops: [], jobs: [], kitPendente: [] }));
 
-  const [minB, jobsRes, ops] = await Promise.all([
-    from('sale_order_min_billing').select('sale_order_id, min_billing_date').in('sale_order_id', ids),
+  const [minB, jobsRes, ops, itensRes, opsRes] = await Promise.all([
+    // Data mínima SÓ destes PVs. A view sale_order_min_billing calcula todos os
+    // pedidos ativos antes de filtrar (~8 s até para 1 PV) e travava a ficha.
+    rpc('compute_min_billing_dates', { p_sale_order_ids: ids }),
     from('cabedal_prep_jobs')
       .select('sale_order_id, sector, pipeline_status, pairs, received_pairs, color, reference_code, execution_mode, contractor_id, service_order_id, atelier_service_number, target_end')
       .in('sale_order_id', ids)
       .neq('pipeline_status', 'cancelled'),
     anexarFacas(todasOps.filter((o) => numeros.includes(o.pv))),
+    // Grade individual do pedido (sale_order_items.grade = 1 ficha) e a OP de cada item.
+    from('sale_order_items')
+      .select('id, sale_order_id, reference_id, color, grade, quantity, fichas, created_at, production_excluded_at')
+      .in('sale_order_id', ids),
+    from('orders')
+      .select('id, order_number, sale_order_id, sale_order_item_id, reference_id, status, deleted_at')
+      .in('sale_order_id', ids),
   ]);
-  const minPorId = new Map(((minB.data ?? []) as Array<{ sale_order_id: string; min_billing_date: string | null }>).map((m) => [m.sale_order_id, m.min_billing_date]));
+  // Falha nessas leituras = ficha sem as linhas de grade do item (cai na grade da própria OP).
+  const itemRows = (itensRes.error ? [] : (itensRes.data ?? [])) as Array<{
+    id: string; sale_order_id: string; reference_id: string | null; color: string | null; grade: Record<string, number> | null;
+    quantity: number | null; fichas: number | null; created_at: string | null; production_excluded_at: string | null;
+  }>;
+  const opRows = (opsRes.error ? [] : (opsRes.data ?? [])) as Array<{
+    id: string; order_number: string; sale_order_id: string; sale_order_item_id: string | null; reference_id: string | null;
+    status: string | null; deleted_at: string | null;
+  }>;
+  const minPorId = new Map(((minB.error ? [] : (minB.data ?? [])) as Array<{ sale_order_id: string; min_billing_date: string | null }>).map((m) => [m.sale_order_id, m.min_billing_date]));
 
   const jobRows = (jobsRes.error ? [] : (jobsRes.data ?? [])) as Array<JobRow & { sale_order_id: string }>;
   const contractorIds = [...new Set(jobRows.map((j) => j.contractor_id).filter(Boolean) as string[])];
@@ -119,11 +146,22 @@ export async function carregarFichasAcompanhamento(sel: SelecaoFichas): Promise<
         kitPendente.push({ lote: lot.lot_number, color: lot.color, produto: d.product_name, unidade: d.unit, falta: Number(d.pending_qty) });
       }
     }
+    const itens: ItemGradePedido[] = itemRows
+      .filter((i) => i.sale_order_id === so.id && !i.production_excluded_at)
+      .map((i) => ({
+        item_id: i.id, reference_id: i.reference_id, color: i.color, grade: i.grade,
+        quantity: Number(i.quantity) || 0, fichas: i.fichas == null ? null : Number(i.fichas), created_at: i.created_at,
+      }));
+    const vinculos: VinculoOp[] = opRows
+      .filter((o) => o.sale_order_id === so.id && !o.deleted_at && o.status !== 'Cancelada')
+      .map((o) => ({ order_id: o.id, op: o.order_number, sale_order_item_id: o.sale_order_item_id, reference_id: o.reference_id }));
     return {
       pedido: { ...so, min_billing_date: minPorId.get(so.id) ?? null },
       ops: ops.filter((o) => o.pv === so.order_number),
       jobs,
       kitPendente,
+      itens,
+      vinculos,
     };
   });
 }
@@ -168,5 +206,7 @@ export function useFichasAcompanhamento(sel: SelecaoFichas | null) {
     enabled: chave.length > 0,
     queryFn: () => carregarFichasAcompanhamento(sel!),
     staleTime: 15_000,
+    // Um erro real aparece logo (o padrão de 3 tentativas segurava o "Carregando").
+    retry: 1,
   });
 }

@@ -159,7 +159,7 @@ export default function Taloes() {
             role="tab"
             aria-selected={aba === id}
             onClick={() => setAba(id)}
-            className={`min-h-11 rounded-md border px-3 text-sm font-medium ${aba === id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background'}`}
+            className={`min-h-11 rounded-md border px-3 text-sm font-medium ${aba === id ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'}`}
           >
             {label}
           </button>
@@ -203,7 +203,7 @@ export default function Taloes() {
               onImprimirTalao={(op, talaoN) => setImp({ tipo: 'talao', op, talaoN })}
               onImprimirOp={(op) => setImp({ tipo: 'op', op })}
               onImprimirPedido={(pv) => setImp({ tipo: 'pedido', pv })}
-              onFichaAcompanhamento={previa ? undefined : (pv) => abrirJanelaImpressao(urlFichaAcompanhamento(pv))}
+              onFichaAcompanhamento={previa ? undefined : (pv, modo) => abrirJanelaImpressao(urlFichaAcompanhamento(pv, modo === 'pdf' ? { baixar: '1' } : {}))}
               onImprimirCorte={() => setImp({ tipo: 'corte' })}
               onImprimirSelecao={(sel) => setImp({ tipo: 'selecao', sel })}
             />

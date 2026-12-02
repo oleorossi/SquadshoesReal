@@ -1,7 +1,8 @@
 /**
  * Destaque do que o chão lê: ped. cliente, nosso PV, OP, talão, referência e cor.
- * Fundo destructive (vermelho da marca) e texto claro, com borda forte
- * para continuar legível se a cor falhar ( paleta / daltonismo ).
+ * Chip NEUTRO (papel + tinta, borda forte): identificador não é status, então não
+ * usa o vermelho da marca, que fica reservado para atraso/problema.
+ * A impressão tem o seu próprio componente (DestaqueCodigosPrintWork).
  */
 export interface DestaqueItem {
   label: string;
@@ -28,9 +29,9 @@ export function DestaqueCodigos({
         <div
           key={i.label}
           data-destaque={i.label}
-          className={`min-w-0 rounded-md border-2 border-foreground bg-destructive ${pad} text-destructive-foreground`}
+          className={`min-w-0 rounded-md border-2 border-foreground bg-card ${pad} text-foreground`}
         >
-          <div className={`${lab} font-bold uppercase tracking-wider leading-none`}>{i.label}</div>
+          <div className={`${lab} font-bold uppercase tracking-wider leading-none text-muted-foreground`}>{i.label}</div>
           <div className={`mt-0.5 font-mono ${val} font-extrabold leading-none`}>{i.value}</div>
         </div>
       ))}

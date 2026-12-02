@@ -1,6 +1,8 @@
 /**
  * Envio dividido: cada linha é um prestador ou a fábrica, com a grade
  * e o R$/par que fica travado na OS.
+ * Cabedal é digitado por TAMANHO (P/M/G da ficha técnica); cada tamanho é
+ * repartido nas suas numerações pelo saldo, e o envio segue por numeração.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -33,6 +35,8 @@ import {
   type SizeGrade,
 } from '@/lib/atelierSplit';
 import { printAtelierShipment } from '@/lib/printAtelierShipment';
+import { bucketsFor, useAtelierTamanhoRanges } from '@/hooks/useAtelierTamanho';
+import { TAMANHO_TOTAL, gradeToTamanho, tamanhoFaixa, tamanhoToGrade, type TamanhoBucket } from '@/lib/atelierTamanho';
 import { cn, formatCurrency } from '@/lib/utils';
 
 interface Row {
@@ -110,6 +114,30 @@ export function AtelierSplitDialog({ job, lot, contractors, onClose }: Props) {
   });
   const remaining = remainingQuery.data ?? {};
   const sizes = gradeSizeKeys(remaining);
+  const tamanhoRanges = useAtelierTamanhoRanges(lot?.reference_id ? [lot.reference_id] : []);
+  const buckets = bucketsFor(tamanhoRanges.data, lot?.reference_id, sizes);
+  const remainingT = gradeToTamanho(remaining, buckets);
+  /** Saldo da numeração menos o que as outras linhas já tomaram. */
+  const leftFor = (rowIndex: number): SizeGrade => {
+    const left: SizeGrade = { ...remaining };
+    rows.forEach((item, i) => {
+      if (i === rowIndex) return;
+      const grade = parseWholeGrade(item.sizes) ?? {};
+      for (const key of Object.keys(grade)) left[key] = (left[key] || 0) - (grade[key] || 0);
+    });
+    return left;
+  };
+  const setTamanho = (rowIndex: number, bucket: TamanhoBucket, raw: string) => {
+    const qty = Math.max(0, Math.trunc(Number(raw.replace(/\D/g, '')) || 0));
+    const part = tamanhoToGrade({ [bucket.label]: qty }, leftFor(rowIndex), [bucket]);
+    setRows((current) => current.map((item, i) => {
+      if (i !== rowIndex) return item;
+      const next = { ...item.sizes };
+      for (const size of bucket.sizes) delete next[size];
+      for (const [size, value] of Object.entries(part)) next[size] = String(value);
+      return { ...item, manual: true, sizes: next };
+    }));
+  };
 
   const capacityQuery = useQuery({
     queryKey: ['atelier-model-capacity', lot?.reference_id, job?.sector],
@@ -230,7 +258,7 @@ export function AtelierSplitDialog({ job, lot, contractors, onClose }: Props) {
       return;
     }
     if (kitPending && !kitAck) {
-      toast.error('Confirme a ressalva do kit pendente para lançar a entrada e a baixa do material que falta e enviar');
+      toast.error('Confirme a ressalva do kit pendente para enviar. A falta fica registrada no lote até a nota de entrada chegar');
       return;
     }
     setBusy(true);
@@ -313,20 +341,24 @@ export function AtelierSplitDialog({ job, lot, contractors, onClose }: Props) {
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  {sizes.map((size) => (
-                    <label key={size} className="block w-14 text-[10px]">
-                      <span className="text-muted-foreground">{size === 'pares' ? 'Pares' : size}</span>
-                      <Input
-                        inputMode="numeric"
-                        className="h-8 px-1 text-center font-mono text-xs"
-                        aria-label={`Tamanho ${size}`}
-                        value={row.sizes[size] ?? ''}
-                        onChange={(event) => setRows((current) => current.map((item, i) => (
-                          i === index ? { ...item, manual: true, sizes: { ...item.sizes, [size]: event.target.value } } : item
-                        )))}
-                      />
-                    </label>
-                  ))}
+                  {buckets.filter((bucket) => (remainingT[bucket.label] || 0) > 0).map((bucket) => {
+                    const typed = gradeToTamanho(parseWholeGrade(row.sizes) ?? {}, [bucket])[bucket.label] || 0;
+                    return (
+                      <label key={bucket.label} className="flex w-24 flex-col text-center text-[10px]">
+                        <span className="font-mono text-sm font-semibold text-foreground">{bucket.label}</span>
+                        <span className="text-muted-foreground">
+                          {bucket.label === TAMANHO_TOTAL ? `saldo ${remainingT[bucket.label]}` : `${tamanhoFaixa(bucket)} · saldo ${remainingT[bucket.label]}`}
+                        </span>
+                        <Input
+                          inputMode="numeric"
+                          className="h-8 px-1 text-center font-mono text-xs"
+                          aria-label={`Tamanho ${bucket.label}`}
+                          value={typed > 0 ? String(typed) : ''}
+                          onChange={(event) => setTamanho(index, bucket, event.target.value)}
+                        />
+                      </label>
+                    );
+                  })}
                 </div>
                 {row.mode === 'contractor' && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -375,7 +407,7 @@ export function AtelierSplitDialog({ job, lot, contractors, onClose }: Props) {
             </p>
             <label className="flex items-start gap-2 text-xs text-foreground">
               <Checkbox checked={kitAck} onCheckedChange={(v) => setKitAck(v === true)} aria-label="Confirmar envio com kit pendente" />
-              <span>Confirmo o envio com ressalva. A quantidade que falta será lançada no estoque e baixada na hora para este lote, e a OS será criada normalmente.</span>
+              <span>Confirmo o envio com ressalva. A falta fica registrada no lote e é baixada do estoque quando a nota de entrada chegar. Nada entra no estoque sem nota. A OS é criada normalmente.</span>
             </label>
           </div>
         )}

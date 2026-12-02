@@ -1,9 +1,10 @@
 /**
  * Lançamento do pedido no Ateliê: quantos pares de cada cor vão para cada prestador.
- * O saldo ao vivo segue o lançamento por numeração.
+ * Cabedal é lançado por TAMANHO (P/M/G da ficha técnica), já preenchido com o
+ * saldo de cada tamanho; o banco guarda a grade por numeração (repartida no envio).
  * Com o job cortado, "Lançar e enviar" faz tudo de uma vez: cria a OS de cada
  * prestador e registra o envio. Se o kit não fechou, é o envio com ressalva:
- * a falta entra no estoque e é baixada na hora para o lote (nunca negativo).
+ * a falta fica registrada no lote e é baixada quando a nota de entrada chegar.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -48,16 +49,13 @@ import {
 import { atelierContractorCanTake, atelierOpenRatePrice, atelierRateSector, atelierTodayISO } from '@/lib/atelierAdmin';
 import {
   buildLaunchSendPlan,
-  colorSizeMeters,
   kitShortageHeadline,
   launchSendState,
   launchPriceSourceLabel,
   parseLaunchPayload,
-  positiveGrade,
   providerColorLines,
   providerFichaWarning,
   resolveLaunchPairPrice,
-  rowSizeCap,
   type LaunchColor,
   type LaunchPayload,
   type LaunchPriceSource,
@@ -67,24 +65,36 @@ import {
 import { useOutsourcedPairLedger } from '@/hooks/useOutsourcedPairLedger';
 import { totalsFromLedger } from '@/lib/outsourcedPairLedger';
 import { gradeSizeKeys, gradeTotal, priceWasEdited, type SizeGrade } from '@/lib/atelierSplit';
+import { bucketsFor, useAtelierTamanhoRanges } from '@/hooks/useAtelierTamanho';
+import {
+  TAMANHO_TOTAL,
+  gradeToTamanho,
+  semSaldoMensagem,
+  tamanhoMeters,
+  tamanhoRowCap,
+  tamanhoRowsToGrades,
+  type TamanhoBucket,
+  type TamanhoGrade,
+} from '@/lib/atelierTamanho';
 import { cn, formatCurrency } from '@/lib/utils';
 
 interface DraftRow {
   key: string;
   mode: 'contractor' | 'internal';
   contractorId: string;
-  sizes: SizeGrade;
+  /** Pares por tamanho (P/M/G da ficha ou "Pares"). */
+  sizes: TamanhoGrade;
   price: string;
   defaultPrice: number | null;
   defaultSource: LaunchPriceSource | null;
 }
 
-function blankRow(): DraftRow {
+function blankRow(sizes: TamanhoGrade = {}): DraftRow {
   return {
     key: `${Date.now()}-${Math.random()}`,
     mode: 'contractor',
     contractorId: '',
-    sizes: {},
+    sizes,
     price: '',
     defaultPrice: null,
     defaultSource: null,
@@ -128,16 +138,17 @@ function useOrderLaunch(orderNumber: string) {
   });
 }
 
-function Meter({ remaining, drafts }: { remaining: SizeGrade; drafts: SizeGrade[] }) {
-  const meters = colorSizeMeters(remaining, drafts);
+function Meter({ remaining, drafts, buckets }: { remaining: SizeGrade; drafts: TamanhoGrade[]; buckets: TamanhoBucket[] }) {
+  const meters = tamanhoMeters(remaining, drafts, buckets);
   if (meters.length === 0) return null;
   return (
     <div className="flex gap-2 overflow-x-auto pb-1">
       {meters.map((meter) => (
-        <div key={meter.size} className="w-[4.75rem] shrink-0 text-center">
-          <p className="font-mono text-sm font-semibold text-foreground">
-            {meter.size === 'pares' ? 'Pares' : meter.size}
-          </p>
+        <div key={meter.label} className="w-[4.75rem] shrink-0 text-center">
+          <p className="font-mono text-sm font-semibold text-foreground">{meter.label}</p>
+          {meter.label !== TAMANHO_TOTAL && meter.faixa && (
+            <p className="text-[10px] text-muted-foreground">{meter.faixa}</p>
+          )}
           <p className="font-mono text-xs" aria-live="polite">
             <span className="text-foreground">{meter.launched}</span>
             <span className="text-muted-foreground">/</span>
@@ -147,14 +158,14 @@ function Meter({ remaining, drafts }: { remaining: SizeGrade; drafts: SizeGrade[
               meter.done && 'text-green-600 dark:text-green-400',
               !meter.over && !meter.done && 'text-amber-600 dark:text-amber-400',
             )}>
-              {meter.falta}
+              {meter.cap}
             </span>
           </p>
           <p className={cn(
             'text-[10px] font-semibold',
             meter.done ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground',
           )}>
-            {meter.over ? 'acima' : meter.done ? 'completo' : 'falta'}
+            {meter.over ? 'acima' : meter.done ? 'completo' : `faltam ${meter.falta}`}
           </p>
         </div>
       ))}
@@ -232,6 +243,19 @@ export function AtelierLancamento() {
   const sheetIds = [...new Set(
     [...(sheetsQuery.data?.values() ?? [])].filter((id): id is string => !!id),
   )];
+  const tamanhoRanges = useAtelierTamanhoRanges(sheetIds);
+  const bucketsOf = (color: LaunchColor): TamanhoBucket[] => {
+    const numeros = [...new Set([...gradeSizeKeys(color.grade), ...gradeSizeKeys(color.remaining)])];
+    return bucketsFor(tamanhoRanges.data, sheetsQuery.data?.get(color.jobId), numeros);
+  };
+  const tamanhoReady = !sheetsQuery.isLoading && !tamanhoRanges.isLoading;
+  /** O que foi digitado por tamanho, repartido nas numerações do saldo (linha a linha). */
+  const gradesOf = (color: LaunchColor, rows: DraftRow[]): SizeGrade[] => (
+    tamanhoRowsToGrades(rows.map((row) => row.sizes), color.remaining, bucketsOf(color))
+  );
+  const overOf = (color: LaunchColor, rows: DraftRow[]) => (
+    tamanhoMeters(color.remaining, rows.map((row) => row.sizes), bucketsOf(color)).some((meter) => meter.over)
+  );
   const referenceRates = useQuery({
     queryKey: ['atelier-launch-reference-rates', sheetIds],
     enabled: sheetIds.length > 0,
@@ -333,9 +357,14 @@ export function AtelierLancamento() {
     }, { replace: true });
   };
 
-  const rowsOf = (jobId: string) => {
+  /** 1ª linha já vem com o saldo de cada tamanho (a pessoa só ajusta). */
+  const rowsOf = (color: LaunchColor) => {
+    const jobId = color.jobId;
     if (drafts[jobId]) return drafts[jobId];
-    if (!defaults.current[jobId]) defaults.current[jobId] = [blankRow()];
+    if (!defaults.current[jobId]) {
+      if (!tamanhoReady) return [blankRow()];
+      defaults.current[jobId] = [blankRow(gradeToTamanho(color.remaining, bucketsOf(color)))];
+    }
     return defaults.current[jobId];
   };
 
@@ -349,9 +378,9 @@ export function AtelierLancamento() {
   );
 
   const reserve = async (color: LaunchColor) => {
-    const rows = rowsOf(color.jobId);
-    const grades = rows.map((row) => positiveGrade(row.sizes));
-    if (colorSizeMeters(color.remaining, grades).some((meter) => meter.over)) {
+    const rows = rowsOf(color);
+    const grades = gradesOf(color, rows);
+    if (overOf(color, rows)) {
       toast.error('Algum tamanho passou do saldo desta cor.');
       return;
     }
@@ -393,9 +422,9 @@ export function AtelierLancamento() {
   const openSend = (color: LaunchColor) => {
     const state = launchSendState(color);
     if (state !== 'ready' && state !== 'kit_pending') return;
-    const rows = rowsOf(color.jobId);
-    const grades = rows.map((row) => positiveGrade(row.sizes));
-    if (colorSizeMeters(color.remaining, grades).some((meter) => meter.over)) {
+    const rows = rowsOf(color);
+    const grades = gradesOf(color, rows);
+    if (overOf(color, rows)) {
       toast.error('Algum tamanho passou do saldo desta cor.');
       return;
     }
@@ -426,8 +455,13 @@ export function AtelierLancamento() {
       const data = await lancarEEnviarAtelier({ jobId: color.jobId, parts: plan.parts, ressalva: kitPending });
       const ids = data?.service_order_ids ?? [];
       toast.success(`${color.color}: ${plan.pairs} pares enviados · ${ids.length} OS criada${ids.length === 1 ? '' : 's'}.`);
-      setDrafts((current) => ({ ...current, [color.jobId]: [blankRow()] }));
-      defaults.current[color.jobId] = [blankRow()];
+      // O saldo mudou: a próxima linha volta preenchida com o que sobrou.
+      setDrafts((current) => {
+        const next = { ...current };
+        delete next[color.jobId];
+        return next;
+      });
+      delete defaults.current[color.jobId];
       setSendConfirm(null);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['atelier-order-launch'] }),
@@ -528,11 +562,21 @@ export function AtelierLancamento() {
             <section key={sector} className="space-y-3">
               <h2 className="text-sm font-semibold text-foreground">{sectorLabel(sector)}</h2>
               {colors.map((color) => {
-                const rows = rowsOf(color.jobId);
-                const grades = rows.map((row) => positiveGrade(row.sizes));
-                const sizes = gradeSizeKeys(color.remaining);
+                const rows = rowsOf(color);
+                const grades = gradesOf(color, rows);
+                const buckets = bucketsOf(color).filter((bucket) => gradeToTamanho(color.remaining, [bucket])[bucket.label] > 0);
                 const sendState = launchSendState(color);
                 const sendable = sendState === 'ready' || sendState === 'kit_pending';
+                const semSaldo = sendState === 'no_balance' ? semSaldoMensagem(color) : null;
+                // Mesma cor, outro processo (costura × aviamento) que ainda tem saldo para enviar.
+                const outroComSaldo = sendState === 'no_balance'
+                  ? (payload.colors ?? []).filter((other) => (
+                    other.jobId !== color.jobId
+                    && other.color === color.color
+                    && other.referenceCode === color.referenceCode
+                    && gradeTotal(other.remaining) > 0
+                  ))
+                  : [];
                 return (
                   <Panel flush key={color.jobId} className="space-y-3 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -574,7 +618,7 @@ export function AtelierLancamento() {
                     {sendState === 'kit_pending' && (
                       <p className="text-sm text-red-700 dark:text-red-400">
                         {kitShortageHeadline(color.blockReason)}
-                        {' '}Dá para enviar daqui mesmo: em “Lançar e enviar” você confirma a ressalva e o sistema dá entrada na falta e baixa o material do lote na mesma operação.
+                        {' '}Dá para enviar daqui mesmo: em “Lançar e enviar” você confirma a ressalva. O que tem em estoque é baixado agora; a falta fica registrada no lote e é baixada quando a nota de entrada chegar.
                       </p>
                     )}
                     {sendState === 'not_cut' && !color.canSend && (
@@ -582,14 +626,25 @@ export function AtelierLancamento() {
                         {color.blockReason || 'O envio espera o corte e o kit.'}
                       </p>
                     )}
-                    {sendState === 'no_balance' && (
-                      <p className="text-sm text-muted-foreground">
-                        Saldo zerado. O que falta é o recebimento.
+                    {semSaldo && (
+                      <p className={cn('text-sm', semSaldo.concluido ? 'text-green-700 dark:text-green-400' : 'text-muted-foreground')}>
+                        {semSaldo.texto}
+                        {outroComSaldo.map((other) => (
+                          ` A ${sectorLabel(other.sector)} desta cor ainda tem ${gradeTotal(other.remaining)} pares para enviar: veja o bloco ${sectorLabel(other.sector)}.`
+                        )).join('')}
                       </p>
                     )}
-                    {(
+                    {sendState !== 'no_balance' && !tamanhoReady && (
+                      <div className="flex justify-center py-2"><Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /></div>
+                    )}
+                    {sendState !== 'no_balance' && tamanhoReady && (
                       <>
-                        <Meter remaining={color.remaining} drafts={grades} />
+                        <p className="text-[11px] text-muted-foreground">
+                          {buckets.length === 1 && buckets[0].label === TAMANHO_TOTAL
+                            ? 'Por pares (a ficha tem um tamanho só). Já vem com o saldo; ajuste se for dividir.'
+                            : 'Por tamanho da ficha técnica. Já vem com o saldo de cada tamanho; ajuste se for dividir.'}
+                        </p>
+                        <Meter remaining={color.remaining} drafts={rows.map((row) => row.sizes)} buckets={buckets} />
                         {rows.map((row, index) => {
                           const warning = providerFichaWarning(color.color, grades[index]);
                           const quote = row.mode === 'contractor' && row.contractorId
@@ -660,13 +715,14 @@ export function AtelierLancamento() {
                                 )}
                               </div>
                               <div className="flex gap-2 overflow-x-auto">
-                                {sizes.map((size) => {
-                                  const cap = rowSizeCap(color.remaining, grades, index, size);
+                                {buckets.map((bucket) => {
+                                  const size = bucket.label;
+                                  const cap = tamanhoRowCap(color.remaining, rows.map((item) => item.sizes), index, bucket);
                                   const typedQty = Math.min(Math.trunc(row.sizes[size] || 0), cap);
                                   return (
                                     <div key={size} className="flex w-[4.75rem] shrink-0 flex-col gap-1">
                                       <span className="text-center font-mono text-sm font-semibold text-foreground">
-                                        {size === 'pares' ? 'Pares' : size}
+                                        {size}
                                       </span>
                                       <NumberInput
                                         aria-label={`${color.color} ${size}`}
@@ -723,7 +779,7 @@ export function AtelierLancamento() {
                               variant="outline"
                               size="sm"
                               className="h-9"
-                              disabled={busyJob === color.jobId || sendState === 'no_balance'}
+                              disabled={busyJob === color.jobId}
                               onClick={() => void reserve(color)}
                             >
                               Reservar divisão
@@ -816,8 +872,8 @@ export function AtelierLancamento() {
                   <label className="flex items-start gap-2 text-xs text-foreground">
                     <Checkbox checked={kitAck} onCheckedChange={(v) => setKitAck(v === true)} aria-label="Confirmar envio com ressalva do kit" />
                     <span>
-                      Confirmo o envio com ressalva. A quantidade que falta entra no estoque e é baixada na hora para este lote
-                      (o estoque não fica negativo). Fica registrado no histórico como “Entrada/Baixa automática por ressalva no Ateliê”.
+                      Confirmo o envio com ressalva. A falta fica registrada no lote e é baixada do estoque quando a nota de entrada
+                      chegar. Nada entra no estoque sem nota.
                     </span>
                   </label>
                 </div>

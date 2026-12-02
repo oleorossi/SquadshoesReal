@@ -30,4 +30,13 @@ describe('OS ativas e redistribuição', () => {
     expect(hub).toContain('OsAtivasPanel');
     expect(hub).toContain('OsRedistribuicaoHistorico');
   });
+
+  it('o botão Redistribuir saiu de Na rua e aponta para Transferir em Com prestadores', () => {
+    const panel = readFileSync('src/components/contractors/OsAtivasPanel.tsx', 'utf8');
+    expect(panel).not.toContain('OsRedistribuirDialog');
+    expect(panel).not.toMatch(/\bRedistribuir\b/);
+    expect(panel).toContain("tab: 'saldo'");
+    expect(panel).toContain("acao: 'transferir'");
+    expect(panel).toContain('Transferir');
+  });
 });

@@ -1110,7 +1110,7 @@ export function AtelierOperacao({
                         .map(({ lot }) => [lot.id, lot])).values()];
                       if (pendingLots.length > 0) {
                         const detail = pendingLots.map((lot) => `${lot.lot_number}: ${kitShortageBlockMessage(lot.debits)}`).join('\n');
-                        if (!window.confirm(`${detail}\n\nConfirma o envio com ressalva? A quantidade que falta será lançada no estoque e baixada na hora para este lote.`)) return;
+                        if (!window.confirm(`${detail}\n\nConfirma o envio com ressalva? A falta fica registrada no lote e é baixada do estoque quando a nota de entrada chegar. Nada entra no estoque sem nota.`)) return;
                       }
                       setBatching(true);
                       setFailures([]);

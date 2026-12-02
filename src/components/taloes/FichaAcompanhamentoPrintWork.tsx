@@ -30,6 +30,9 @@ const th: CSSProperties = {
   border: `1px solid ${INK}`, background: INK, color: '#fff', padding: '0 2px', fontWeight: 700,
   textAlign: 'center', lineHeight: 1.05, ...exato,
 };
+/** Mesmo padrão do talão (#824): grade individual em AZUL, total em VERMELHO. */
+const GRADE: CSSProperties = { background: '#0B4F9C', color: '#fff', fontWeight: 700, ...exato };
+const TOTAL: CSSProperties = { background: '#C00000', color: '#fff', fontWeight: 800, ...exato };
 const td: CSSProperties = { border: `1px solid ${INK}`, padding: 0, textAlign: 'center', verticalAlign: 'middle' };
 
 export const CSS_FICHA_ACOMPANHAMENTO = `
@@ -39,10 +42,17 @@ export const CSS_FICHA_ACOMPANHAMENTO = `
   .ficha-acomp-folhas .folha-acomp { padding: 7mm; box-shadow: 0 1px 8px rgba(0,0,0,.3); flex-shrink: 0; }
 }
 @media print {
-  html, body { background: #fff !important; margin: 0 !important; }
+  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; }
+  .ficha-acomp-raiz { min-height: 0 !important; }
   .impressao-barra { display: none !important; }
-  .ficha-acomp-folhas { display: block !important; padding: 0 !important; zoom: 1 !important; }
-  .ficha-acomp-folhas .folha-acomp { padding: 0 !important; box-shadow: none !important; width: ${FOLHA_ACOMP_W_MM}mm !important; height: ${FOLHA_ACOMP_H_MM}mm !important; }
+  .ficha-acomp-folhas { display: block !important; padding: 0 !important; margin: 0 !important; zoom: 1 !important; background: #fff !important; }
+  /* Uma folha = uma página: a folha é menor que a área imprimível (folga p/ arredondamento),
+     não quebra por dentro e a próxima começa na página seguinte. */
+  .ficha-acomp-folhas .folha-acomp {
+    padding: 0 !important; margin: 0 auto !important; box-shadow: none !important;
+    width: ${FOLHA_ACOMP_W_MM}mm !important; height: ${FOLHA_ACOMP_H_MM}mm !important;
+    break-inside: avoid; page-break-inside: avoid;
+  }
   .ficha-acomp-folhas .folha-acomp + .folha-acomp { break-before: page; page-break-before: always; }
 }
 `;
@@ -122,7 +132,8 @@ function Bloco({ pedaco, linhaMm }: { pedaco: PedacoBloco; linhaMm: number }) {
   const wTotal = 10;
   const wQtd = (q: ColunaQtd, g: GrupoColunas) => (g.familia === 'palmilha' ? wSize : q.sizes.length ? wFaixa : wTotal);
   const usado = wTalao + b.grupos.reduce((s, g) => s + g.qtd.reduce((t, q) => t + wQtd(q, g), 0), 0);
-  const wSetor = (FOLHA_ACOMP_W_MM - usado) / Math.max(1, nSet);
+  // 1 mm de reserva para as bordas (border-collapse) não empurrarem a tabela além da folha.
+  const wSetor = (FOLHA_ACOMP_W_MM - 1 - usado) / Math.max(1, nSet);
   const sizeFont = nSizes > 8 ? 9 : 10;
   const sep = (gi: number, j: number) => (j === 0 && gi > 0 ? { borderLeft: SEP } : {});
   return (
@@ -134,7 +145,7 @@ function Bloco({ pedaco, linhaMm }: { pedaco: PedacoBloco; linhaMm: number }) {
               ? <img src={foto.url} crossOrigin="anonymous" alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', filter: 'grayscale(1)' }} />
               : <span style={{ fontSize: 9, fontWeight: 700 }}>SEM FOTO</span>}
           </div>
-          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1mm' }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.5mm' }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '4mm', flexWrap: 'nowrap' }}>
               <span style={{ fontSize: 22, fontWeight: 900, lineHeight: 1 }}>{[op.ref, op.color].filter(Boolean).join(' · ')}</span>
               <span style={{ fontSize: 13, fontWeight: 800 }}>{op.op}</span>
@@ -142,48 +153,69 @@ function Bloco({ pedaco, linhaMm }: { pedaco: PedacoBloco; linhaMm: number }) {
               <span style={{ marginLeft: 'auto', fontSize: 20, fontWeight: 900, whiteSpace: 'nowrap' }}>{op.quantity.toLocaleString('pt-BR')} <span style={{ fontSize: 11, fontWeight: 700 }}>PARES</span></span>
             </div>
             <div style={{ display: 'flex', gap: '3mm', alignItems: 'stretch' }}>
-              <table style={{ borderCollapse: 'collapse', fontSize: 11, tableLayout: 'fixed' }}>
+              <table style={{ borderCollapse: 'collapse', fontSize: 10.5, lineHeight: 1, tableLayout: 'fixed' }} data-grade-tabela="palmilha">
                 <tbody>
-                  <tr>
-                    <td style={{ ...td, ...th, width: '22mm', fontSize: 8.5 }}>PALMILHA · Nº</td>
+                  <tr style={{ height: `${ALTURA.linhaGrade}mm` }}>
+                    <td style={{ ...td, ...th, width: '28mm', fontSize: 8.5, whiteSpace: 'nowrap' }}>PALMILHA · Nº</td>
                     {b.sizes.map((k) => <td key={k} style={{ ...td, ...th, width: '10mm' }}>{k}</td>)}
-                    <td style={{ ...td, ...th, width: '13mm', fontSize: 9 }}>TOTAL</td>
+                    <td style={{ ...td, ...th, width: '15mm', fontSize: 9 }}>TOTAL</td>
                   </tr>
-                  <tr>
-                    <td style={{ ...td, fontSize: 9, fontWeight: 700, height: '5.5mm' }}>Pares</td>
-                    {b.sizes.map((k) => <td key={k} style={{ ...td, fontWeight: 800 }}>{op.grade?.[k] ?? 0}</td>)}
-                    <td style={{ ...td, fontWeight: 900 }}>{op.quantity}</td>
+                  {b.gradesPedido.map((g) => (
+                    <tr key={g.rotulo} style={{ height: `${ALTURA.linhaGrade}mm` }} data-linha="grade" data-grade={b.sizes.map((k) => g.grade[k] ?? 0).join('-')}>
+                      <td style={{ ...td, ...GRADE, fontSize: 8, textAlign: 'left', paddingLeft: 3, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                        {g.rotulo}{g.outraOp ? <span style={{ fontWeight: 600 }}> · OP {g.outraOp}</span> : null}
+                      </td>
+                      {b.sizes.map((k) => <td key={k} style={{ ...td, ...GRADE }}>{g.grade[k] ?? 0}</td>)}
+                      <td style={{ ...td, ...GRADE, fontSize: 8.5, whiteSpace: 'nowrap' }}>{g.pares} × {g.qtd}</td>
+                    </tr>
+                  ))}
+                  <tr style={{ height: `${ALTURA.linhaGrade}mm` }} data-linha="total">
+                    <td style={{ ...td, ...TOTAL, fontSize: 8.5, textAlign: 'left', paddingLeft: 3, whiteSpace: 'nowrap' }}>{b.rotuloTotal}</td>
+                    {b.sizes.map((k) => <td key={k} style={{ ...td, ...TOTAL }}>{op.grade?.[k] ?? 0}</td>)}
+                    <td style={{ ...td, ...TOTAL, fontWeight: 900 }}>{op.quantity}</td>
                   </tr>
                 </tbody>
               </table>
-              <table style={{ borderCollapse: 'collapse', fontSize: 11, tableLayout: 'fixed' }}>
+              <table style={{ borderCollapse: 'collapse', fontSize: 10.5, lineHeight: 1, tableLayout: 'fixed' }} data-grade-tabela="cabedal">
                 <tbody>
-                  <tr>
-                    <td style={{ ...td, ...th, width: '20mm', fontSize: 8.5 }}>CABEDAL</td>
+                  <tr style={{ height: `${ALTURA.linhaGrade}mm` }}>
+                    <td style={{ ...td, ...th, width: '20mm', fontSize: 8.5, whiteSpace: 'nowrap' }}>CABEDAL</td>
                     {b.faixasCabedalOp
                       ? b.faixasCabedalOp.map((f) => (
-                        <td key={f.rotulo} style={{ ...td, ...th, width: '15mm', fontSize: 10 }}>
+                        <td key={f.rotulo} style={{ ...td, ...th, width: '15mm', fontSize: 10, whiteSpace: 'nowrap' }}>
                           {f.rotulo} <span style={{ fontSize: 7.5, fontWeight: 600 }}>{f.numeros}</span>
                         </td>
                       ))
-                      : <td style={{ ...td, ...th, width: '24mm', fontSize: 9 }}>1 TAMANHO · TOTAL</td>}
+                      : (
+                        <td style={{ ...td, ...th, width: '24mm', fontSize: 9, whiteSpace: 'nowrap' }}>
+                          TOTAL <span style={{ fontSize: 7.5, fontWeight: 600 }}>1 tam.</span>
+                        </td>
+                      )}
                   </tr>
-                  <tr>
-                    <td style={{ ...td, fontSize: 9, fontWeight: 700, height: '5.5mm' }}>Pares</td>
+                  {b.gradesPedido.map((g) => (
+                    <tr key={g.rotulo} style={{ height: `${ALTURA.linhaGrade}mm` }} data-linha="grade">
+                      <td style={{ ...td, ...GRADE, fontSize: 8, textAlign: 'left', paddingLeft: 3, whiteSpace: 'nowrap', overflow: 'hidden' }}>{g.rotulo}</td>
+                      {b.faixasCabedalOp
+                        ? b.faixasCabedalOp.map((f) => <td key={f.rotulo} style={{ ...td, ...GRADE }}>{somaGrade(g.grade, f.sizes)}</td>)
+                        : <td style={{ ...td, ...GRADE }}>{g.pares}</td>}
+                    </tr>
+                  ))}
+                  <tr style={{ height: `${ALTURA.linhaGrade}mm` }} data-linha="total">
+                    <td style={{ ...td, ...TOTAL, fontSize: 8.5, textAlign: 'left', paddingLeft: 3, whiteSpace: 'nowrap' }}>{b.rotuloTotal}</td>
                     {b.faixasCabedalOp
-                      ? b.faixasCabedalOp.map((f) => <td key={f.rotulo} style={{ ...td, fontWeight: 800 }}>{f.pares}</td>)
-                      : <td style={{ ...td, fontWeight: 900 }}>{op.quantity}</td>}
+                      ? b.faixasCabedalOp.map((f) => <td key={f.rotulo} style={{ ...td, ...TOTAL }}>{f.pares}</td>)
+                      : <td style={{ ...td, ...TOTAL, fontWeight: 900 }}>{op.quantity}</td>}
                   </tr>
                 </tbody>
               </table>
             </div>
             {b.atelie.map((t) => (
-              <div key={t} style={{ fontSize: 10, lineHeight: `${ALTURA.linhaInfo - 1}mm`, flexShrink: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div key={t} style={{ fontSize: 10, lineHeight: `${ALTURA.linhaInfo - 0.5}mm`, flexShrink: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 <b>ATELIÊ ›</b> {t}
               </div>
             ))}
             {b.alertas.map((t) => (
-              <div key={t} style={{ fontSize: 10, fontWeight: 800, lineHeight: `${ALTURA.linhaInfo - 1}mm`, flexShrink: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div key={t} style={{ fontSize: 10, fontWeight: 800, lineHeight: `${ALTURA.linhaInfo - 0.5}mm`, flexShrink: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 ⚠ ATENÇÃO: {t}
               </div>
             ))}
@@ -194,7 +226,8 @@ function Bloco({ pedaco, linhaMm }: { pedaco: PedacoBloco; linhaMm: number }) {
           {[op.ref, op.color].filter(Boolean).join(' · ')} · {op.op} (continuação)
         </div>
       )}
-      <table style={{ width: `${FOLHA_ACOMP_W_MM}mm`, borderCollapse: 'collapse', tableLayout: 'fixed', border: `1.5px solid ${INK}` }}>
+      {/* 1 mm a menos que a folha: com border-collapse metade da borda externa fica para fora. */}
+      <table style={{ width: `${FOLHA_ACOMP_W_MM - 1}mm`, borderCollapse: 'collapse', tableLayout: 'fixed', border: `1.5px solid ${INK}` }}>
         <colgroup>
           <col style={{ width: `${wTalao}mm` }} />
           {b.grupos.map((g) => (

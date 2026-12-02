@@ -642,11 +642,11 @@ export default function PurchaseOrders() {
               </div>
               {/* Período + base de data + ações de relatório */}
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5">
+                <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
                   <Label className="text-xs text-muted-foreground flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" /> De</Label>
-                  <Input type="date" value={fromDate} onChange={e => setParam('from', e.target.value || null)} className="h-9 w-[150px]" />
+                  <Input type="date" value={fromDate} onChange={e => setParam('from', e.target.value || null)} className="h-9 min-w-0 flex-1 sm:w-[150px] sm:flex-none" />
                   <Label className="text-xs text-muted-foreground">até</Label>
-                  <Input type="date" value={toDate} onChange={e => setParam('to', e.target.value || null)} className="h-9 w-[150px]" />
+                  <Input type="date" value={toDate} onChange={e => setParam('to', e.target.value || null)} className="h-9 min-w-0 flex-1 sm:w-[150px] sm:flex-none" />
                 </div>
                 <Select value={basis} onValueChange={v => setParam('basis', v === 'criacao' ? 'criacao' : null)}>
                   <SelectTrigger className="w-40 h-9">

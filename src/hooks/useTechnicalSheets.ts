@@ -18,6 +18,7 @@ import {
   invalidateTechnicalSheets,
   invalidateSaleOrders,
 } from '@/lib/queryKeys';
+import { isPublishBlockedByDraftMaterials } from '@/lib/technicalSheetCatalogScope';
 
 /**
  * Alterar uma ficha invalida o plano/snapshot por trigger do banco. Em seguida
@@ -751,7 +752,7 @@ export function useAddSheet() {
 export function useUpdateSheet() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: Partial<SheetFormData> }) => {
+    mutationFn: async ({ id, data, silentError: _silentError }: { id: string; data: Partial<SheetFormData>; silentError?: boolean }) => {
       // Mesma trave do cadastro: renomear uma ficha PARA um nome já usado cria
       // a duplicata pela porta dos fundos. Só checa quando o nome vem no
       // payload — salvamento parcial de outros campos não paga o SELECT.
@@ -839,8 +840,13 @@ export function useUpdateSheet() {
         saveLabel: 'Ficha salva',
       });
     },
-    onError: (err: Error) => {
+    onError: (err: Error, variables) => {
       console.error('[useUpdateSheet] mutationFn falhou:', err);
+      if (variables?.silentError) return;
+      if (isPublishBlockedByDraftMaterials(err.message)) {
+        toast.error(`Falha ao publicar: ${err.message}`, { duration: 10000 });
+        return;
+      }
       toast.error(`Falha ao salvar: ${err.message}`, { duration: 8000 });
     },
   });

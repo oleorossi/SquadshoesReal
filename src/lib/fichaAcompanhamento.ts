@@ -13,6 +13,7 @@ import { ATELIER_PIPELINE_LABEL, ATELIER_SECTOR_STAGE, type AtelierPipelineStatu
 import {
   canonicalStage,
   codigoTalao,
+  fichaParesDaGrade,
   fotoTalao,
   gradeTotal,
   nomeSetorCanonico,
@@ -59,11 +60,33 @@ export interface KitPendenteFicha {
   falta: number;
 }
 
+/** Item do PV (sale_order_items): `grade` é a grade de UMA ficha/caixa; `quantity` o total de pares. */
+export interface ItemGradePedido {
+  item_id: string;
+  reference_id: string | null;
+  color: string | null;
+  grade: Grade | null;
+  quantity: number;
+  fichas: number | null;
+  created_at?: string | null;
+}
+
+/** OP do PV (orders) com o item de origem — liga o bloco da ficha às grades do pedido. */
+export interface VinculoOp {
+  order_id: string;
+  op: string;
+  sale_order_item_id: string | null;
+  reference_id: string | null;
+}
+
 export interface EntradaFicha {
   pedido: PedidoCabecalho;
   ops: TalaoOp[];
   jobs: JobAtelierFicha[];
   kitPendente: KitPendenteFicha[];
+  /** Itens do PV (grade individual). Sem itens, a grade sai da própria OP quando fecha em 12/15/18. */
+  itens?: ItemGradePedido[];
+  vinculos?: VinculoOp[];
   /** ISO do momento da impressão (para "situação em"). */
   agora: string;
 }
@@ -96,8 +119,30 @@ export interface SetorColuna {
   prestador: string | null;
 }
 
+/**
+ * Linha AZUL do cabeçalho da OP: a grade individual do pedido (uma ficha/caixa,
+ * ex. 1-1-2-3-2-2-1 = 12) e quantas grades dela. Várias grades da mesma
+ * referência + cor = uma linha cada; abaixo vem a linha VERMELHA com o total.
+ */
+export interface LinhaGradePedido {
+  rotulo: string;
+  grade: Grade;
+  /** Pares de UMA grade. */
+  pares: number;
+  /** Quantas grades (fichas). */
+  qtd: number;
+  /** Pares desta grade no pedido (pares × qtd). */
+  quantidade: number;
+  /** Grade de OUTRA OP da mesma ref + cor (só para conferência). */
+  outraOp: string | null;
+}
+
 export interface BlocoOp {
   op: TalaoOp;
+  /** Grades individuais do pedido (azul), na ordem dos itens do PV. */
+  gradesPedido: LinhaGradePedido[];
+  /** Rótulo da linha vermelha: "TOTAL" ou "TOTAL OP" quando há grade de outra OP. */
+  rotuloTotal: string;
   opCurta: string;
   sizes: string[];
   setores: SetorColuna[];
@@ -114,7 +159,7 @@ export interface BlocoOp {
    */
   grupos: GrupoColunas[];
   /** Faixas do Cabedal na OP inteira (resumo do cabeçalho). */
-  faixasCabedalOp: Array<{ rotulo: string; numeros: string; pares: number }> | null;
+  faixasCabedalOp: Array<{ rotulo: string; numeros: string; pares: number; sizes: string[] }> | null;
 }
 
 export type FamiliaSetor = 'palmilha' | 'cabedal' | 'par';
@@ -241,6 +286,86 @@ function rotuloJob(j: JobAtelierFicha): string {
   return `${setor}: ${quem}${os} · ${status}${recebido}${volta}`;
 }
 
+function limparGrade(g: Grade | null | undefined): Grade {
+  const out: Grade = {};
+  for (const [k, v] of Object.entries(g ?? {})) {
+    const n = Math.floor(Number(v) || 0);
+    if (n > 0 && !k.startsWith('_')) out[k] = n;
+  }
+  return out;
+}
+
+const chaveGrade = (g: Grade) => sortSizes(Object.keys(g)).map((k) => `${k}:${g[k]}`).join('|');
+
+/** Grade de UMA ficha tirada da própria OP (OP antiga sem item): só quando divide exato. */
+export function gradeDerivadaDaOp(op: Pick<TalaoOp, 'grade' | 'quantity'>): LinhaGradePedido[] {
+  const g = limparGrade(op.grade);
+  const total = Number(op.quantity) || gradeTotal(g);
+  const ficha = fichaParesDaGrade(g, total);
+  if (!ficha) return [];
+  const qtd = total / ficha;
+  if (!Number.isInteger(qtd) || qtd <= 0 || !Object.values(g).every((v) => v % qtd === 0)) return [];
+  const um: Grade = {};
+  for (const k of Object.keys(g)) um[k] = g[k] / qtd;
+  if (gradeTotal(um) !== ficha) return [];
+  return [{ rotulo: 'GRADE', grade: um, pares: ficha, qtd, quantidade: total, outraOp: null }];
+}
+
+/**
+ * Grades individuais do pedido para o bloco da OP: os itens do PV com a mesma
+ * referência + cor (grades iguais somam). Grade de item que virou OUTRA OP
+ * aparece marcada com o nº dela; o total vermelho é sempre o desta OP.
+ */
+export function gradesDoBloco(
+  op: TalaoOp,
+  itens: ItemGradePedido[] | undefined,
+  vinculos: VinculoOp[] | undefined,
+): { linhas: LinhaGradePedido[]; rotuloTotal: string } {
+  const vs = vinculos ?? [];
+  const v = vs.find((x) => x.order_id === op.order_id);
+  const lista = itens ?? [];
+  const proprio = v?.sale_order_item_id ? lista.find((i) => i.item_id === v.sale_order_item_id) : undefined;
+  const refId = proprio?.reference_id ?? v?.reference_id ?? null;
+  const grupo = refId
+    ? lista
+      .filter((i) => i.reference_id === refId && norm(i.color) === norm(op.color) && gradeTotal(limparGrade(i.grade)) > 0)
+      .sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? '') || a.item_id.localeCompare(b.item_id))
+    : [];
+  const opDoItem = new Map(vs.filter((x) => x.sale_order_item_id).map((x) => [x.sale_order_item_id as string, x]));
+  const desta = (i: ItemGradePedido) => {
+    const o = opDoItem.get(i.item_id);
+    return !o || o.order_id === op.order_id;
+  };
+  const somaDesta = grupo.filter(desta).reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+  // OP sem vínculo com item (antiga) e os itens não fecham com ela: usa a grade da própria OP.
+  if (!grupo.length || (!proprio && somaDesta !== op.quantity)) {
+    return { linhas: gradeDerivadaDaOp(op), rotuloTotal: 'TOTAL' };
+  }
+  const linhas: LinhaGradePedido[] = [];
+  const idx = new Map<string, number>();
+  for (const i of grupo) {
+    const g = limparGrade(i.grade);
+    const pares = gradeTotal(g);
+    const quantidade = Number(i.quantity) || 0;
+    const qtd = quantidade % pares === 0 ? quantidade / pares : Number(i.fichas) || Math.round(quantidade / pares);
+    const outra = desta(i) ? null : opDoItem.get(i.item_id)?.op.replace(/^OP-\d{4}-/, '') ?? null;
+    const chave = `${chaveGrade(g)}#${outra ?? ''}`;
+    const j = idx.get(chave);
+    if (j === undefined) {
+      idx.set(chave, linhas.length);
+      linhas.push({ rotulo: '', grade: g, pares, qtd, quantidade, outraOp: outra });
+    } else {
+      linhas[j].qtd += qtd;
+      linhas[j].quantidade += quantidade;
+    }
+  }
+  // Só as grades desta OP primeiro; as de outra OP (conferência) depois.
+  linhas.sort((a, b) => Number(a.outraOp != null) - Number(b.outraOp != null));
+  const letras = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  linhas.forEach((l, n) => { l.rotulo = linhas.length === 1 ? 'GRADE' : `GRADE ${letras[n] ?? n + 1}`; });
+  return { linhas, rotuloTotal: linhas.some((l) => l.outraOp) ? 'TOTAL OP' : 'TOTAL' };
+}
+
 export function montarFichaAcompanhamento(e: EntradaFicha): FichaAcompanhamento {
   const hoje = e.agora.slice(0, 10);
   const ops = e.ops
@@ -304,7 +429,7 @@ export function montarFichaAcompanhamento(e: EntradaFicha): FichaAcompanhamento 
     const facasCab = stages.find((s) => familiaDoSetor(s.name) === 'cabedal' && canonicalStage(nomeSetorCanonico(s.name)) !== 'corte de tiras');
     const fOp = facasCab ? facasDoSetorFicha(op, facasCab.name) : (op.facasCabedal && op.facasCabedal.length > 1 ? op.facasCabedal : null);
     const faixasCabedalOp = fOp
-      ? fOp.map((x) => ({ rotulo: x.label, numeros: faixaNumeros(x.sizes.map(String)), pares: somaGrade(op.grade ?? {}, x.sizes.map(String)) }))
+      ? fOp.map((x) => ({ rotulo: x.label, numeros: faixaNumeros(x.sizes.map(String)), pares: somaGrade(op.grade ?? {}, x.sizes.map(String)), sizes: x.sizes.map(String) }))
       : null;
 
     const alertas: string[] = [];
@@ -317,8 +442,11 @@ export function montarFichaAcompanhamento(e: EntradaFicha): FichaAcompanhamento 
     const foto = fotoTalao(op);
     if (foto.match === 'missing') alertas.push(`Sem foto de ${op.ref ?? ''} ${op.color ?? ''} na ficha técnica`.replace(/\s+/g, ' '));
 
+    const gp = gradesDoBloco(op, e.itens, e.vinculos);
     return {
       op,
+      gradesPedido: gp.linhas,
+      rotuloTotal: gp.rotuloTotal,
       opCurta: op.op.replace(/^OP-\d{4}-/, ''),
       sizes: sizesOp,
       setores,
@@ -357,16 +485,26 @@ export function montarFichaAcompanhamento(e: EntradaFicha): FichaAcompanhamento 
 // ── Paginação (A4 paisagem, alturas fixas em mm) ─────────────────────────────
 
 /** Área útil da folha A4 paisagem com margem de 7 mm. */
-export const FOLHA_ACOMP_W_MM = 283;
-export const FOLHA_ACOMP_H_MM = 196;
+/**
+ * Área da folha dentro da A4 paisagem (297×210) com margem de 7 mm (283×196),
+ * MENOS 4 mm de folga em cada sentido. Com a folha do tamanho exato da área
+ * imprimível, o arredondamento do Chrome no Mac (pt/px) deixava cada folha uma
+ * fração maior que a página: a sobra virava uma página em branco entre as
+ * folhas e a borda direita era cortada.
+ */
+export const FOLHA_ACOMP_W_MM = 279;
+export const FOLHA_ACOMP_H_MM = 192;
 
 export const ALTURA = {
   cabecalhoPedido: 34,
   alertaPedido: 6,
   /** Cabeçalho da OP: foto de 30 mm + respiro. As linhas de Ateliê/aviso correm ao lado da foto. */
   cabecalhoOp: 34,
-  cabecalhoOpTexto: 24,
-  linhaInfo: 4.5,
+  /** Respiro + título da OP (medido: 3 + 7,7 + 0,5 + bordas), sem as linhas da tabela. */
+  cabecalhoOpTexto: 12,
+  /** Cada linha da tabela do cabeçalho: nº, grade azul (uma por grade) e total vermelho. */
+  linhaGrade: 4.6,
+  linhaInfo: 4,
   cabecalhoTabela: 15,
   linha: 10.5,
   rodapeTabela: 6,
@@ -392,8 +530,14 @@ export interface FolhaFicha {
   pedacos: PedacoBloco[];
 }
 
-export function alturaInfoBloco(b: BlocoOp): number {
-  return Math.max(ALTURA.cabecalhoOp, ALTURA.cabecalhoOpTexto + (b.atelie.length + b.alertas.length) * ALTURA.linhaInfo);
+/**
+ * Altura do cabeçalho da OP: título + tabela (nº, grades azuis, total vermelho)
+ * + linhas de Ateliê/aviso; no mínimo a foto.
+ */
+export function alturaInfoBloco(b: Pick<BlocoOp, 'atelie' | 'alertas'> & { gradesPedido?: unknown[] }): number {
+  const linhasTabela = 2 + (b.gradesPedido?.length ?? 0);
+  const texto = ALTURA.cabecalhoOpTexto + linhasTabela * ALTURA.linhaGrade;
+  return Math.max(ALTURA.cabecalhoOp, texto + (b.atelie.length + b.alertas.length) * ALTURA.linhaInfo);
 }
 
 /** Linha mínima (piso) e máxima do talão: a maior que mantém o nº de folhas do piso. */
