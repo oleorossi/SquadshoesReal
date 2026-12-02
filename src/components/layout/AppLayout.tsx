@@ -117,6 +117,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
   const { isAdmin, canAccessRoute, operadorCorte } = useAccessControl();
   // Operador de corte: layout enxuto (sem busca global, avisos nem diagnóstico).
   const enxuto = !!operadorCorte;
+  const { theme, setTheme } = useTheme();
   const aFazerCount = useAFazerCount();
   const approvalCountQuery = useArtisanalStrapPurchaseOrderApprovalCount(isAdmin);
   const purchaseApprovalCount = approvalCountQuery.data || 0;
@@ -843,7 +844,6 @@ export default function AppLayout({ children, printMode = false }: { children: R
   };
 
   // Mobile top bar — sistema agora via Settings icon (mantém acesso móvel)
-  const { theme, setTheme } = useTheme();
   const mobileSystemMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
