@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { NumberInput } from '@/components/ui/number-input';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
+import { PROCESSO_LABEL, conferirProcessos } from '@/lib/atelierProcessos';
 import {
   ATELIER_SECTOR_LABEL,
   ATELIER_SECTOR_STAGE,
@@ -181,6 +182,8 @@ export function AtelierReferencePanel({
         activeSectors={activeSectors}
         onGoToMaterials={onGoToMaterials}
       />
+
+      <ProcessosConferencia rota={sheet.production_sectors ?? []} ligados={[...streetActive]} />
 
       <RouteRail stages={sheet.production_sectors ?? []} streetActive={streetActive} />
 
@@ -694,6 +697,26 @@ function LotsSection({ lots, active }: { lots: AtelierLotRow[]; active: boolean 
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** Confirmação dos processos (Costura / Aviamento) contra a rota da ficha técnica. */
+function ProcessosConferencia({ rota, ligados }: { rota: string[]; ligados: string[] }) {
+  const c = conferirProcessos(rota, ligados);
+  return (
+    <section className="max-w-3xl space-y-1 rounded-md border border-border px-3 py-2" data-testid="atelie-processos">
+      <p className="text-sm font-semibold text-foreground">Processos do cabedal no Ateliê</p>
+      <p className="text-sm text-foreground">{c.resumo}</p>
+      <p className="text-xs text-muted-foreground">
+        A rota da ficha tem: {c.naRota.length ? c.naRota.map((p) => PROCESSO_LABEL[p]).join(' e ') : 'nenhum dos dois'}.
+        {' '}Ligue abaixo só o que esta referência faz no Ateliê. O pedido abre só os processos ligados.
+      </p>
+      {c.semRota.map((p) => (
+        <p key={p} className="text-xs text-amber-700 dark:text-amber-400">
+          {PROCESSO_LABEL[p]} está ligado no Ateliê, mas a rota da ficha não tem essa etapa. Confira se esta referência tem {PROCESSO_LABEL[p].toLowerCase()}.
+        </p>
+      ))}
     </section>
   );
 }
