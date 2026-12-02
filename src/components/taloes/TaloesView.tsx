@@ -15,6 +15,8 @@ import {
 import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
 import { FASE_PRODUCAO_LABEL, faseProducao, type FaseProducao } from '@/lib/sectors';
 import { itensDestaque } from '@/components/taloes/itensDestaque';
+import { StatusPill } from '@/components/ui/status-pill';
+import { statusOp } from '@/lib/statusOp';
 import { compactarSelecao, ehCodigoTalao, type SelecaoImpressao } from '@/lib/taloesImpressao';
 import { useFiltrosTaloesUrl } from '@/hooks/useFiltrosTaloesUrl';
 import {
@@ -408,6 +410,11 @@ export function TaloesView({ ops: opsTodas, onImprimirTalao, onImprimirOp, onImp
                     </div>
                   </div>
                   </div>
+                  <div className="flex flex-wrap justify-end gap-1.5" data-status-op={op.op}>
+                    {statusOp(op).map((st) => (
+                      <StatusPill key={st.label} tone={st.tone}>{st.label}</StatusPill>
+                    ))}
+                  </div>
                 </div>
                 <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {lotesVisiveis(op)
@@ -423,7 +430,7 @@ export function TaloesView({ ops: opsTodas, onImprimirTalao, onImprimirOp, onImp
                         <button type="button" onClick={() => abrir(op, l)}
                           data-codigo={cod}
                           className={`min-h-14 min-w-0 flex-1 rounded-md border px-2 py-1.5 text-left ${modoImpressao && marcados.has(cod) ? 'border-primary bg-primary/10' : ativo ? 'border-primary ring-2 ring-primary/40' : 'border-border'} ${parcial && !(modoImpressao && marcados.has(cod)) ? 'bg-emerald-500/10' : !(modoImpressao && marcados.has(cod)) ? 'bg-background' : ''}`}>
-                          <div className="inline-block rounded border-2 border-foreground bg-destructive px-1.5 py-0.5 font-mono text-sm font-extrabold leading-none text-destructive-foreground">{codigoTalao(op.op, l.n)}</div>
+                          <div className="inline-block rounded border-2 border-foreground bg-card px-1.5 py-0.5 font-mono text-sm font-extrabold leading-none text-foreground">{codigoTalao(op.op, l.n)}</div>
                           <div className="text-[11px] text-muted-foreground">{s ?? 'concluído'}</div>
                           <div className="text-[11px]">
                             {paresTam != null
@@ -463,7 +470,7 @@ function SetorTile({ nome, taloes, pares, andamento, on, onClick }: {
 }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={on}
-      className={`min-h-16 rounded-md border p-2 text-left ${on ? 'border-primary bg-primary/5' : 'border-border bg-background'} ${taloes === 0 && pares !== null ? 'opacity-60' : ''}`}>
+      className={`min-h-16 rounded-md border p-2 text-left ${on ? 'border-foreground bg-muted' : 'border-border bg-background'} ${taloes === 0 && pares !== null ? 'opacity-60' : ''}`}>
       <div className="truncate text-[11px] font-semibold uppercase tracking-wide">{nome}</div>
       <div className="font-mono text-xl font-bold leading-tight">{taloes} <span className="text-xs font-normal text-muted-foreground">talões</span></div>
       {pares !== null && <div className="text-[11px] text-muted-foreground">{pares.toLocaleString('pt-BR')} p{andamento ? ` · ${andamento} em andamento` : ''}</div>}

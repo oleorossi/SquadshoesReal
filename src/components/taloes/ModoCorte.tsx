@@ -214,7 +214,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
             data-refcor={l.key}
             aria-pressed={on}
             onClick={() => setAberta(on ? null : l.key)}
-            className={`flex min-h-16 w-full items-center gap-2 rounded-lg border p-3 text-left ${on ? 'border-2 border-primary bg-primary/5' : 'border-border bg-card'}`}
+            className={`flex min-h-16 w-full items-center gap-2 rounded-lg border p-3 text-left ${on ? 'border-2 border-foreground bg-muted' : 'border-border bg-card'}`}
           >
             <div className="min-w-0 flex-1">
               <div className="font-bold leading-tight">{l.ref} · {l.color}</div>
@@ -253,7 +253,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
             role="tab"
             aria-selected={modo === id}
             onClick={() => { setModo(id); setResumo(null); }}
-            className={`h-12 rounded-md text-base font-semibold ${modo === id ? 'bg-primary text-primary-foreground shadow' : 'text-foreground'}`}
+            className={`h-12 rounded-md text-base font-semibold ${modo === id ? 'bg-foreground text-background shadow' : 'text-foreground'}`}
           >
             {rot}
           </button>
@@ -382,7 +382,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
               disabled={!ok}
               data-setor-corte={s}
               onClick={() => alternarSetor(s)}
-              className={`min-h-14 rounded-lg border-2 px-3 py-1.5 text-left ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background'} ${ok ? '' : 'opacity-40'}`}
+              className={`min-h-14 rounded-lg border-2 px-3 py-1.5 text-left ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'} ${ok ? '' : 'opacity-40'}`}
             >
               <div className="text-sm font-semibold">{on ? '✓ ' : ''}{curto(s)}</div>
               <div className={`text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>{ok ? `faltam ${falta.toLocaleString('pt-BR')} p` : 'fora do roteiro'}{ok && setorPorFaca(s) ? ' · faca' : ''}</div>

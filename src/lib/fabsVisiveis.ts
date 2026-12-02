@@ -19,11 +19,3 @@ export function fabsVisiveis(pathname: string, overlayAberto: boolean): boolean 
 /** Seletor de tudo que se comporta como folha/modal/teclado e deve esconder os FABs. */
 export const SELETOR_OVERLAY = '[role="dialog"],[role="alertdialog"],[data-teclado]';
 
-/**
- * Títulos com mais de 13 caracteres não cabem ao lado da seta e do logo no
- * cabeçalho do celular ("PEDIDOS DE C…"): nesses casos o logo some e o título
- * ganha o espaço.
- */
-export function tituloLongoNoCelular(label: string | undefined | null): boolean {
-  return (label ?? '').trim().length > 13;
-}

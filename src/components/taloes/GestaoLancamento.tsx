@@ -99,7 +99,7 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
                 aria-checked={on}
                 data-setor-lancar={nome}
                 onClick={() => escolher(nome)}
-                className={`min-h-14 shrink-0 rounded-md border px-3 py-1.5 text-left ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background'}`}
+                className={`min-h-14 shrink-0 rounded-md border px-3 py-1.5 text-left ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'}`}
               >
                 <div className="whitespace-nowrap text-sm font-semibold">{nome}</div>
                 <div className={`whitespace-nowrap text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>
