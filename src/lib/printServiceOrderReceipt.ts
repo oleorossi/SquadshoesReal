@@ -361,10 +361,14 @@ export function buildReceiptMaterialSectionsHtml(
 }
 
 /** Ordena numerações como NÚMERO ("9" antes de "10"), com fallback alfabético. */
+const TAMANHO_ORDEM = ['PP', 'P', 'M', 'G', 'GG', 'XG'];
 const sortSizes = (sizes: string[]) =>
   [...sizes].sort((a, b) => {
     const na = Number(a), nb = Number(b);
     if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+    // Cabedal do Ateliê vem por tamanho: P antes de M antes de G.
+    const ta = TAMANHO_ORDEM.indexOf(String(a).toUpperCase()), tb = TAMANHO_ORDEM.indexOf(String(b).toUpperCase());
+    if (ta >= 0 && tb >= 0) return ta - tb;
     return String(a).localeCompare(String(b), 'pt-BR');
   });
 
