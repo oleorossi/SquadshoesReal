@@ -99,9 +99,11 @@ export function EditorialPageHeader({
   const denser = density === 'compact';
   return (
     <header className={cn('relative', denser ? 'pb-0.5' : 'pb-1', className)}>
-      <div className={cn(denser ? 'space-y-1' : 'space-y-1.5')}>
+      <div className={cn('space-y-0 md:space-y-1.5', denser && 'md:space-y-1')}>
         {/* ── Eyebrow row (kicker MONO + live indicator opcional) ── */}
-        <div className="flex items-center gap-2">
+        {/* Celular: a barra do topo já diz onde estou; kicker, título e descrição
+            ficam só para o desktop (o h1 continua no DOM para leitor de tela). */}
+        <div className="hidden items-center gap-2 md:flex">
           {sectionNumber && (
             <span
               className={cn(
@@ -126,7 +128,7 @@ export function EditorialPageHeader({
         )}>
           <div className={cn('min-w-0 flex-1', denser ? 'space-y-0.5' : 'space-y-1')}>
             <h1 className={cn(
-              'break-words font-display uppercase leading-none tracking-tight text-foreground',
+              'sr-only md:not-sr-only break-words font-display uppercase leading-none tracking-tight text-foreground',
               denser
                 ? 'text-lg sm:text-xl'
                 : 'text-xl sm:text-2xl',
@@ -140,7 +142,7 @@ export function EditorialPageHeader({
             )}
             {description && (
               <p className={cn(
-                'text-muted-foreground max-w-xl',
+                'hidden text-muted-foreground max-w-xl md:block',
                 denser ? 'text-[11px] leading-snug' : 'text-xs',
               )}>{description}</p>
             )}
@@ -156,7 +158,7 @@ export function EditorialPageHeader({
       {/* ── Rule-thick separator (3px foreground) ── */}
       {!noRule && (
         <div
-          className={cn('rule-thick', denser ? 'mt-2' : 'mt-2.5')}
+          className={cn('rule-thick hidden md:block', denser ? 'mt-2' : 'mt-2.5')}
           aria-hidden="true"
         />
       )}

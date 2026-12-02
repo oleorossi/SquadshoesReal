@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fabsVisiveis, rotaSemFab, tituloLongoNoCelular } from '../fabsVisiveis';
+import { fabsVisiveis, rotaSemFab } from '../fabsVisiveis';
 import { getDashboardPeriodRange } from '../dashboardPeriod';
 
 describe('fabsVisiveis', () => {
@@ -16,11 +16,6 @@ describe('fabsVisiveis', () => {
   it('mostra nas demais telas sem overlay', () => {
     expect(fabsVisiveis('/dashboard', false)).toBe(true);
     expect(fabsVisiveis('/producao/taloes', false)).toBe(true);
-  });
-  it('título longo some com o logo no celular', () => {
-    expect(tituloLongoNoCelular('Pedidos de compra')).toBe(true);
-    expect(tituloLongoNoCelular('Estoque')).toBe(false);
-    expect(tituloLongoNoCelular(undefined)).toBe(false);
   });
 });
 
