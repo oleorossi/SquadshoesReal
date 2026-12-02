@@ -32,8 +32,8 @@ interface Props {
 }
 
 /**
- * Dialog disparado quando o usuário tenta editar um PV que tem OPs em produção
- * avançada. Lista as OPs bloqueadoras, alerta sobre perda de material físico
+ * Dialog disparado quando a edição muda a demanda de OPs em produção avançada
+ * (só as do item tirado/alterado — pv_mover_item_20270101075100). Lista as OPs, alerta sobre perda de material físico
  * já consumido, e oferece botão "Cancelar todas e editar" que executa o
  * cancelamento e o save em uma única transação no servidor.
  */
@@ -62,10 +62,11 @@ export function CancelOpsAndEditDialog({
           <AlertDialogDescription asChild>
             <div className="space-y-3 text-sm">
               <p className="text-foreground">
-                Editar este PV deleta+recria todas as OPs vinculadas. As OPs abaixo já
-                estão em produção avançada — pra liberar a edição preciso cancelá-las
-                no mesmo salvamento. Somente reservas ainda pendentes são liberadas;
-                consumo físico e grade já baixados permanecem consumidos.
+                Esta edição muda a demanda das OPs abaixo (cor tirada, quantidade,
+                grade, tiras, embalagem ou terceirização). Elas já estão em produção:
+                para salvar, elas são canceladas e refeitas no mesmo salvamento. As
+                OPs das cores que você não mexeu continuam como estão.{' '}
+                Somente reservas ainda pendentes são liberadas; consumo físico e grade já baixados permanecem consumidos.
               </p>
 
               <div className="rounded-md border border-border bg-muted/30 p-3">
