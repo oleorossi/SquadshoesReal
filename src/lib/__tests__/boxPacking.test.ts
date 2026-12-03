@@ -9,6 +9,7 @@ import {
   DEFAULT_PAIR_WEIGHT_KG,
   type GradeInput,
   packSaleOrderItemBySize,
+  packSaleOrderItemIndividual,
   singleSizeMisfits,
   singleSizePackingFits,
 } from '../boxPacking';
@@ -319,5 +320,28 @@ describe('singleSizeMisfits — o aviso do PV', () => {
 
   it('capacidade inválida não vira falso positivo', () => {
     expect(singleSizeMisfits({ grade, fichas: 12, capacity: 0 })).toEqual([]);
+  });
+});
+
+describe('packSaleOrderItemIndividual (Individual + Fitilho/Amarrado, capacidade 1)', () => {
+  // I90 do PV-00250: ficha de 12 pares, 49 fichas OFF WHITE (588 pares).
+  const I90 = { '25': 1, '26': 1, '27': 1, '28': 1, '29': 2, '30': 2, '31': 1, '32': 1, '33': 1, '34': 1 };
+
+  it('o caso do PV-00250: packSaleOrderItem declina e o plano individual fecha', () => {
+    expect(packSaleOrderItem({ grade: I90, fichas: 49, capacity: 1 })).toEqual([]);
+    const boxes = packSaleOrderItemIndividual({ grade: I90, fichas: 49 });
+    expect(boxes).toHaveLength(588);
+    expect(boxes.every((b) => b.pairs === 1 && b.contents.length === 1 && b.contents[0].qty === 1)).toBe(true);
+    // nenhum par fora de caixa, por numeração
+    const bySize: Record<string, number> = {};
+    for (const b of boxes) bySize[b.size!] = (bySize[b.size!] || 0) + b.pairs;
+    expect(bySize['29']).toBe(98);
+    expect(bySize['25']).toBe(49);
+    expect(boxes[0].size).toBe('25');
+  });
+
+  it('sem fichas ou sem grade não gera caixa', () => {
+    expect(packSaleOrderItemIndividual({ grade: I90, fichas: 0 })).toEqual([]);
+    expect(packSaleOrderItemIndividual({ grade: null, fichas: 3 })).toEqual([]);
   });
 });
