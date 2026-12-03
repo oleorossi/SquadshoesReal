@@ -51,6 +51,10 @@ export const soleStockOrdersKey = (productId: string | null) =>
 export function invalidateSoleStockQueries(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: ['sole-stock-matrix'] });
   queryClient.invalidateQueries({ queryKey: ['sole-stock-orders'] });
+  // Saldo físico − empenho (pedidos aprovados): entrada de solado abate o negativo.
+  queryClient.invalidateQueries({ queryKey: ['sole-balance'] });
+  queryClient.invalidateQueries({ queryKey: ['sole-commitment-orders'] });
+  queryClient.invalidateQueries({ queryKey: ['sole-balance-summary'] });
   queryClient.invalidateQueries({ queryKey: ['products'] });
   queryClient.invalidateQueries({ queryKey: ['soles_hub_products'] });
   queryClient.invalidateQueries({ queryKey: ['soles_history'] });

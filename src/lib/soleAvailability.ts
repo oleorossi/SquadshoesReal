@@ -3,6 +3,8 @@ import { PALMILHA_DEFAULT_KEY } from '@/hooks/usePalmilhaColorMappings';
 import { normalizeColorKey } from '@/lib/materialConsumption';
 import { calculateGradeCoverage, rateGradeToTotal } from '@/lib/gradeDistribution';
 import { getSoleTargetColor, type SoleColorRule } from '@/lib/soleColorResolution';
+import { freeGradesForNewOrder, type SoleBalanceRow } from '@/lib/soleBalance';
+import { fetchSoleBalanceRows } from '@/lib/soleBalanceApi';
 
 export interface SoleShortage {
   sole_product_id: string;
@@ -28,6 +30,22 @@ export interface SoleShortage {
   size_breakdown: Record<string, number>;
   /** Distinct sale-order numbers that consume this sole. */
   order_numbers: string[];
+  /**
+   * Saldo do solado ANTES deste pedido (físico − empenho dos outros PVs
+   * aprovados), por numeração. Só vem no modo `commitments` (pedido novo).
+   */
+  balance?: {
+    /** Estoque físico total. */
+    physical: number;
+    /** Pares já empenhados por outros pedidos aprovados. */
+    committed_elsewhere: number;
+    /** Por numeração demandada: físico, empenho dos outros, saldo e este pedido. */
+    by_size: Record<string, { fisico: number; outros: number; saldo: number; este: number }>;
+    /** Saldo total do solado depois de aprovar este pedido (pode ser negativo). */
+    saldo_depois: number;
+    /** Pares a dar entrada depois deste pedido (soma por numeração). */
+    dar_entrada_depois: number;
+  };
 }
 
 export interface InsoleShortage {
@@ -116,12 +134,30 @@ interface PurchaseOrderItemAvailabilityRow {
   grade: Record<string, number> | null;
 }
 
+export interface CheckSoleAvailabilityOptions {
+  /**
+   * Pedido novo/edição: desconta o empenho dos OUTROS pedidos aprovados antes
+   * de cobrir a grade (spec solado-empenho-pedidos-aprovados.md). Sem isto o
+   * estoque bruto era oferecido a todo pedido novo, mesmo já prometido.
+   * NÃO usar para pedidos que já empenham (aba de compras): contaria duas vezes.
+   */
+  commitments?: {
+    /** PV em edição: não desconta o empenho dele mesmo. */
+    excludeSaleOrderId?: string | null;
+    /** Injetável para teste; padrão = RPC sole_balance_for_products. */
+    fetchBalance?: (productIds: string[], excludeSaleOrderId?: string | null) => Promise<SoleBalanceRow[]>;
+  };
+}
+
 /**
  * Resolve the actual sole product variant for each line item, consult current
  * stock and return shortages plus a minimum billing date.
  * Also computes insole (palmilha) requirements per color when `insole_has_lining = false`.
  */
-export async function checkSoleAvailability(items: ItemInput[]): Promise<SoleAvailabilityResult> {
+export async function checkSoleAvailability(
+  items: ItemInput[],
+  options: CheckSoleAvailabilityOptions = {},
+): Promise<SoleAvailabilityResult> {
   const validItems = items.filter(i => i.reference_id && i.totalPairs > 0);
   if (validItems.length === 0) {
     return { shortages: [], insoleShortages: [], minBillingDateISO: null, totalLeadTimeDays: 0, postSoleProductionDays: 0 };
@@ -538,6 +574,20 @@ export async function checkSoleAvailability(items: ItemInput[]): Promise<SoleAva
     }
   }
 
+  // ── Empenho dos outros pedidos aprovados (modo pedido novo) ──
+  // Saldo = físico − empenho. O pedido novo só pode contar com o saldo
+  // positivo; a OC em trânsito só cobre o que os outros já não levaram.
+  const balanceByProduct = new Map<string, SoleBalanceRow[]>();
+  if (options.commitments && soleIds.length > 0) {
+    const fetchBalance = options.commitments.fetchBalance ?? fetchSoleBalanceRows;
+    const rows = await fetchBalance(soleIds, options.commitments.excludeSaleOrderId ?? null);
+    for (const r of rows) {
+      const arr = balanceByProduct.get(r.product_id) || [];
+      arr.push(r);
+      balanceByProduct.set(r.product_id, arr);
+    }
+  }
+
   // ── Sole shortages ──
   const shortages: SoleShortage[] = [];
   let maxLeadTime = 0;
@@ -547,13 +597,20 @@ export async function checkSoleAvailability(items: ItemInput[]): Promise<SoleAva
     const need = requiredSoles.get(product.id);
     if (!need) continue;
     const hasGradeDemand = Object.values(need.sizeBreakdown).some((qty) => Number(qty) > 0);
-    const scalarOnHand = Math.max(0, Number(product.quantity || 0) - Number(product.reserved_stock || 0));
-    const scalarIncoming = incomingTotalByProduct.get(product.id) || 0;
+    const balanceRows = balanceByProduct.get(product.id);
+    const free = balanceRows && balanceRows.length > 0 ? freeGradesForNewOrder(balanceRows) : null;
+    const committedElsewhere = balanceRows ? balanceRows.reduce((s, r) => s + r.empenhado, 0) : 0;
+    const scalarOnHand = free
+      ? Math.max(0, Object.values(free.livre).reduce((a, b) => a + b, 0))
+      : Math.max(0, Number(product.quantity || 0) - Number(product.reserved_stock || 0));
+    const scalarIncoming = free
+      ? Object.values(free.emCompraLivre).reduce((a, b) => a + b, 0)
+      : incomingTotalByProduct.get(product.id) || 0;
     const coverage = hasGradeDemand
       ? calculateGradeCoverage(
           need.sizeBreakdown,
-          product.stock_grade,
-          incomingGradeByProduct.get(product.id),
+          free ? free.livre : product.stock_grade,
+          free ? free.emCompraLivre : incomingGradeByProduct.get(product.id),
         )
       : null;
     const coveredOnHand = coverage?.totalCoveredOnHand ?? Math.min(need.qty, scalarOnHand);
@@ -584,6 +641,7 @@ export async function checkSoleAvailability(items: ItemInput[]): Promise<SoleAva
       reference_labels: [...need.references],
       size_breakdown: coverage?.shortageBySize ?? need.sizeBreakdown,
       order_numbers: [...need.orderNumbers],
+      balance: free && balanceRows ? buildBalanceSnapshot(balanceRows, need.sizeBreakdown, committedElsewhere) : undefined,
     });
     if (leadTime > maxLeadTime) maxLeadTime = leadTime;
     for (const item of validItems) {
@@ -655,5 +713,41 @@ export async function checkSoleAvailability(items: ItemInput[]): Promise<SoleAva
     minBillingDateISO: minDate.toISOString().slice(0, 10),
     totalLeadTimeDays: totalDays,
     postSoleProductionDays: postSoleDays,
+  };
+}
+
+/**
+ * Fotografia do saldo para o diálogo do pedido novo: por numeração demandada,
+ * físico, empenho dos outros PVs, saldo antes e pares deste pedido; e o saldo
+ * do solado inteiro DEPOIS de aprovar este pedido.
+ */
+export function buildBalanceSnapshot(
+  rows: SoleBalanceRow[],
+  thisOrder: Record<string, number>,
+  committedElsewhere: number,
+): NonNullable<SoleShortage['balance']> {
+  const bySize: NonNullable<SoleShortage['balance']>['by_size'] = {};
+  const byKey = new Map(rows.map(r => [r.size_key, r]));
+  for (const [k, q] of Object.entries(thisOrder)) {
+    const este = Number(q) || 0;
+    if (este <= 0 || k.startsWith('_')) continue;
+    const r = byKey.get(k);
+    bySize[k] = { fisico: r?.fisico ?? 0, outros: r?.empenhado ?? 0, saldo: r?.saldo ?? 0, este };
+  }
+  const keys = new Set([...byKey.keys(), ...Object.keys(bySize)]);
+  let saldoDepois = 0;
+  let darEntradaDepois = 0;
+  for (const k of keys) {
+    const r = byKey.get(k);
+    const depois = (r?.saldo ?? 0) - (bySize[k]?.este ?? 0);
+    saldoDepois += depois;
+    darEntradaDepois += Math.max(-depois, 0);
+  }
+  return {
+    physical: rows.reduce((s, r) => s + r.fisico, 0),
+    committed_elsewhere: committedElsewhere,
+    by_size: bySize,
+    saldo_depois: saldoDepois,
+    dar_entrada_depois: darEntradaDepois,
   };
 }
