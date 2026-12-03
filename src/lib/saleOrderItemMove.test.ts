@@ -35,6 +35,8 @@ describe('PV: o que mudou por item', () => {
   });
 
   it('mudar a embalagem do PV não pede cancelar OP (só reconcilia embalagem)', () => {
+    // Espelha sale_order_header_production_changed após 20270103070000: modo de
+    // caixa não é demanda de OP. Sem isso o PZ124 recusa o save com OS aberta.
     const diff = diffSaleOrderItems(prodKeys, original as never);
     expect(opsRequiringCancelConsent(ops, diff, true)).toEqual([]);
   });
