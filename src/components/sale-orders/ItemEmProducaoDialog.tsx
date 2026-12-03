@@ -40,7 +40,7 @@ export function ItemEmProducaoDialog({ open, blockers, canMove, onMove, onOpenAt
                 <p>Tirar do pedido apagaria a produção dela. O pedido <strong>não foi salvo</strong>.</p>
               )}
               {changed.length > 0 && (
-                <p>Mudar quantidade, grade, cor, embalagem ou terceirização cancelaria a OP e deixaria a OS sem dono. O pedido <strong>não foi salvo</strong>.</p>
+                <p>Reduzir a quantidade desta cor cancelaria a OP e deixaria a OS sem dono. O pedido <strong>não foi salvo</strong>. Cores que você não tirou nem reduziu continuam como estão.</p>
               )}
               <ul className="space-y-2">
                 {blockers.map((b) => (

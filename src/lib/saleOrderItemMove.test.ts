@@ -34,9 +34,9 @@ describe('PV: o que mudou por item', () => {
     expect(opsRequiringCancelConsent(ops, diff, false).map((op) => op.order_number)).toEqual(['OP-2026-06227']);
   });
 
-  it('mudar a embalagem do PV pede consentimento de todas', () => {
+  it('mudar a embalagem do PV não pede cancelar OP (só reconcilia embalagem)', () => {
     const diff = diffSaleOrderItems(prodKeys, original as never);
-    expect(opsRequiringCancelConsent(ops, diff, true)).toHaveLength(3);
+    expect(opsRequiringCancelConsent(ops, diff, true)).toEqual([]);
   });
 
   it('nada mudou: nenhuma OP pede cancelamento', () => {

@@ -100,12 +100,34 @@ export interface OpForConsent {
  * OP em produção só precisa de consentimento (cancelar e recriar) se a
  * demanda dela muda. Mesma regra de sale_order_op_requires_cancel_consent.
  */
+/** Cores que saíram do pedido ou tiveram a quantidade reduzida. Só essas
+ *  disparam o bloqueio de produção / prestador. Cor mantida (mesma qtd),
+ *  mudança de embalagem, prazo, preço ou de outra cor não entra. */
+export function idsRemovedOrReduced(
+  originalQuantities: ReadonlyMap<string, number>,
+  current: Array<Partial<SaleOrderItemFormData>>,
+): { removedIds: string[]; reducedIds: string[] } {
+  const seen = new Set<string>();
+  const reducedIds: string[] = [];
+  for (const item of current) {
+    if (!item.id || !originalQuantities.has(item.id)) continue;
+    seen.add(item.id);
+    if (Number(item.quantity) < (originalQuantities.get(item.id) ?? 0)) {
+      reducedIds.push(item.id);
+    }
+  }
+  const removedIds = [...originalQuantities.keys()].filter((itemId) => !seen.has(itemId));
+  return { removedIds, reducedIds };
+}
+
 export function opsRequiringCancelConsent<T extends OpForConsent>(
   ops: T[],
   diff: SaleOrderItemDiff,
-  headerProductionChanged: boolean,
+  _headerProductionChanged = false,
 ): T[] {
-  if (headerProductionChanged) return ops;
+  // Mudar embalagem/prazo/cabeçalho não cancela a OP das cores que ficaram
+  // iguais. Só a OP da cor removida ou com demanda alterada pede consentimento.
+  void _headerProductionChanged;
   const touched = new Set([...diff.removedIds, ...diff.changedIds]);
   return ops.filter((op) => !op.sale_order_item_id || touched.has(op.sale_order_item_id));
 }

@@ -64,3 +64,15 @@ describe('save só de cabeçalho (PV-00250: só a NF)', () => {
     expect(resolveHeaderOnlySaveItems(null, [base()])).toBeNull();
   });
 });
+
+describe('cor mantida vai como carregada (OS-00391)', () => {
+  it('editar outra cor não altera o item mantido', async () => {
+    const { pinUnchangedItemsToBaseline } = await import('./saleOrderHeaderOnlySave');
+    const kept = base({ id: 'i-ros', color: 'ROSADO' });
+    const other = base({ id: 'i-off' });
+    const driftedKept = { ...kept, strap_sourcing: { [line]: { source_mode: 'internal' as const, gross_required_m: 1 } } };
+    const out = pinUnchangedItemsToBaseline([other, kept], [base({ id: 'i-off', quantity: 50, fichas: 25 }), driftedKept]);
+    expect(out[1].strap_sourcing).toEqual(kept.strap_sourcing);
+    expect(out[0].quantity).toBe(50);
+  });
+});

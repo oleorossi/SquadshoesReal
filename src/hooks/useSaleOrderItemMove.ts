@@ -158,16 +158,15 @@ export async function checkStockBatch(
  */
 export async function fetchItemProductionBlockers(input: {
   removedIds: string[];
-  changedIds: string[];
-  headerChanged: boolean;
-  allItemIds: string[];
+  reducedIds: string[];
 }): Promise<UpdateProductionBlocker[] | null> {
-  const changed = input.headerChanged ? input.allItemIds : input.changedIds;
+  // Só cores tiradas ou com quantidade reduzida. Embalagem, prazo, preço ou
+  // cor mantida (mesmo com OP/OS) não pedem ajuste no prestador.
   const ask = [
     ...input.removedIds.map((itemId) => ({ itemId, kind: 'removed' as const })),
-    ...changed.filter((itemId) => !input.removedIds.includes(itemId)).map((itemId) => ({
+    ...input.reducedIds.filter((itemId) => !input.removedIds.includes(itemId)).map((itemId) => ({
       itemId,
-      kind: input.headerChanged ? 'header_changed_with_contractor' as const : 'changed_with_contractor' as const,
+      kind: 'changed_with_contractor' as const,
     })),
   ];
   if (ask.length === 0) return [];
@@ -186,4 +185,40 @@ export async function fetchItemProductionBlockers(input: {
   }));
   if (results.includes('missing')) return null;
   return results.filter((entry): entry is UpdateProductionBlocker => entry !== null && entry !== 'missing');
+}
+
+/** Linha da prévia de troca de embalagem: o que estorna/baixa por caixa. */
+export type PackagingChangeLine = {
+  box_type_id: string;
+  box_name: string;
+  restored_qty: number;
+  debited_qty: number;
+  shortfall_qty: number;
+  stock_after: number | null;
+};
+
+export type PackagingChangePreview = {
+  packaging_mode: string;
+  previous_packaging_mode: string | null;
+  unchanged: boolean;
+  lines: PackagingChangeLine[];
+};
+
+/**
+ * pv_embalagem_sem_cancelar_op_20270102011000: prévia SEM efeito do que a troca
+ * de embalagem vai estornar e baixar no estoque. OPs não são tocadas.
+ */
+export async function fetchPackagingChangePreview(
+  saleOrderId: string,
+  packagingMode: string,
+): Promise<PackagingChangePreview | null> {
+  const { data, error } = await rpc('preview_sale_order_packaging_change', {
+    p_sale_order_id: saleOrderId,
+    p_packaging_mode: packagingMode,
+  });
+  if (error) {
+    if (isMissingRpc(error)) return null;
+    throw new Error(error.message || 'Prévia de embalagem indisponível');
+  }
+  return (data as PackagingChangePreview) || null;
 }

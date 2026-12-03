@@ -28,21 +28,29 @@ import {
   useUpdateSaleOrder,
   SaleOrderFormData,
   SaleOrderItemFormData,
+  PACKAGING_MODE_LABELS,
+  type PackagingMode,
 } from '@/hooks/useSaleOrders';
 import { calculateOrderCost, type OrderCostResult } from '@/services/costingService';
 import { CancelOpsAndEditDialog, type BlockingOp } from '@/components/sale-orders/CancelOpsAndEditDialog';
 import { ItemEmProducaoDialog } from '@/components/sale-orders/ItemEmProducaoDialog';
 import { MoveItemDialog } from '@/components/sale-orders/MoveItemDialog';
-import { checkStockBatch, fetchItemProductionBlockers } from '@/hooks/useSaleOrderItemMove';
+import {
+  checkStockBatch,
+  fetchItemProductionBlockers,
+  fetchPackagingChangePreview,
+  type PackagingChangePreview,
+} from '@/hooks/useSaleOrderItemMove';
 import {
   buildItemProductionKey,
+  idsRemovedOrReduced,
   buildItemStockKey,
   diffSaleOrderItems,
   itemsNeedingStockCheck,
   opsRequiringCancelConsent,
   type UpdateProductionBlocker,
 } from '@/lib/saleOrderItemMove';
-import { resolveHeaderOnlySaveItems } from '@/lib/saleOrderHeaderOnlySave';
+import { pinUnchangedItemsToBaseline, resolveHeaderOnlySaveItems } from '@/lib/saleOrderHeaderOnlySave';
 import {
   StrapSourcingAdminOverrideDialog,
   type StrapSourcingAdminOverrideTarget,
@@ -1081,6 +1089,16 @@ export default function SaleOrderForm() {
   const originalItemProdKeyByIdRef = useRef<Map<string, string> | null>(null);
   const originalItemStockKeyByIdRef = useRef<Map<string, string> | null>(null);
   const originalHeaderProdSigRef = useRef<string | null>(null);
+  // pv_embalagem_sem_cancelar_op_20270102011000: modo/agrupamento carregados.
+  const originalPackagingRef = useRef<{ mode: SaleOrderFormData['packaging_mode']; grouping: SaleOrderFormData['box_grouping'] } | null>(null);
+  const [packagingChangeConfirm, setPackagingChangeConfirm] = useState<null | {
+    preview: PackagingChangePreview | null;
+    error: string | null;
+    fromMode: string | null;
+    toMode: string;
+    items: SaleOrderItemFormData[];
+    statusOverride?: string;
+  }>(null);
   const originalItemsSnapshotRef = useRef<SaleOrderItemFormData[] | null>(null);
   // Versão observada junto do cabeçalho+itens. O save envia exatamente esta
   // revisão ao command boundary; reler a versão só no clique esconderia uma
@@ -1318,6 +1336,7 @@ export default function SaleOrderForm() {
         outsourceToSector: nextForm.outsource_to_sector,
       });
       originalItemsSnapshotRef.current = nextItems;
+      originalPackagingRef.current = { mode: nextForm.packaging_mode, grouping: nextForm.box_grouping };
       editorBaselineRevisionRef.current = buildSaleOrderEditorRevision({
         form: nextForm,
         items: nextItems,
@@ -1618,7 +1637,9 @@ export default function SaleOrderForm() {
     // pv_header_only_save_20270102: save só de cabeçalho reenvia os itens
     // exatamente como carregados (o servidor classifica neutro).
     const validItems = buildSaleOrderUpdateItems(
-      headerOnlyItems ?? editorSnapshot.items,
+      headerOnlyItems ?? (isEdit
+        ? pinUnchangedItemsToBaseline(originalItemsSnapshotRef.current, editorSnapshot.items)
+        : editorSnapshot.items),
       normalizeItemReference,
     );
     const productionItems = filterProductionSaleOrderItems(validItems);
@@ -1852,10 +1873,13 @@ export default function SaleOrderForm() {
     f: SaleOrderFormData,
   ): SaleOrderItemFormData[] | null => {
     if (!isEdit || !id || originalHeaderProdSigRef.current === null) return null;
+    // Modo de embalagem / agrupamento não mexem em OP: só reconciliam o
+    // material de embalagem no servidor (com prévia antes de salvar).
+    const originalPackaging = originalPackagingRef.current;
     const headerSig = buildSaleOrderProductionSignature({
       items: [],
-      packagingMode: f.packaging_mode,
-      boxGrouping: f.box_grouping,
+      packagingMode: originalPackaging ? originalPackaging.mode : f.packaging_mode,
+      boxGrouping: originalPackaging ? originalPackaging.grouping : f.box_grouping,
       packagingProductId,
       packagingQuantity,
       outsourceToContractorId: f.outsource_to_contractor_id,
@@ -1870,14 +1894,16 @@ export default function SaleOrderForm() {
 
   const guardProductionBeforeSave = async (currentItems: SaleOrderItemFormData[], f: SaleOrderFormData): Promise<boolean> => {
     if (!isEdit || !id || !originalItemProdKeyByIdRef.current) return false;
-    const { diff, headerChanged } = computeEditDiff(currentItems, f);
-    if (diff.removedIds.length === 0 && diff.changedIds.length === 0 && !headerChanged) return false;
+    const originalQty = new Map(
+      (originalItemsSnapshotRef.current || []).flatMap((item) =>
+        item.id ? [[item.id, Number(item.quantity) || 0] as const] : []),
+    );
+    const { removedIds, reducedIds } = idsRemovedOrReduced(originalQty, currentItems.filter((item) => item.reference_id));
+    if (removedIds.length === 0 && reducedIds.length === 0) return false;
     try {
       const blockers = await fetchItemProductionBlockers({
-        removedIds: diff.removedIds,
-        changedIds: diff.changedIds,
-        headerChanged,
-        allItemIds: [...originalItemProdKeyByIdRef.current.keys()],
+        removedIds,
+        reducedIds,
       });
       if (blockers && blockers.length > 0) {
         setItemProductionBlockers(blockers);
@@ -1959,6 +1985,20 @@ export default function SaleOrderForm() {
     {
       const headerOnlyItems = resolveHeaderOnlyEdit(items, f);
       if (headerOnlyItems) {
+        const fromMode = originalPackagingRef.current?.mode || null;
+        const toMode = f.packaging_mode || '';
+        if (id && fromMode && toMode && fromMode !== toMode) {
+          // Aviso do que vai estornar/baixar no estoque antes de gravar.
+          let preview: PackagingChangePreview | null = null;
+          let error: string | null = null;
+          try {
+            preview = await fetchPackagingChangePreview(id, toMode);
+          } catch (err) {
+            error = err instanceof Error ? err.message : String(err);
+          }
+          setPackagingChangeConfirm({ preview, error, fromMode, toMode, items: headerOnlyItems, statusOverride });
+          return;
+        }
         dispatchMutation(statusOverride, [], headerOnlyItems);
         return;
       }
@@ -1989,7 +2029,10 @@ export default function SaleOrderForm() {
         .in('status', ['Em Produção', 'Concluída', 'Finalizado']);
       // pv_mover_item_20270101075100: só a OP do item tirado/alterado é
       // cancelada; as cores que ficaram iguais seguem em produção.
-      const { diff, headerChanged } = computeEditDiff(items, f);
+      const { diff, headerChanged } = computeEditDiff(
+        pinUnchangedItemsToBaseline(originalItemsSnapshotRef.current, items),
+        f,
+      );
       const blocking = opsRequiringCancelConsent(advanced || [], diff, headerChanged);
       if (blocking.length > 0) {
         setCancelOpsPreflight({
@@ -2918,6 +2961,63 @@ export default function SaleOrderForm() {
         isAdmin={isAdmin}
         userPickedDateISO={form.delivery_deadline || null}
       />
+
+      {/* pv_embalagem_sem_cancelar_op_20270102011000: trocar a embalagem não
+          cancela OP; mostra o que vai estornar e baixar no estoque. */}
+      <AlertDialog
+        open={packagingChangeConfirm !== null}
+        onOpenChange={(open) => { if (!open) setPackagingChangeConfirm(null); }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Trocar embalagem</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <p>
+                  De <strong className="text-foreground">{PACKAGING_MODE_LABELS[packagingChangeConfirm?.fromMode as PackagingMode] || packagingChangeConfirm?.fromMode}</strong>
+                  {' '}para <strong className="text-foreground">{PACKAGING_MODE_LABELS[packagingChangeConfirm?.toMode as PackagingMode] || packagingChangeConfirm?.toMode}</strong>.
+                  As OPs continuam em produção; só o material de embalagem muda.
+                </p>
+                {packagingChangeConfirm?.error && (
+                  <p className="rounded-md border border-border/60 bg-muted/30 p-3 text-xs break-words">
+                    Não foi possível prever o estoque: {packagingChangeConfirm.error}
+                  </p>
+                )}
+                {packagingChangeConfirm?.preview && packagingChangeConfirm.preview.lines.length === 0 && (
+                  <p>Nenhum movimento de embalagem no estoque.</p>
+                )}
+                {packagingChangeConfirm?.preview && packagingChangeConfirm.preview.lines.length > 0 && (
+                  <ul className="space-y-2 text-sm">
+                    {packagingChangeConfirm.preview.lines.map((line) => (
+                      <li key={line.box_type_id} className="rounded-md border border-border/60 p-2">
+                        <div className="font-medium text-foreground">{line.box_name}</div>
+                        {line.restored_qty > 0 && <div>Volta ao estoque: {line.restored_qty}</div>}
+                        {line.debited_qty > 0 && <div>Baixa do estoque: {line.debited_qty}</div>}
+                        {line.shortfall_qty > 0 && (
+                          <div className="text-destructive">Falta no estoque: {line.shortfall_qty} (fica pendente de compra)</div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const pending = packagingChangeConfirm;
+                setPackagingChangeConfirm(null);
+                if (!pending) return;
+                setTimeout(() => dispatchMutation(pending.statusOverride, [], pending.items), 0);
+              }}
+            >
+              Trocar embalagem e salvar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Estado (c) das travas: a checagem não rodou. Nem salva calado (o que
           fazia até 2026-08-05) nem bloqueia sozinho — diz o que ficou sem
