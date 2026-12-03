@@ -72,7 +72,7 @@ import { cn } from '@/lib/utils';
 import { isCancelledOrDraftOrder } from '@/lib/orderStatus';
 import { productionOrderVisibleOperationally } from '@/lib/operationalScope';
 import { labelStrapSequence } from '@/lib/labelStrapSequence';
-import { packSaleOrderItem, packSaleOrderItemBySize } from '@/lib/boxPacking';
+import { packSaleOrderItem, packSaleOrderItemBySize, packSaleOrderItemIndividual } from '@/lib/boxPacking';
 import { toast } from 'sonner';
 import { useCompanies } from '@/hooks/useNfe';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
@@ -2288,9 +2288,13 @@ export function LabelProductionTab() {
           const porNumeracao = so?.box_grouping === 'numeracao_unica'
             ? packSaleOrderItemBySize(packInput)
             : [];
+          // Individual + Amarrado/Fitilho: capacidade 1 = um volume por par. A
+          // regra da sobra não se aplica (ficha > caixa é o pressuposto dela).
           const packed = porNumeracao.length > 0
             ? porNumeracao
-            : packSaleOrderItem(packInput);
+            : capacity === 1
+              ? packSaleOrderItemIndividual(packInput)
+              : packSaleOrderItem(packInput);
           if (packed.length === 0) {
             throw new Error(
               `Não foi possível fechar as caixas de ${group.refCode || group.refName}. ` +
