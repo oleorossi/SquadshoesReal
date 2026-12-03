@@ -306,7 +306,7 @@ export default function GestaoTaloes() {
       {(verHistorico || (podeLancar && podeSetores)) && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {podeLancar && podeSetores && (
-            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Áreas da Gestão">
+            <div className="grid w-full grid-cols-2 gap-1 rounded-lg border border-border bg-muted/40 p-1 sm:w-auto sm:min-w-[22rem]" role="tablist" aria-label="Áreas da Gestão">
               {([['lancar', 'Lançar produção'], ['setores', 'Apontar por setor']] as const).map(([id, label]) => (
                 <button
                   key={id}
@@ -315,7 +315,7 @@ export default function GestaoTaloes() {
                   aria-selected={aba === id}
                   data-aba-gestao={id}
                   onClick={() => setAba(id)}
-                  className={`min-h-11 rounded-md border px-3 text-sm font-medium ${aba === id ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'}`}
+                  className={`min-h-11 rounded-md px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${aba === id ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                 >
                   {label}
                 </button>
@@ -325,7 +325,7 @@ export default function GestaoTaloes() {
           {verHistorico && (
             <Link
               to={previa ? '/producao/gestao/historico?previa=1' : '/producao/gestao/historico'}
-              className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 text-sm font-medium sm:ml-auto"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground sm:ml-auto"
               data-link-historico
             >
               Histórico de lançamentos · Operadores
