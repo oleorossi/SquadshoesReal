@@ -115,21 +115,17 @@ function capacityTone(utilization: number): { pct: number; bar: string; text: st
 }
 
 /**
- * CENTRAL DE PRODUÇÃO — o quadro de OPs por setor. Uma implementação só, duas
- * molduras:
+ * QUADRO DA GESTÃO (ex-Central de Produção) — o quadro de OPs por setor. Uma implementação só.
  *
- *  • `embedded={false}` (rota `/producao/kanban/gestao`): tela cheia SEM a casca
- *    do ERP, relógio, KPIs, botão de fullscreen. Pro analista deixar num monitor
- *    o dia inteiro.
- *  • `embedded` (rota `/producao/kanban`, dentro do AppLayout): mesmo quadro,
- *    sem a moldura de sala de controle.
+ * Desde a unificação dos menus ele vive DENTRO da Gestão (`/producao/gestao?aba=quadro`,
+ * `embedded`); `/producao/kanban` e `/producao/kanban/gestao` só redirecionam pra lá. O
+ * modo sem `embedded` (tela cheia fora do ERP) não tem mais rota; o botão "Tela cheia"
+ * do navegador cobre o uso em monitor.
  *
  * Abas Chão / Fila: só `em_producao` entra nas colunas; `na_fila` (reservadas)
  * vive na lista da Fila até o 1º apontamento promover a OP.
  *
- * ⚠ Antes existiam DOIS componentes. O do menu (`ProducaoKanban.tsx`, 187
- * linhas) era uma versão pobre do mesmo quadro. Não recriar o segundo:
- * adicionar feature aqui e, se precisar, esconder por `embedded`.
+ * ⚠ Antes existiam DOIS componentes (e depois duas rotas). Não recriar: adicionar feature aqui.
  */
 export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: boolean } = {}) {
   useEnsureFreshSchedule();
@@ -1017,7 +1013,9 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
       data-kanban-mode={embedded ? 'erp' : 'gestao'}
       className={`flex flex-col overflow-hidden bg-background text-foreground ${
       embedded
-        ? 'h-[calc(100dvh-17rem)] min-h-[28rem] md:h-[calc(100dvh-15rem)] md:min-h-[34rem]'
+        ? (isFullscreen
+          ? 'h-dvh'
+          : 'h-[calc(100dvh-17rem)] min-h-[28rem] md:h-[calc(100dvh-15rem)] md:min-h-[34rem]')
         : 'h-dvh'
       }`}
     >
@@ -1031,7 +1029,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
       {!embedded && (
         <EditorialPageHeader
           sectionLabel="PRODUÇÃO · KANBAN · GESTÃO"
-          title="Central de Produção"
+          title="Quadro da Gestão"
           live
           density="compact"
           className="shrink-0 px-2 md:px-3 pt-1.5 pb-0"
@@ -1227,16 +1225,9 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
             </div>
           </div>
 
-          {/* Dentro do ERP o atalho é abrir a Central (tela cheia dedicada);
-              fullscreen do navegador só faz sentido na rota própria. */}
-          {embedded ? (
-            <Button asChild variant="outline" size="sm" className="h-11 shrink-0 lg:h-9 gap-1.5" title="Abrir a Central de Produção em tela cheia, sem a casca do ERP">
-              <Link to="/producao/kanban/gestao" aria-label="Abrir Modo Gestão em página dedicada">
-                <ArrowsOutSimple className="h-4 w-4" /> <span className="hidden sm:inline">Modo Gestão</span>
-              </Link>
-            </Button>
-          ) : canFullscreen && (
-            <Button variant="outline" size="sm" className="h-11 w-11 shrink-0 lg:h-9 lg:w-9 p-0" onClick={toggleFullscreen} title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}>
+          {/* Tela cheia do navegador: uso em monitor (a rota dedicada sem a casca do ERP deixou de existir). */}
+          {canFullscreen && (
+            <Button variant="outline" size="sm" className="h-11 w-11 shrink-0 lg:h-9 lg:w-9 p-0" onClick={toggleFullscreen} aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'} title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}>
               {isFullscreen ? <ArrowsInSimple className="h-4 w-4" /> : <ArrowsOutSimple className="h-4 w-4" />}
             </Button>
           )}

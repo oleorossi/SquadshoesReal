@@ -37,7 +37,8 @@ describe('busca de telas', () => {
     expect(top('pedidos de venda')?.path).toBe('/sales');
     expect(top('PV')?.path).toBe('/sales');
     expect(top('fila de corte')?.path).toBe('/producao/corte-lookahead');
-    expect(top('modo gestão')?.path).toBe('/producao/kanban');
+    expect(top('modo gestão')?.path).toBe('/producao/gestao');
+    expect(top('central de produção')?.path).toBe('/producao/gestao');
     expect(top('engenharia')?.path).toBe('/engenharia');
     expect(top('engenharia')?.label).toBe('Engenharia');
     expect(top('PCP')?.path).toBe('/engenharia');

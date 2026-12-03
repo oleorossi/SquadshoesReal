@@ -32,6 +32,10 @@ export interface OrderPointing {
   author_name: string | null;
   /** Pares deste lançamento por numeração. null = só o total. */
   size_breakdown: Record<string, number> | null;
+  /** Talão em que o lançamento caiu (apontar_talao). null = lançamento da OP inteira / antigo. */
+  order_lot_id: string | null;
+  /** Pares por numeração dentro do talão (vale para qualquer setor, mesmo os que apontam só o total). */
+  lot_size_breakdown: Record<string, number> | null;
 }
 
 export function useOrderPointings(orderId: string | null | undefined) {
@@ -44,12 +48,12 @@ export function useOrderPointings(orderId: string | null | undefined) {
     queryFn: async (): Promise<OrderPointing[]> => {
       const { data, error } = await supabase
         .from('production_pointings')
-        .select('id, order_id, order_stage_id, stage_name, quantity, note, created_at, created_by, confirmed_warnings, size_breakdown')
+        .select('id, order_id, order_stage_id, stage_name, quantity, note, created_at, created_by, confirmed_warnings, size_breakdown, order_lot_id, lot_size_breakdown')
         .eq('order_id', orderId!)
         .order('created_at', { ascending: false });
       if (error) throw error;
 
-      const rows = (data || []) as Omit<OrderPointing, 'author_name'>[];
+      const rows = (data || []) as unknown as Omit<OrderPointing, 'author_name'>[];
       const authorIds = [...new Set(rows.map(r => r.created_by).filter(Boolean))] as string[];
       if (authorIds.length === 0) return rows.map(r => ({ ...r, author_name: null }));
 

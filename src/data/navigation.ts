@@ -89,11 +89,16 @@ export const navigationCatalog: NavigationResource[] = [
   { path: '/producao/corte-lookahead', label: 'Corte', group: 'Produção', icon: Scissors, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoCorteLookahead') },
   // Mantém o path concedível histórico para não invalidar permissões por item;
   // a rota redireciona imediatamente para a Central em Modo Gestão.
-  { path: '/producao/kanban', label: 'Central de Produção', group: 'Produção', icon: Kanban, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoKanban') },
+  // Central de Produção (Kanban) virou a aba "Quadro" da Gestão. Mesmo motivo do Apontamento: o path
+  // continua concedível (portão do banco e permissões gravadas) mas sai da sidebar, do hub e do Cmd+K.
+  { path: '/producao/kanban', label: 'Gestão › Quadro', group: 'Produção', icon: Kanban, surfaces: ['hidden'], preload: () => import('@/pages/ProducaoKanbanGestao') },
   { path: '/producao/estouro', label: 'Estouro', group: 'Produção', icon: AlertTriangle, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoEstouro') },
   { path: '/producao/taloes', label: 'Talões', group: 'Produção', icon: ListChecks, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Taloes') },
-  { path: '/producao/gestao', label: 'Gestão', group: 'Produção', icon: BarChart3, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/GestaoTaloes') },
-  { path: '/producao/apontamento', label: 'Apontamento', group: 'Produção', icon: ListChecks, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Setores') },
+  { path: '/producao/gestao', label: 'Gestão', group: 'Produção', icon: BarChart3, surfaces: ['hub-child', 'command'] /* inclui Quadro (ex-Central) e Apontar por setor */, preload: () => import('@/pages/GestaoTaloes') },
+  // Apontamento (ex-Chão de Fábrica) virou a aba "Apontar por setor" da Gestão. O path continua
+  // concedível: o portão do banco (can_execute_production_pointing) e as permissões já gravadas
+  // usam '/producao/apontamento'. Fora da sidebar, do hub e do Cmd+K (a Gestão tem os sinônimos).
+  { path: '/producao/apontamento', label: 'Gestão › Apontar por setor', group: 'Produção', icon: ListChecks, surfaces: ['hidden'], preload: () => import('@/pages/GestaoTaloes') },
   { path: '/producao/calculadora-grade', label: 'Grade', group: 'Produção', icon: Calculator, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/CalculadoraGrade') },
   { path: '/producao/analises', label: 'Análises', group: 'Produção', icon: BarChart3, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoAnalises') },
   { path: '/producao/produtividade', label: 'Produtividade por Modelo', group: 'Produção', icon: Gauge, surfaces: ['command', 'hub-shortcut'], preload: () => import('@/pages/ProdutividadeModelos') },
@@ -235,10 +240,8 @@ const hubsDeclarados: NavigationHub[] = [
     groups: ['Produção'],
     children: [
       resource('/motor'),
-      resource('/producao/kanban'),
       resource('/producao/taloes'),
       resource('/producao/gestao'),
-      resource('/producao/apontamento'),
       resource('/terceirizados'),
       resource('/producao/corte-lookahead'),
       resource('/producao/calculadora-grade'),

@@ -26,7 +26,7 @@ const EXTRA_ALIASES: Record<string, string[]> = {
   '/fiscal': ['fiscal', 'nota fiscal', 'NF-e'],
   '/motor': ['motor', 'motor de produção', 'prazos do motor', 'prazos', 'capacidade', 'equipe por setor', 'equipe', 'reservas do ateliê', 'comprar até', 'recalcular fila', 'fila do dia', 'plano e agenda', 'sequência / liberação', 'liberação', 'programação', 'programação de produção', 'setores'],
   '/producao/corte-lookahead': ['fila de corte'],
-  '/producao/kanban': ['modo gestão', 'kanban', 'gestão', 'central de produção'],
+  '/producao/gestao': ['gestão', 'lançar produção', 'apontamento', 'apontar por setor', 'apontar produção', 'chão de fábrica', 'chão', 'fluxo', 'fluxo entre setores', 'passo a passo', 'central', 'central de produção', 'kanban', 'quadro', 'modo gestão', 'fila', 'setores', 'modo corte', 'relatório semanal'],
   '/producao/estouro': ['estouro de produção'],
   '/producao/calculadora-grade': ['calculadora grade', 'calculadora de grade'],
   '/expedicao/ficha-conferencia': ['conferencia por cliente', 'conferencia da expedicao'],

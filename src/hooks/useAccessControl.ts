@@ -322,6 +322,14 @@ function resolveCanonicalAliasOwner(path: string): string | null {
   if (pathname === '/label-system' && new URLSearchParams(query).get('tab') === 'client-import') {
     return '/etiquetagem-cliente';
   }
+  // Apontamento e Central moram dentro da Gestão (abas "Apontar por setor" e "Quadro"): quem tem o
+  // item Apontamento (ou Central) abre a aba, sem precisar do item Gestão; o grant de Gestão não abre as abas.
+  if (pathname === '/producao/gestao') {
+    const aba = new URLSearchParams(query).get('aba');
+    if (aba === 'setores') return '/producao/apontamento';
+    // Quadro = ex-Central de Produção: quem tem o item Central abre a aba.
+    if (aba === 'quadro') return '/producao/kanban';
+  }
   if (pathname === '/calculadora-tiras' || pathname === '/artisanal-recipes') {
     return '/tiras-artesanais';
   }

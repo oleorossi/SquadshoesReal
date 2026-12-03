@@ -19,17 +19,16 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
     const producao = HUBS.find((hub) => hub.path === '/producao');
     expect(producao?.children.map((child) => child.path)).toEqual([
       '/motor',
-      '/producao/kanban',
       '/producao/taloes',
       '/producao/gestao',
-      '/producao/apontamento',
       '/terceirizados',
       '/producao/corte-lookahead',
       '/producao/calculadora-grade',
       '/producao/analises',
       '/producao/estouro',
     ]);
-    expect(navigationCatalog.find((item) => item.path === '/producao/kanban')?.label).toBe('Central de Produção');
+    // Central de Produção virou a aba Quadro da Gestão (unificação de menus): sai do hub, segue concedível.
+    expect(navigationCatalog.find((item) => item.path === '/producao/kanban')?.surfaces).toEqual(['hidden']);
   });
 
   it('deixa Engenharia só com cadastro técnico, sem sequência, planejamentos ou grade', () => {
@@ -71,8 +70,9 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
     expect(app).toContain('LegacyRouteRedirect to="/motor?tab=capacidade"');
     expect(app).toContain('function PlanejamentoToMotorRedirect');
     expect(app).toContain("incoming.set('tab', 'plano')");
-    expect(app).toContain('LegacyRouteRedirect to="/producao/apontamento"');
+    expect(app).toContain('LegacyRouteRedirect to="/producao/gestao?aba=setores"');
     expect(app).toContain('path: "/producao/kanban/gestao"');
+    expect(app).toContain('LegacyRouteRedirect to="/producao/gestao?aba=quadro"');
   });
 
   it('absorve a fila diária em Plano e agenda e não liga o motor automático', () => {

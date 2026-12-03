@@ -3,9 +3,12 @@ import { ArrowCounterClockwise, CaretRight } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { TecladoNumerico } from '@/components/taloes/TecladoNumerico';
+import { FeitoFalta } from '@/components/taloes/FeitoFalta';
+import { GradePedido } from '@/components/taloes/GradePedido';
+import { chaveRefCor, feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta } from '@/lib/gestaoProgresso';
 import { canonicalStage, codigoTalao, type Grade, type TalaoOp } from '@/lib/taloes';
 import {
-  diasAtraso, fichasFaltando, numerosDaLinha, paresPorFicha, saldoPorRefCor, setoresDaGestao,
+  diasAtraso, distribuirFichas, fichasFaltando, numerosDaLinha, paresPorFicha, saldoPorRefCor, setoresDaGestao, somaPorNumero,
 } from '@/lib/gestaoLancamento';
 import {
   SETORES_CORTE, distribuirFaca, facasComuns, lembrarSetores, planejarLote, setorPorFaca, setoresLembrados,
@@ -116,6 +119,15 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
     return out;
   }, [linha, facas, porNumero, porFaca]);
 
+  // Grade já com o que vai entrar no setor-base (fichas digitadas ou números/navalhas marcados).
+  const acrescimoGrade: Grade | null = useMemo(() => {
+    if (!linha) return null;
+    if (modo === 'fichas') {
+      if (!fichas) return null;
+      try { return somaPorNumero(distribuirFichas(linha.itens, fichas)); } catch { return null; }
+    }
+    return somar(qtdNumeros) ? qtdNumeros : null;
+  }, [linha, modo, fichas, qtdNumeros]);
   const paresPorSetor = modo === 'fichas' ? fichas * ppf : somar(qtdNumeros);
   const preparar = () => {
     if (!linha) return;
@@ -141,7 +153,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
       return (
         <TecladoNumerico
           titulo="Fichas cortadas"
-          detalhe={`1 ficha = ${ppf} pares · faltam ${fichasFalta} fichas em ${curto(base)}`}
+          detalhe={`1 ficha = ${comUnidade(ppf, 'pares')} · faltam ${comUnidade(fichasFalta)} em ${curto(base)}`}
           valor={fichas}
           max={fichasFalta}
           onValor={(v) => { setFichas(v); setResumo(null); }}
@@ -192,7 +204,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   const listaRefs = (
     <div className="flex flex-col gap-2">
       <SearchInput
-        inputClassName="h-12 text-base lg:h-11"
+        inputClassName="h-12 text-base md:h-12 lg:h-11"
         value={busca}
         onChange={setBusca}
         placeholder="Buscar ref, cor, OP ou pedido"
@@ -220,11 +232,9 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
               <div className="font-bold leading-tight">{l.ref} · {l.color}</div>
               <div className="truncate text-xs text-muted-foreground">{l.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} (${o.pv})`).join(' · ')}</div>
             </div>
-            <div className="shrink-0 text-right">
-              <div className="font-mono font-bold">{fichasFaltando(l)} fichas</div>
-              <div className={`text-[11px] ${atraso ? 'text-destructive' : 'text-muted-foreground'}`}>
-                {l.total.toLocaleString('pt-BR')} p{atraso ? ` · atrasado ${atraso} d` : ''}
-              </div>
+            <div className="w-36 shrink-0">
+              <FeitoFalta prog={progressoRefCor(ops, base, l.key).fichas} />
+              {atraso > 0 && <div className="mt-0.5 text-[11px] font-semibold text-destructive">atrasado {atraso} d</div>}
             </div>
             <CaretRight className="h-4 w-4 shrink-0 lg:hidden" aria-hidden />
           </button>
@@ -235,15 +245,33 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
 
   const painel = linha && (
     <section aria-label="Lançar ref/cor" className="flex flex-col gap-3 rounded-lg border-2 border-primary bg-card p-3" data-painel-ref={linha.key}>
-      <div className="flex items-start justify-between gap-2">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-[11rem] flex-1">
           <div className="text-lg font-bold leading-tight">{linha.ref} · {linha.color}</div>
           <div className="text-xs text-muted-foreground">
-            {linha.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} · ${o.pv}`).join(' · ')} · falta {linha.total} p em {curto(base)}
+            {linha.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} · ${o.pv}`).join(' · ')} · faltam {comUnidade(linha.total, 'pares')} em {curto(base)}
           </div>
         </div>
-        <Button type="button" variant="ghost" className="h-10 px-2 text-sm lg:hidden" onClick={() => setAberta(null)}>Fechar</Button>
+        <div className="flex shrink-0 items-start gap-2">
+          <FeitoFalta prog={progressoRefCor(ops, base, linha.key).fichas} size="lg" titulo={acrescimoGrade ? 'agora' : undefined} className="w-44" />
+          <Button type="button" variant="ghost" className="h-11 px-2 text-sm lg:hidden" onClick={() => setAberta(null)}>Fechar</Button>
+        </div>
       </div>
+      {marcados.length > 1 && (
+        <div className="flex flex-wrap gap-1.5 text-xs" data-feito-por-setor>
+          {marcados.map((m) => {
+            const pr = progressoRefCor(ops, m, linha.key).fichas;
+            return <span key={m} className="rounded-md border border-border px-2 py-1 font-mono">{curto(m)}: {textoFeitoFalta(pr)} <span className="text-muted-foreground">· de {comUnidade(pr.total)}</span></span>;
+          })}
+        </div>
+      )}
+      <GradePedido
+        celulas={gradeRefCor(ops, base, linha.key)}
+        fichas={progressoRefCor(ops, base, linha.key).fichas}
+        acrescimo={acrescimoGrade}
+        semNumero={feitoSemNumero(ops, base, linha.key)}
+        ficha={gradeDaFichaRefCor(ops, linha.key)}
+      />
 
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="tablist" aria-label="Como lançar">
         {([['fichas', 'Fichas'], ['numeros', rotuloFacas]] as const).map(([id, rot]) => (
@@ -262,7 +290,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
 
       {modo === 'fichas' && (
         <div className="flex flex-col items-center gap-1 py-1" data-modo-fichas>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Fichas cortadas · 1 ficha = {ppf} pares</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Fichas cortadas · 1 ficha = {comUnidade(ppf, 'pares')}</div>
           <button
             type="button"
             aria-label="Fichas cortadas"
@@ -271,12 +299,14 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           >
             {fichas}
           </button>
-          <div className="text-sm text-muted-foreground">= {fichas * ppf} pares · faltam {fichasFalta} fichas · 10 fichas ≈ 1 talão</div>
+          <div className="text-sm font-semibold">{fichas === 1 ? 'ficha' : 'fichas'}</div>
+          <div className="text-sm text-muted-foreground">= {comUnidade(fichas * ppf, 'pares')} · faltam {comUnidade(fichasFalta)} · 10 fichas ≈ 1 talão</div>
         </div>
       )}
 
       {modo === 'numeros' && facas && (
         <div data-modo-faca>
+          <p className="mb-1 text-[11px] text-muted-foreground">Quantidades em pares.</p>
           <table className="w-full text-center text-sm">
             <thead><tr className="text-[11px] uppercase text-muted-foreground"><th className="py-1 text-left">Faca</th><th>Falta</th><th>Cortei</th><th>Fica</th></tr></thead>
             <tbody>
@@ -297,13 +327,15 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           <details className="mt-2 text-xs text-muted-foreground">
             <summary className="cursor-pointer py-1">Grade para conferência (por número)</summary>
             <div className="mt-1 flex flex-wrap gap-1">
-              {numeros.map((k) => <span key={k} className="rounded border border-border px-1.5 py-0.5 font-mono">{k}: {linha.falta[k] ?? 0}{qtdNumeros[k] ? ` −${qtdNumeros[k]}` : ''}</span>)}
+              {numeros.map((k) => <span key={k} className="rounded border border-border px-1.5 py-0.5 font-mono">{k}: {comUnidade(linha.falta[k] ?? 0, 'pares')}{qtdNumeros[k] ? ` −${qtdNumeros[k]}` : ''}</span>)}
             </div>
           </details>
         </div>
       )}
 
       {modo === 'numeros' && !facas && (
+        <div>
+        <p className="mb-1 text-[11px] text-muted-foreground">Quantidades em pares.</p>
         <table className="w-full text-center text-sm" data-modo-numeros>
           <thead><tr className="text-[11px] uppercase text-muted-foreground"><th className="py-1 text-left">Nº</th><th>Falta</th><th>Cortei</th><th>Fica</th><th></th></tr></thead>
           <tbody>
@@ -326,6 +358,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
             })}
           </tbody>
         </table>
+        </div>
       )}
       {modo === 'numeros' && avisoSemNavalha && (
         <div className="text-xs text-amber-600">{avisoSemNavalha}</div>
@@ -336,13 +369,13 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           <div className="font-semibold">Confira antes de gravar</div>
           {resumo.map((p) => (
             <div key={p.setor} className="mt-1.5 border-t border-border pt-1.5" data-resumo-setor={p.setor}>
-              <div className="font-semibold">{p.setor} · {p.pares} pares</div>
+              <div className="font-semibold">{p.setor} · {comUnidade(p.pares, 'pares')}</div>
               {p.erro
                 ? <div className="text-red-600">{p.erro}</div>
                 : (
                   <ul className="text-[13px]">
                     {p.partes.map((x) => (
-                      <li key={x.talao.id}><span className="font-mono font-bold">{codigoTalao(x.op.op, x.talao.n)}</span> · {somar(x.sizes)} p ({Object.entries(x.sizes).map(([k, v]) => `${k}:${v}`).join(' ')})</li>
+                      <li key={x.talao.id}><span className="font-mono font-bold">{codigoTalao(x.op.op, x.talao.n)}</span> · {comUnidade(somar(x.sizes), 'pares')} ({Object.entries(x.sizes).map(([k, v]) => `${k}: ${comUnidade(v, 'pares')}`).join(' · ')})</li>
                     ))}
                   </ul>
                 )}
@@ -366,7 +399,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Setores de corte · marque um ou vários</div>
         {onOutrosSetores && (
-          <button type="button" className="text-sm font-medium underline" onClick={onOutrosSetores}>Outros setores ▸</button>
+          <button type="button" className="inline-flex min-h-11 items-center text-sm font-medium underline" onClick={onOutrosSetores}>Outros setores ▸</button>
         )}
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Setores de corte">
@@ -382,10 +415,15 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
               disabled={!ok}
               data-setor-corte={s}
               onClick={() => alternarSetor(s)}
-              className={`min-h-14 rounded-lg border-2 px-3 py-1.5 text-left ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'} ${ok ? '' : 'opacity-40'}`}
+              className={`min-h-16 rounded-lg border-2 px-3 py-2 text-left ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'} ${ok ? '' : 'opacity-40'}`}
             >
               <div className="text-sm font-semibold">{on ? '✓ ' : ''}{curto(s)}</div>
-              <div className={`text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>{ok ? `faltam ${falta.toLocaleString('pt-BR')} p` : 'fora do roteiro'}{ok && setorPorFaca(s) ? ' · faca' : ''}</div>
+              {ok && progressoSetor(ops, s).fichas.total > 0 ? (
+                <div className="mt-1.5"><FeitoFalta prog={progressoSetor(ops, s).fichas} size="sm" invertido={on} /></div>
+              ) : (
+                <div className={`text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>{ok ? `faltam ${comUnidade(falta, 'pares')}` : 'fora do roteiro'}</div>
+              )}
+              {ok && setorPorFaca(s) && <div className={`text-[10px] uppercase tracking-wide ${on ? 'opacity-80' : 'text-muted-foreground'}`}>por faca</div>}
             </button>
           );
         })}
@@ -406,7 +444,19 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-background/95 p-2 backdrop-blur md:bottom-0 lg:sticky lg:bottom-0 lg:rounded-lg lg:border" data-rodape-corte>
           {ultimo && (
             <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
-              <span className="min-w-0 truncate">Último: <b>{ultimo.refLabel}</b> · {ultimo.itens.reduce((s, i) => s + somar(i.sizes), 0)} p · {ultimo.quando}</span>
+              <span className="min-w-0 flex-1" data-ultimo-lancamento>
+                <span className="block">Último: <b>{ultimo.refLabel}</b> · {comUnidade(ultimo.itens.reduce((s, i) => s + somar(i.sizes), 0), 'pares')} · {ultimo.quando}</span>
+                {(() => {
+                  const [ref, ...cor] = ultimo.refLabel.split(' · ');
+                  const key = chaveRefCor({ ref, color: cor.join(' · ') });
+                  const setoresUlt = [...new Set(ultimo.itens.map((i) => i.setor))];
+                  return (
+                    <span className="mt-0.5 block font-mono text-[11px] leading-tight text-muted-foreground">
+                      agora (já salvo) {setoresUlt.map((st) => { const pr = progressoRefCor(ops, st, key).fichas; return `${curto(st)}: ${textoFeitoFalta(pr)} · de ${comUnidade(pr.total)}`; }).join(' | ')}
+                    </span>
+                  );
+                })()}
+              </span>
               {onDesfazer && (
                 <Button type="button" variant="outline" className="h-9 shrink-0 px-3" disabled={busy} onClick={() => { void onDesfazer(); }}>
                   <ArrowCounterClockwise className="mr-1 h-4 w-4" aria-hidden /> Desfazer
@@ -416,7 +466,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           )}
           {linha && !resumo && (
             <Button type="button" className="h-14 w-full text-base font-semibold" disabled={!paresPorSetor || busy || !marcados.length} onClick={preparar}>
-              Lançar {paresPorSetor} pares · {marcados.length} {marcados.length === 1 ? 'setor' : 'setores'}
+              Lançar {comUnidade(paresPorSetor, 'pares')} · {marcados.length} {marcados.length === 1 ? 'setor' : 'setores'}
             </Button>
           )}
         </div>
