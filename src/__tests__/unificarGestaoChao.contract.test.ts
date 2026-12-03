@@ -106,7 +106,7 @@ describe('unificação Gestão + Chão de Fábrica (Apontamento dentro da Gestã
   });
 
   it('o Cmd+K acha a Gestão por "apontamento" e "chão de fábrica"', () => {
-    for (const q of ['apontamento', 'chão de fábrica', 'apontar por setor', 'central', 'central de produção', 'kanban']) {
+    for (const q of ['apontamento', 'chão de fábrica', 'apontar por setor', 'central', 'central de produção', 'kanban', 'fluxo entre setores', 'passo a passo']) {
       expect(searchScreens(q).map((h) => h.path), q).toContain('/producao/gestao');
     }
   });

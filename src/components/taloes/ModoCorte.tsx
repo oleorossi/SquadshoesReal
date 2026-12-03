@@ -3,6 +3,9 @@ import { ArrowCounterClockwise, CaretRight } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { TecladoNumerico } from '@/components/taloes/TecladoNumerico';
+import { FeitoFalta } from '@/components/taloes/FeitoFalta';
+import { GradePedido } from '@/components/taloes/GradePedido';
+import { chaveRefCor, gradeRefCor, progressoRefCor, progressoSetor, textoFeitoFalta } from '@/lib/gestaoProgresso';
 import { canonicalStage, codigoTalao, type Grade, type TalaoOp } from '@/lib/taloes';
 import {
   diasAtraso, fichasFaltando, numerosDaLinha, paresPorFicha, saldoPorRefCor, setoresDaGestao,
@@ -192,7 +195,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   const listaRefs = (
     <div className="flex flex-col gap-2">
       <SearchInput
-        inputClassName="h-12 text-base lg:h-11"
+        inputClassName="h-12 text-base md:h-12 lg:h-11"
         value={busca}
         onChange={setBusca}
         placeholder="Buscar ref, cor, OP ou pedido"
@@ -220,11 +223,9 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
               <div className="font-bold leading-tight">{l.ref} · {l.color}</div>
               <div className="truncate text-xs text-muted-foreground">{l.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} (${o.pv})`).join(' · ')}</div>
             </div>
-            <div className="shrink-0 text-right">
-              <div className="font-mono font-bold">{fichasFaltando(l)} fichas</div>
-              <div className={`text-[11px] ${atraso ? 'text-destructive' : 'text-muted-foreground'}`}>
-                {l.total.toLocaleString('pt-BR')} p{atraso ? ` · atrasado ${atraso} d` : ''}
-              </div>
+            <div className="w-32 shrink-0 text-right">
+              <FeitoFalta prog={progressoRefCor(ops, base, l.key).fichas} className="text-right" />
+              {atraso > 0 && <div className="mt-0.5 text-[11px] font-semibold text-destructive">atrasado {atraso} d</div>}
             </div>
             <CaretRight className="h-4 w-4 shrink-0 lg:hidden" aria-hidden />
           </button>
@@ -242,8 +243,20 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
             {linha.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} · ${o.pv}`).join(' · ')} · falta {linha.total} p em {curto(base)}
           </div>
         </div>
-        <Button type="button" variant="ghost" className="h-10 px-2 text-sm lg:hidden" onClick={() => setAberta(null)}>Fechar</Button>
+        <div className="flex shrink-0 items-start gap-2">
+          <FeitoFalta prog={progressoRefCor(ops, base, linha.key).fichas} size="lg" className="w-36 text-right" />
+          <Button type="button" variant="ghost" className="h-11 px-2 text-sm lg:hidden" onClick={() => setAberta(null)}>Fechar</Button>
+        </div>
       </div>
+      {marcados.length > 1 && (
+        <div className="flex flex-wrap gap-1.5 text-xs" data-feito-por-setor>
+          {marcados.map((m) => {
+            const pr = progressoRefCor(ops, m, linha.key).fichas;
+            return <span key={m} className="rounded-md border border-border px-2 py-1 font-mono">{curto(m)} {textoFeitoFalta(pr)} <span className="text-muted-foreground">de {pr.total}</span></span>;
+          })}
+        </div>
+      )}
+      <GradePedido celulas={gradeRefCor(ops, base, linha.key)} />
 
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="tablist" aria-label="Como lançar">
         {([['fichas', 'Fichas'], ['numeros', rotuloFacas]] as const).map(([id, rot]) => (
@@ -366,7 +379,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Setores de corte · marque um ou vários</div>
         {onOutrosSetores && (
-          <button type="button" className="text-sm font-medium underline" onClick={onOutrosSetores}>Outros setores ▸</button>
+          <button type="button" className="inline-flex min-h-11 items-center text-sm font-medium underline" onClick={onOutrosSetores}>Outros setores ▸</button>
         )}
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Setores de corte">
@@ -382,10 +395,15 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
               disabled={!ok}
               data-setor-corte={s}
               onClick={() => alternarSetor(s)}
-              className={`min-h-14 rounded-lg border-2 px-3 py-1.5 text-left ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'} ${ok ? '' : 'opacity-40'}`}
+              className={`min-h-16 rounded-lg border-2 px-3 py-2 text-left ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'} ${ok ? '' : 'opacity-40'}`}
             >
               <div className="text-sm font-semibold">{on ? '✓ ' : ''}{curto(s)}</div>
-              <div className={`text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>{ok ? `faltam ${falta.toLocaleString('pt-BR')} p` : 'fora do roteiro'}{ok && setorPorFaca(s) ? ' · faca' : ''}</div>
+              {ok && progressoSetor(ops, s).fichas.total > 0 ? (
+                <div className="mt-1.5"><FeitoFalta prog={progressoSetor(ops, s).fichas} size="sm" invertido={on} /></div>
+              ) : (
+                <div className={`text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>{ok ? `faltam ${falta.toLocaleString('pt-BR')} p` : 'fora do roteiro'}</div>
+              )}
+              {ok && setorPorFaca(s) && <div className={`text-[10px] uppercase tracking-wide ${on ? 'opacity-80' : 'text-muted-foreground'}`}>por faca</div>}
             </button>
           );
         })}
@@ -406,7 +424,19 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-background/95 p-2 backdrop-blur md:bottom-0 lg:sticky lg:bottom-0 lg:rounded-lg lg:border" data-rodape-corte>
           {ultimo && (
             <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
-              <span className="min-w-0 truncate">Último: <b>{ultimo.refLabel}</b> · {ultimo.itens.reduce((s, i) => s + somar(i.sizes), 0)} p · {ultimo.quando}</span>
+              <span className="min-w-0 flex-1" data-ultimo-lancamento>
+                <span className="block">Último: <b>{ultimo.refLabel}</b> · {ultimo.itens.reduce((s, i) => s + somar(i.sizes), 0)} p · {ultimo.quando}</span>
+                {(() => {
+                  const [ref, ...cor] = ultimo.refLabel.split(' · ');
+                  const key = chaveRefCor({ ref, color: cor.join(' · ') });
+                  const setoresUlt = [...new Set(ultimo.itens.map((i) => i.setor))];
+                  return (
+                    <span className="mt-0.5 block font-mono text-[11px] leading-tight text-muted-foreground">
+                      agora {setoresUlt.map((st) => { const pr = progressoRefCor(ops, st, key).fichas; return `${curto(st)} ${textoFeitoFalta(pr)} de ${pr.total}`; }).join(' · ')} fichas (feito/falta)
+                    </span>
+                  );
+                })()}
+              </span>
               {onDesfazer && (
                 <Button type="button" variant="outline" className="h-9 shrink-0 px-3" disabled={busy} onClick={() => { void onDesfazer(); }}>
                   <ArrowCounterClockwise className="mr-1 h-4 w-4" aria-hidden /> Desfazer

@@ -32,8 +32,9 @@ const ApontarPorSetor = lazy(() => import('./Setores'));
 // Quadro (ex-Central de Produção / Kanban, modo gestão): colunas por setor, Fila, panorama de Setores,
 // mover/apontar/lote. Chunk próprio pelo mesmo motivo (e porque é o maior do ERP).
 const QuadroProducao = lazy(() => import('./ProducaoKanbanGestao'));
+const FluxoSetores = lazy(() => import('@/components/taloes/FluxoSetores').then((m) => ({ default: m.FluxoSetores })));
 
-type AbaGestao = 'lancar' | 'quadro' | 'setores';
+type AbaGestao = 'lancar' | 'fluxo' | 'quadro' | 'setores';
 
 /**
  * Gestão: o único menu de lançamento de produção.
@@ -62,21 +63,26 @@ export default function GestaoTaloes() {
   const podeLancar = !ehOperador && (previa || (podeGerenciar && canAccessRoute('/producao/gestao')));
   const podeSetores = !ehOperador && (previa || canAccessRoute('/producao/apontamento'));
   const podeQuadro = !ehOperador && (previa || canAccessRoute('/producao/kanban'));
+  // Fluxo (passo a passo entre setores): só leitura, mesmos dados do Lançar → mesma permissão da Gestão.
+  const podeFluxo = !ehOperador && (previa || canAccessRoute('/producao/gestao?aba=fluxo'));
   const abaParam = params.get('aba');
-  const abaPedida: AbaGestao = abaParam === 'setores' ? 'setores' : abaParam === 'quadro' ? 'quadro' : 'lancar';
+  const abaPedida: AbaGestao = abaParam === 'setores' ? 'setores' : abaParam === 'quadro' ? 'quadro' : abaParam === 'fluxo' ? 'fluxo' : 'lancar';
   const aba: AbaGestao | null = ehOperador
     ? 'lancar'
     : abaPedida === 'setores' && podeSetores ? 'setores'
     : abaPedida === 'quadro' && podeQuadro ? 'quadro'
+    : abaPedida === 'fluxo' && podeFluxo ? 'fluxo'
     : podeLancar ? 'lancar'
     : podeSetores ? 'setores'
-    : podeQuadro ? 'quadro' : null;
+    : podeQuadro ? 'quadro'
+    : podeFluxo ? 'fluxo' : null;
   const abasVisiveis = ([
     ['lancar', 'Lançar', 'Lançar produção', podeLancar],
+    ['fluxo', 'Fluxo', 'Fluxo entre setores', podeFluxo],
     ['quadro', 'Quadro', 'Quadro por setor', podeQuadro],
     ['setores', 'Por setor', 'Apontar por setor', podeSetores],
   ] as const).filter((a) => a[3]);
-  const carregaLancar = aba === 'lancar';
+  const carregaLancar = aba === 'lancar' || aba === 'fluxo';
   const setAba = (next: AbaGestao) => {
     const n = new URLSearchParams(params);
     n.delete('sub'); n.delete('tab'); n.delete('q');
@@ -318,13 +324,15 @@ export default function GestaoTaloes() {
             ? 'Aponte a quantidade produzida em cada setor, direto nas OPs. Tudo cai no mesmo motor do Quadro e do Planejamento.'
             : aba === 'quadro'
               ? 'O chão por setor: mova a OP, aponte, veja a fila e a carga de cada setor.'
-              : 'Lance o que foi feito. A tela mostra só o que falta.')}
+              : aba === 'fluxo'
+                ? 'O passo a passo de cada OP, de um setor ao outro: feito, falta, o que foi liberado e quem lançou.'
+                : 'Lance o que foi feito. A tela mostra o feito e o que falta, com o total.')}
       />
       {(verHistorico || abasVisiveis.length > 1) && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {abasVisiveis.length > 1 && (
             <div
-              className={`grid w-full gap-1 rounded-lg border border-border bg-muted/40 p-1 sm:w-auto ${abasVisiveis.length === 3 ? 'grid-cols-3 sm:min-w-[32rem]' : 'grid-cols-2 sm:min-w-[22rem]'}`}
+              className={`grid w-full gap-1 rounded-lg border border-border bg-muted/40 p-1 sm:w-auto ${abasVisiveis.length === 4 ? 'grid-cols-4 sm:min-w-[40rem]' : abasVisiveis.length === 3 ? 'grid-cols-3 sm:min-w-[32rem]' : 'grid-cols-2 sm:min-w-[22rem]'}`}
               role="tablist"
               aria-label="Áreas da Gestão"
             >
@@ -367,6 +375,11 @@ export default function GestaoTaloes() {
           <ApontarPorSetor embedded />
         </Suspense>
       )}
+      {aba === 'fluxo' && (
+        <Suspense fallback={<div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+          <FluxoSetores ops={opsTodas} carregando={isLoading && !previa} />
+        </Suspense>
+      )}
       {aba === 'lancar' && (
         <>
       {error && !previa && (
@@ -392,7 +405,7 @@ export default function GestaoTaloes() {
           />
         ) : (
         <>
-        <button type="button" className="mb-2 text-sm font-medium underline" onClick={() => trocarModo(true)}>◂ Voltar ao Modo corte</button>
+        <button type="button" className="mb-1 inline-flex min-h-11 items-center text-sm font-medium underline" onClick={() => trocarModo(true)}>◂ Voltar ao Modo corte</button>
         <GestaoLancamento
           ops={opsTodas}
           setorInicial={setorLancar}

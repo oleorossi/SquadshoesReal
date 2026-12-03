@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import type { TalaoOp } from '@/lib/taloes';
+import { gradeRefCor, progressoOp, progressoRefCor, progressoSetor, textoFeitoFalta, chaveRefCor } from '@/lib/gestaoProgresso';
+import { fichasFaltando, saldoPorRefCor } from '@/lib/gestaoLancamento';
+
+/** OP de 80 fichas (1 ficha = 1×34 + 1×35 = 2 pares → 160 pares) em 8 talões de 10 fichas. */
+function opDe80Fichas(feitoFichasNoPrimeiro: number): TalaoOp {
+  const lots = Array.from({ length: 8 }, (_, i) => ({
+    id: `l${i + 1}`, n: i + 1, quantity: 20, status: 'pending', sector: null,
+    grade: { '34': 10, '35': 10 },
+    done: i === 0 && feitoFichasNoPrimeiro > 0
+      ? { Montagem: { '34': feitoFichasNoPrimeiro, '35': feitoFichasNoPrimeiro } }
+      : {},
+  }));
+  return {
+    order_id: 'o1', op: 'OP-2026-00001', pv: 'PV-1', pedido_cliente: null, client: 'X', ref: 'R1', color: 'Rosado',
+    quantity: 160, grade: { '34': 80, '35': 80 }, status: 'in_progress', billing_week: null, deadline: null,
+    motor_position: 1, wait_reason: null,
+    stages: [{ name: 'Montagem', order: 1, status: null, processed: 0, total: 160 }],
+    lots,
+  } as unknown as TalaoOp;
+}
+
+describe('feito/falta por fichas (Gestão)', () => {
+  it('OP de 80 fichas com 10 feitas mostra 10/70 de 80', () => {
+    const op = opDe80Fichas(10);
+    const p = progressoOp(op, 'Montagem');
+    expect(p.fichas).toEqual({ total: 80, feito: 10, falta: 70 });
+    expect(textoFeitoFalta(p.fichas)).toBe('10/70');
+    expect(p.pares).toEqual({ total: 160, feito: 20, falta: 140 });
+  });
+
+  it('o "falta" é o mesmo do lançamento (nunca diverge do botão Conferir fichas)', () => {
+    const op = opDe80Fichas(4);
+    const linha = saldoPorRefCor([op], 'Montagem')[0];
+    const p = progressoRefCor([op], 'Montagem', chaveRefCor(op));
+    expect(p.fichas.falta).toBe(fichasFaltando(linha));
+    expect(p.fichas.feito + p.fichas.falta).toBe(p.fichas.total);
+  });
+
+  it('talões concluídos continuam contando no total e no feito', () => {
+    const op = opDe80Fichas(10);
+    const total = progressoSetor([op], 'Montagem');
+    expect(total.fichas.total).toBe(80);
+    const zerada = { ...op, lots: op.lots.map((l, i) => (i === 0 ? { ...l, done: { Montagem: { '34': 10, '35': 10 } } } : l)) } as TalaoOp;
+    expect(progressoOp(zerada, 'Montagem').fichas).toEqual({ total: 80, feito: 10, falta: 70 });
+  });
+
+  it('setor que a OP não percorre não conta', () => {
+    expect(progressoOp(opDe80Fichas(0), 'Solagem').fichas.total).toBe(0);
+  });
+
+  it('grade do pedido: total, feito e falta por número', () => {
+    const op = opDe80Fichas(10);
+    const g = gradeRefCor([op], 'Montagem', chaveRefCor(op));
+    expect(g).toEqual([
+      { numero: '34', total: 80, feito: 10, falta: 70 },
+      { numero: '35', total: 80, feito: 10, falta: 70 },
+    ]);
+  });
+});
