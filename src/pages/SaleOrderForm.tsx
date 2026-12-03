@@ -2478,7 +2478,10 @@ export default function SaleOrderForm() {
               grade: (it as any).grade || null,
               orderNumber: f.client_order_number || null,
             };
-          })
+          }),
+          // Desconta o empenho dos OUTROS pedidos aprovados (o PV em edição não
+          // conta contra ele mesmo). Spec solado-empenho-pedidos-aprovados.md.
+          { commitments: { excludeSaleOrderId: isEdit ? id ?? null : null } },
         );
         setCheckingStock(false);
         if (soleCheck.shortages.length > 0 || soleCheck.insoleShortages.length > 0) {

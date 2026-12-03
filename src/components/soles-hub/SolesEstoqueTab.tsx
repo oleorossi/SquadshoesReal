@@ -75,8 +75,9 @@ export default function SolesEstoqueTab({ sole, siblingProductIds }: Props) {
         <CardContent className="py-3 px-4 flex items-start gap-2">
           <Boxes className="h-4 w-4 text-primary mt-0.5 shrink-0" />
           <p className="text-xs text-muted-foreground">
-            Esta aba mostra <strong>quanto você tem, quanto está empenhado e quanto sobra</strong> por
-            numeração, e quais pedidos consomem este solado. Conjugação, consumos e silk estão nas outras abas.
+            Esta aba mostra, por numeração, <strong>quanto você tem, quanto os pedidos aprovados já
+            empenharam e o saldo</strong>. Saldo negativo = pares que você precisa dar entrada para produzir
+            o que já está aprovado. Cada entrada de solado abate o negativo.
           </p>
         </CardContent>
       </Card>

@@ -29,6 +29,8 @@ import SoleSpecGapsPanel from '@/components/soles-hub/SoleSpecGapsPanel';
 import { useForceDeleteProductFlow } from '@/components/inventory/ForceDeleteProductDialog';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { useCan } from '@/hooks/useAccessControl';
+import { useSoleBalanceSummary } from '@/hooks/useSoleBalance';
+import type { SoleBalanceSummaryRow } from '@/lib/soleBalance';
 
 // ── Tipos ───────────────────────────────────────────────────────────────────
 import type { SoleProduct } from '@/components/soles-hub/types';
@@ -83,6 +85,8 @@ function useSoleProducts() {
 export default function SolesHub() {
   const qc = useQueryClient();
   const { data: soles = [], isLoading } = useSoleProducts();
+  // Saldo físico − empenho dos pedidos aprovados, por solado (lista lateral).
+  const { data: saldoPorSolado } = useSoleBalanceSummary();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const requestedSole = searchParams.get('sole');
@@ -388,6 +392,7 @@ export default function SolesHub() {
                             <SoleListItem
                               key={item.id}
                               sole={item}
+                              saldo={saldoPorSolado?.get(item.id)}
                               selected={selectedId === item.id}
                               onSelect={() => setSelectedId(item.id)}
                             />
@@ -506,10 +511,12 @@ export default function SolesHub() {
 }
 
 // ── Item da lista lateral (1 linha = 1 cor) ───────────────────────────────
-function SoleListItem({ sole, selected, onSelect }: {
+function SoleListItem({ sole, selected, onSelect, saldo }: {
   sole: SoleProduct;
   selected: boolean;
   onSelect: () => void;
+  /** Físico − empenho dos PVs aprovados. Ausente se a migration não existe. */
+  saldo?: SoleBalanceSummaryRow;
 }) {
   const total = gradeTotal(sole.stock_grade);
   const isZero = total === 0;
@@ -528,7 +535,7 @@ function SoleListItem({ sole, selected, onSelect }: {
           <span className="h-2 w-2 rounded-full bg-foreground/40 shrink-0" aria-hidden="true" />
           <p className="text-sm font-medium truncate">{colorLabel}</p>
         </div>
-        <div className="flex items-center gap-1.5 mt-0.5 ml-3.5">
+        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 ml-3.5">
           {sole.sku && (
             <span className="font-mono text-xs text-muted-foreground/70 truncate max-w-[80px]">
               {sole.sku}
@@ -540,6 +547,16 @@ function SoleListItem({ sole, selected, onSelect }: {
           )}>
             {total} {total === 1 ? 'par' : 'pares'}
           </span>
+          {saldo && saldo.dar_entrada > 0 && (
+            <Badge
+              variant="outline"
+              data-dar-entrada
+              className="h-4 px-1 text-xs leading-none font-bold font-mono text-red-600 dark:text-red-400 border-red-500/40 bg-red-500/[0.06]"
+              title={`Saldo ${saldo.saldo.toLocaleString('pt-BR')} pares: os pedidos aprovados empenham ${saldo.empenhado.toLocaleString('pt-BR')} e há ${saldo.fisico.toLocaleString('pt-BR')} no físico. Dar entrada de ${saldo.dar_entrada.toLocaleString('pt-BR')} pares (soma por numeração).`}
+            >
+              entrada {saldo.dar_entrada.toLocaleString('pt-BR')}
+            </Badge>
+          )}
           {gaps.length > 0 && (
             <Badge
               variant="outline"

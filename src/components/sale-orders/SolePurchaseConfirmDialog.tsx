@@ -55,15 +55,81 @@ function SizeGradeTable({ breakdown }: { breakdown: Record<string, number> }) {
   );
 }
 
-function StockSummary({ required, available, incoming = 0, shortage, suggested }: { required: number; available: number; incoming?: number; shortage: number; suggested: number }) {
+const fmtN = (v: number) => (v < 0 ? `−${Math.abs(v).toLocaleString('pt-BR')}` : v.toLocaleString('pt-BR'));
+
+/**
+ * Saldo do solado por numeração ANTES deste pedido: físico − empenho dos
+ * outros pedidos aprovados (spec solado-empenho-pedidos-aprovados.md).
+ */
+function SoleBalanceGrade({ s }: { s: SoleShortage }) {
+  const b = s.balance;
+  if (!b) return null;
+  const sizes = sortSizes(Object.keys(b.by_size));
+  if (sizes.length === 0) return null;
+  const tot = (f: (k: string) => number) => sizes.reduce((a, k) => a + f(k), 0);
+  const linhas: Array<{ t: string; f: (k: string) => number; forte?: boolean; neg?: boolean }> = [
+    { t: 'Este pedido (pares)', f: k => b.by_size[k].este, forte: true },
+    { t: 'Estoque físico', f: k => b.by_size[k].fisico },
+    { t: 'Empenhado em outros pedidos', f: k => b.by_size[k].outros },
+    { t: 'Saldo antes deste pedido', f: k => b.by_size[k].saldo, neg: true },
+    { t: 'Falta para este pedido', f: k => s.size_breakdown[k] || 0, neg: true },
+  ];
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+    <div className="overflow-x-auto" data-saldo-pedido-novo>
+      <table className="w-full text-xs border rounded-md">
+        <thead>
+          <tr className="bg-muted/40">
+            <th className="text-left px-2 py-1.5 font-semibold uppercase text-xs tracking-wide text-muted-foreground">Numeração</th>
+            {sizes.map(sz => <th key={sz} className="px-2 py-1.5 font-bold text-center">{sz}</th>)}
+            <th className="px-2 py-1.5 text-right font-bold uppercase text-xs text-muted-foreground">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map(l => (
+            <tr key={l.t} className="border-t">
+              <td className={`px-2 py-1.5 whitespace-nowrap ${l.forte ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>{l.t}</td>
+              {sizes.map(k => {
+                const v = l.f(k);
+                const vermelho = l.neg && (l.t.startsWith('Falta') ? v > 0 : v < 0);
+                return (
+                  <td key={k} className={`px-2 py-1.5 text-center font-mono tabular-nums ${vermelho ? 'text-destructive font-bold' : l.forte ? 'font-semibold' : ''}`}>
+                    {fmtN(v)}
+                  </td>
+                );
+              })}
+              {(() => {
+                const v = tot(l.f);
+                const vermelho = l.neg && (l.t.startsWith('Falta') ? v > 0 : v < 0);
+                return <td className={`px-2 py-1.5 text-right font-mono font-bold tabular-nums ${vermelho ? 'text-destructive' : ''}`}>{fmtN(v)}</td>;
+              })()}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className={`mt-2 text-xs ${b.dar_entrada_depois > 0 ? 'text-destructive font-semibold' : 'text-muted-foreground'}`}>
+        Saldo do solado depois de aprovar este pedido: <span className="font-mono">{fmtN(b.saldo_depois)} pares</span>
+        {b.dar_entrada_depois > 0 && <> · dar entrada de <span className="font-mono">{b.dar_entrada_depois.toLocaleString('pt-BR')} pares</span> (todos os pedidos aprovados)</>}
+      </p>
+    </div>
+  );
+}
+
+function StockSummary({ required, available, incoming = 0, shortage, suggested, committedElsewhere }: { required: number; available: number; incoming?: number; shortage: number; suggested: number; committedElsewhere?: number }) {
+  const comSaldo = committedElsewhere != null;
+  return (
+    <div className={`grid grid-cols-2 gap-2 text-xs ${comSaldo ? 'sm:grid-cols-6' : 'sm:grid-cols-5'}`}>
       <div className="rounded bg-muted/30 px-2 py-1.5">
         <div className="text-xs uppercase text-muted-foreground">Necessário</div>
         <div className="font-mono font-semibold">{required}</div>
       </div>
+      {comSaldo && (
+        <div className="rounded bg-muted/30 px-2 py-1.5">
+          <div className="text-xs uppercase text-muted-foreground">Empenhado outros PVs</div>
+          <div className="font-mono">{committedElsewhere.toLocaleString('pt-BR')}</div>
+        </div>
+      )}
       <div className="rounded bg-muted/30 px-2 py-1.5">
-        <div className="text-xs uppercase text-muted-foreground">Coberto estoque</div>
+        <div className="text-xs uppercase text-muted-foreground">{comSaldo ? 'Coberto saldo livre' : 'Coberto estoque'}</div>
         <div className="font-mono">{available}</div>
       </div>
       <div className="rounded bg-blue-500/10 px-2 py-1.5">
@@ -114,7 +180,8 @@ export function SolePurchaseConfirmDialog({ open, onOpenChange, result, onConfir
             {hasInsoleShortages ? 'Solado/Palmilha insuficiente' : 'Solado insuficiente'}
           </DialogTitle>
           <DialogDescription>
-            Revise a falta por tipo, cor e numeração. A OC não nasce neste diálogo:
+            Revise a falta por tipo, cor e numeração. O estoque livre já desconta o que os
+            outros pedidos aprovados empenharam. A OC não nasce neste diálogo:
             o servidor recalcula e versiona a compra depois do commit do pedido.
           </DialogDescription>
         </DialogHeader>
@@ -162,11 +229,13 @@ export function SolePurchaseConfirmDialog({ open, onOpenChange, result, onConfir
                           {s.moq > 0 && <span className="ml-1">· MOQ {s.moq}</span>}
                         </span>
                       </div>
-                      <SizeGradeTable breakdown={s.size_breakdown} />
+                      {s.balance && Object.keys(s.balance.by_size).length > 0
+                        ? <SoleBalanceGrade s={s} />
+                        : <SizeGradeTable breakdown={s.size_breakdown} />}
                       {Object.keys(s.size_breakdown).length === 0 && (
                         <p className="text-xs text-muted-foreground italic">Sem grade detalhada — total: <strong>{s.required}</strong> pares.</p>
                       )}
-                      <StockSummary required={s.required} available={s.available} incoming={s.incoming} shortage={s.shortage} suggested={s.suggested_purchase_qty} />
+                      <StockSummary required={s.required} available={s.available} incoming={s.incoming} shortage={s.shortage} suggested={s.suggested_purchase_qty} committedElsewhere={s.balance?.committed_elsewhere} />
                       {s.order_numbers.length > 0 && (
                         <div className="flex items-start gap-1.5 flex-wrap pt-1 border-t">
                           <FileText className="h-3.5 w-3.5 text-muted-foreground mt-0.5" />
