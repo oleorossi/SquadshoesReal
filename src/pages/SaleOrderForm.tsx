@@ -42,6 +42,7 @@ import {
   opsRequiringCancelConsent,
   type UpdateProductionBlocker,
 } from '@/lib/saleOrderItemMove';
+import { resolveHeaderOnlySaveItems } from '@/lib/saleOrderHeaderOnlySave';
 import {
   StrapSourcingAdminOverrideDialog,
   type StrapSourcingAdminOverrideTarget,
@@ -1605,13 +1606,19 @@ export default function SaleOrderForm() {
    * Executa de fato a mutação (sem pre-checks de OPs). Separado de doSubmit
    * pra permitir re-disparo após confirmação do CancelOpsAndEditDialog.
    */
-  const dispatchMutation = (statusOverride?: string, cancelOpIds: string[] = []) => {
+  const dispatchMutation = (
+    statusOverride?: string,
+    cancelOpIds: string[] = [],
+    headerOnlyItems: SaleOrderItemFormData[] | null = null,
+  ) => {
     // Snapshot coerente do editor: callbacks de rede podem nascer em um render
     // anterior, mas nunca devem reenviar itens/embalagem antigos.
     const editorSnapshot = draftStateRef.current;
     const f = editorSnapshot.form;
+    // pv_header_only_save_20270102: save só de cabeçalho reenvia os itens
+    // exatamente como carregados (o servidor classifica neutro).
     const validItems = buildSaleOrderUpdateItems(
-      editorSnapshot.items,
+      headerOnlyItems ?? editorSnapshot.items,
       normalizeItemReference,
     );
     const productionItems = filterProductionSaleOrderItems(validItems);
@@ -1836,6 +1843,31 @@ export default function SaleOrderForm() {
    * Antes de checar estoque: a edição tira ou recria cor em produção / com
    * prestador? Mostra qual OP/OS e os caminhos, em vez do erro de FK no fim.
    */
+  // pv_header_only_save_20270102: NF, observações, cliente, transportadora e
+  // datas não mexem em OP, reserva nem OS. Se nenhum item teve decisão de
+  // produção alterada pelo usuário (campos derivados da tira recalculados na
+  // tela não contam), devolve os itens carregados para salvar direto.
+  const resolveHeaderOnlyEdit = (
+    currentItems: SaleOrderItemFormData[],
+    f: SaleOrderFormData,
+  ): SaleOrderItemFormData[] | null => {
+    if (!isEdit || !id || originalHeaderProdSigRef.current === null) return null;
+    const headerSig = buildSaleOrderProductionSignature({
+      items: [],
+      packagingMode: f.packaging_mode,
+      boxGrouping: f.box_grouping,
+      packagingProductId,
+      packagingQuantity,
+      outsourceToContractorId: f.outsource_to_contractor_id,
+      outsourceToSector: f.outsource_to_sector,
+    });
+    if (headerSig !== originalHeaderProdSigRef.current) return null;
+    return resolveHeaderOnlySaveItems(
+      originalItemsSnapshotRef.current,
+      currentItems.filter((item) => item.reference_id).map(normalizeItemReference),
+    );
+  };
+
   const guardProductionBeforeSave = async (currentItems: SaleOrderItemFormData[], f: SaleOrderFormData): Promise<boolean> => {
     if (!isEdit || !id || !originalItemProdKeyByIdRef.current) return false;
     const { diff, headerChanged } = computeEditDiff(currentItems, f);
@@ -1922,6 +1954,14 @@ export default function SaleOrderForm() {
     if (f.is_factoring && !f.factoring_config_id) {
       toast.error('Selecione qual factoring está antecipando este pedido.');
       return;
+    }
+
+    {
+      const headerOnlyItems = resolveHeaderOnlyEdit(items, f);
+      if (headerOnlyItems) {
+        dispatchMutation(statusOverride, [], headerOnlyItems);
+        return;
+      }
     }
 
     // Pre-check em edição: OPs avançadas só pedem confirmação quando a
@@ -2176,6 +2216,17 @@ export default function SaleOrderForm() {
 
     // pv_mover_item_20270101075100: cor em produção / com prestador não sai
     // nem é recriada pelo salvar. Avisa antes de qualquer checagem demorada.
+    // pv_header_only_save_20270102: só cabeçalho (NF etc.) salva direto, sem
+    // prévia de produção, estoque ou pedido de cancelar OP.
+    if (resolveHeaderOnlyEdit(itemsForSubmit, f)) {
+      if (originalDeadlineRef.current !== null && (f.delivery_deadline || '') === originalDeadlineRef.current) {
+        doSubmit();
+        return;
+      }
+      await runCapacityCheck(productionItems);
+      return;
+    }
+
     if (await guardProductionBeforeSave(itemsForSubmit, f)) return;
 
     // Bug fix (2026-06-02): em EDIÇÃO, não re-perguntar sobre compra/capacidade
