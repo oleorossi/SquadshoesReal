@@ -26,7 +26,7 @@ describe('feito/falta por fichas (Gestão)', () => {
     const op = opDe80Fichas(10);
     const p = progressoOp(op, 'Montagem');
     expect(p.fichas).toEqual({ total: 80, feito: 10, falta: 70 });
-    expect(textoFeitoFalta(p.fichas)).toBe('10/70');
+    expect(textoFeitoFalta(p.fichas)).toBe('feito 10 fichas · falta 70 fichas');
     expect(p.pares).toEqual({ total: 160, feito: 20, falta: 140 });
   });
 
@@ -73,5 +73,17 @@ describe('feito/falta por fichas (Gestão)', () => {
     expect(feitoSemNumero([comEtapa], 'Montagem', chaveRefCor(op))).toBe(100);
     expect(gradeRefCor([comEtapa], 'Montagem', chaveRefCor(op)).every((c) => c.feito === 0)).toBe(true);
     expect(feitoSemNumero([op], 'Montagem', chaveRefCor(op))).toBe(0);
+  });
+});
+
+describe('qtd / textoFeitoFalta (unidade por extenso)', () => {
+  it('escreve ficha/fichas e par/pares', async () => {
+    const { comUnidade, textoFeitoFalta } = await import('@/lib/gestaoProgresso');
+    expect(comUnidade(1)).toBe('1 ficha');
+    expect(comUnidade(20)).toBe('20 fichas');
+    expect(comUnidade(1, 'pares')).toBe('1 par');
+    expect(comUnidade(1200, 'pares')).toBe('1.200 pares');
+    expect(textoFeitoFalta({ total: 49, feito: 20, falta: 29 })).toBe('feito 20 fichas · falta 29 fichas');
+    expect(textoFeitoFalta({ total: 98, feito: 60, falta: 38 }, 'pares')).toBe('feito 60 pares · falta 38 pares');
   });
 });

@@ -143,8 +143,17 @@ export function gradeOpNoSetor(op: TalaoOp, setor: string): CelulaGrade[] {
 }
 
 /** "20/60" — feito/falta. */
-export function textoFeitoFalta(p: Progresso): string {
-  return `${p.feito.toLocaleString('pt-BR')}/${p.falta.toLocaleString('pt-BR')}`;
+export type UnidadeQtd = 'fichas' | 'pares';
+
+/** "1 ficha", "20 fichas", "1 par", "60 pares": nenhuma quantidade sem unidade. */
+export function comUnidade(n: number, un: UnidadeQtd = 'fichas'): string {
+  const singular = un === 'fichas' ? 'ficha' : 'par';
+  return `${n.toLocaleString('pt-BR')} ${n === 1 ? singular : un}`;
+}
+
+/** "feito 20 fichas · falta 29 fichas" (sempre com a unidade por extenso). */
+export function textoFeitoFalta(p: Progresso, un: UnidadeQtd = 'fichas'): string {
+  return `feito ${comUnidade(p.feito, un)} · falta ${comUnidade(p.falta, un)}`;
 }
 
 export function setorCanonicoIgual(a: string, b: string): boolean {

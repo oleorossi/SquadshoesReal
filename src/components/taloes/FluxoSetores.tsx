@@ -6,7 +6,7 @@ import { GradePedido } from '@/components/taloes/GradePedido';
 import { useMinWidth } from '@/hooks/useMinWidth';
 import { useOrderPointings } from '@/hooks/useOrderPointings';
 import { diasAtraso } from '@/lib/gestaoLancamento';
-import { chaveRefCor, gradeDaFichaOp, gradeRefCor, progressoOp } from '@/lib/gestaoProgresso';
+import { chaveRefCor, gradeDaFichaOp, gradeRefCor, progressoOp, comUnidade } from '@/lib/gestaoProgresso';
 import { montarFluxo, opsParaFluxo, setorAtualDaOp, type PassoFluxo } from '@/lib/fluxoSetores';
 import { sortSizes, type Grade, type TalaoOp } from '@/lib/taloes';
 
@@ -15,12 +15,11 @@ interface Props {
   carregando?: boolean;
 }
 
-const fmt = (n: number) => n.toLocaleString('pt-BR');
 const quandoFmt = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const opCurta = (op: string) => op.replace(/^OP-\d{4}-/, '');
 const gradeTexto = (g: Grade | null | undefined) =>
-  g ? sortSizes(Object.keys(g).filter((k) => Number(g[k]) !== 0)).map((k) => `${k}:${g[k]}`).join(' ') : '';
+  g ? sortSizes(Object.keys(g).filter((k) => Number(g[k]) !== 0)).map((k) => `${k}: ${comUnidade(Number(g[k]), 'pares')}`).join(' · ') : '';
 
 /**
  * Gestão › Fluxo: o passo a passo de uma OP (ou de um talão) de um setor ao outro — quanto cada setor
@@ -93,7 +92,7 @@ function CartaoOp({ op, ativa, onEscolher }: { op: TalaoOp; ativa: boolean; onEs
           {atual ? `agora em ${atual}` : 'todos os setores concluídos'}{atraso > 0 ? ` · atrasada ${atraso} d` : ''}
         </div>
       </div>
-      {prog && prog.fichas.total > 0 && <FeitoFalta prog={prog.fichas} size="sm" semLegenda className="w-20 shrink-0 text-right" />}
+      {prog && prog.fichas.total > 0 && <FeitoFalta prog={prog.fichas} size="sm" semLegenda className="w-36 shrink-0" />}
       <CaretRight className="h-4 w-4 shrink-0 lg:hidden" aria-hidden />
     </button>
   );
@@ -122,9 +121,9 @@ function DetalheFluxo({ op }: { op: TalaoOp }) {
             </div>
           </div>
           {atual && atual.fichas.total > 0 && (
-            <div className="w-40 text-right">
+            <div className="w-44">
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{atual.setor}</div>
-              <FeitoFalta prog={atual.fichas} size="lg" className="text-right" />
+              <FeitoFalta prog={atual.fichas} size="lg" className="w-44" />
             </div>
           )}
         </div>
@@ -174,20 +173,20 @@ function Passo({ passo, ultimo, carregandoLanc }: { passo: PassoFluxo; ultimo: b
               <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{ROTULO_ESTADO[passo.estado]}</div>
             </div>
             {passo.fichas.total > 0
-              ? <FeitoFalta prog={passo.fichas} size="md" className="w-32 shrink-0 text-right" />
-              : <FeitoFalta prog={passo.pares} unidade="p" size="md" className="w-32 shrink-0 text-right" />}
+              ? <FeitoFalta prog={passo.fichas} size="md" className="w-40 shrink-0" />
+              : <FeitoFalta prog={passo.pares} unidade="p" size="md" className="w-40 shrink-0" />}
           </div>
           {passo.recebido !== null && passo.setorAnterior && (
             <div className="mt-2 text-sm" data-recebido>
-              <span className="text-muted-foreground">Recebeu de {passo.setorAnterior}:</span> <b className="font-mono">{fmt(passo.recebido)}</b> pares
-              {passo.saldo !== null && <> · <span className="text-muted-foreground">saldo aqui:</span> <b className="font-mono">{fmt(passo.saldo)}</b> p</>}
+              <span className="text-muted-foreground">Recebeu de {passo.setorAnterior}:</span> <b className="font-mono">{comUnidade(passo.recebido, 'pares')}</b>
+              {passo.saldo !== null && <> · <span className="text-muted-foreground">saldo aqui:</span> <b className="font-mono">{comUnidade(passo.saldo, 'pares')}</b></>}
             </div>
           )}
           {passo.feitoDaEtapa && (
             <div className="mt-1 text-xs text-muted-foreground" data-feito-etapa>Feito registrado pelo setor no total da OP (sem detalhe por talão/número).</div>
           )}
           {feitoComNumero && (
-            <div className="mt-1 break-words font-mono text-xs text-muted-foreground" data-por-numero>feito por nº: {feitoComNumero}</div>
+            <div className="mt-1 break-words font-mono text-xs text-muted-foreground" data-por-numero>feito por número: {feitoComNumero}</div>
           )}
           <details className="mt-2" open={passo.estado === 'andamento'}>
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline">
@@ -202,10 +201,10 @@ function Passo({ passo, ultimo, carregandoLanc }: { passo: PassoFluxo; ultimo: b
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-mono text-xs text-muted-foreground">{quandoFmt(l.quando)}</span>
                     <span className="font-semibold">{l.quem ?? '—'}</span>
-                    <span className={`font-mono font-bold ${l.estorno ? 'text-destructive' : ''}`}>{l.pares > 0 ? '+' : ''}{fmt(l.pares)} p</span>
+                    <span className={`font-mono font-bold ${l.estorno ? 'text-destructive' : ''}`}>{l.pares < 0 ? '−' : '+'}{comUnidade(Math.abs(l.pares), 'pares')}</span>
                     {l.talaoN !== null && <span className="font-mono text-xs text-muted-foreground">T{l.talaoN}</span>}
                   </div>
-                  {l.porNumero && gradeTexto(l.porNumero) && <div className="break-words font-mono text-xs text-muted-foreground">nº {gradeTexto(l.porNumero)}</div>}
+                  {l.porNumero && gradeTexto(l.porNumero) && <div className="break-words font-mono text-xs text-muted-foreground">por número: {gradeTexto(l.porNumero)}</div>}
                   {l.nota && !/^Talão \d+$/.test(l.nota.trim()) && <div className="text-xs text-muted-foreground">{l.nota}</div>}
                 </li>
               ))}

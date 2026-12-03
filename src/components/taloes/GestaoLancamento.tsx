@@ -5,7 +5,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
 import { GradePedido } from '@/components/taloes/GradePedido';
 import { useMinWidth } from '@/hooks/useMinWidth';
-import { feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, type Progresso } from '@/lib/gestaoProgresso';
+import { feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta, type Progresso } from '@/lib/gestaoProgresso';
 import {
   canonicalStage,
   codigoTalao,
@@ -146,7 +146,7 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
                   </div>
                 ) : (
                   <div className={`whitespace-nowrap text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>
-                    {f > 0 ? `faltam ${f.toLocaleString('pt-BR')} p` : 'em dia'}
+                    {f > 0 ? `faltam ${comUnidade(f, 'pares')}` : 'em dia'}
                   </div>
                 )}
               </button>
@@ -166,7 +166,7 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
             </div>
             {progSetorAtivo && progSetorAtivo.fichas.total > 0 && (
               <div className="font-mono text-[11px] text-muted-foreground" data-resumo-setor={`${progSetorAtivo.fichas.feito}/${progSetorAtivo.fichas.falta}`}>
-                setor: {progSetorAtivo.fichas.feito.toLocaleString('pt-BR')}/{progSetorAtivo.fichas.falta.toLocaleString('pt-BR')} de {progSetorAtivo.fichas.total.toLocaleString('pt-BR')} fichas
+                setor: {textoFeitoFalta(progSetorAtivo.fichas)} · de {comUnidade(progSetorAtivo.fichas.total)}
               </div>
             )}
           </div>
@@ -184,7 +184,7 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
               {busca.trim() ? `Nada pendente em ${setorAtivo} para “${busca.trim()}”.` : `Nada pendente em ${setorAtivo}.`}
             </div>
           )}
-          <div className={lado ? 'grid grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)] items-start gap-4' : ''}>
+          <div className={lado ? 'grid grid-cols-[minmax(19rem,22rem)_minmax(0,1fr)] items-start gap-4' : ''}>
             <div className={`flex flex-col gap-2 ${lado ? 'max-h-[calc(100dvh-20rem)] overflow-y-auto pr-1' : ''}`} data-lista-refcor="1">
               {filtradas.map((linha) => (
                 <CartaoRefCor
@@ -251,8 +251,8 @@ function CartaoRefCor({ linha, prog, aberta, lado, onToggle, children }: CartaoP
         <div className="w-32 shrink-0 text-right">
           {semFichas ? (
             <>
-              <div className="font-mono text-lg font-bold leading-tight">{linha.total.toLocaleString('pt-BR')}</div>
-              <div className="text-[11px] text-muted-foreground">pares faltam</div>
+              <div className="font-mono text-lg font-bold leading-tight">{comUnidade(linha.total, 'pares')}</div>
+              <div className="text-[11px] text-muted-foreground">faltam</div>
             </>
           ) : (
             <FeitoFalta prog={prog} className="text-right" />
@@ -337,22 +337,22 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
         <div role="status" className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-3" data-confirmacao-lancamento="1">
           <div className="flex items-start justify-between gap-2">
             <div className="text-sm font-semibold text-emerald-600">
-              ✓ Lançado em {confirmacao.setor}: {confirmacao.fichas} {confirmacao.fichas === 1 ? 'ficha' : 'fichas'} ({confirmacao.pares} pares)
+              ✓ Lançado em {confirmacao.setor}: {comUnidade(confirmacao.fichas)} ({comUnidade(confirmacao.pares, 'pares')})
             </div>
             <button type="button" onClick={onFecharConfirmacao} className="-m-2 min-h-11 min-w-11 p-2 text-xs text-muted-foreground underline" aria-label="Fechar aviso">fechar</button>
           </div>
           <div className="mt-1 text-sm">
-            Agora: <b className="font-mono">{prog.fichas.feito.toLocaleString('pt-BR')}/{prog.fichas.falta.toLocaleString('pt-BR')}</b> de {prog.fichas.total.toLocaleString('pt-BR')} fichas (feito/falta)
+            Agora (já salvo): <b>{textoFeitoFalta(prog.fichas)}</b> · de {comUnidade(prog.fichas.total)}
           </div>
         </div>
       )}
 
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-[11rem] flex-1">
           <div className="text-lg font-bold leading-tight">{linha.ref} · {linha.color}</div>
           <div className="text-xs text-muted-foreground">{linha.ops.map((o) => `${opCurta(o.op)} (${o.pv})`).join(' · ')} · {setor}</div>
         </div>
-        {prog.fichas.total > 0 && <FeitoFalta prog={prog.fichas} size="lg" className="w-36 shrink-0 text-right" />}
+        {prog.fichas.total > 0 && <FeitoFalta prog={prog.fichas} size="lg" titulo={acrescimo ? 'agora' : undefined} className="w-44 shrink-0" />}
       </div>
 
       <GradePedido
@@ -365,7 +365,7 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
 
       <div className="rounded-md border border-primary/40 bg-primary/5 p-2" data-fichas="1">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          3 · Fichas cortadas{ppf ? ` · 1 ficha = ${ppf} pares` : ''}
+          3 · Fichas cortadas{ppf ? ` · 1 ficha = ${comUnidade(ppf, 'pares')}` : ''}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" className="h-12 w-12 p-0" disabled={!fichas || busy} onClick={() => setFichasN(fichas - 1)} aria-label="Menos 1 ficha">
@@ -384,34 +384,34 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
             <Plus className="h-5 w-5" aria-hidden />
           </Button>
           <Button type="button" variant="outline" className="h-12 px-3 text-sm" disabled={fichasFalta === 0 || fichas === 10 || busy} onClick={() => setFichasN(Math.min(10, fichasFalta))}>
-            +10 (1 talão)
+            +10 fichas (1 talão)
           </Button>
           <div className="text-sm leading-tight">
-            <div>faltam <b className="font-mono">{fichasFalta}</b> fichas</div>
+            <div>faltam <b className="font-mono">{comUnidade(fichasFalta)}</b></div>
             <div className="text-[11px] text-muted-foreground">10 fichas ≈ 1 talão</div>
           </div>
         </div>
         {!resumo && (
           <Button type="button" className="mt-2 h-12 w-full text-base" disabled={!fichas || busy} onClick={prepararFichas}>
-            Conferir {fichas || ''} fichas ({fichas * ppf} pares)
+            Conferir {comUnidade(fichas)} ({comUnidade(fichas * ppf, 'pares')})
           </Button>
         )}
         {resumo && (
           <div className="mt-2 rounded-md border border-border bg-background p-2 text-sm" role="region" aria-label="Resumo das fichas">
-            <div className="font-semibold">Vai lançar {fichas} fichas · {resumo.reduce((s, p) => s + somar(p.sizes), 0)} pares em {setor}</div>
+            <div className="font-semibold">Vai lançar {comUnidade(fichas)} · {comUnidade(resumo.reduce((s, p) => s + somar(p.sizes), 0), 'pares')} em {setor}</div>
             <div className="mt-0.5 font-mono text-[13px]">
-              depois: {(prog.fichas.feito + fichas).toLocaleString('pt-BR')}/{(prog.fichas.falta - fichas).toLocaleString('pt-BR')} de {prog.fichas.total.toLocaleString('pt-BR')} fichas
+              DEPOIS de salvar: feito {comUnidade(prog.fichas.feito + fichas)} · falta {comUnidade(prog.fichas.falta - fichas)} · de {comUnidade(prog.fichas.total)}
             </div>
             <ul className="mt-1 space-y-0.5 text-[13px]">
               {resumo.map((p) => (
                 <li key={p.talao.id}>
                   <span className="font-mono font-bold">{codigoTalao(p.op.op, p.talao.n)}</span>
-                  {' · '}{somar(p.sizes)} p ({Object.entries(p.sizes).map(([k, v]) => `${k}:${v}`).join(' ')})
+                  {' · '}{comUnidade(somar(p.sizes), 'pares')} ({Object.entries(p.sizes).map(([k, v]) => `${k}: ${comUnidade(v, 'pares')}`).join(' · ')})
                 </li>
               ))}
             </ul>
             <div className="mt-1 text-[12px] text-muted-foreground">
-              Por número: {Object.entries(somaPorNumero(resumo)).sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, v]) => `${k}: ${v}`).join(' · ')}
+              Por número: {Object.entries(somaPorNumero(resumo)).sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, v]) => `${k}: ${comUnidade(v, 'pares')}`).join(' · ')}
             </div>
             <div className="mt-2 flex gap-2">
               <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => setResumo(null)} disabled={busy}>Cancelar</Button>
@@ -449,8 +449,8 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
                     <div className="w-11 text-center text-xl font-bold">{k}</div>
                     <div className="flex-1 text-sm leading-tight">
                       <span className="text-muted-foreground">falta </span>
-                      <span className="font-mono text-lg font-bold">{f - m}</span>
-                      {m > 0 && <div className="text-[11px] text-muted-foreground">de {f}</div>}
+                      <span className="font-mono text-lg font-bold">{f - m}</span> {f - m === 1 ? 'par' : 'pares'}
+                      {m > 0 && <div className="text-[11px] text-muted-foreground">de {comUnidade(f, 'pares')}</div>}
                     </div>
                     <Button type="button" variant="outline" className="h-11 w-11 shrink-0 p-0" disabled={!m} onClick={() => set(k, m - 1)} aria-label={`Menos 1 no ${k}`}>
                       <Minus className="h-5 w-5" aria-hidden />
@@ -490,12 +490,12 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
               <Button type="button" variant="outline" className="h-12 w-12 p-0" disabled={marcado >= linha.total} onClick={() => setTotal(marcado + 1)} aria-label="Mais 1 par">
                 <Plus className="h-5 w-5" aria-hidden />
               </Button>
-              <div className="text-sm text-muted-foreground">falta {linha.total - marcado}</div>
+              <div className="text-sm text-muted-foreground">falta {comUnidade(linha.total - marcado, 'pares')}</div>
             </div>
           )}
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
             <Button type="button" className="h-12 shrink-0 text-base font-semibold sm:flex-1" disabled={!marcado || busy} onClick={() => lancar(qtd)}>
-              {busy ? 'Lançando…' : `Lançar ${marcado} pares`}
+              {busy ? 'Lançando…' : `Lançar ${comUnidade(marcado, 'pares')}`}
             </Button>
             <Button
               type="button"
@@ -508,7 +508,7 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
                 }
               }}
             >
-              Lançar tudo que falta ({linha.total})
+              Lançar tudo que falta ({comUnidade(linha.total, 'pares')})
             </Button>
           </div>
         </div>
