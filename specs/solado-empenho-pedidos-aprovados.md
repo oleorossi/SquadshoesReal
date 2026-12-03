@@ -18,7 +18,7 @@
 
 | # | Regra |
 |---|---|
-| E1 | **Empenhado** = pares de solado de TODO PV `Aprovado`, `Em Produção` ou `Concluído` que ainda não passaram pela Solagem. |
+| E1 | **Empenhado** = pares de solado de TODO PV `Aprovado` ou `Em Produção` que ainda não passaram pela Solagem. PV `Concluído` **não** empenha (decisão do dono, 03/12/2026). |
 | E2 | **Saldo** = Físico − Empenhado, por solado × cor × numeração. **Pode ficar negativo.** |
 | E3 | **Dar entrada** = `max(Empenhado − Físico, 0)` por numeração; o total soma por numeração (sobra no 35 não cobre falta no 37). |
 | E4 | Entrada de solado (ajuste, recebimento) aumenta o físico ⇒ o negativo diminui sozinho. Nada a reconciliar. |
@@ -26,7 +26,8 @@
 | E6 | Reprovar (volta a Rascunho), cancelar ou excluir o PV tira o empenho. Editar itens reajusta (lido na hora). |
 | E7 | Pedido novo (`/sales/new`, etapa Solado): cobre a grade com o **saldo livre** (`max(saldo, 0)`) já descontado o empenho dos outros PVs; a OC em trânsito só cobre o que os outros não levaram. O PV em edição não conta contra ele mesmo. |
 | E8 | Em compra = OC aberta (não `cancelled/received/suggested/draft`), só o que falta receber. A pedir = `ceil(−(saldo + em compra) / 10) × 10`. |
-| E9 | Lista de PVs: pares por numeração; o físico cobre primeiro quem fatura antes (`material_reservation_cover_priority`), o resto aparece como "sem estoque". |
+| E9 | Lista de PVs: pares por numeração; com estoque parcial o físico cobre primeiro quem **fatura antes** (`resolve_billing_week_for_order` mais cedo; empate: `material_reservation_cover_priority`, depois nº do PV). O resto aparece como "sem estoque". O saldo total continua físico − empenhado. |
+| E10 | Pares que passaram pela Solagem sem estoque no sistema (`pending_reconciliation`) ficam fora do cálculo. Sem backfill. |
 
 ## De onde vem o empenho
 

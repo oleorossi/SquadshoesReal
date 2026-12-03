@@ -108,4 +108,14 @@ describe('groupCommitmentOrders', () => {
     expect(g[0].empenhadoTotal).toBe(360);
     expect(g[0].semEstoqueTotal).toBe(280);
   });
+
+  it('quem fatura antes vem primeiro; sem data vai para o fim', () => {
+    const g = groupCommitmentOrders([
+      linha({ sale_order_id: 'pv-268', order_number: 'PV-00268', billing_monday: '2026-12-07' }),
+      linha({ sale_order_id: 'pv-x', order_number: 'PV-X', billing_monday: null }),
+      linha({ sale_order_id: 'pv-257', order_number: 'PV-00257', billing_monday: '2026-11-30' }),
+      linha({}),
+    ]);
+    expect(g.map(x => x.orderNumber)).toEqual(['PV-00255', 'PV-00257', 'PV-00268', 'PV-X']);
+  });
 });

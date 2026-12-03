@@ -18,8 +18,9 @@
 -- O que esta migration faz (só funções de LEITURA; nenhuma tabela, nenhum trigger,
 -- nenhuma escrita):
 --   • `sole_commitment_lines`: o empenho por PV × solado × numeração.
---       Fonte 1 — reserva `sole_grade` viva (`effective_grade`) de PV Aprovado,
---                 Em Produção ou Concluído. A Solagem já desconta o
+--       Fonte 1 — reserva `sole_grade` viva (`effective_grade`) de PV Aprovado
+--                 ou Em Produção (Concluído NÃO empenha — decisão do dono
+--                 em 03/12/2026). A Solagem já desconta o
 --                 `effective_grade` ao dar a baixa física
 --                 (`debit_sole_grade_for_solagem_pointing`), então o empenho
 --                 encolhe sozinho conforme a produção consome.
@@ -33,7 +34,7 @@
 --     dar entrada, em compra, saldo após compras, a pedir (múltiplo de 10).
 --     Aceita `p_exclude_sale_order_id` para o PV que está sendo editado.
 --   • `sole_commitment_orders`: lista de PVs com pares por numeração e quanto
---     do empenho já tem estoque, na ordem de prioridade (semana de faturamento).
+--     do empenho já tem estoque: quem fatura antes é coberto primeiro.
 --   • `sole_balance_summary`: um total por solado para a lista lateral de /solados.
 --
 -- ⚠ A BAIXA FÍSICA NÃO MUDA: continua na Solagem. Nada aqui toca `products`,
@@ -80,7 +81,7 @@ BEGIN
      AND COALESCE(mr.metadata ->> 'kind', '') = 'sole_grade'
      AND public.material_reservation_is_pv_managed(mr)
      AND so.deleted_at IS NULL
-     AND so.status IN ('Aprovado', 'Em Produção', 'Concluído')
+     AND so.status IN ('Aprovado', 'Em Produção')
      AND left(g.key, 1) <> '_'
      AND g.value ~ '^[0-9]+(\.[0-9]+)?$'
      AND g.value::numeric > 0
@@ -126,7 +127,7 @@ REVOKE ALL ON FUNCTION public.sole_commitment_lines(uuid[]) FROM PUBLIC, anon, a
 GRANT EXECUTE ON FUNCTION public.sole_commitment_lines(uuid[]) TO service_role;
 
 COMMENT ON FUNCTION public.sole_commitment_lines(uuid[]) IS
-  'Empenho de solado por PV × numeração: reserva sole_grade viva de PV aprovado/em produção/concluído, ou demanda do PV aprovado que ainda não tem reserva. Interna (sem acesso direto do app).';
+  'Empenho de solado por PV × numeração: reserva sole_grade viva de PV aprovado/em produção (concluído não empenha), ou demanda do PV aprovado que ainda não tem reserva. Interna (sem acesso direto do app).';
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 2) Saldo por numeração
@@ -295,6 +296,7 @@ BEGIN
   ),
   pv AS (
     SELECT so.id, so.order_number, so.client_name, so.status,
+           public.resolve_billing_week_for_order(so.id) AS fat,
            public.material_reservation_cover_priority(so.id, NULL) AS prio
       FROM public.sale_orders so
      WHERE so.id IN (SELECT DISTINCT lin.so_id FROM lin)
@@ -310,12 +312,14 @@ BEGIN
        AND g.value ~ '^-?[0-9]+(\.[0-9]+)?$'
   ),
   acum AS (
-    -- O estoque físico cobre os pedidos na ordem de prioridade (semana de
-    -- faturamento): quem fatura primeiro fica com o par que existe.
-    SELECT lin.*, pv.order_number, pv.client_name, pv.status, pv.prio,
+    -- Estoque parcial: cobre primeiro quem FATURA ANTES (semana de faturamento
+    -- mais cedo; decisão do dono em 03/12/2026). Empate: prioridade de
+    -- cobertura do sistema e depois número do PV. O saldo total não muda
+    -- (físico − empenhado); só o "coberto"/"falta" por PV segue esta ordem.
+    SELECT lin.*, pv.order_number, pv.client_name, pv.status, pv.prio, pv.fat,
            COALESCE(sum(lin.pares) OVER (
              PARTITION BY lin.k
-             ORDER BY pv.prio NULLS LAST, pv.order_number
+             ORDER BY pv.fat ASC NULLS LAST, pv.prio NULLS LAST, pv.order_number
              ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS antes
       FROM lin
       JOIN pv ON pv.id = lin.so_id
@@ -324,7 +328,7 @@ BEGIN
          a.order_number,
          a.client_name,
          a.status,
-         public.resolve_billing_week_for_order(a.so_id),
+         a.fat,
          a.prio,
          a.origem,
          a.k,
@@ -334,7 +338,7 @@ BEGIN
          a.pares - least(a.pares, greatest(COALESCE(f.qty, 0) - a.antes, 0)) AS sem_estoque
     FROM acum a
     LEFT JOIN fis f ON f.k = a.k
-   ORDER BY a.prio NULLS LAST, a.order_number,
+   ORDER BY a.fat ASC NULLS LAST, a.prio NULLS LAST, a.order_number,
             NULLIF(regexp_replace(split_part(a.k, '/', 1), '\D', '', 'g'), '')::integer NULLS LAST;
 END;
 $function$;
@@ -344,7 +348,7 @@ GRANT EXECUTE ON FUNCTION public.sole_commitment_orders(uuid)
   TO authenticated, service_role;
 
 COMMENT ON FUNCTION public.sole_commitment_orders(uuid) IS
-  'PVs aprovados que empenham o solado, por numeração, com a parte coberta pelo estoque físico na ordem de prioridade.';
+  'PVs aprovados/em produção que empenham o solado, por numeração, com a parte coberta pelo estoque físico: quem fatura antes é coberto primeiro.';
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 4) Resumo por solado (lista lateral de /solados)

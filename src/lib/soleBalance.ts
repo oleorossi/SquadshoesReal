@@ -139,7 +139,7 @@ export function balanceTotals(rows: SoleBalanceRow[]): BalanceTotals {
   return t;
 }
 
-/** Agrupa (PV, numeração) por PV, preservando a ordem de prioridade da RPC. */
+/** Agrupa (PV, numeração) por PV, na ordem de faturamento (quem fatura antes primeiro). */
 export interface SoleCommitmentOrderGroup {
   saleOrderId: string;
   orderNumber: string;
@@ -179,7 +179,16 @@ export function groupCommitmentOrders(rows: SoleCommitmentOrderRow[]): SoleCommi
     g.empenhadoTotal += r.empenhado;
     g.semEstoqueTotal += r.sem_estoque;
   }
-  return out;
+  // Quem fatura antes vem primeiro (é quem o estoque físico cobre primeiro).
+  // Sem data vai para o fim; empate mantém a ordem da RPC (sort estável).
+  return out
+    .map((g, i) => ({ g, i }))
+    .sort((a, b) => {
+      const da = a.g.billingMonday ?? '9999-12-31';
+      const db = b.g.billingMonday ?? '9999-12-31';
+      return da < db ? -1 : da > db ? 1 : a.i - b.i;
+    })
+    .map(x => x.g);
 }
 
 /**

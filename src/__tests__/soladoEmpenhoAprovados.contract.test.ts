@@ -18,10 +18,23 @@ function fnBody(name: string): string {
 }
 
 describe('solado: saldo = físico − empenho de todos os PVs aprovados (contract)', () => {
-  it('E1: empenho conta PV Aprovado, Em Produção e Concluído — não só Em Produção', () => {
+  it('E1: empenho conta PV Aprovado e Em Produção — Concluído não empenha', () => {
     const body = fnBody('sole_commitment_lines');
-    expect(body).toMatch(/so\.status IN \('Aprovado', 'Em Produção', 'Concluído'\)/);
+    expect(body).toMatch(/so\.status IN \('Aprovado', 'Em Produção'\)/);
+    expect(body).not.toMatch(/'Concluído'/);
     expect(body).not.toMatch(/so\.status = 'Em Produção'/);
+  });
+
+  it('E9: estoque parcial cobre primeiro quem fatura antes (semana de faturamento mais cedo)', () => {
+    const body = fnBody('sole_commitment_orders');
+    expect(body).toMatch(/resolve_billing_week_for_order\(so\.id\) AS fat/);
+    expect(body).toMatch(/ORDER BY pv\.fat ASC NULLS LAST, pv\.prio NULLS LAST, pv\.order_number/);
+    expect(body).toMatch(/ORDER BY a\.fat ASC NULLS LAST/);
+  });
+
+  it('E10: Solagem sem estoque (pending_reconciliation) fica fora — reserva só via is_pv_managed', () => {
+    const body = fnBody('sole_commitment_lines');
+    expect(body).not.toMatch(/pending_reconciliation/);
   });
 
   it('E1/E5: empenho é o effective_grade da reserva (encolhe na Solagem), não o covered_grade', () => {
