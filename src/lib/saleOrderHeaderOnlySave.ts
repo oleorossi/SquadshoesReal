@@ -112,3 +112,22 @@ export function resolveHeaderOnlySaveItems(
   }
   return out;
 }
+
+/**
+ * Em qualquer edição, item cuja decisão de produção não mudou volta a ser
+ * enviado exatamente como carregado (com preço/observação atuais). Assim a cor
+ * mantida nunca "muda" por causa de campo derivado recalculado na tela e não
+ * pede cancelar OP nem ajustar OS (caso OS-00391).
+ */
+export function pinUnchangedItemsToBaseline(
+  baseline: readonly SaleOrderItemFormData[] | null | undefined,
+  current: readonly SaleOrderItemFormData[],
+): SaleOrderItemFormData[] {
+  if (!baseline) return [...current];
+  const byId = new Map(baseline.filter((item) => item.id).map((item) => [item.id, item] as const));
+  return current.map((item) => {
+    const original = item.id ? byId.get(item.id) : undefined;
+    if (!original || itemDemandIntentKey(item) !== itemDemandIntentKey(original)) return item;
+    return { ...original, unit_price: item.unit_price, observation: item.observation ?? null };
+  });
+}
