@@ -6,7 +6,7 @@ import { GradePedido } from '@/components/taloes/GradePedido';
 import { useMinWidth } from '@/hooks/useMinWidth';
 import { useOrderPointings } from '@/hooks/useOrderPointings';
 import { diasAtraso } from '@/lib/gestaoLancamento';
-import { chaveRefCor, gradeRefCor, progressoOp } from '@/lib/gestaoProgresso';
+import { chaveRefCor, gradeDaFichaOp, gradeRefCor, progressoOp } from '@/lib/gestaoProgresso';
 import { montarFluxo, opsParaFluxo, setorAtualDaOp, type PassoFluxo } from '@/lib/fluxoSetores';
 import { sortSizes, type Grade, type TalaoOp } from '@/lib/taloes';
 
@@ -144,7 +144,7 @@ function DetalheFluxo({ op }: { op: TalaoOp }) {
         )}
       </header>
 
-      {celulas.length > 0 && <GradePedido celulas={celulas} titulo={`Grade em ${atual?.setor} (pares)${talaoId ? ' · talão' : ''}`} />}
+      {celulas.length > 0 && <GradePedido celulas={celulas} fichas={atual?.fichas} ficha={gradeDaFichaOp(op)} titulo={`Grade em ${atual?.setor} · feito/total por número${talaoId ? ' · talão' : ''}`} />}
 
       <ol className="flex flex-col gap-0" aria-label="Passo a passo entre setores" data-passos-fluxo="1">
         {passos.map((p, i) => <Passo key={p.setor} passo={p} ultimo={i === passos.length - 1} carregandoLanc={isLoading} />)}

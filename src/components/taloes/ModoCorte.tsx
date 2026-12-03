@@ -5,10 +5,10 @@ import { SearchInput } from '@/components/ui/search-input';
 import { TecladoNumerico } from '@/components/taloes/TecladoNumerico';
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
 import { GradePedido } from '@/components/taloes/GradePedido';
-import { chaveRefCor, gradeRefCor, progressoRefCor, progressoSetor, textoFeitoFalta } from '@/lib/gestaoProgresso';
+import { chaveRefCor, feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, textoFeitoFalta } from '@/lib/gestaoProgresso';
 import { canonicalStage, codigoTalao, type Grade, type TalaoOp } from '@/lib/taloes';
 import {
-  diasAtraso, fichasFaltando, numerosDaLinha, paresPorFicha, saldoPorRefCor, setoresDaGestao,
+  diasAtraso, distribuirFichas, fichasFaltando, numerosDaLinha, paresPorFicha, saldoPorRefCor, setoresDaGestao, somaPorNumero,
 } from '@/lib/gestaoLancamento';
 import {
   SETORES_CORTE, distribuirFaca, facasComuns, lembrarSetores, planejarLote, setorPorFaca, setoresLembrados,
@@ -119,6 +119,15 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
     return out;
   }, [linha, facas, porNumero, porFaca]);
 
+  // Grade já com o que vai entrar no setor-base (fichas digitadas ou números/navalhas marcados).
+  const acrescimoGrade: Grade | null = useMemo(() => {
+    if (!linha) return null;
+    if (modo === 'fichas') {
+      if (!fichas) return null;
+      try { return somaPorNumero(distribuirFichas(linha.itens, fichas)); } catch { return null; }
+    }
+    return somar(qtdNumeros) ? qtdNumeros : null;
+  }, [linha, modo, fichas, qtdNumeros]);
   const paresPorSetor = modo === 'fichas' ? fichas * ppf : somar(qtdNumeros);
   const preparar = () => {
     if (!linha) return;
@@ -256,7 +265,13 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           })}
         </div>
       )}
-      <GradePedido celulas={gradeRefCor(ops, base, linha.key)} />
+      <GradePedido
+        celulas={gradeRefCor(ops, base, linha.key)}
+        fichas={progressoRefCor(ops, base, linha.key).fichas}
+        acrescimo={acrescimoGrade}
+        semNumero={feitoSemNumero(ops, base, linha.key)}
+        ficha={gradeDaFichaRefCor(ops, linha.key)}
+      />
 
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="tablist" aria-label="Como lançar">
         {([['fichas', 'Fichas'], ['numeros', rotuloFacas]] as const).map(([id, rot]) => (

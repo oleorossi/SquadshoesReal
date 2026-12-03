@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TalaoOp } from '@/lib/taloes';
-import { gradeRefCor, progressoOp, progressoRefCor, progressoSetor, textoFeitoFalta, chaveRefCor } from '@/lib/gestaoProgresso';
+import { feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoOp, progressoRefCor, progressoSetor, textoFeitoFalta, chaveRefCor } from '@/lib/gestaoProgresso';
 import { fichasFaltando, saldoPorRefCor } from '@/lib/gestaoLancamento';
 
 /** OP de 80 fichas (1 ficha = 1×34 + 1×35 = 2 pares → 160 pares) em 8 talões de 10 fichas. */
@@ -57,5 +57,21 @@ describe('feito/falta por fichas (Gestão)', () => {
       { numero: '34', total: 80, feito: 10, falta: 70 },
       { numero: '35', total: 80, feito: 10, falta: 70 },
     ]);
+  });
+
+  it('grade individual da ficha: pares de cada número em 1 ficha e o total por ficha', () => {
+    const op = opDe80Fichas(0);
+    const g = gradeDaFichaRefCor([op], chaveRefCor(op));
+    expect(g).toEqual({ grade: { '34': 1, '35': 1 }, pares: 2, uniforme: true });
+    const outra = { ...op, order_id: 'o2', grade: { '34': 80, '35': 160 }, lots: op.lots.map((l) => ({ ...l, grade: { '34': 10, '35': 20 } })) } as TalaoOp;
+    expect(gradeDaFichaRefCor([op, outra], chaveRefCor(op))!.uniforme).toBe(false);
+  });
+
+  it('feito apontado só no total do setor (sem número) é avisado, não inventado na grade', () => {
+    const op = opDe80Fichas(0);
+    const comEtapa = { ...op, stages: [{ name: 'Montagem', order: 1, status: null, processed: 100, total: 160 }] } as TalaoOp;
+    expect(feitoSemNumero([comEtapa], 'Montagem', chaveRefCor(op))).toBe(100);
+    expect(gradeRefCor([comEtapa], 'Montagem', chaveRefCor(op)).every((c) => c.feito === 0)).toBe(true);
+    expect(feitoSemNumero([op], 'Montagem', chaveRefCor(op))).toBe(0);
   });
 });

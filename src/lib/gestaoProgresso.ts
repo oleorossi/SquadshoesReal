@@ -119,6 +119,24 @@ export function gradeRefCor(ops: TalaoOp[], setor: string, key: string): CelulaG
   }));
 }
 
+/**
+ * Pares que a etapa da OP já tem como feitos mas que NÃO aparecem por número nos talões
+ * (o setor apontou só o total — ex.: Aviamento, Silk, Montagem). A grade por número é derivada do
+ * talão e nunca inventa número: esse resto é só avisado ("sem detalhe por número").
+ */
+export function feitoSemNumero(ops: TalaoOp[], setor: string, key: string): number {
+  let resto = 0;
+  for (const op of ops) {
+    if (chaveRefCor(op) !== key || !opPassaPeloSetor(op, setor)) continue;
+    const st = op.stages.find((x) => canonicalStage(x.name) === canonicalStage(setor));
+    if (!st) continue;
+    const p = progressoOp(op, setor).pares;
+    const daEtapa = Math.min(Math.max(0, st.processed), p.total);
+    if (daEtapa > p.feito) resto += daEtapa - p.feito;
+  }
+  return resto;
+}
+
 /** Grade de UMA OP no setor (para o Fluxo). */
 export function gradeOpNoSetor(op: TalaoOp, setor: string): CelulaGrade[] {
   return gradeRefCor([op], setor, chaveRefCor(op));
@@ -131,4 +149,25 @@ export function textoFeitoFalta(p: Progresso): string {
 
 export function setorCanonicoIgual(a: string, b: string): boolean {
   return canonicalStage(a) === canonicalStage(b);
+}
+
+/** Grade individual da ficha (pares de cada número em 1 ficha: 12, 15, 18…). */
+export interface GradeDaFicha {
+  grade: Grade;
+  pares: number;
+  /** false quando as OPs da ref/cor têm fichas com grades diferentes (mostra a da primeira OP). */
+  uniforme: boolean;
+}
+
+export function gradeDaFichaRefCor(ops: TalaoOp[], key: string): GradeDaFicha | null {
+  const doGrupo = ops.filter((o) => chaveRefCor(o) === key);
+  const grades = doGrupo.map((o) => gradeFicha(o)).filter((g) => Object.keys(g).length > 0);
+  if (!grades.length) return null;
+  const assinatura = (g: Grade) => sortSizes(Object.keys(g)).map((k) => `${k}:${g[k]}`).join('|');
+  const uniforme = grades.every((g) => assinatura(g) === assinatura(grades[0]));
+  return { grade: grades[0], pares: somar(grades[0]), uniforme };
+}
+
+export function gradeDaFichaOp(op: TalaoOp): GradeDaFicha | null {
+  return gradeDaFichaRefCor([op], chaveRefCor(op));
 }

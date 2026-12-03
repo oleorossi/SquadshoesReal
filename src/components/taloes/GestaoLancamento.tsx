@@ -5,7 +5,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
 import { GradePedido } from '@/components/taloes/GradePedido';
 import { useMinWidth } from '@/hooks/useMinWidth';
-import { gradeRefCor, progressoRefCor, progressoSetor, type Progresso } from '@/lib/gestaoProgresso';
+import { feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, type Progresso } from '@/lib/gestaoProgresso';
 import {
   canonicalStage,
   codigoTalao,
@@ -289,6 +289,12 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
   const celulas = gradeRefCor(ops, setor, linha.key);
   const fichasFalta = fichasFaltando(linha);
   const ppf = linha.ops.length ? paresPorFicha(linha.ops[0]) : 0;
+  // Número já com o que vai entrar: o resumo do "Conferir" ou, enquanto digita, as fichas escolhidas.
+  const acrescimo: Grade | null = useMemo(() => {
+    if (resumo) return somaPorNumero(resumo);
+    if (!fichas) return null;
+    try { return somaPorNumero(distribuirFichas(linha.itens, fichas)); } catch { return null; }
+  }, [resumo, fichas, linha.itens]);
   const setFichasN = (v: number) => { setErro(null); setResumo(null); setFichas(Math.max(0, Math.min(fichasFalta, Math.trunc(v) || 0))); };
   const prepararFichas = () => {
     try {
@@ -349,7 +355,13 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
         {prog.fichas.total > 0 && <FeitoFalta prog={prog.fichas} size="lg" className="w-36 shrink-0 text-right" />}
       </div>
 
-      <GradePedido celulas={celulas} />
+      <GradePedido
+        celulas={celulas}
+        fichas={prog.fichas}
+        acrescimo={acrescimo}
+        semNumero={feitoSemNumero(ops, setor, linha.key)}
+        ficha={gradeDaFichaRefCor(ops, linha.key)}
+      />
 
       <div className="rounded-md border border-primary/40 bg-primary/5 p-2" data-fichas="1">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
