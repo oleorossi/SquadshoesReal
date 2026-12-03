@@ -58,6 +58,8 @@ const LEGACY_PATH_CANON: Record<string, string> = {
   '/producao/sequencia':     '/motor?tab=sequencia',
   '/producao/setores':       '/motor?tab=capacidade',
   '/producao/planejamento':  '/motor?tab=plano',
+  // Unificação Gestão + Chão de Fábrica: o Apontamento virou aba da Gestão.
+  '/producao/apontamento':   '/producao/gestao?aba=setores',
 };
 
 // nome canônico por path (pra renomear o favorito reescrito → o nome do item de menu).
@@ -66,6 +68,7 @@ const CANON_NAME: Record<string, string> = {
   '/motor?tab=sequencia': 'Sequência',
   '/motor?tab=capacidade': 'Capacidade e equipe',
   '/motor?tab=plano': 'Plano e agenda',
+  '/producao/gestao?aba=setores': 'Gestão · Apontar por setor',
 };
 
 /**

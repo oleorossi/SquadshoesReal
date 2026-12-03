@@ -22,7 +22,7 @@ export default function PCPHub() {
   let to = '/producao/planejamento';
 
   if (LEGACY_SECTOR_TABS.has(tab)) {
-    to = `/producao/apontamento?sub=${tab}`;
+    to = `/producao/gestao?aba=setores&sub=${tab}`;
   } else {
     switch (tab) {
       case 'ondas':
@@ -37,7 +37,7 @@ export default function PCPHub() {
           : '/producao/kanban/gestao';
         break;
       case 'setores':
-        to = sub ? `/producao/apontamento?sub=${sub}` : '/producao/apontamento';
+        to = sub ? `/producao/gestao?aba=setores&sub=${sub}` : '/producao/gestao?aba=setores';
         break;
       case 'gargalos':
       case 'gargalo-diario':

@@ -5,13 +5,13 @@ export default function ProducaoHub() {
     <HubLanding
       hubPath="/producao"
       sectionLabel="Produção"
-      description="Motor, central de produção, apontamento, ateliê e ferramentas do chão."
+      description="Motor, central de produção, gestão (lançar e apontar por setor), ateliê e ferramentas do chão."
       hints={{
         '/motor': 'Ponto único: plano, sequência, compras, prazos, capacidade e equipe',
         '/producao/corte-lookahead': 'Liberar Corte e fechar PV',
         '/producao/kanban': 'Quadro da Central de Produção',
         '/producao/estouro': 'OPs acima da capacidade',
-        '/producao/apontamento': 'Lançar produção por setor',
+        '/producao/gestao': 'Lançar produção e apontar por setor',
         '/producao/calculadora-grade': 'Montar grade de pares',
         '/producao/analises': 'Lead time, OEE e qualidade',
       }}

@@ -32,7 +32,7 @@ const SHORTCUTS = [
   { to: '/motor?tab=plano&view=dia', label: 'Fila do dia', icon: ClipboardCheck, hint: 'Carga por dia' },
   { to: '/producao/kanban', label: 'Central de Produção', icon: Kanban, hint: 'Kanban / apontar' },
   { to: '/producao/estouro', label: 'Estouro', icon: AlertTriangle, hint: 'Acima da capacidade' },
-  { to: '/producao/apontamento', label: 'Apontamento', icon: ListChecks, hint: 'Chão por setor' },
+  { to: '/producao/gestao?aba=setores', label: 'Apontar por setor', icon: ListChecks, hint: 'Gestão · setor a setor' },
   { to: '/motor?tab=capacidade', label: 'Capacidade e equipe', icon: Factory, hint: 'Capacidade pares/dia' },
   { to: '/terceirizados?tab=modelos', label: 'Ateliê (cadastro)', icon: Sparkles, hint: 'Refs de cabedal complexo' },
 ] as const;

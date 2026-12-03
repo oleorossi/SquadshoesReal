@@ -22,7 +22,6 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
       '/producao/kanban',
       '/producao/taloes',
       '/producao/gestao',
-      '/producao/apontamento',
       '/terceirizados',
       '/producao/corte-lookahead',
       '/producao/calculadora-grade',
@@ -71,7 +70,7 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
     expect(app).toContain('LegacyRouteRedirect to="/motor?tab=capacidade"');
     expect(app).toContain('function PlanejamentoToMotorRedirect');
     expect(app).toContain("incoming.set('tab', 'plano')");
-    expect(app).toContain('LegacyRouteRedirect to="/producao/apontamento"');
+    expect(app).toContain('LegacyRouteRedirect to="/producao/gestao?aba=setores"');
     expect(app).toContain('path: "/producao/kanban/gestao"');
   });
 

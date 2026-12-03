@@ -137,7 +137,7 @@ export default function Taloes() {
   if (osImp) return <ImpressaoOsPrint os={osImp} onVoltar={() => setOsImp(null)} />;
 
   const abas: { id: Aba; label: string }[] = [
-    { id: 'chao', label: 'Chão de fábrica' },
+    { id: 'chao', label: 'Talões e QR' },
     { id: 'os', label: 'Remessa · OS' },
     { id: 'montagem', label: 'Montagem' },
     { id: 'cartoes', label: 'Etiquetas e cartões' },
@@ -146,9 +146,9 @@ export default function Taloes() {
   return (
     <div className="mx-auto max-w-[1600px] p-3 lg:p-5">
       <EditorialPageHeader
-        sectionLabel="Produção · Chão de fábrica"
+        sectionLabel="Produção · Talões"
         title="Talões"
-        description="Parte física e fixa: imprimir talões, bipar o QR e acompanhar a remessa. Os lançamentos no sistema ficam em Gestão."
+        description="Parte física e fixa: imprimir talões, bipar o QR e acompanhar a remessa. Lançar e apontar a produção fica em Gestão."
       />
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Visões de talões">

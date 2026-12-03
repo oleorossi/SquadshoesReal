@@ -322,6 +322,11 @@ function resolveCanonicalAliasOwner(path: string): string | null {
   if (pathname === '/label-system' && new URLSearchParams(query).get('tab') === 'client-import') {
     return '/etiquetagem-cliente';
   }
+  // Apontamento mora dentro da Gestão (aba "Apontar por setor"): quem tem o item Apontamento
+  // abre a aba, sem precisar do item Gestão (e vice-versa, o grant de Gestão não abre a aba).
+  if (pathname === '/producao/gestao' && new URLSearchParams(query).get('aba') === 'setores') {
+    return '/producao/apontamento';
+  }
   if (pathname === '/calculadora-tiras' || pathname === '/artisanal-recipes') {
     return '/tiras-artesanais';
   }

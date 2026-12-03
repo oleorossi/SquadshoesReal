@@ -97,7 +97,7 @@ const ComprasHub = lazy(() => import("./pages/ComprasHub"));
 const FiscalHub = lazy(() => import("./pages/FiscalHub"));
 const ProducaoHub = lazy(() => import("./pages/ProducaoHub"));
 const OrderPickingPage = lazy(() => import("./pages/OrderPickingPage"));
-// /setores permanece somente como alias para o Apontamento canônico.
+// /setores permanece somente como alias para Gestão › Apontar por setor.
 
 const PickingListPage = lazy(() => import("./pages/PickingListPage"));
 // OrderFlowAudit é uma view de /producao/analises; a URL standalone sobrevive
@@ -129,7 +129,6 @@ const ImprimirTaloes = lazy(() => import("./pages/ImprimirTaloesPrintWork"));
 const ImprimirAcompanhamentoPedido = lazy(() => import("./pages/ImprimirAcompanhamentoPedidoPrintWork"));
 const ProducaoEstouro = lazy(() => import("./pages/ProducaoEstouro"));
 const MotorProducao = lazy(() => import("./pages/MotorProducao"));
-const ProducaoApontamento = lazy(() => import("./pages/Setores"));
 const CalculadoraGrade = lazy(() => import("./pages/CalculadoraGrade"));
 const ProducaoAnalises = lazy(() => import("./pages/ProducaoAnalises"));
 const ProdutividadeModelos = lazy(() => import("./pages/ProdutividadeModelos"));
@@ -640,7 +639,7 @@ const LEGACY_ALIAS_ROUTES: {
     { path: 'pcp', element: <PCPHub /> },
     { path: 'pcp/ondas', element: <LegacyRouteRedirect to="/producao/planejamento" /> },
     { path: 'lead-time', element: <LegacyRouteRedirect to="/producao/analises?view=lead-time" /> },
-    { path: 'setores', element: <LegacyRouteRedirect to="/producao/apontamento" /> },
+    { path: 'setores', element: <LegacyRouteRedirect to="/producao/gestao?aba=setores" /> },
     { path: 'shop-floor', element: <LegacyRouteRedirect to="/producao/planejamento" /> },
     { path: 'pcp-dashboard', element: <LegacyRouteRedirect to="/producao/analises?view=dashboard" /> },
     { path: 'gargalos', element: <LegacyRouteRedirect to="/producao/analises?view=gargalos" /> },
@@ -660,12 +659,12 @@ const LEGACY_ALIAS_ROUTES: {
     { path: 'cronoanalise', element: <LegacyRouteRedirect to="/producao/analises?view=cronoanalise" /> },
     { path: 'producao/paradas', element: <LegacyRouteRedirect to="/producao/analises?view=oee" /> },
     { path: 'producao/setup-times', element: <LegacyRouteRedirect to="/producao/analises?view=setup" /> },
-    { path: 'corte', element: <LegacyRouteRedirect to="/producao/apontamento?sub=corte" /> },
-    { path: 'costura', element: <LegacyRouteRedirect to="/producao/apontamento?sub=costura" /> },
-    { path: 'aviamento', element: <LegacyRouteRedirect to="/producao/apontamento?sub=aviamento" /> },
-    { path: 'montagem', element: <LegacyRouteRedirect to="/producao/apontamento?sub=montagem" /> },
-    { path: 'solagem', element: <LegacyRouteRedirect to="/producao/apontamento?sub=solagem" /> },
-    { path: 'acabamento', element: <LegacyRouteRedirect to="/producao/apontamento?sub=acabamento" /> },
+    { path: 'corte', element: <LegacyRouteRedirect to="/producao/gestao?aba=setores&sub=corte" /> },
+    { path: 'costura', element: <LegacyRouteRedirect to="/producao/gestao?aba=setores&sub=costura" /> },
+    { path: 'aviamento', element: <LegacyRouteRedirect to="/producao/gestao?aba=setores&sub=aviamento" /> },
+    { path: 'montagem', element: <LegacyRouteRedirect to="/producao/gestao?aba=setores&sub=montagem" /> },
+    { path: 'solagem', element: <LegacyRouteRedirect to="/producao/gestao?aba=setores&sub=solagem" /> },
+    { path: 'acabamento', element: <LegacyRouteRedirect to="/producao/gestao?aba=setores&sub=acabamento" /> },
 
     // RH
     { path: 'employees', element: <LegacyRouteRedirect to="/rh?tab=funcionarios" /> },
@@ -994,8 +993,11 @@ const router = createBrowserRouter([
         element: <MotorProducao />,
       },
       {
+        // Apontamento (ex-Chão de Fábrica) foi para dentro da Gestão (aba "Apontar por setor").
+        // Redirect permanente: avisos e favoritos antigos guardam este endereço. A query
+        // (?sub=corte…) viaja junto; o RouteGuard trata o destino como o item Apontamento.
         path: "producao/apontamento",
-        element: <ProducaoApontamento />,
+        element: <LegacyRouteRedirect to="/producao/gestao?aba=setores" />,
       },
       {
         path: "producao/calculadora-grade",

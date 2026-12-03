@@ -29,6 +29,8 @@ const TabLoader = () => (
 
 /**
  * APONTAMENTO (R6) — a porta de chão de fábrica do motor: uma aba por setor,
+ * Desde a unificação dos menus, vive DENTRO da Gestão (/producao/gestao?aba=setores,
+ * prop `embedded`); /producao/apontamento só redireciona pra lá.
  * cada uma com sua lista de OPs e o diálogo de apontar quantidade. Kanban e
  * estas telas gravam no MESMO ledger/RPC (apontar_producao_setor), com os
  * mesmos avisos confirmáveis e autoria.
@@ -40,7 +42,7 @@ const TabLoader = () => (
  * apontada e apenas 6 no ledger. A correção está em `finalizeSectorTask`
  * (`useProductionTransitions.ts`); não voltar a chamar o finalizador direto.
  */
-export default function Setores() {
+export default function Setores({ embedded = false }: { embedded?: boolean } = {}) {
    // Garante a virada do dia do motor ao abrir a tela de chão de fábrica
    useEnsureFreshSchedule();
    // Removido 'ordens' como sub-aba — lista global vive no menu lateral em /orders
@@ -80,11 +82,13 @@ export default function Setores() {
 
    return (
      <div className="space-y-4 page-enter">
-       <EditorialPageHeader
-         sectionLabel="PRODUÇÃO · APONTAMENTO"
-         title="Apontamento"
-         description="Chão de fábrica: aponte a quantidade produzida em cada setor. Tudo cai no mesmo motor do Kanban e do Planejamento, com autoria registrada."
-       />
+       {!embedded && (
+         <EditorialPageHeader
+           sectionLabel="PRODUÇÃO · GESTÃO"
+           title="Apontar por setor"
+           description="Aponte a quantidade produzida em cada setor. Tudo cai no mesmo motor do Kanban e do Planejamento, com autoria registrada."
+         />
+       )}
        <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
           <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 pb-2">
             <HubTabsList
