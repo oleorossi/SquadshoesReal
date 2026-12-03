@@ -13,7 +13,7 @@ const RETURN_LABELS: Array<{ prefix: string; label: string }> = [
   { prefix: '/producao/taloes', label: 'Talões' },
   { prefix: '/producao/apontamento', label: 'Apontamento' },
   { prefix: '/producao/gestao', label: 'Gestão' },
-  { prefix: '/producao/kanban', label: 'Kanban' },
+  { prefix: '/producao/kanban', label: 'Quadro da Gestão' },
   { prefix: '/terceirizados', label: 'Ateliê' },
   { prefix: '/atelie', label: 'Ateliê' },
   { prefix: '/fichas-tecnicas', label: 'Fichas técnicas' },

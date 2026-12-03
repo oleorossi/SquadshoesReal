@@ -19,11 +19,27 @@ describe('unificação Gestão + Chão de Fábrica (Apontamento dentro da Gestã
     expect(paths).toContain('/producao/gestao');
     expect(paths).toContain('/producao/taloes');
     expect(paths).not.toContain('/producao/apontamento');
+    expect(paths).not.toContain('/producao/kanban');
     expect(secondaryRoutes.map((r) => r.path)).not.toContain('/producao/apontamento');
+    expect(secondaryRoutes.map((r) => r.path)).not.toContain('/producao/kanban');
   });
 
   it('o path do Apontamento continua concedível (portão do banco e permissões gravadas usam ele)', () => {
     expect(grantableDestinations.map((d) => d.path)).toContain('/producao/apontamento');
+    // Idem a Central: o portão do banco (can_execute_production_pointing) e o useCan do quadro leem '/producao/kanban'.
+    expect(grantableDestinations.map((d) => d.path)).toContain('/producao/kanban');
+  });
+
+  it('a Central de Produção não tem mais página nem rota própria: as duas rotas antigas redirecionam para a aba Quadro', () => {
+    const app = read('src/App.tsx');
+    expect(app).toMatch(/path: "producao\/kanban",\s*element: <LegacyRouteRedirect to="\/producao\/gestao\?aba=quadro" \/>/);
+    expect(app).toMatch(/path: "\/producao\/kanban\/gestao",\s*element: \(\s*<ProtectedRoute>\s*<LegacyRouteRedirect to="\/producao\/gestao\?aba=quadro" \/>/);
+    expect(app).not.toMatch(/<ProducaoKanban/);
+    expect(app).toContain('LegacyRouteRedirect to="/producao/gestao?aba=quadro"');
+    expect(read('src/pages/GestaoTaloes.tsx')).toContain("const QuadroProducao = lazy(() => import('./ProducaoKanbanGestao'));");
+    expect(read('src/pages/PCPHub.tsx')).not.toContain('/producao/kanban');
+    expect(canonicalizeFavorites([{ name: 'Central de Produção', path: '/producao/kanban' }]))
+      .toEqual([{ name: 'Gestão · Quadro', path: '/producao/gestao?aba=quadro' }]);
   });
 
   it('a rota antiga redireciona para a aba da Gestão, sem tela própria nem import da página solta', () => {
@@ -57,16 +73,29 @@ describe('unificação Gestão + Chão de Fábrica (Apontamento dentro da Gestã
     // Sem grants granulares: papel produção (módulo "producao") abre as duas, como antes.
     expect(isRouteAllowed('/producao/gestao?aba=setores', { ...base, perms: [] })).toBe(true);
     expect(isRouteAllowed('/producao/gestao', { ...base, perms: [] })).toBe(true);
+    expect(isRouteAllowed('/producao/gestao?aba=quadro', { ...base, perms: [] })).toBe(true);
+
+    // Central: o item '/producao/kanban' abre só a aba Quadro (e as buscas ?q=OP que vêm do A fazer).
+    const soCentral = { ...base, perms: grant('/producao/kanban') };
+    expect(isRouteAllowed('/producao/gestao?aba=quadro', soCentral)).toBe(true);
+    expect(isRouteAllowed('/producao/gestao?aba=quadro&q=OP-2026-06226', soCentral)).toBe(true);
+    expect(isRouteAllowed('/producao/gestao', soCentral)).toBe(false);
+    expect(isRouteAllowed('/producao/gestao?aba=setores', soCentral)).toBe(false);
+    expect(isRouteAllowed('/producao/gestao?aba=quadro', soGestao)).toBe(false);
+    expect(isRouteAllowed('/producao/gestao?aba=quadro', soApontamento)).toBe(false);
   });
 
   it('Operador de corte: só a rota da Gestão (que mostra só o Modo corte); o resto, inclusive o Apontamento antigo, é negado', () => {
     const op = { ...base, perms: [], operadorSectors: ['Palmilha · Fibra'] };
     expect(rotaLiberadaParaOperador('/producao/gestao?aba=setores')).toBe(true);
+    expect(isRouteAllowed('/producao/kanban', op)).toBe(false);
+    expect(isRouteAllowed('/producao/kanban/gestao', op)).toBe(false);
     expect(isRouteAllowed('/producao/apontamento', op)).toBe(false);
     expect(isRouteAllowed('/producao/gestao/historico', op)).toBe(false);
     const gestao = read('src/pages/GestaoTaloes.tsx');
     // A aba "por setor" nunca é montada para o operador (as telas dela leem tabelas bloqueadas pela RLS dele).
     expect(gestao).toMatch(/const podeSetores = !ehOperador/);
+    expect(gestao).toMatch(/const podeQuadro = !ehOperador/);
     expect(gestao).toMatch(/const aba: AbaGestao \| null = ehOperador\s*\? 'lancar'/);
   });
 
@@ -77,7 +106,7 @@ describe('unificação Gestão + Chão de Fábrica (Apontamento dentro da Gestã
   });
 
   it('o Cmd+K acha a Gestão por "apontamento" e "chão de fábrica"', () => {
-    for (const q of ['apontamento', 'chão de fábrica', 'apontar por setor']) {
+    for (const q of ['apontamento', 'chão de fábrica', 'apontar por setor', 'central', 'central de produção', 'kanban']) {
       expect(searchScreens(q).map((h) => h.path), q).toContain('/producao/gestao');
     }
   });

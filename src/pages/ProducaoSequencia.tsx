@@ -30,7 +30,7 @@ const fmtDay = (iso: string | null) =>
 const SHORTCUTS = [
   { to: '/producao/corte-lookahead', label: 'Fila de Corte', icon: Scissors, hint: 'Liberar itens sem OP' },
   { to: '/motor?tab=plano&view=dia', label: 'Fila do dia', icon: ClipboardCheck, hint: 'Carga por dia' },
-  { to: '/producao/kanban', label: 'Central de Produção', icon: Kanban, hint: 'Kanban / apontar' },
+  { to: '/producao/gestao?aba=quadro', label: 'Quadro da Gestão', icon: Kanban, hint: 'Kanban / apontar' },
   { to: '/producao/estouro', label: 'Estouro', icon: AlertTriangle, hint: 'Acima da capacidade' },
   { to: '/producao/gestao?aba=setores', label: 'Apontar por setor', icon: ListChecks, hint: 'Gestão · setor a setor' },
   { to: '/motor?tab=capacidade', label: 'Capacidade e equipe', icon: Factory, hint: 'Capacidade pares/dia' },

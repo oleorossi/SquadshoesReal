@@ -472,7 +472,7 @@ const EXEMPT_FROM_MENU = [
   { re: /^\/imprimir-fichas$/, reason: 'Rota antiga: só redireciona para Talões, Cartões e etiquetas ou Expedição › Ficha de conferência' },
   {
     re: /^\/producao\/kanban\/gestao$/,
-    reason: 'Modo dedicado alcançado pelo botão do Kanban — herda navegação e permissão de /producao/kanban',
+    reason: 'Redirect permanente para Gestão › Quadro (a Central de Produção deixou de ser menu/página) — o banco (A fazer) e favoritos ainda guardam este endereço',
   },
   {
     re: /^\/producao\/gestao\/historico$/,

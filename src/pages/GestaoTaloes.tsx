@@ -29,13 +29,18 @@ import { CircleNotch as Loader2 } from '@phosphor-icons/react';
 // Apontar por setor (ex-Chão de Fábrica / Apontamento): uma aba por setor, com OPs e quantidade.
 // Fica num chunk à parte: quem só lança produção (e o Operador de corte) não baixa as 9 telas de setor.
 const ApontarPorSetor = lazy(() => import('./Setores'));
+// Quadro (ex-Central de Produção / Kanban, modo gestão): colunas por setor, Fila, panorama de Setores,
+// mover/apontar/lote. Chunk próprio pelo mesmo motivo (e porque é o maior do ERP).
+const QuadroProducao = lazy(() => import('./ProducaoKanbanGestao'));
 
-type AbaGestao = 'lancar' | 'setores';
+type AbaGestao = 'lancar' | 'quadro' | 'setores';
 
 /**
  * Gestão: o único menu de lançamento de produção.
  *  - "Lançar produção": setor → ref/cor → número (relatório semanal recolhido). Operador de corte
  *    só vê o Modo corte dos seus setores.
+ *  - "Quadro": o quadro de OPs por setor da antiga Central de Produção (Chão · Fila · Setores), agora aqui
+ *    (?aba=quadro). /producao/kanban e /producao/kanban/gestao redirecionam pra cá.
  *  - "Apontar por setor": as telas por setor do antigo Chão de Fábrica/Apontamento (OPs e quantidade),
  *    agora dentro da Gestão (?aba=setores). /producao/apontamento redireciona pra cá.
  * Rota própria (/producao/gestao), separada da parte física dos talões.
@@ -56,16 +61,26 @@ export default function GestaoTaloes() {
   // lançar = dono/encarregado; por setor = quem tinha o Apontamento (módulo produção ou o grant dele).
   const podeLancar = !ehOperador && (previa || (podeGerenciar && canAccessRoute('/producao/gestao')));
   const podeSetores = !ehOperador && (previa || canAccessRoute('/producao/apontamento'));
-  const abaPedida: AbaGestao = params.get('aba') === 'setores' ? 'setores' : 'lancar';
+  const podeQuadro = !ehOperador && (previa || canAccessRoute('/producao/kanban'));
+  const abaParam = params.get('aba');
+  const abaPedida: AbaGestao = abaParam === 'setores' ? 'setores' : abaParam === 'quadro' ? 'quadro' : 'lancar';
   const aba: AbaGestao | null = ehOperador
     ? 'lancar'
     : abaPedida === 'setores' && podeSetores ? 'setores'
+    : abaPedida === 'quadro' && podeQuadro ? 'quadro'
     : podeLancar ? 'lancar'
-    : podeSetores ? 'setores' : null;
+    : podeSetores ? 'setores'
+    : podeQuadro ? 'quadro' : null;
+  const abasVisiveis = ([
+    ['lancar', 'Lançar', 'Lançar produção', podeLancar],
+    ['quadro', 'Quadro', 'Quadro por setor', podeQuadro],
+    ['setores', 'Por setor', 'Apontar por setor', podeSetores],
+  ] as const).filter((a) => a[3]);
   const carregaLancar = aba === 'lancar';
   const setAba = (next: AbaGestao) => {
     const n = new URLSearchParams(params);
-    if (next === 'lancar') { n.delete('aba'); n.delete('sub'); n.delete('tab'); } else n.set('aba', next);
+    n.delete('sub'); n.delete('tab'); n.delete('q');
+    if (next === 'lancar') n.delete('aba'); else n.set('aba', next);
     setParams(n, { replace: true });
   };
 
@@ -300,24 +315,33 @@ export default function GestaoTaloes() {
         description={ehOperador
           ? `Seus setores: ${setoresOperador!.map((s) => s.replace('Palmilha · ', '')).join(', ')}. Lance o que cortou; a tela mostra só o que falta.`
           : (aba === 'setores'
-            ? 'Aponte a quantidade produzida em cada setor, direto nas OPs. Tudo cai no mesmo motor do Kanban e do Planejamento.'
-            : 'Lance o que foi feito. A tela mostra só o que falta.')}
+            ? 'Aponte a quantidade produzida em cada setor, direto nas OPs. Tudo cai no mesmo motor do Quadro e do Planejamento.'
+            : aba === 'quadro'
+              ? 'O chão por setor: mova a OP, aponte, veja a fila e a carga de cada setor.'
+              : 'Lance o que foi feito. A tela mostra só o que falta.')}
       />
-      {(verHistorico || (podeLancar && podeSetores)) && (
+      {(verHistorico || abasVisiveis.length > 1) && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          {podeLancar && podeSetores && (
-            <div className="grid w-full grid-cols-2 gap-1 rounded-lg border border-border bg-muted/40 p-1 sm:w-auto sm:min-w-[22rem]" role="tablist" aria-label="Áreas da Gestão">
-              {([['lancar', 'Lançar produção'], ['setores', 'Apontar por setor']] as const).map(([id, label]) => (
+          {abasVisiveis.length > 1 && (
+            <div
+              className={`grid w-full gap-1 rounded-lg border border-border bg-muted/40 p-1 sm:w-auto ${abasVisiveis.length === 3 ? 'grid-cols-3 sm:min-w-[32rem]' : 'grid-cols-2 sm:min-w-[22rem]'}`}
+              role="tablist"
+              aria-label="Áreas da Gestão"
+            >
+              {abasVisiveis.map(([id, curto, longo]) => (
                 <button
                   key={id}
                   type="button"
                   role="tab"
                   aria-selected={aba === id}
+                  aria-label={longo}
+                  title={longo}
                   data-aba-gestao={id}
                   onClick={() => setAba(id)}
-                  className={`min-h-11 rounded-md px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${aba === id ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                  className={`min-h-11 rounded-md px-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 ${aba === id ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                 >
-                  {label}
+                  <span className="sm:hidden">{curto}</span>
+                  <span className="hidden sm:inline">{longo}</span>
                 </button>
               ))}
             </div>
@@ -332,6 +356,11 @@ export default function GestaoTaloes() {
             </Link>
           )}
         </div>
+      )}
+      {aba === 'quadro' && (
+        <Suspense fallback={<div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+          <QuadroProducao embedded />
+        </Suspense>
       )}
       {aba === 'setores' && (
         <Suspense fallback={<div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>

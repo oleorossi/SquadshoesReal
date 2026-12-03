@@ -34,7 +34,7 @@ export default function PCPHub() {
         // 'cartoes' (Live) virou o Modo Gestão; matriz/timeline/lote são views legadas
         to = modo && modo !== 'cartoes'
           ? `/producao/analises?view=${modo}`
-          : '/producao/kanban/gestao';
+          : '/producao/gestao?aba=quadro';
         break;
       case 'setores':
         to = sub ? `/producao/gestao?aba=setores&sub=${sub}` : '/producao/gestao?aba=setores';

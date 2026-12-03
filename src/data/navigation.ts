@@ -89,10 +89,12 @@ export const navigationCatalog: NavigationResource[] = [
   { path: '/producao/corte-lookahead', label: 'Corte', group: 'Produção', icon: Scissors, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoCorteLookahead') },
   // Mantém o path concedível histórico para não invalidar permissões por item;
   // a rota redireciona imediatamente para a Central em Modo Gestão.
-  { path: '/producao/kanban', label: 'Central de Produção', group: 'Produção', icon: Kanban, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoKanban') },
+  // Central de Produção (Kanban) virou a aba "Quadro" da Gestão. Mesmo motivo do Apontamento: o path
+  // continua concedível (portão do banco e permissões gravadas) mas sai da sidebar, do hub e do Cmd+K.
+  { path: '/producao/kanban', label: 'Gestão › Quadro', group: 'Produção', icon: Kanban, surfaces: ['hidden'], preload: () => import('@/pages/ProducaoKanbanGestao') },
   { path: '/producao/estouro', label: 'Estouro', group: 'Produção', icon: AlertTriangle, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoEstouro') },
   { path: '/producao/taloes', label: 'Talões', group: 'Produção', icon: ListChecks, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Taloes') },
-  { path: '/producao/gestao', label: 'Gestão', group: 'Produção', icon: BarChart3, surfaces: ['hub-child', 'command'] /* inclui Apontar por setor */, preload: () => import('@/pages/GestaoTaloes') },
+  { path: '/producao/gestao', label: 'Gestão', group: 'Produção', icon: BarChart3, surfaces: ['hub-child', 'command'] /* inclui Quadro (ex-Central) e Apontar por setor */, preload: () => import('@/pages/GestaoTaloes') },
   // Apontamento (ex-Chão de Fábrica) virou a aba "Apontar por setor" da Gestão. O path continua
   // concedível: o portão do banco (can_execute_production_pointing) e as permissões já gravadas
   // usam '/producao/apontamento'. Fora da sidebar, do hub e do Cmd+K (a Gestão tem os sinônimos).
@@ -238,7 +240,6 @@ const hubsDeclarados: NavigationHub[] = [
     groups: ['Produção'],
     children: [
       resource('/motor'),
-      resource('/producao/kanban'),
       resource('/producao/taloes'),
       resource('/producao/gestao'),
       resource('/terceirizados'),
