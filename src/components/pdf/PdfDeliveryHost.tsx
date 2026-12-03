@@ -149,7 +149,7 @@ export default function PdfDeliveryHost() {
         {state.phase === 'generating' && (
           <div className="space-y-4 py-2 text-center">
             <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" aria-hidden />
-            <p className="text-sm text-foreground">{pdfDeliveryStageText(state.stage)}</p>
+            <p className="text-sm text-foreground">{state.progress || pdfDeliveryStageText(state.stage)}</p>
             <p className="text-xs text-muted-foreground">Não feche o app enquanto gera.</p>
             <Button
               type="button"
