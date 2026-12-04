@@ -89,4 +89,38 @@ describe('ModoCorte', () => {
     expect(lista.className).not.toContain('hidden');
     expect(document.querySelectorAll('[data-refcor]').length).toBeGreaterThan(0);
   });
+  it('com onOutrosSetores mostra todos os setores do roteiro, compactos, sem o atalho Outros setores', () => {
+    const onOutrosSetores = vi.fn();
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} onOutrosSetores={onOutrosSetores} />);
+    expect(screen.queryByRole('button', { name: /Outros setores/ })).toBeNull();
+    const grupo = screen.getByRole('group', { name: 'Setores' });
+    expect(grupo.getAttribute('data-seletor-setores')).toBe('compacto');
+    expect(within(grupo).getByRole('button', { name: /Palmilha · Fibra/ })).toBeTruthy();
+    expect(within(grupo).getByRole('button', { name: /Acabamento Palmilha/ })).toBeTruthy();
+    expect(within(grupo).getByRole('button', { name: /Costura Cabedal/ })).toBeTruthy();
+    const cabedal = document.querySelector('[data-setor-corte="Corte Cabedal"]') as HTMLButtonElement;
+    expect(cabedal.disabled).toBe(true);
+    expect(cabedal.textContent).toMatch(/fora do roteiro/i);
+    expect(document.querySelector('[data-setor-corte="Corte de Tiras"]')!.textContent).toMatch(/por faca/i);
+    const chip = document.querySelector('[data-setor-corte="Palmilha · Fibra"]')!;
+    expect(chip.querySelector('[data-feito-falta]')!.textContent).toMatch(/fichas/);
+    fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
+    expect(onOutrosSetores).toHaveBeenCalledWith('Costura Cabedal');
+  });
+
+  it('operador com setores permitidos não vê os outros setores', () => {
+    render(
+      <ModoCorte
+        ops={opsPrevia()}
+        onLancarLote={vi.fn()}
+        facaPadrao={PADRAO}
+        onOutrosSetores={vi.fn()}
+        setoresPermitidos={['Palmilha · Fibra', 'Palmilha · Forração']}
+      />,
+    );
+    const grupo = screen.getByRole('group', { name: 'Setores de corte' });
+    expect(within(grupo).getAllByRole('button')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /Costura Cabedal/ })).toBeNull();
+  });
+
 });

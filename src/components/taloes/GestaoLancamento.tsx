@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
 import { GradePedido } from '@/components/taloes/GradePedido';
+import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
+import { ehSetorCorte, setorPorFaca } from '@/lib/modoCorte';
 import { useMinWidth } from '@/hooks/useMinWidth';
 import { feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta, type Progresso } from '@/lib/gestaoProgresso';
 import {
@@ -36,6 +38,8 @@ export interface GestaoLancamentoProps {
   aviso?: string | null;
   setorInicial?: string | null;
   onSetor?: (setor: string) => void;
+  /** Ao tocar um setor de corte, volta ao Modo corte com esse setor marcado. */
+  onModoCorte?: (setor: string) => void;
 }
 
 function somar(g: Grade): number {
@@ -50,7 +54,7 @@ function opCurta(op: string): string {
  * Gestão · lançar produção no sistema.
  * Setor → ref/cor → número → quantidade. A tela mostra só o saldo que falta.
  */
-export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onSetor }: GestaoLancamentoProps) {
+export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onSetor, onModoCorte }: GestaoLancamentoProps) {
   const setores = useMemo(() => setoresDaGestao(ops), [ops]);
   const [setor, setSetor] = useState<string>(setorInicial || '');
   const [busca, setBusca] = useState('');
@@ -78,10 +82,28 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
   }, [linhas, busca]);
 
   const escolher = (nome: string) => {
+    if (onModoCorte && ehSetorCorte(nome)) {
+      onModoCorte(nome);
+      return;
+    }
     setSetor(nome);
     setAberta(null);
     onSetor?.(nome);
   };
+
+  const itensSetores: ItemSetorCompacto[] = useMemo(() => setores.map((nome) => {
+    const on = canonicalStage(nome) === canonicalStage(setorAtivo) && !(onModoCorte && ehSetorCorte(nome));
+    const prog = progressoSetor(ops, nome);
+    const usaFichas = prog.fichas.total > 0;
+    const f = faltaPorSetor.get(nome) ?? 0;
+    return {
+      nome,
+      selecionado: on,
+      porFaca: setorPorFaca(nome),
+      progressoFichas: usaFichas ? prog.fichas : null,
+      faltaPares: usaFichas ? undefined : f,
+    };
+  }), [setores, setorAtivo, ops, faltaPorSetor, onModoCorte]);
 
   const porNumeracao = setorAtivo ? setorLancaPorNumeracao(setorAtivo) : true;
 
@@ -123,36 +145,13 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
 
       <div>
         <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">1 · Setor · feito/falta de fichas</div>
-        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 md:mx-0 md:grid md:grid-cols-4 md:overflow-visible md:px-0 lg:grid-cols-6" role="radiogroup" aria-label="Setor">
-          {setores.map((nome) => {
-            const on = canonicalStage(nome) === canonicalStage(setorAtivo);
-            const prog = progressoSetor(ops, nome);
-            const usaFichas = prog.fichas.total > 0;
-            const f = faltaPorSetor.get(nome) ?? 0;
-            return (
-              <button
-                key={nome}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                data-setor-lancar={nome}
-                onClick={() => escolher(nome)}
-                className={`min-h-16 w-36 shrink-0 rounded-md border px-3 py-2 text-left md:w-auto ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'}`}
-              >
-                <div className="whitespace-nowrap text-sm font-semibold">{nome}</div>
-                {usaFichas ? (
-                  <div className="mt-1.5">
-                    <FeitoFalta prog={prog.fichas} size="sm" invertido={on} />
-                  </div>
-                ) : (
-                  <div className={`whitespace-nowrap text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>
-                    {f > 0 ? `faltam ${comUnidade(f, 'pares')}` : 'em dia'}
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <SeletorSetoresCompacto
+          itens={itensSetores}
+          selecao="single"
+          aria-label="Setor"
+          onEscolher={escolher}
+          dataAttrs={(nome) => ({ 'data-setor-lancar': nome })}
+        />
         {setores.length === 0 && (
           <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">Nenhuma OP aberta com talões.</div>
         )}
