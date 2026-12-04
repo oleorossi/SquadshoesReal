@@ -35,6 +35,7 @@ const EXTRA_ALIASES: Record<string, string[]> = {
   '/estoque/qualidade': ['qualidade de estoque'],
   '/purchase-orders': ['ordens de compra', 'ordem de compra', 'OC'],
   '/purchase-orders/per-pv': ['compras por pedido', 'por pedido', 'OCs por pedido'],
+  '/purchase-orders/itens': ['itens de compra', 'itens das ordens de compra', 'o que comprar', 'material por cor', 'material por fornecedor', 'tiras a comprar'],
   '/compras/pendencias-material': ['relatório de pendência', 'pendência de material'],
   '/compras/inspecao': ['inspeção de recebimento', 'inspeção recebimento'],
   '/custos-insumos': ['custos de insumos'],

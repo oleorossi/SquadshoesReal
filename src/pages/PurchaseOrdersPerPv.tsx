@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/empty-state';
-import { CircleNotch as Loader2, ShoppingCart, ArrowSquareOut as ExternalLink } from '@phosphor-icons/react';
+import { CircleNotch as Loader2, ShoppingCart, ArrowSquareOut as ExternalLink, CaretRight, ListChecks } from '@phosphor-icons/react';
 import { formatMoney } from '@/lib/utils';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -63,6 +63,9 @@ export default function PurchaseOrdersPerPv() {
             <Badge variant="outline" className="gap-1 px-3 py-1">
               {built.activeOcCount} OC(s) · {formatMoney(built.activeOcTotal)}
             </Badge>
+            <Link to="/purchase-orders/itens" className="text-sm text-primary hover:underline flex items-center gap-1">
+              <ListChecks className="h-3.5 w-3.5" /> Todos os itens
+            </Link>
             <Link to="/purchase-orders" className="text-sm text-primary hover:underline flex items-center gap-1">
               Menu tradicional <ExternalLink className="h-3.5 w-3.5" />
             </Link>
@@ -105,17 +108,34 @@ export default function PurchaseOrdersPerPv() {
             : g.openTotal;
           return (
             <Panel key={g.pvId} flush>
-              <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-muted/30 border-b">
-                <div className="flex items-center gap-2 text-sm font-semibold min-w-0 flex-wrap">
-                  <ShoppingCart className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <span className="truncate">{g.pvNumber}</span>
-                  <Badge variant="outline" className="text-xs font-normal">{pvStatusLabel(g)}</Badge>
-                  <Badge variant="outline" className="text-xs">{shown.length} OC(s)</Badge>
+              {g.pvId === '—' ? (
+                <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-muted/30 border-b">
+                  <div className="flex items-center gap-2 text-sm font-semibold min-w-0 flex-wrap">
+                    <ShoppingCart className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span className="truncate">{g.pvNumber}</span>
+                    <Badge variant="outline" className="text-xs">{shown.length} OC(s)</Badge>
+                  </div>
+                  <span className="text-sm tabular-nums text-muted-foreground shrink-0">{formatMoney(groupTotal)}</span>
                 </div>
-                <span className="text-sm tabular-nums text-muted-foreground shrink-0">
-                  {formatMoney(groupTotal)}
-                </span>
-              </div>
+              ) : (
+                <Link
+                  to={`/purchase-orders/itens?pv=${encodeURIComponent(g.pvNumber)}&agrupar=fornecedor`}
+                  aria-label={`Ver todos os itens de ${g.pvNumber}`}
+                  className="flex min-h-[48px] items-center justify-between gap-2 px-4 py-2.5 bg-muted/30 border-b hover:bg-muted/60 transition-colors"
+                >
+                  <div className="flex items-center gap-2 text-sm font-semibold min-w-0 flex-wrap">
+                    <ShoppingCart className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span className="truncate">{g.pvNumber}</span>
+                    <Badge variant="outline" className="text-xs font-normal">{pvStatusLabel(g)}</Badge>
+                    <Badge variant="outline" className="text-xs">{shown.length} OC(s)</Badge>
+                  </div>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-sm tabular-nums text-muted-foreground">{formatMoney(groupTotal)}</span>
+                    <span className="hidden text-xs text-primary sm:inline">ver itens</span>
+                    <CaretRight className="h-4 w-4 text-primary" aria-hidden="true" />
+                  </span>
+                </Link>
+              )}
               <div className="sm:hidden divide-y">
                 {shown.map((o) => (
                   <div key={o.id} className="px-4 py-2.5">
