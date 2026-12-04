@@ -31,7 +31,11 @@ describe('impressão, abas reais e gerenciamento', () => {
     const layout = APP.indexOf('<AppLayout>');
     expect(rota).toBeGreaterThan(-1);
     expect(rota).toBeLessThan(layout);
-    expect(LIB).toContain('size: A4 portrait');
+    // Ficha do talão em A4 paisagem (página nomeada); cartões e corte seguem em retrato.
+    expect(LIB).toContain('@page talao { size: A4 landscape');
+    expect(LIB).toContain('.folha-paisagem { page: talao; }');
+    expect(LIB).toContain("'portrait'");
+    expect(IMP).toContain("'landscape'");
     expect(LIB).toContain('.folha-talao + .folha-talao');
     expect(IMP).toContain('Baixar PDF');
     expect(IMP).toContain('FolhaTalaoA4');

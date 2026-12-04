@@ -9,8 +9,10 @@ describe('FichasTalaoPrint — opção B com foto', () => {
     const op = opsPrevia().find((o) => o.op === 'OP-2026-06203')!;
     const { container } = render(<FichasTalaoPrint op={op} somenteTalao={1} />);
     expect(screen.getAllByText('06203-T01').length).toBeGreaterThan(0);
-    // Tickets de Palmilha/Cabedal com quantidade ficam mais altos: os últimos seguem na 2ª folha.
-    expect(container.querySelectorAll('.folha-talao').length).toBe(2);
+    // A4 paisagem: o roteiro inteiro (capa + todos os tickets) cabe numa folha só, em 4 colunas.
+    expect(container.querySelectorAll('.folha-talao').length).toBe(1);
+    expect(container.querySelector('.folha-talao')?.classList.contains('folha-paisagem')).toBe(true);
+    expect(container.querySelector('[data-grade-tickets]')?.getAttribute('data-grade-tickets')).toBe('4');
     expect(container.querySelectorAll('[data-qtd="palmilha"] [data-qtd-ticket="palmilha"]').length).toBe(3);
     expect(container.querySelector('[data-setor="Montagem"] [data-qtd-ticket]')).toBeNull();
     expect(container.querySelectorAll('[data-ticket]').length).toBe(op.stages.length);

@@ -5,10 +5,11 @@ import { useTaloesPainel } from '@/hooks/useTaloes';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useTaloesNavalhas } from '@/hooks/useTaloesNavalhas';
 import { previaCompleta } from '@/lib/taloesPrevia';
-import { CSS_IMPRESSAO_TALOES, lerSelecaoDaUrl, resolverSelecao, type TalaoParaImprimir } from '@/lib/taloesImpressao';
+import { cssImpressaoTaloes, lerSelecaoDaUrl, resolverSelecao, type TalaoParaImprimir } from '@/lib/taloesImpressao';
 import type { TalaoOp } from '@/lib/taloes';
 import { FolhaCartoesA4 } from '@/components/taloes/CartaoTalaoA4PrintWork';
 import { cartoesA4, folhasDeCartoes } from '@/lib/talaoCorrugados';
+import { folhasDoTalao } from '@/lib/taloesLayout';
 
 
 function nomeArquivo(params: URLSearchParams, itens: TalaoParaImprimir[]): string {
@@ -103,14 +104,17 @@ export default function ImprimirTaloes() {
     return ops.filter((o) => ids.has(o.order_id));
   }, [ops, itens, sel]);
 
-  // Celular: a folha A4 (794 px) é reduzida na TELA para caber na largura; no papel é 100%.
+  // Celular/iPad: a folha A4 (794 px em pé, 1123 px deitada) é reduzida na TELA para caber na
+  // largura; no papel é 100%. A ficha do talão é paisagem; cartões e ficha de corte, retrato.
+  const temPaisagem = tipo === 'taloes' || tipo === 'pacote';
+  const larguraFolhaPx = temPaisagem ? 1123 + 32 : 826;
   const [escala, setEscala] = useState(1);
   useEffect(() => {
-    const medir = () => setEscala(Math.min(1, (window.innerWidth - 16) / 826));
+    const medir = () => setEscala(Math.min(1, (window.innerWidth - 16) / larguraFolhaPx));
     medir();
     window.addEventListener('resize', medir);
     return () => window.removeEventListener('resize', medir);
-  }, []);
+  }, [larguraFolhaPx]);
   const [pronto, setPronto] = useState(false);
   const [gerandoPdf, setGerandoPdf] = useState<string | null>(null);
   const [autoFeito, setAutoFeito] = useState(false);
@@ -151,7 +155,10 @@ export default function ImprimirTaloes() {
     try {
       setGerandoPdf(`Gerando PDF… 0/${folhas.length}`);
       const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
-      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      // Cada folha entra no PDF com a orientação que tem na tela/impressão: ficha do talão em
+      // A4 paisagem (297 × 210), cartões A4 e ficha de corte em retrato (210 × 297).
+      const paisagem = (el: HTMLElement) => el.classList.contains('folha-paisagem');
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: paisagem(folhas[0]) ? 'landscape' : 'portrait', compress: true });
       const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
       await embutirFotos(folhas);
       // html2canvas mede a linha de base do texto no documento REAL com um <img>; o
@@ -175,9 +182,11 @@ export default function ImprimirTaloes() {
           },
         });
         const img = canvas.toDataURL('image/jpeg', 0.9);
-        if (i > 0) pdf.addPage('a4', 'portrait');
-        const h = Math.min(297, (canvas.height / canvas.width) * 210);
-        pdf.addImage(img, 'JPEG', 0, 0, 210, h);
+        const deitada = paisagem(folhas[i]);
+        if (i > 0) pdf.addPage('a4', deitada ? 'landscape' : 'portrait');
+        const largura = deitada ? 297 : 210;
+        const h = Math.min(deitada ? 210 : 297, (canvas.height / canvas.width) * largura);
+        pdf.addImage(img, 'JPEG', 0, 0, largura, h);
       }
       pdf.save(nomeArquivo(params, itens));
     } catch (e) {
@@ -189,18 +198,20 @@ export default function ImprimirTaloes() {
   }, [params, itens]);
 
   const folhasCartoes = folhasDeCartoes(cartoes).length;
+  // 1 talão = 1 folha A4 paisagem (só roteiros acima de 15 setores passam de uma).
+  const folhasTaloes = itens.reduce((s, i) => s + folhasDoTalao(i.op.stages.length), 0);
   const pares = itens.reduce((s, i) => s + i.talao.quantity, 0).toLocaleString('pt-BR');
   const resumo = tipo === 'corte'
     ? `Ficha de corte · ${opsCorte.length} OP(s)`
     : tipo === 'cartoes'
       ? `${cartoes.length} cartão(ões) A4 · ${folhasCartoes} folha(s) · 6 por folha`
       : tipo === 'pacote'
-        ? `Pacote · ${itens.length} talão(ões) · ${itens.length + folhasCartoes} folha(s) A4 · ${pares} pares`
-        : `${itens.length} talão(ões) · ${itens.length} folha(s) A4 · ${pares} pares`;
+        ? `Pacote · ${itens.length} talão(ões) · ${folhasTaloes + folhasCartoes} folha(s) A4 · ${pares} pares`
+        : `${itens.length} talão(ões) · ${folhasTaloes} folha(s) A4 paisagem · ${pares} pares`;
 
   return (
     <div className="min-h-screen bg-white text-black">
-      <style>{CSS_IMPRESSAO_TALOES}</style>
+      <style>{cssImpressaoTaloes(tipo === 'taloes')}</style>
       <div
         className="impressao-barra sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-neutral-300 bg-white px-3 py-2"
         style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}
