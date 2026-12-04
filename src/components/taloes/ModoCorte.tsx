@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowCounterClockwise, CaretRight } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
-import { TecladoNumerico } from '@/components/taloes/TecladoNumerico';
+import { CampoQuantidade } from '@/components/taloes/CampoQuantidade';
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
 import { GradePedido } from '@/components/taloes/GradePedido';
 import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
@@ -35,8 +35,6 @@ export interface ModoCorteProps {
   /** Setor vindo da URL ou do relatório: entra na seleção. */
   setorInicial?: string;
 }
-
-type Teclado = { tipo: 'fichas' } | { tipo: 'num'; k: string } | { tipo: 'faca'; label: string } | null;
 
 const somar = (g: Grade) => Object.values(g).reduce((s, v) => s + (v > 0 ? v : 0), 0);
 const curto = (s: string) => s.replace('Palmilha · ', '');
@@ -92,10 +90,9 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   const [fichas, setFichas] = useState(0);
   const [porNumero, setPorNumero] = useState<Grade>({});
   const [porFaca, setPorFaca] = useState<Record<string, number>>({});
-  const [teclado, setTeclado] = useState<Teclado>(null);
   const [resumo, setResumo] = useState<PlanoSetor[] | null>(null);
 
-  const limpar = () => { setFichas(0); setPorNumero({}); setPorFaca({}); setResumo(null); setTeclado(null); };
+  const limpar = () => { setFichas(0); setPorNumero({}); setPorFaca({}); setResumo(null); };
 
   const alternarSetor = (s: string) => {
     const curr = marcados;
@@ -187,65 +184,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   };
 
   const faltaFaca = (f: KnifeBucket) => (linha ? f.sizes.reduce((s, k) => s + (linha.falta[k] ?? 0), 0) : 0);
-  const proxNumero = (k: string) => {
-    const i = numeros.indexOf(k);
-    const n = numeros.slice(i + 1).find((x) => (linha?.falta[x] ?? 0) > 0);
-    return n ?? null;
-  };
-
-  const tecladoEl = (() => {
-    if (!teclado || !linha) return null;
-    if (teclado.tipo === 'fichas') {
-      return (
-        <TecladoNumerico
-          titulo="Fichas cortadas"
-          detalhe={`1 ficha = ${comUnidade(ppf, 'pares')} · faltam ${comUnidade(fichasFalta)} em ${curto(base)}`}
-          valor={fichas}
-          max={fichasFalta}
-          onValor={(v) => { setFichas(v); setResumo(null); }}
-          onFechar={() => setTeclado(null)}
-          atalho={{ rotulo: '+10 talão', somar: 10 }}
-          onTudo={() => { setFichas(fichasFalta); setResumo(null); }}
-        />
-      );
-    }
-    if (teclado.tipo === 'faca' && facas) {
-      const f = facas.find((x) => x.label === teclado.label)!;
-      const max = faltaFaca(f);
-      const i = facas.indexOf(f);
-      const prox = facas[i + 1];
-      return (
-        <TecladoNumerico
-          titulo={`Faca ${f.label} · pares cortados`}
-          detalhe={`números ${f.sizes.join(', ')} · falta ${max}`}
-          valor={porFaca[f.label] ?? 0}
-          max={max}
-          onValor={(v) => { setPorFaca((m) => ({ ...m, [f.label]: v })); setResumo(null); }}
-          onFechar={() => setTeclado(null)}
-          onTudo={() => { setPorFaca((m) => ({ ...m, [f.label]: max })); setResumo(null); }}
-          onProx={prox ? () => setTeclado({ tipo: 'faca', label: prox.label }) : null}
-        />
-      );
-    }
-    if (teclado.tipo === 'num') {
-      const k = teclado.k;
-      const max = linha.falta[k] ?? 0;
-      const prox = proxNumero(k);
-      return (
-        <TecladoNumerico
-          titulo={`Nº ${k} · pares cortados`}
-          detalhe={`falta ${max} em ${curto(base)}`}
-          valor={porNumero[k] ?? 0}
-          max={max}
-          onValor={(v) => { setPorNumero((m) => ({ ...m, [k]: v })); setResumo(null); }}
-          onFechar={() => setTeclado(null)}
-          onTudo={() => { setPorNumero((m) => ({ ...m, [k]: max })); setResumo(null); }}
-          onProx={prox ? () => setTeclado({ tipo: 'num', k: prox }) : null}
-        />
-      );
-    }
-    return null;
-  })();
+  const rotuloFichas = marcados.some(ehSetorCorte) ? 'Fichas cortadas' : 'Fichas';
 
   const listaRefs = (
     <div className="flex flex-col gap-2">
@@ -336,17 +275,26 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
 
       {modo === 'fichas' && (
         <div className="flex flex-col items-center gap-1 py-1" data-modo-fichas>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Fichas cortadas · 1 ficha = {comUnidade(ppf, 'pares')}</div>
-          <button
-            type="button"
-            aria-label="Fichas cortadas"
-            onClick={() => setTeclado({ tipo: 'fichas' })}
-            className="h-20 w-40 rounded-xl border-2 border-primary bg-background font-mono text-5xl font-bold"
-          >
-            {fichas}
-          </button>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{rotuloFichas} · 1 ficha = {comUnidade(ppf, 'pares')}</div>
+          <CampoQuantidade
+            aria-label={rotuloFichas}
+            value={fichas}
+            max={fichasFalta}
+            onValue={(v) => { setFichas(v); setResumo(null); }}
+            className="h-20 w-40 rounded-xl border-2 border-primary bg-background text-center font-mono text-5xl font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
           <div className="text-sm font-semibold">{fichas === 1 ? 'ficha' : 'fichas'}</div>
           <div className="text-sm text-muted-foreground">= {comUnidade(fichas * ppf, 'pares')} · faltam {comUnidade(fichasFalta)} · 10 fichas ≈ 1 talão</div>
+          <div className="mt-1 flex flex-wrap justify-center gap-2">
+            <Button type="button" variant="outline" className="h-11 px-3 text-sm" disabled={fichasFalta === 0 || fichas >= fichasFalta}
+              onClick={() => { setFichas((v) => Math.min(fichasFalta, v + 10)); setResumo(null); }}>
+              +10 (1 talão)
+            </Button>
+            <Button type="button" variant="outline" className="h-11 px-3 text-sm" disabled={fichasFalta === 0 || fichas === fichasFalta}
+              onClick={() => { setFichas(fichasFalta); setResumo(null); }}>
+              Tudo
+            </Button>
+          </div>
         </div>
       )}
 
@@ -360,10 +308,18 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
                 const falta = faltaFaca(f);
                 const c = porFaca[f.label] ?? 0;
                 return (
-                  <tr key={f.label} className="cursor-pointer border-t border-border" onClick={() => setTeclado({ tipo: 'faca', label: f.label })} data-faca={f.label}>
+                  <tr key={f.label} className="border-t border-border" data-faca={f.label}>
                     <td className="py-2 text-left"><div className="text-xl font-bold">{f.label}</div><div className="text-[11px] text-muted-foreground">{f.sizes.join(', ')}</div></td>
                     <td className="font-mono text-lg font-bold">{falta}</td>
-                    <td><span className="inline-block min-w-14 rounded-md border-2 border-primary/50 px-2 py-2 font-mono text-lg font-bold">{c}</span></td>
+                    <td>
+                      <CampoQuantidade
+                        aria-label={`Faca ${f.label} · pares`}
+                        value={c}
+                        max={falta}
+                        onValue={(v) => { setPorFaca((m) => ({ ...m, [f.label]: v })); setResumo(null); }}
+                        className="inline-block h-12 w-20 rounded-md border-2 border-primary/50 bg-background text-center font-mono text-lg font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      />
+                    </td>
                     <td className="font-mono">{falta - c}</td>
                   </tr>
                 );
@@ -389,15 +345,23 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
               const falta = linha.falta[k] ?? 0;
               const c = porNumero[k] ?? 0;
               return (
-                <tr key={k} className={`border-t border-border ${falta ? 'cursor-pointer' : 'opacity-50'}`} data-numero={k}
-                  onClick={() => falta && setTeclado({ tipo: 'num', k })}>
+                <tr key={k} className={`border-t border-border ${falta ? '' : 'opacity-50'}`} data-numero={k}>
                   <td className="py-1.5 text-left text-xl font-bold">{k}</td>
                   <td className="font-mono text-lg font-bold">{falta}</td>
-                  <td><span className="inline-block min-w-14 rounded-md border-2 border-primary/50 px-2 py-1.5 font-mono text-lg font-bold">{c}</span></td>
+                  <td>
+                    <CampoQuantidade
+                      aria-label={`Nº ${k} · pares`}
+                      value={c}
+                      max={falta}
+                      disabled={!falta}
+                      onValue={(v) => { setPorNumero((m) => ({ ...m, [k]: v })); setResumo(null); }}
+                      className="inline-block h-11 w-20 rounded-md border-2 border-primary/50 bg-background text-center font-mono text-lg font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  </td>
                   <td className="font-mono">{falta - c}</td>
                   <td>
                     <Button type="button" variant="ghost" className="h-10 px-2 text-xs" disabled={!falta || c === falta}
-                      onClick={(e) => { e.stopPropagation(); setPorNumero((m) => ({ ...m, [k]: falta })); setResumo(null); }}>Tudo</Button>
+                      onClick={() => { setPorNumero((m) => ({ ...m, [k]: falta })); setResumo(null); }}>Tudo</Button>
                   </td>
                 </tr>
               );
@@ -499,7 +463,6 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           )}
         </div>
       )}
-      {tecladoEl}
     </section>
   );
 }
