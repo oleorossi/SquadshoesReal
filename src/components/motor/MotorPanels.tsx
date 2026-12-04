@@ -84,8 +84,8 @@ export function MotorPlanoPanel() {
       eyebrow="MOTOR · PLANO"
       title="Plano e agenda"
       subtitle={computedAt
-        ? `Ordem única do motor (complexo antes de simples na mesma semana). Calculado em ${new Date(computedAt).toLocaleString('pt-BR')}.`
-        : 'Ordem única do motor (complexo antes de simples na mesma semana).'}
+        ? `Ordem única do motor (cor a cor dentro da semana de faturamento). Calculado em ${new Date(computedAt).toLocaleString('pt-BR')}.`
+        : 'Ordem única do motor (cor a cor dentro da semana de faturamento).'}
       actions={<MotorRecalcularButton />}
       flush
     >

@@ -39,8 +39,10 @@ const SHORTCUTS = [
 
 /**
  * Sequência / Liberação — porta da Produção (specs/sequencia-producao.md).
- * Ordem oficial (motor): pin → congelados → urgentes → semana de faturamento →
- * dentro da semana, complexo e simples mesclados por pares → cor → ref.
+ * Ordem oficial (motor): pin → congelados → cor em andamento → urgentes →
+ * semana de faturamento → dentro da semana, COR a COR (cor → ref), com complexo
+ * e simples se alternando dentro da mesma cor e a Montagem sem parar.
+ * Item bloqueado (material, solado, cabedal no prestador) não segura a cor.
  */
 export default function ProducaoSequencia() {
   const { data: rows = [], isLoading, isError, refetch } = useProductionSequence();
@@ -56,7 +58,7 @@ export default function ProducaoSequencia() {
       <EditorialPageHeader
         sectionLabel="Produção"
         title="Sequência / Liberação"
-        description="Ordem única do motor — fixados e urgentes primeiro, depois a semana de faturamento; dentro da semana, cabedal complexo e simples se alternam por pares; depois cor e referência. A agenda por setor segue esta mesma ordem."
+        description="Ordem única do motor — fixados e congelados primeiro, depois a cor que já está no corte e os urgentes; em seguida a semana de faturamento. Dentro da semana o motor produz cor a cor: junta as cores iguais, alterna cabedal complexo e simples dentro da mesma cor e só traz outra cor quando a Montagem ia parar. Item sem material, solado ou cabedal não segura a cor. A agenda por setor e a Fila de Corte seguem esta mesma ordem."
         actions={(
           <Button asChild variant="outline" size="sm" className="h-9">
             <Link to="/producao/corte-lookahead">
