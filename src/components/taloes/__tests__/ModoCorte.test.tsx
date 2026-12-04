@@ -34,19 +34,19 @@ describe('ModoCorte', () => {
     expect(screen.getByRole('tab', { name: 'Número a número' })).toBeTruthy();
   });
 
-  it('número a número com teclado + vários setores → resumo → grava', async () => {
+  it('número a número com campo numérico + vários setores → resumo → grava', async () => {
     const onLancarLote = vi.fn();
     render(<ModoCorte ops={opsPrevia()} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
     fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
-    fireEvent.click(document.querySelector('[data-numero="34"]') as HTMLElement);
-    const tec = screen.getByRole('dialog', { name: /Teclado · Nº 34/ });
-    fireEvent.click(within(tec).getByRole('button', { name: '6' }));
-    fireEvent.click(within(tec).getByRole('button', { name: '0' }));
-    fireEvent.click(within(tec).getByRole('button', { name: /Próx/ }));
-    expect(screen.getByRole('dialog', { name: /Teclado · Nº 35/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Fechar teclado' }));
+    const n34 = screen.getByLabelText('Nº 34 · pares') as HTMLInputElement;
+    expect(n34.inputMode).toBe('numeric');
+    expect(n34.getAttribute('pattern')).toBe('[0-9]*');
+    expect(n34.readOnly).toBe(false);
+    fireEvent.change(n34, { target: { value: '60' } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelector('[data-teclado]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Lançar 60 pares · 2 setores' }));
     const resumo = screen.getByRole('region', { name: 'Resumo antes de gravar' });
     expect(resumo.querySelectorAll('[data-resumo-setor]')).toHaveLength(2);
@@ -165,10 +165,14 @@ describe('ModoCorte', () => {
     fireEvent.click(within(grupo).getByRole('button', { name: /Aviamento/ }));
     fireEvent.click(within(grupo).getByRole('button', { name: /Silk/ }));
     fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
-    fireEvent.click(screen.getByRole('button', { name: 'Fichas cortadas' }));
-    const tec = screen.getByRole('dialog', { name: /Fichas cortadas/ });
-    fireEvent.click(within(tec).getByRole('button', { name: '1' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Fechar teclado' }));
+    const campo = screen.getByLabelText('Fichas') as HTMLInputElement;
+    expect(campo.tagName).toBe('INPUT');
+    expect(campo.inputMode).toBe('numeric');
+    expect(campo.getAttribute('pattern')).toBe('[0-9]*');
+    expect(campo.readOnly).toBe(false);
+    fireEvent.change(campo, { target: { value: '1' } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelector('[data-teclado]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Lançar .* 3 setores/ }));
     const resumo = screen.getByRole('region', { name: 'Resumo antes de gravar' });
     expect(resumo.querySelectorAll('[data-resumo-setor]')).toHaveLength(3);
@@ -176,6 +180,20 @@ describe('ModoCorte', () => {
     expect(resumo.querySelector('[data-resumo-setor="Aviamento"]')).toBeTruthy();
     expect(resumo.querySelector('[data-resumo-setor="Silk"]')).toBeTruthy();
     expect(resumo.querySelector('[data-resumo-pulado]')).toBeNull();
+  });
+
+  it('no setor de corte o rótulo continua Fichas cortadas e o campo é um input numérico, sem overlay', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    const campo = screen.getByLabelText('Fichas cortadas') as HTMLInputElement;
+    expect(campo.tagName).toBe('INPUT');
+    expect(campo.inputMode).toBe('numeric');
+    expect(campo.getAttribute('pattern')).toBe('[0-9]*');
+    fireEvent.focus(campo);
+    fireEvent.change(campo, { target: { value: '2' } });
+    expect(campo.value).toBe('2');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelector('[data-teclado]')).toBeNull();
   });
 
   it('operador com setores permitidos não vê os outros setores', () => {
