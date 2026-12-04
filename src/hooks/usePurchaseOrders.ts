@@ -595,13 +595,15 @@ export function useSaleOrderNumbersByIds(ids: string[] | null | undefined) {
     queryKey: ['sale_order_numbers_by_ids', (ids || []).slice().sort().join(',')],
     enabled: !!ids && ids.length > 0,
     queryFn: async () => {
-      if (!ids || ids.length === 0) return [] as { id: string; order_number: string }[];
+      if (!ids || ids.length === 0) {
+        return [] as { id: string; order_number: string; status: string | null; deleted_at: string | null }[];
+      }
       const { data, error } = await supabase
         .from('sale_orders')
-        .select('id, order_number')
+        .select('id, order_number, status, deleted_at')
         .in('id', ids);
       if (error) throw error;
-      return (data || []) as { id: string; order_number: string }[];
+      return (data || []) as { id: string; order_number: string; status: string | null; deleted_at: string | null }[];
     },
     staleTime: 60_000,
   });
