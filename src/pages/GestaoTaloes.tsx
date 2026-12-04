@@ -13,6 +13,7 @@ import { codigoTalao } from '@/lib/taloes';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
 import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
 import { TALOES_QUERY_KEY, MEU_ULTIMO_QUERY_KEY, apontarTalaoLote, useApontarTalao, useMeuUltimoLancamento, useTaloesPainel, type LoteItem } from '@/hooks/useTaloes';
+import { confirmarLoteComAvisos } from '@/lib/apontarTalaoLoteConfirm';
 import type { OrigemLancamento } from '@/lib/lancamentosHistorico';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useOsTaloesPainel } from '@/hooks/useTaloesOs';
@@ -180,19 +181,18 @@ export default function GestaoTaloes() {
       toast.loading('Ainda gravando. Não toque de novo: o sistema está atualizando a agenda de produção.', { id: aviso });
     }, 12_000);
     try {
-      let r = await apontarTalaoLote({ batchId, origem, itens });
-      if (r?.needs_confirmation) {
-        const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
-        if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) throw new Error('Lançamento cancelado. Nada foi gravado.');
-        r = await apontarTalaoLote({ batchId, origem, itens, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
-      }
-      if (r) {
+      const r = await confirmarLoteComAvisos(
+        (confirmedWarnings) => apontarTalaoLote({ batchId, origem, itens, confirmedWarnings }),
+        (msg) => window.confirm(msg),
+      );
+      if (r?.success) {
         qc.invalidateQueries({ queryKey: TALOES_QUERY_KEY });
         qc.invalidateQueries({ queryKey: ['order_stages'] });
         qc.invalidateQueries({ queryKey: MEU_ULTIMO_QUERY_KEY });
         qc.invalidateQueries({ queryKey: ['historico-lancamentos'] });
         return itens.length;
       }
+      if (r) throw new Error('O lançamento não foi gravado.');
       // RPC ausente (front antes da migration): modo antigo, um a um.
       let feitos = 0;
       for (const it of itens) {
