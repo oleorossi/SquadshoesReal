@@ -69,7 +69,7 @@ describe('impressão, abas reais e gerenciamento', () => {
     expect(PAGE).toContain('/producao/gestao');
     expect(PAGE).toContain("abaRaw !== 'gerenciamento'");
     expect(read('src/pages/GestaoTaloes.tsx')).toContain('podeVerGerenciamentoTaloes');
-    expect(read('src/pages/GestaoTaloes.tsx')).toContain('GestaoLancamento');
+    expect(read('src/pages/GestaoTaloes.tsx')).toContain('ModoCorte');
     expect(read('src/App.tsx')).toContain('path: "producao/gestao"');
   });
 

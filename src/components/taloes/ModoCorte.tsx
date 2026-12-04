@@ -12,9 +12,10 @@ import {
   diasAtraso, distribuirFichas, fichasFaltando, numerosDaLinha, paresPorFicha, saldoPorRefCor, setoresDaGestao, somaPorNumero,
 } from '@/lib/gestaoLancamento';
 import {
-  SETORES_CORTE, distribuirFaca, ehSetorCorte, facasComuns, lembrarSetores, planejarLote, setorPorFaca, setoresLembrados,
+  distribuirFaca, ehSetorCorte, facasComuns, lembrarSetores, planejarLote, setorPorFaca, setoresLembrados,
   type FacasDaRef, type ModoEntrada, type PlanoSetor, type RegistroLancamento,
 } from '@/lib/modoCorte';
+import { ROTEIRO_ORDEM } from '@/lib/taloesComponentes';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
 import type { OrigemLancamento } from '@/lib/lancamentosHistorico';
 
@@ -31,6 +32,8 @@ export interface ModoCorteProps {
   onOutrosSetores?: (setor?: string) => void;
   /** Operador de corte: só estes setores aparecem (o banco também trava). */
   setoresPermitidos?: readonly string[] | null;
+  /** Setor vindo da URL ou do relatório: entra na seleção. */
+  setorInicial?: string;
 }
 
 type Teclado = { tipo: 'fichas' } | { tipo: 'num'; k: string } | { tipo: 'faca'; label: string } | null;
@@ -38,66 +41,50 @@ type Teclado = { tipo: 'fichas' } | { tipo: 'num'; k: string } | { tipo: 'faca';
 const somar = (g: Grade) => Object.values(g).reduce((s, v) => s + (v > 0 ? v : 0), 0);
 const curto = (s: string) => s.replace('Palmilha · ', '');
 
-/** Modo corte: Fibra, Forração, Corte Cabedal e Corte de Tiras — vários setores de uma vez, fichas ou número a número. */
-export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, onDesfazer, busy, aviso, onOutrosSetores, setoresPermitidos }: ModoCorteProps) {
+/** Lançar: qualquer combinação de setores de uma vez, fichas ou número a número (navalha só quando todos os marcados compartilham o mapeamento). */
+export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, onDesfazer, busy, aviso, setoresPermitidos, setorInicial }: ModoCorteProps) {
   const noRoteiro = useMemo(() => new Set(setoresDaGestao(ops).map(canonicalStage)), [ops]);
   const lista: string[] = useMemo(() => {
-    if (!setoresPermitidos) return [...SETORES_CORTE];
+    const vistos = new Set<string>();
+    const ordem: string[] = [];
+    for (const s of [...ROTEIRO_ORDEM, ...setoresDaGestao(ops)]) {
+      const k = canonicalStage(s);
+      if (vistos.has(k)) continue;
+      vistos.add(k);
+      ordem.push(s);
+    }
+    if (!setoresPermitidos) return ordem;
     const ok = new Set(setoresPermitidos.map(canonicalStage));
-    return SETORES_CORTE.filter((s) => ok.has(canonicalStage(s)));
-  }, [setoresPermitidos]);
+    return ordem.filter((s) => ok.has(canonicalStage(s)));
+  }, [ops, setoresPermitidos]);
   const disponiveis = lista.filter((s) => noRoteiro.has(canonicalStage(s)));
   const [escolha, setEscolha] = useState<string[] | null>(() => {
     const lemb = setoresLembrados();
     return lemb.length ? lemb : null;
   });
-  // Até o operador mexer, começa no último lembrado (ou no primeiro setor de corte com OP).
+  // Até o operador mexer, começa no último lembrado (ou no primeiro setor com OP).
   const marcados = (escolha ?? disponiveis.slice(0, 1))
     .filter((s) => disponiveis.some((d) => canonicalStage(d) === canonicalStage(s)));
   const base = marcados[0] ?? '';
+  const soPermitidos = !!setoresPermitidos?.length;
 
-  const outrosSetores = useMemo(() => {
-    // Operador (sem callback) continua vendo só os setores de corte permitidos.
-    if (!onOutrosSetores || setoresPermitidos) return [] as string[];
-    const corte = new Set(SETORES_CORTE.map(canonicalStage));
-    return setoresDaGestao(ops).filter((s) => !corte.has(canonicalStage(s)));
-  }, [ops, onOutrosSetores, setoresPermitidos]);
-  const mostrarTodos = outrosSetores.length > 0;
+  const itensSetores: ItemSetorCompacto[] = useMemo(() => lista.map((s) => {
+    const ok = noRoteiro.has(canonicalStage(s));
+    const on = marcados.some((m) => canonicalStage(m) === canonicalStage(s));
+    const prog = ok ? progressoSetor(ops, s).fichas : null;
+    const falta = ok ? saldoPorRefCor(ops, s).reduce((a, r) => a + r.total, 0) : 0;
+    return {
+      nome: s,
+      selecionado: on,
+      desabilitado: !ok,
+      motivoDesabilitado: ok ? undefined : 'fora do roteiro',
+      porFaca: !!(ok && setorPorFaca(s)),
+      progressoFichas: prog && prog.total > 0 ? prog : null,
+      faltaPares: prog && prog.total > 0 ? undefined : falta,
+    };
+  }), [lista, marcados, noRoteiro, ops]);
 
-  const itensSetores: ItemSetorCompacto[] = useMemo(() => {
-    const deCorte: ItemSetorCompacto[] = lista.map((s) => {
-      const ok = noRoteiro.has(canonicalStage(s));
-      const on = marcados.some((m) => canonicalStage(m) === canonicalStage(s));
-      const prog = ok ? progressoSetor(ops, s).fichas : null;
-      const falta = ok ? saldoPorRefCor(ops, s).reduce((a, r) => a + r.total, 0) : 0;
-      return {
-        nome: s,
-        selecionado: on,
-        desabilitado: !ok,
-        motivoDesabilitado: ok ? undefined : 'fora do roteiro',
-        porFaca: !!(ok && setorPorFaca(s)),
-        progressoFichas: prog && prog.total > 0 ? prog : null,
-        faltaPares: prog && prog.total > 0 ? undefined : falta,
-      };
-    });
-    const demais: ItemSetorCompacto[] = outrosSetores.map((s) => {
-      const prog = progressoSetor(ops, s).fichas;
-      const falta = saldoPorRefCor(ops, s).reduce((a, r) => a + r.total, 0);
-      return {
-        nome: s,
-        selecionado: false,
-        porFaca: false,
-        progressoFichas: prog.total > 0 ? prog : null,
-        faltaPares: prog.total > 0 ? undefined : falta,
-      };
-    });
-    return [...deCorte, ...demais];
-  }, [lista, marcados, noRoteiro, ops, outrosSetores]);
-
-  const escolherSetor = (s: string) => {
-    if (ehSetorCorte(s)) alternarSetor(s);
-    else onOutrosSetores?.(s);
-  };
+  const escolherSetor = (s: string) => { alternarSetor(s); };
 
   const [busca, setBusca] = useState('');
   const [aberta, setAberta] = useState<string | null>(null);
@@ -119,6 +106,19 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
     setEscolha(ord);
     setResumo(null);
   };
+
+  useEffect(() => {
+    if (!setorInicial) return;
+    if (!disponiveis.some((d) => canonicalStage(d) === canonicalStage(setorInicial))) return;
+    const ja = (escolha ?? []).some((s) => canonicalStage(s) === canonicalStage(setorInicial));
+    if (ja && (escolha ?? []).length === 1) return;
+    const ord = lista.filter((s) => canonicalStage(s) === canonicalStage(setorInicial));
+    lembrarSetores(ord);
+    setEscolha(ord);
+    setResumo(null);
+    // Só reage quando o setor da URL/relatório muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setorInicial]);
 
   const linhas = useMemo(() => (base ? saldoPorRefCor(ops, base) : []), [ops, base]);
   const filtradas = useMemo(() => {
@@ -179,8 +179,10 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   };
   const confirmar = async () => {
     if (!resumo || !linha || resumo.some((p) => p.erro)) return;
+    const efetivos = resumo.filter((p) => !p.pulado && p.pares > 0);
+    if (!efetivos.length) return;
     const origem: OrigemLancamento = modo === 'fichas' ? 'fichas' : facas ? 'navalha' : 'numero';
-    await onLancarLote(resumo, `${linha.ref} · ${linha.color}`, origem);
+    await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem);
     limpar();
   };
 
@@ -412,11 +414,13 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         <div role="region" aria-label="Resumo antes de gravar" className="rounded-md border border-border bg-background p-2 text-sm">
           <div className="font-semibold">Confira antes de gravar</div>
           {resumo.map((p) => (
-            <div key={p.setor} className="mt-1.5 border-t border-border pt-1.5" data-resumo-setor={p.setor}>
-              <div className="font-semibold">{p.setor} · {comUnidade(p.pares, 'pares')}</div>
+            <div key={p.setor} className="mt-1.5 border-t border-border pt-1.5" data-resumo-setor={p.setor} data-resumo-pulado={p.pulado ? '1' : undefined}>
+              <div className="font-semibold">{p.setor}{p.pulado ? '' : ` · ${comUnidade(p.pares, 'pares')}`}</div>
               {p.erro
                 ? <div className="text-red-600">{p.erro}</div>
-                : (
+                : p.pulado
+                  ? <div className="text-muted-foreground">{p.aviso ?? 'Fora do roteiro nesta ref — não entra neste lançamento.'}</div>
+                  : (
                   <ul className="text-[13px]">
                     {p.partes.map((x) => (
                       <li key={x.talao.id}><span className="font-mono font-bold">{codigoTalao(x.op.op, x.talao.n)}</span> · {comUnidade(somar(x.sizes), 'pares')} ({Object.entries(x.sizes).map(([k, v]) => `${k}: ${comUnidade(v, 'pares')}`).join(' · ')})</li>
@@ -427,7 +431,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           ))}
           <div className="mt-2 grid grid-cols-2 gap-2">
             <Button type="button" variant="outline" className="h-12" onClick={() => setResumo(null)} disabled={busy}>Voltar</Button>
-            <Button type="button" className="h-12 font-semibold" onClick={confirmar} disabled={busy || resumo.some((p) => p.erro)}>
+            <Button type="button" className="h-12 font-semibold" onClick={confirmar} disabled={busy || resumo.some((p) => p.erro) || !resumo.some((p) => !p.pulado && p.pares > 0)}>
               {busy ? 'Lançando…' : 'Confirmar e lançar'}
             </Button>
           </div>
@@ -442,18 +446,15 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
 
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          {mostrarTodos ? 'Setores · no corte, marque um ou vários' : 'Setores de corte · marque um ou vários'}
+          {soPermitidos ? 'Setores de corte · marque um ou vários' : 'Setores · marque um ou vários'}
         </div>
-        {onOutrosSetores && !mostrarTodos && (
-          <button type="button" className="inline-flex min-h-11 items-center text-sm font-medium underline" onClick={() => onOutrosSetores()}>Outros setores ▸</button>
-        )}
       </div>
       <SeletorSetoresCompacto
         itens={itensSetores}
         selecao="multi"
-        aria-label={mostrarTodos ? 'Setores' : 'Setores de corte'}
+        aria-label={soPermitidos ? 'Setores de corte' : 'Setores'}
         onEscolher={escolherSetor}
-        dataAttrs={(nome) => ehSetorCorte(nome) ? { 'data-setor-corte': nome } : { 'data-setor-outros': nome }}
+        dataAttrs={(nome) => ehSetorCorte(nome) ? { 'data-setor-corte': nome } : { 'data-setor': nome }}
       />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:items-start">

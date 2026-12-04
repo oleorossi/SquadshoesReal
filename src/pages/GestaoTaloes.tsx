@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
-import { GestaoLancamento } from '@/components/taloes/GestaoLancamento';
 import { ModoCorte } from '@/components/taloes/ModoCorte';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -38,8 +37,8 @@ type AbaGestao = 'lancar' | 'fluxo' | 'quadro' | 'setores';
 
 /**
  * Gestão: o único menu de lançamento de produção.
- *  - "Lançar produção": setor → ref/cor → número (relatório semanal recolhido). Operador de corte
- *    só vê o Modo corte dos seus setores.
+ *  - "Lançar produção": um ou vários setores → ref/cor → fichas ou número (relatório semanal recolhido).
+ *    Operador de corte só vê os setores permitidos.
  *  - "Quadro": o quadro de OPs por setor da antiga Central de Produção (Chão · Fila · Setores), agora aqui
  *    (?aba=quadro). /producao/kanban e /producao/kanban/gestao redirecionam pra cá.
  *  - "Apontar por setor": as telas por setor do antigo Chão de Fábrica/Apontamento (OPs e quantidade),
@@ -112,13 +111,6 @@ export default function GestaoTaloes() {
   const [setorLancar, setSetorLancar] = useState(setorUrl);
   const [lancando, setLancando] = useState(false);
   const [relAberto, setRelAberto] = useState(params.get('rel') === '1');
-  const [modoCorte, setModoCorte] = useState(() => {
-    try { return localStorage.getItem('gestao.modo') !== 'outros'; } catch { return true; }
-  });
-  const trocarModo = (corte: boolean) => {
-    setModoCorte(corte);
-    try { localStorage.setItem('gestao.modo', corte ? 'corte' : 'outros'); } catch { /* sem storage */ }
-  };
   const [ultimo, setUltimo] = useState<RegistroLancamento | null>(null);
   // Último lançamento salvo no banco: o Desfazer continua depois de recarregar a tela.
   const { data: ultimoBanco } = useMeuUltimoLancamento(!previa && carregaLancar);
@@ -390,61 +382,18 @@ export default function GestaoTaloes() {
       {isLoading && !previa && <div className="mb-3 text-sm text-muted-foreground">Carregando…</div>}
 
       <div id="lancar-producao" className="mb-6 scroll-mt-3">
-        {modoCorte || ehOperador ? (
-          <ModoCorte
-            ops={opsTodas}
-            facasPorRef={facasPorRef}
-            facaPadrao={facaPadrao}
-            busy={!previa && (apontar.isPending || lancando)}
-            aviso={previa ? PREVIA_AVISO : null}
-            onLancarLote={lancarLote}
-            ultimo={ultimoEfetivo}
-            onDesfazer={desfazer}
-            onOutrosSetores={ehOperador ? undefined : (setor) => {
-              if (setor) setSetorLancarUrl(setor);
-              trocarModo(false);
-            }}
-            setoresPermitidos={setoresOperador}
-          />
-        ) : (
-        <>
-        <GestaoLancamento
+        <ModoCorte
           ops={opsTodas}
-          setorInicial={setorLancar}
-          onSetor={setSetorLancarUrl}
-          onModoCorte={(setor) => {
-            if (setor) lembrarSetores([setor]);
-            trocarModo(true);
-          }}
+          facasPorRef={facasPorRef}
+          facaPadrao={facaPadrao}
           busy={!previa && (apontar.isPending || lancando)}
           aviso={previa ? PREVIA_AVISO : null}
-          onLancar={async (setor, linha, partes) => {
-            const total = partes.reduce((s, p) => s + Object.values(p.sizes).reduce((a, b) => a + b, 0), 0);
-            if (previa) {
-              setSimOps((curr) => partes.reduce((acc, p) => aplicarLancamentoLocal(acc, p.talao.id, setor, p.sizes), curr));
-              toast.success(`Lançado na prévia: ${total} pares de ${linha.ref} · ${linha.color} (nada gravado)`);
-              return;
-            }
-            if (emCurso.current) return;
-            emCurso.current = true;
-            setLancando(true);
-            let feitos = 0;
-            const itensSetor: LoteItem[] = partes.map((p) => ({ lotId: p.talao.id, stageName: setor, sizes: p.sizes }));
-            const batchId = batchParaItens(itensSetor);
-            try {
-              await gravarLote(itensSetor, 'setor', batchId, `${linha.ref} · ${linha.color}`);
-              lotePendente.current = null;
-              feitos = total;
-            } finally {
-              emCurso.current = false;
-              setLancando(false);
-            }
-            if (feitos > 0) toast.success(`Lançado: ${feitos} pares de ${linha.ref} · ${linha.color} em ${setor}`);
-            if (feitos < total) throw new Error(`Lançados ${feitos} de ${total} pares. Confira o saldo antes de lançar de novo.`);
-          }}
+          onLancarLote={lancarLote}
+          ultimo={ultimoEfetivo}
+          onDesfazer={desfazer}
+          setoresPermitidos={setoresOperador}
+          setorInicial={setorLancar}
         />
-        </>
-        )}
       </div>
 
       {!ehOperador && (
@@ -462,6 +411,7 @@ export default function GestaoTaloes() {
         setor={setorRel}
         onSetor={setSetorRel}
         onLancarSetor={(setor) => {
+          lembrarSetores([setor]);
           setSetorLancarUrl(setor);
           document.getElementById('lancar-producao')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }}

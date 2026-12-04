@@ -6,7 +6,7 @@ export const SOLADO_SETOR = 'Solagem';
 export const CABEDAL_INTERNO_FINAL = 'Colagem';
 export const CABEDAL_PRESTADOR_SETOR = 'Costura Cabedal';
 
-const ROTEIRO_ORDEM = [
+export const ROTEIRO_ORDEM = [
   'Palmilha · Fibra',
   'Palmilha · Forração',
   'Corte Cabedal',

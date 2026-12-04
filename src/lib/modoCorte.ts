@@ -1,6 +1,6 @@
 import { canonicalStage, doneFor, sortSizes, type Grade, type TalaoOp } from '@/lib/taloes';
 import {
-  distribuirFichas, distribuirPorTaloes, fichasFaltando, saldoPorRefCor,
+  distribuirFichas, distribuirPorTaloes, fichasFaltando, opPassaPeloSetor, saldoPorRefCor,
   type ParteLancamento, type SaldoRefCor,
 } from '@/lib/gestaoLancamento';
 import { resolveSheetFacas, type FacaBoundary, type KnifeBucket } from '@/lib/knifeFacas';
@@ -114,9 +114,19 @@ export interface PlanoSetor {
   partes: ParteLancamento[];
   pares: number;
   erro: string | null;
+  /** Setor marcado, mas esta ref/cor não passa por ele: não entra no lote. */
+  pulado?: boolean;
+  aviso?: string;
 }
 
-/** Planeja o mesmo lançamento em cada setor marcado, validando o saldo de cada um separadamente. */
+function chaveRefOp(op: TalaoOp): string {
+  const ref = (op.ref ?? '—').trim() || '—';
+  const color = (op.color ?? '—').trim().toUpperCase() || '—';
+  return `${ref}|${color}`;
+}
+
+/** Planeja o mesmo lançamento em cada setor marcado, validando o saldo de cada um separadamente.
+ *  Setor fora do roteiro desta ref/cor é pulado (aviso), sem bloquear os demais. */
 export function planejarLote(args: {
   ops: TalaoOp[];
   refKey: string;
@@ -125,9 +135,19 @@ export function planejarLote(args: {
   fichas: number;
   porNumero: Grade;
 }): PlanoSetor[] {
+  const opsDaRef = args.ops.filter((op) => chaveRefOp(op) === args.refKey);
   return args.setores.map((setor) => {
     const linha = saldoPorRefCor(args.ops, setor).find((l) => l.key === args.refKey) ?? null;
-    if (!linha) return { setor, linha: null, partes: [], pares: 0, erro: `Nada pendente em ${setor} para esta ref/cor.` };
+    if (!linha) {
+      const noRoteiro = opsDaRef.length > 0 && !opsDaRef.some((op) => opPassaPeloSetor(op, setor));
+      if (noRoteiro) {
+        return {
+          setor, linha: null, partes: [], pares: 0, erro: null, pulado: true,
+          aviso: `Fora do roteiro nesta ref — não entra neste lançamento.`,
+        };
+      }
+      return { setor, linha: null, partes: [], pares: 0, erro: `Nada pendente em ${setor} para esta ref/cor.` };
+    }
     try {
       const partes = args.modo === 'fichas'
         ? distribuirFichas(linha.itens, args.fichas)
