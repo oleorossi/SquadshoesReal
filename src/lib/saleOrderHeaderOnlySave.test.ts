@@ -54,6 +54,8 @@ describe('save só de cabeçalho (PV-00250: só a NF)', () => {
     ['cor da tira', { strap_colors: [{ id: line, technical_strap_line_id: line, label: 'TIRA 1', color: 'PRETO', color_id: 'c-2' }] }],
     ['origem da tira', { strap_sourcing: { [line]: { source_mode: 'buy_ready' as const } } }],
     ['terceirização', { selected_terceirizacao_ids: ['t-1'] }],
+    ['dublagem', { dublagem_mode: 'internal' as const }],
+    ['ateliê', { atelier_execution_mode: 'contractor' as const }],
   ])('mudança de %s segue o fluxo normal', (_label, over) => {
     expect(resolveHeaderOnlySaveItems([base()], [base(over as Partial<SaleOrderItemFormData>)])).toBeNull();
   });
@@ -74,5 +76,13 @@ describe('cor mantida vai como carregada (OS-00391)', () => {
     const out = pinUnchangedItemsToBaseline([other, kept], [base({ id: 'i-off', quantity: 50, fichas: 25 }), driftedKept]);
     expect(out[1].strap_sourcing).toEqual(kept.strap_sourcing);
     expect(out[0].quantity).toBe(50);
+  });
+
+  it('mudança de dublagem na cor editada não volta ao baseline', async () => {
+    const { pinUnchangedItemsToBaseline } = await import('./saleOrderHeaderOnlySave');
+    const original = base({ id: 'i-off', dublagem_mode: null });
+    const edited = base({ id: 'i-off', dublagem_mode: 'internal' });
+    const out = pinUnchangedItemsToBaseline([original], [edited]);
+    expect(out[0].dublagem_mode).toBe('internal');
   });
 });
