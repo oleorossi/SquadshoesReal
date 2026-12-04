@@ -1,5 +1,8 @@
+import { Check } from '@phosphor-icons/react';
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
+import { useMinWidth } from '@/hooks/useMinWidth';
 import { comUnidade, type Progresso } from '@/lib/gestaoProgresso';
+import { visualDoSetor } from '@/lib/setorIcone';
 
 const curtoSetor = (s: string) => s.replace('Palmilha · ', '');
 
@@ -22,11 +25,70 @@ interface Props {
   dataAttrs?: (nome: string) => Record<string, string>;
 }
 
+function rotuloAcessivel(item: ItemSetorCompacto): string {
+  const ok = !item.desabilitado;
+  const extra = item.desabilitado
+    ? (item.motivoDesabilitado ?? 'fora do roteiro')
+    : item.progressoFichas && item.progressoFichas.total > 0
+      ? `feito ${comUnidade(item.progressoFichas.feito)} , falta ${comUnidade(item.progressoFichas.falta)}`
+      : item.faltaPares && item.faltaPares > 0
+        ? `faltam ${comUnidade(item.faltaPares, 'pares')}`
+        : 'em dia';
+  return [item.nome, extra, item.porFaca && ok ? 'por faca' : ''].filter(Boolean).join(', ');
+}
+
 /**
- * Seletor compacto da aba Lançar: nome + feito/falta em uma ou duas linhas + barra fina.
- * iPhone 390: 3 por linha; telefone largo/iPad retrato (sidebar): 4; iPad paisagem: 6; desktop largo: 8.
+ * Seletor da aba Lançar.
+ * iPhone: só o ícone, bem pequeno, um setor de cada cor, em sequência (quebra de linha).
+ * iPad e desktop: tile compacto com nome + feito/falta e barra — 4 / 6 / 8 por linha.
  */
 export function SeletorSetoresCompacto({ itens, selecao, 'aria-label': ariaLabel, onEscolher, dataAttrs }: Props) {
+  const isIpadOuDesktop = useMinWidth(768);
+
+  if (!isIpadOuDesktop) {
+    return (
+      <div
+        className="flex flex-wrap gap-1.5"
+        role={selecao === 'single' ? 'radiogroup' : 'group'}
+        aria-label={ariaLabel}
+        data-seletor-setores="icones"
+      >
+        {itens.map((item) => {
+          const on = item.selecionado;
+          const ok = !item.desabilitado;
+          const vis = visualDoSetor(item.nome);
+          const Icone = vis.Icon;
+          const aria = rotuloAcessivel(item);
+          return (
+            <button
+              key={item.nome}
+              type="button"
+              role={selecao === 'single' ? 'radio' : undefined}
+              aria-checked={selecao === 'single' ? on : undefined}
+              aria-pressed={selecao === 'multi' ? on : undefined}
+              aria-label={aria}
+              title={aria}
+              disabled={!ok}
+              {...(dataAttrs?.(item.nome) ?? {})}
+              onClick={() => onEscolher(item.nome)}
+              className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
+                on ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background' : ''
+              } ${ok ? '' : 'cursor-not-allowed opacity-40'}`}
+              style={{ backgroundColor: vis.bg, color: vis.fg }}
+            >
+              <Icone size={20} weight="fill" aria-hidden />
+              {on && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-foreground text-background">
+                  <Check size={10} weight="bold" aria-hidden />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div
       className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8"
@@ -37,14 +99,7 @@ export function SeletorSetoresCompacto({ itens, selecao, 'aria-label': ariaLabel
       {itens.map((item) => {
         const on = item.selecionado;
         const ok = !item.desabilitado;
-        const extra = item.desabilitado
-          ? (item.motivoDesabilitado ?? 'fora do roteiro')
-          : item.progressoFichas && item.progressoFichas.total > 0
-            ? `feito ${comUnidade(item.progressoFichas.feito)} , falta ${comUnidade(item.progressoFichas.falta)}`
-            : item.faltaPares && item.faltaPares > 0
-              ? `faltam ${comUnidade(item.faltaPares, 'pares')}`
-              : 'em dia';
-        const aria = [item.nome, extra, item.porFaca && ok ? 'por faca' : ''].filter(Boolean).join(', ');
+        const aria = rotuloAcessivel(item);
         return (
           <button
             key={item.nome}

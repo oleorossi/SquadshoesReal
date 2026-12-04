@@ -62,7 +62,7 @@ describe('GestaoLancamento · seletor compacto', () => {
   it('usa o seletor compacto e um setor de corte chama onModoCorte', () => {
     const onModoCorte = vi.fn();
     wrap(<GestaoLancamento ops={opsPrevia()} onLancar={vi.fn()} onModoCorte={onModoCorte} />);
-    expect(document.querySelector('[data-seletor-setores="compacto"]')).toBeTruthy();
+    expect(document.querySelector('[data-seletor-setores]')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /Palmilha · Fibra/ }));
     expect(onModoCorte).toHaveBeenCalledWith('Palmilha · Fibra');
   });
