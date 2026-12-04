@@ -23,10 +23,12 @@ function stubLargura(ipadOuDesktop: boolean) {
 describe('ModoCorte', () => {
   beforeEach(() => { localStorage.clear(); stubLargura(false); });
 
-  it('mostra só setores de corte e os dois modos com igual destaque', () => {
+  it('mostra todos os setores e os dois modos com igual destaque', () => {
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
-    const grupo = screen.getByRole('group', { name: 'Setores de corte' });
-    expect(within(grupo).getAllByRole('button')).toHaveLength(4);
+    const grupo = screen.getByRole('group', { name: 'Setores' });
+    expect(within(grupo).getAllByRole('button').length).toBeGreaterThan(4);
+    expect(within(grupo).getByRole('button', { name: /Costura Cabedal/ })).toBeTruthy();
+    expect((document.querySelector('[data-setor-corte="Corte Cabedal"]') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
     expect(screen.getByRole('tab', { name: 'Fichas' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Número a número' })).toBeTruthy();
@@ -123,7 +125,8 @@ describe('ModoCorte', () => {
     const cabedal = document.querySelector('[data-setor-corte="Corte Cabedal"]') as HTMLButtonElement;
     expect(cabedal.disabled).toBe(true);
     fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
-    expect(onOutrosSetores).toHaveBeenCalledWith('Costura Cabedal');
+    expect(onOutrosSetores).not.toHaveBeenCalled();
+    expect(within(grupo).getByRole('button', { name: /Costura Cabedal/ }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('no iPad/desktop com onOutrosSetores mostra todos os setores como ícones coloridos com o nome, sem o atalho Outros setores', () => {
@@ -150,7 +153,29 @@ describe('ModoCorte', () => {
     expect(chip.querySelector('[data-feito-falta]')!.textContent).toMatch(/\d+\/\d+/);
     expect(chip.getAttribute('title')).toMatch(/feito|falta/i);
     fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
-    expect(onOutrosSetores).toHaveBeenCalledWith('Costura Cabedal');
+    expect(onOutrosSetores).not.toHaveBeenCalled();
+    expect(within(grupo).getByRole('button', { name: /Costura Cabedal/ }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('marca Costura + Aviamento + Silk e o resumo cobre os três setores', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    const grupo = screen.getByRole('group', { name: 'Setores' });
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
+    fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
+    fireEvent.click(within(grupo).getByRole('button', { name: /Aviamento/ }));
+    fireEvent.click(within(grupo).getByRole('button', { name: /Silk/ }));
+    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Fichas cortadas' }));
+    const tec = screen.getByRole('dialog', { name: /Fichas cortadas/ });
+    fireEvent.click(within(tec).getByRole('button', { name: '1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar teclado' }));
+    fireEvent.click(screen.getByRole('button', { name: /Lançar .* 3 setores/ }));
+    const resumo = screen.getByRole('region', { name: 'Resumo antes de gravar' });
+    expect(resumo.querySelectorAll('[data-resumo-setor]')).toHaveLength(3);
+    expect(resumo.querySelector('[data-resumo-setor="Costura Cabedal"]')).toBeTruthy();
+    expect(resumo.querySelector('[data-resumo-setor="Aviamento"]')).toBeTruthy();
+    expect(resumo.querySelector('[data-resumo-setor="Silk"]')).toBeTruthy();
+    expect(resumo.querySelector('[data-resumo-pulado]')).toBeNull();
   });
 
   it('operador com setores permitidos não vê os outros setores', () => {

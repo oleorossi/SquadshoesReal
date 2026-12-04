@@ -61,4 +61,34 @@ describe('Modo corte', () => {
     ops = estornarLocal(ops, lot.id, 'Palmilha · Fibra', { '34': 10 });
     expect(doneFor(ops[0].lots[0], 'Palmilha · Fibra')['34'] ?? 0).toBe(0);
   });
+
+  it('setor fora do roteiro desta ref é pulado, sem bloquear os outros', () => {
+    const ops = opsPrevia();
+    // INL01 não tem Corte Cabedal nem Costura Cabedal no roteiro.
+    const plano = planejarLote({
+      ops, refKey: 'INL01|ROSADO',
+      setores: ['Palmilha · Fibra', 'Corte Cabedal', 'Costura Cabedal', 'Aviamento'],
+      modo: 'fichas', fichas: 10, porNumero: {},
+    });
+    const by = Object.fromEntries(plano.map((p) => [p.setor, p]));
+    expect(by['Palmilha · Fibra'].erro).toBeNull();
+    expect(by['Palmilha · Fibra'].pulado).toBeFalsy();
+    expect(by['Palmilha · Fibra'].pares).toBe(120);
+    expect(by['Corte Cabedal'].pulado).toBe(true);
+    expect(by['Corte Cabedal'].erro).toBeNull();
+    expect(by['Costura Cabedal'].pulado).toBe(true);
+    expect(by['Aviamento'].erro).toBeNull();
+    expect(by['Aviamento'].pares).toBe(120);
+  });
+
+  it('Costura + Aviamento + Silk na mesma ref (SP143) entram no lote', () => {
+    const ops = opsPrevia();
+    const plano = planejarLote({
+      ops, refKey: 'SP143|OFF WHITE',
+      setores: ['Costura Cabedal', 'Aviamento', 'Silk'],
+      modo: 'fichas', fichas: 10, porNumero: {},
+    });
+    expect(plano).toHaveLength(3);
+    expect(plano.every((p) => !p.erro && !p.pulado && p.pares > 0)).toBe(true);
+  });
 });
