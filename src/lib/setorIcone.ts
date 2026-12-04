@@ -1,53 +1,21 @@
 import type { Icon } from '@phosphor-icons/react';
 import {
-  Article,
   Broom,
-  Cards,
-  CirclesThree,
   Copy,
-  Cube,
-  Drop,
-  Equals,
   Footprints,
   Gear,
-  Hammer,
-  Intersect,
   Knife,
-  Link,
-  MagicWand,
-  Needle,
-  Package,
-  PaintBrush,
   PaintBucket,
-  Palette,
   Path,
-  Polygon,
   PuzzlePiece,
   Scissors,
-  SealCheck,
-  Selection,
-  ShippingContainer,
   Sneaker,
   SneakerMove,
-  Sparkle,
-  Spiral,
   Square,
-  Stack,
   Stamp,
-  Swatches,
   Truck,
-  Union,
-  WaveSine,
 } from '@phosphor-icons/react';
 import { canonicalStage, nomeSetorCanonico } from '@/lib/taloes';
-
-export type OpcaoIcone = 'A' | 'B' | 'C';
-
-export type IconeOpcao = {
-  Icon: Icon;
-  /** Rótulo curto da opção, para a folha de prévia (ex.: "Tesoura"). */
-  caption: string;
-};
 
 /** Fundo sólido + ícone com contraste, paleta estável por setor (não muda com o tema). */
 export type VisualSetor = {
@@ -55,9 +23,8 @@ export type VisualSetor = {
   bg: string;
   fg: string;
   rotulo: string;
-  /** Nome no chip do iPhone (fonte pequena; pode abreviar). */
+  /** Nome no chip do iPhone (fonte pequena). */
   rotuloChip: string;
-  caption: string;
 };
 
 export type DefinicaoSetor = {
@@ -66,12 +33,12 @@ export type DefinicaoSetor = {
   rotuloChip: string;
   bg: string;
   fg: string;
-  opcoes: [IconeOpcao, IconeOpcao, IconeOpcao];
+  Icon: Icon;
 };
 
 /**
- * Três ícones literais de fábrica por setor. A opção A é a que vai no app.
- * Em cada opção (A, B ou C) os 13 ícones são distintos entre si.
+ * Ícone único por setor, escolhido pelo Leonardo (mistura das opções A/B/C).
+ * Os 13 ícones são distintos entre si.
  */
 export const SETORES_ICONE: DefinicaoSetor[] = [
   {
@@ -80,11 +47,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Fibra',
     bg: '#3B4A2A',
     fg: '#F4F1EA',
-    opcoes: [
-      { Icon: Stack, caption: 'Chapas de fibra' },
-      { Icon: Square, caption: 'Placa de fibra' },
-      { Icon: Article, caption: 'Folha de fibra' },
-    ],
+    Icon: Square,
   },
   {
     nome: 'Palmilha · Forração',
@@ -92,11 +55,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Forração',
     bg: '#B5522A',
     fg: '#FFF6F0',
-    opcoes: [
-      { Icon: Copy, caption: 'Forro por cima' },
-      { Icon: Swatches, caption: 'Material do forro' },
-      { Icon: Cards, caption: 'Peças de forro' },
-    ],
+    Icon: Copy,
   },
   {
     nome: 'Corte Cabedal',
@@ -104,11 +63,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Corte Cabedal',
     bg: '#2A4A6E',
     fg: '#EEF3FA',
-    opcoes: [
-      { Icon: Scissors, caption: 'Tesoura' },
-      { Icon: Stamp, caption: 'Faca (matriz)' },
-      { Icon: Polygon, caption: 'Peça de couro' },
-    ],
+    Icon: Scissors,
   },
   {
     nome: 'Corte de Tiras',
@@ -116,11 +71,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Corte Tiras',
     bg: '#1C5C56',
     fg: '#EDF7F6',
-    opcoes: [
-      { Icon: Equals, caption: 'Tiras paralelas' },
-      { Icon: Knife, caption: 'Faca' },
-      { Icon: WaveSine, caption: 'Tiras' },
-    ],
+    Icon: Knife,
   },
   {
     nome: 'Acabamento Palmilha',
@@ -128,11 +79,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Acab. Palmilha',
     bg: '#C9A15B',
     fg: '#1A150C',
-    opcoes: [
-      { Icon: Footprints, caption: 'Palmilha' },
-      { Icon: MagicWand, caption: 'Acabamento' },
-      { Icon: Selection, caption: 'Contorno da palmilha' },
-    ],
+    Icon: Footprints,
   },
   {
     nome: 'Costura Cabedal',
@@ -140,11 +87,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Costura Cabedal',
     bg: '#7A2240',
     fg: '#FDECF1',
-    opcoes: [
-      { Icon: Needle, caption: 'Agulha' },
-      { Icon: Spiral, caption: 'Linha' },
-      { Icon: Path, caption: 'Ponto de costura' },
-    ],
+    Icon: Path,
   },
   {
     nome: 'Aviamento',
@@ -152,11 +95,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Aviamento',
     bg: '#6B5A22',
     fg: '#F8F3E3',
-    opcoes: [
-      { Icon: Link, caption: 'Fivela / fecho' },
-      { Icon: CirclesThree, caption: 'Ilhós' },
-      { Icon: PuzzlePiece, caption: 'Peças de aviamento' },
-    ],
+    Icon: PuzzlePiece,
   },
   {
     nome: 'Silk',
@@ -164,11 +103,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Silk',
     bg: '#3D2A6E',
     fg: '#F3EEFB',
-    opcoes: [
-      { Icon: Stamp, caption: 'Tela de silk' },
-      { Icon: PaintBrush, caption: 'Pincel' },
-      { Icon: Palette, caption: 'Paleta de cores' },
-    ],
+    Icon: Stamp,
   },
   {
     nome: 'Colagem',
@@ -176,11 +111,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Colagem',
     bg: '#B86A0A',
     fg: '#FFF6E8',
-    opcoes: [
-      { Icon: Drop, caption: 'Gota de cola' },
-      { Icon: PaintBucket, caption: 'Pote de cola' },
-      { Icon: Intersect, caption: 'Peças coladas' },
-    ],
+    Icon: PaintBucket,
   },
   {
     nome: 'Montagem',
@@ -188,11 +119,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Montagem',
     bg: '#3A4A5C',
     fg: '#F0F3F7',
-    opcoes: [
-      { Icon: SneakerMove, caption: 'Montar o calçado' },
-      { Icon: Hammer, caption: 'Martelo de montagem' },
-      { Icon: Cube, caption: 'Peças montadas' },
-    ],
+    Icon: SneakerMove,
   },
   {
     nome: 'Solagem',
@@ -200,11 +127,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Solagem',
     bg: '#5A2E18',
     fg: '#F8EFE8',
-    opcoes: [
-      { Icon: Sneaker, caption: 'Sola no calçado' },
-      { Icon: Union, caption: 'Unir a sola' },
-      { Icon: Stamp, caption: 'Prensa da sola' },
-    ],
+    Icon: Sneaker,
   },
   {
     nome: 'Acabamento',
@@ -212,11 +135,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Acabamento',
     bg: '#1F4A3C',
     fg: '#EAF6F1',
-    opcoes: [
-      { Icon: Sparkle, caption: 'Brilho / polir' },
-      { Icon: Broom, caption: 'Limpeza' },
-      { Icon: SealCheck, caption: 'Conferência' },
-    ],
+    Icon: Broom,
   },
   {
     nome: 'Expedição',
@@ -224,11 +143,7 @@ export const SETORES_ICONE: DefinicaoSetor[] = [
     rotuloChip: 'Expedição',
     bg: '#1A3358',
     fg: '#EAF0F8',
-    opcoes: [
-      { Icon: Truck, caption: 'Caminhão' },
-      { Icon: Package, caption: 'Pacote' },
-      { Icon: ShippingContainer, caption: 'Container' },
-    ],
+    Icon: Truck,
   },
 ];
 
@@ -238,41 +153,31 @@ for (const def of SETORES_ICONE) {
 }
 
 const FALLBACK: VisualSetor = {
-  Icon: Gear, bg: '#4A4A4A', fg: '#F4F4F4', rotulo: 'Setor', rotuloChip: 'Setor', caption: 'Setor',
+  Icon: Gear, bg: '#4A4A4A', fg: '#F4F4F4', rotulo: 'Setor', rotuloChip: 'Setor',
 };
 
-const IDX: Record<OpcaoIcone, 0 | 1 | 2> = { A: 0, B: 1, C: 2 };
-
-/** Prévia: localStorage gestao.iconeSet = A|B|C. No app, vale A. */
-export function opcaoIconeAtiva(): OpcaoIcone {
-  try {
-    const v = localStorage.getItem('gestao.iconeSet');
-    if (v === 'B' || v === 'C') return v;
-  } catch { /* sem storage */ }
-  return 'A';
-}
-
-function visualDe(def: DefinicaoSetor, opcao: OpcaoIcone): VisualSetor {
-  const o = def.opcoes[IDX[opcao]];
+function visualDe(def: DefinicaoSetor): VisualSetor {
   return {
-    Icon: o.Icon,
+    Icon: def.Icon,
     bg: def.bg,
     fg: def.fg,
     rotulo: def.rotulo,
     rotuloChip: def.rotuloChip,
-    caption: o.caption,
   };
 }
 
-export function visualDoSetor(nome: string, opcao?: OpcaoIcone): VisualSetor {
+export function visualDoSetor(nome: string): VisualSetor {
   const oficial = nomeSetorCanonico(nome);
   const def = BY_KEY.get(canonicalStage(oficial)) ?? BY_KEY.get(canonicalStage(nome));
-  if (!def) return { ...FALLBACK, rotulo: (oficial || nome).replace('Palmilha · ', ''), rotuloChip: (oficial || nome).replace('Palmilha · ', '') };
-  return visualDe(def, opcao ?? opcaoIconeAtiva());
+  if (!def) {
+    const rotulo = (oficial || nome).replace('Palmilha · ', '');
+    return { ...FALLBACK, rotulo, rotuloChip: rotulo };
+  }
+  return visualDe(def);
 }
 
-/** Ordem canônica, opção A — compatível com a legenda anterior. */
+/** Ordem canônica — compatível com a legenda anterior. */
 export const LEGENDA_SETORES: { nome: string; visual: VisualSetor }[] = SETORES_ICONE.map((def) => ({
   nome: def.nome,
-  visual: visualDe(def, 'A'),
+  visual: visualDe(def),
 }));

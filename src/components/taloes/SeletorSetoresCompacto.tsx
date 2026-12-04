@@ -71,7 +71,7 @@ export function SeletorSetoresCompacto({ itens, selecao, 'aria-label': ariaLabel
               disabled={!ok}
               {...(dataAttrs?.(item.nome) ?? {})}
               onClick={() => onEscolher(item.nome)}
-              className={`flex min-h-11 flex-col items-center gap-0.5 px-0.5 ${ok ? '' : 'cursor-not-allowed opacity-40'}`}
+              className={`flex min-h-11 min-w-0 flex-col items-center gap-0.5 px-0 ${ok ? '' : 'cursor-not-allowed opacity-40'}`}
             >
               <span
                 className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
@@ -86,7 +86,7 @@ export function SeletorSetoresCompacto({ itens, selecao, 'aria-label': ariaLabel
                   </span>
                 )}
               </span>
-              <span className="line-clamp-2 w-full text-center text-[9px] font-medium leading-[1.15] text-foreground">
+              <span className="w-full max-w-full break-words text-center text-[9px] font-medium leading-[1.15] tracking-tight text-foreground [text-size-adjust:100%] [-webkit-text-size-adjust:100%]">
                 {vis.rotuloChip}
               </span>
             </button>
