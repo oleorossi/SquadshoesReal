@@ -39,7 +39,7 @@ function rotuloAcessivel(item: ItemSetorCompacto): string {
 
 /**
  * Seletor da aba Lançar.
- * iPhone: só o ícone, bem pequeno, um setor de cada cor, em sequência (quebra de linha).
+ * iPhone: ícone colorido + nome em fonte pequena embaixo, 5 por linha, cabem os 13.
  * iPad e desktop: tile compacto com nome + feito/falta e barra — 4 / 6 / 8 por linha.
  */
 export function SeletorSetoresCompacto({ itens, selecao, 'aria-label': ariaLabel, onEscolher, dataAttrs }: Props) {
@@ -48,7 +48,7 @@ export function SeletorSetoresCompacto({ itens, selecao, 'aria-label': ariaLabel
   if (!isIpadOuDesktop) {
     return (
       <div
-        className="flex flex-wrap gap-1.5"
+        className="grid grid-cols-5 gap-x-1 gap-y-1.5"
         role={selecao === 'single' ? 'radiogroup' : 'group'}
         aria-label={ariaLabel}
         data-seletor-setores="icones"
@@ -71,17 +71,24 @@ export function SeletorSetoresCompacto({ itens, selecao, 'aria-label': ariaLabel
               disabled={!ok}
               {...(dataAttrs?.(item.nome) ?? {})}
               onClick={() => onEscolher(item.nome)}
-              className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
-                on ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background' : ''
-              } ${ok ? '' : 'cursor-not-allowed opacity-40'}`}
-              style={{ backgroundColor: vis.bg, color: vis.fg }}
+              className={`flex min-h-11 flex-col items-center gap-0.5 px-0.5 ${ok ? '' : 'cursor-not-allowed opacity-40'}`}
             >
-              <Icone size={20} weight="fill" aria-hidden />
-              {on && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-foreground text-background">
-                  <Check size={10} weight="bold" aria-hidden />
-                </span>
-              )}
+              <span
+                className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                  on ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background' : ''
+                }`}
+                style={{ backgroundColor: vis.bg, color: vis.fg }}
+              >
+                <Icone size={18} weight="fill" aria-hidden />
+                {on && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-foreground text-background">
+                    <Check size={10} weight="bold" aria-hidden />
+                  </span>
+                )}
+              </span>
+              <span className="line-clamp-2 w-full text-center text-[9px] font-medium leading-[1.15] text-foreground">
+                {vis.rotuloChip}
+              </span>
             </button>
           );
         })}

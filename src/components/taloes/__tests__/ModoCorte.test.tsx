@@ -104,7 +104,7 @@ describe('ModoCorte', () => {
     expect(lista.className).not.toContain('hidden');
     expect(document.querySelectorAll('[data-refcor]').length).toBeGreaterThan(0);
   });
-  it('no iPhone mostra todos os setores só como ícone colorido, sem o atalho Outros setores', () => {
+  it('no iPhone mostra todos os setores como ícone colorido com o nome em fonte pequena, sem o atalho Outros setores', () => {
     const onOutrosSetores = vi.fn();
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} onOutrosSetores={onOutrosSetores} />);
     expect(screen.queryByRole('button', { name: /Outros setores/ })).toBeNull();
@@ -118,7 +118,8 @@ describe('ModoCorte', () => {
     expect(fibra.querySelector('[data-feito-falta]')).toBeNull();
     expect(fibra.getAttribute('title')).toMatch(/Palmilha · Fibra/);
     expect(fibra.getAttribute('aria-pressed')).toBe('true');
-    expect(fibra.textContent?.replace(/\s+/g, '')).toBe('');
+    expect(fibra.textContent).toMatch(/Fibra/);
+    expect(fibra.textContent).not.toMatch(/feito|falta/i);
     const cabedal = document.querySelector('[data-setor-corte="Corte Cabedal"]') as HTMLButtonElement;
     expect(cabedal.disabled).toBe(true);
     fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
