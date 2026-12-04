@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useKnifeFacasDefault } from '@/hooks/useKnifeFacasDefault';
 import { buscarFichasModoCorte } from '@/lib/modoCorteFichas';
-import { estornarLocal, type FacasDaRef, type PlanoSetor, type RegistroLancamento } from '@/lib/modoCorte';
+import { estornarLocal, lembrarSetores, type FacasDaRef, type PlanoSetor, type RegistroLancamento } from '@/lib/modoCorte';
 import { codigoTalao } from '@/lib/taloes';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
 import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
@@ -400,16 +400,22 @@ export default function GestaoTaloes() {
             onLancarLote={lancarLote}
             ultimo={ultimoEfetivo}
             onDesfazer={desfazer}
-            onOutrosSetores={ehOperador ? undefined : () => trocarModo(false)}
+            onOutrosSetores={ehOperador ? undefined : (setor) => {
+              if (setor) setSetorLancarUrl(setor);
+              trocarModo(false);
+            }}
             setoresPermitidos={setoresOperador}
           />
         ) : (
         <>
-        <button type="button" className="mb-1 inline-flex min-h-11 items-center text-sm font-medium underline" onClick={() => trocarModo(true)}>◂ Voltar ao Modo corte</button>
         <GestaoLancamento
           ops={opsTodas}
           setorInicial={setorLancar}
           onSetor={setSetorLancarUrl}
+          onModoCorte={(setor) => {
+            if (setor) lembrarSetores([setor]);
+            trocarModo(true);
+          }}
           busy={!previa && (apontar.isPending || lancando)}
           aviso={previa ? PREVIA_AVISO : null}
           onLancar={async (setor, linha, partes) => {

@@ -4,7 +4,7 @@ interface Props {
   prog: Progresso;
   /** Unidade do texto: 'fichas' (padrão) ou 'p' (pares). */
   unidade?: 'fichas' | 'p';
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
   /** Esconde a linha "feito/falta · de N" (útil em chips estreitos). */
   semLegenda?: boolean;
@@ -25,6 +25,28 @@ export function FeitoFalta({ prog, unidade = 'fichas', size = 'md', className = 
   const numero = size === 'lg' ? 'text-2xl' : size === 'md' ? 'text-lg' : 'text-sm';
   const muted = invertido ? 'opacity-80' : 'text-muted-foreground';
   const un = (n: number) => (unidade === 'fichas' ? (n === 1 ? 'ficha' : 'fichas') : n === 1 ? 'par' : 'pares');
+  // xs: uma ou duas linhas curtas + barra fina, para o seletor compacto de setores.
+  if (size === 'xs') {
+    return (
+      <div className={className} data-feito-falta={`${prog.feito}/${prog.falta}`} data-total={prog.total} data-unidade={unidade}>
+        {titulo && <div className="mb-0.5 text-[10px] font-bold uppercase tracking-wide">{titulo}</div>}
+        <div className={`font-mono text-[10px] leading-tight tabular-nums ${muted}`}>
+          <div><b className="font-bold">{fmt(prog.feito)}</b>/{fmt(prog.falta)} {un(prog.total)}</div>
+          <div>de {fmt(prog.total)} {un(prog.total)}</div>
+        </div>
+        <div
+          className={`mt-0.5 h-1 w-full overflow-hidden rounded-full ${invertido ? 'bg-background/25' : 'bg-muted'}`}
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={prog.total}
+          aria-valuenow={prog.feito}
+          aria-label={`${fmt(prog.feito)} ${un(prog.feito)} feitas de ${fmt(prog.total)} ${un(prog.total)}`}
+        >
+          <div className={`h-full rounded-full ${invertido ? 'bg-background' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+    );
+  }
   const linha = (rotulo: string, n: number, verde?: boolean) => (
     <div className="flex items-baseline justify-between gap-2 whitespace-nowrap">
       <span className={`text-[11px] leading-tight ${muted}`}>{rotulo}</span>

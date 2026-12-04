@@ -5,13 +5,14 @@ import { SearchInput } from '@/components/ui/search-input';
 import { TecladoNumerico } from '@/components/taloes/TecladoNumerico';
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
 import { GradePedido } from '@/components/taloes/GradePedido';
+import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
 import { chaveRefCor, feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta } from '@/lib/gestaoProgresso';
 import { canonicalStage, codigoTalao, type Grade, type TalaoOp } from '@/lib/taloes';
 import {
   diasAtraso, distribuirFichas, fichasFaltando, numerosDaLinha, paresPorFicha, saldoPorRefCor, setoresDaGestao, somaPorNumero,
 } from '@/lib/gestaoLancamento';
 import {
-  SETORES_CORTE, distribuirFaca, facasComuns, lembrarSetores, planejarLote, setorPorFaca, setoresLembrados,
+  SETORES_CORTE, distribuirFaca, ehSetorCorte, facasComuns, lembrarSetores, planejarLote, setorPorFaca, setoresLembrados,
   type FacasDaRef, type ModoEntrada, type PlanoSetor, type RegistroLancamento,
 } from '@/lib/modoCorte';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
@@ -27,7 +28,7 @@ export interface ModoCorteProps {
   onDesfazer?: () => Promise<void> | void;
   busy?: boolean;
   aviso?: string | null;
-  onOutrosSetores?: () => void;
+  onOutrosSetores?: (setor?: string) => void;
   /** Operador de corte: só estes setores aparecem (o banco também trava). */
   setoresPermitidos?: readonly string[] | null;
 }
@@ -54,6 +55,49 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   const marcados = (escolha ?? disponiveis.slice(0, 1))
     .filter((s) => disponiveis.some((d) => canonicalStage(d) === canonicalStage(s)));
   const base = marcados[0] ?? '';
+
+  const outrosSetores = useMemo(() => {
+    // Operador (sem callback) continua vendo só os setores de corte permitidos.
+    if (!onOutrosSetores || setoresPermitidos) return [] as string[];
+    const corte = new Set(SETORES_CORTE.map(canonicalStage));
+    return setoresDaGestao(ops).filter((s) => !corte.has(canonicalStage(s)));
+  }, [ops, onOutrosSetores, setoresPermitidos]);
+  const mostrarTodos = outrosSetores.length > 0;
+
+  const itensSetores: ItemSetorCompacto[] = useMemo(() => {
+    const deCorte: ItemSetorCompacto[] = lista.map((s) => {
+      const ok = noRoteiro.has(canonicalStage(s));
+      const on = marcados.some((m) => canonicalStage(m) === canonicalStage(s));
+      const prog = ok ? progressoSetor(ops, s).fichas : null;
+      const falta = ok ? saldoPorRefCor(ops, s).reduce((a, r) => a + r.total, 0) : 0;
+      return {
+        nome: s,
+        selecionado: on,
+        desabilitado: !ok,
+        motivoDesabilitado: ok ? undefined : 'fora do roteiro',
+        porFaca: !!(ok && setorPorFaca(s)),
+        progressoFichas: prog && prog.total > 0 ? prog : null,
+        faltaPares: prog && prog.total > 0 ? undefined : falta,
+      };
+    });
+    const demais: ItemSetorCompacto[] = outrosSetores.map((s) => {
+      const prog = progressoSetor(ops, s).fichas;
+      const falta = saldoPorRefCor(ops, s).reduce((a, r) => a + r.total, 0);
+      return {
+        nome: s,
+        selecionado: false,
+        porFaca: false,
+        progressoFichas: prog.total > 0 ? prog : null,
+        faltaPares: prog.total > 0 ? undefined : falta,
+      };
+    });
+    return [...deCorte, ...demais];
+  }, [lista, marcados, noRoteiro, ops, outrosSetores]);
+
+  const escolherSetor = (s: string) => {
+    if (ehSetorCorte(s)) alternarSetor(s);
+    else onOutrosSetores?.(s);
+  };
 
   const [busca, setBusca] = useState('');
   const [aberta, setAberta] = useState<string | null>(null);
@@ -397,37 +441,20 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
       {aviso && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-600">{aviso}</div>}
 
       <div className="flex items-center justify-between gap-2">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Setores de corte · marque um ou vários</div>
-        {onOutrosSetores && (
-          <button type="button" className="inline-flex min-h-11 items-center text-sm font-medium underline" onClick={onOutrosSetores}>Outros setores ▸</button>
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {mostrarTodos ? 'Setores · no corte, marque um ou vários' : 'Setores de corte · marque um ou vários'}
+        </div>
+        {onOutrosSetores && !mostrarTodos && (
+          <button type="button" className="inline-flex min-h-11 items-center text-sm font-medium underline" onClick={() => onOutrosSetores()}>Outros setores ▸</button>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Setores de corte">
-        {lista.map((s) => {
-          const ok = noRoteiro.has(canonicalStage(s));
-          const on = marcados.some((m) => canonicalStage(m) === canonicalStage(s));
-          const falta = ok ? saldoPorRefCor(ops, s).reduce((a, r) => a + r.total, 0) : 0;
-          return (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={on}
-              disabled={!ok}
-              data-setor-corte={s}
-              onClick={() => alternarSetor(s)}
-              className={`min-h-16 rounded-lg border-2 px-3 py-2 text-left ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'} ${ok ? '' : 'opacity-40'}`}
-            >
-              <div className="text-sm font-semibold">{on ? '✓ ' : ''}{curto(s)}</div>
-              {ok && progressoSetor(ops, s).fichas.total > 0 ? (
-                <div className="mt-1.5"><FeitoFalta prog={progressoSetor(ops, s).fichas} size="sm" invertido={on} /></div>
-              ) : (
-                <div className={`text-[11px] ${on ? 'opacity-90' : 'text-muted-foreground'}`}>{ok ? `faltam ${comUnidade(falta, 'pares')}` : 'fora do roteiro'}</div>
-              )}
-              {ok && setorPorFaca(s) && <div className={`text-[10px] uppercase tracking-wide ${on ? 'opacity-80' : 'text-muted-foreground'}`}>por faca</div>}
-            </button>
-          );
-        })}
-      </div>
+      <SeletorSetoresCompacto
+        itens={itensSetores}
+        selecao="multi"
+        aria-label={mostrarTodos ? 'Setores' : 'Setores de corte'}
+        onEscolher={escolherSetor}
+        dataAttrs={(nome) => ehSetorCorte(nome) ? { 'data-setor-corte': nome } : { 'data-setor-outros': nome }}
+      />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:items-start">
         <div className={mostrandoPainel ? 'hidden lg:block' : ''}>{listaRefs}</div>

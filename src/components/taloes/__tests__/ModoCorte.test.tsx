@@ -3,10 +3,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModoCorte } from '@/components/taloes/ModoCorte';
 import { opsPrevia } from '@/lib/taloesPrevia';
 
+
 const PADRAO = [{ label: 'P', upTo: '35' }, { label: 'M', upTo: '37' }, { label: 'G', upTo: null }];
 
+/** Simula o breakpoint de 768px (iPad/desktop vs iPhone) usado em useMinWidth. */
+function stubLargura(ipadOuDesktop: boolean) {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: query.includes('min-width: 768px') ? ipadOuDesktop : false,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+    onchange: null,
+  }));
+}
+
 describe('ModoCorte', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => { localStorage.clear(); stubLargura(false); });
 
   it('mostra só setores de corte e os dois modos com igual destaque', () => {
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
@@ -89,4 +104,61 @@ describe('ModoCorte', () => {
     expect(lista.className).not.toContain('hidden');
     expect(document.querySelectorAll('[data-refcor]').length).toBeGreaterThan(0);
   });
+  it('no iPhone mostra todos os setores como ícone colorido com o nome em fonte pequena, sem o atalho Outros setores', () => {
+    const onOutrosSetores = vi.fn();
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} onOutrosSetores={onOutrosSetores} />);
+    expect(screen.queryByRole('button', { name: /Outros setores/ })).toBeNull();
+    const grupo = screen.getByRole('group', { name: 'Setores' });
+    expect(grupo.getAttribute('data-seletor-setores')).toBe('icones');
+    const botoes = within(grupo).getAllByRole('button');
+    expect(botoes.length).toBeGreaterThan(4);
+    expect(within(grupo).getByRole('button', { name: /Costura Cabedal/ })).toBeTruthy();
+    const fibra = document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLButtonElement;
+    expect(fibra.querySelector('svg')).toBeTruthy();
+    expect(fibra.querySelector('[data-feito-falta]')).toBeNull();
+    expect(fibra.getAttribute('title')).toMatch(/Palmilha · Fibra/);
+    expect(fibra.getAttribute('aria-pressed')).toBe('true');
+    expect(fibra.textContent).toMatch(/Fibra/);
+    expect(fibra.textContent).not.toMatch(/feito|falta/i);
+    const cabedal = document.querySelector('[data-setor-corte="Corte Cabedal"]') as HTMLButtonElement;
+    expect(cabedal.disabled).toBe(true);
+    fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
+    expect(onOutrosSetores).toHaveBeenCalledWith('Costura Cabedal');
+  });
+
+  it('no iPad/desktop com onOutrosSetores mostra todos os setores do roteiro, compactos, sem o atalho Outros setores', () => {
+    stubLargura(true);
+    const onOutrosSetores = vi.fn();
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} onOutrosSetores={onOutrosSetores} />);
+    expect(screen.queryByRole('button', { name: /Outros setores/ })).toBeNull();
+    const grupo = screen.getByRole('group', { name: 'Setores' });
+    expect(grupo.getAttribute('data-seletor-setores')).toBe('compacto');
+    expect(within(grupo).getByRole('button', { name: /Palmilha · Fibra/ })).toBeTruthy();
+    expect(within(grupo).getByRole('button', { name: /Acabamento Palmilha/ })).toBeTruthy();
+    expect(within(grupo).getByRole('button', { name: /Costura Cabedal/ })).toBeTruthy();
+    const cabedal = document.querySelector('[data-setor-corte="Corte Cabedal"]') as HTMLButtonElement;
+    expect(cabedal.disabled).toBe(true);
+    expect(cabedal.textContent).toMatch(/fora do roteiro/i);
+    expect(document.querySelector('[data-setor-corte="Corte de Tiras"]')!.textContent).toMatch(/por faca/i);
+    const chip = document.querySelector('[data-setor-corte="Palmilha · Fibra"]')!;
+    expect(chip.querySelector('[data-feito-falta]')!.textContent).toMatch(/fichas/);
+    fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
+    expect(onOutrosSetores).toHaveBeenCalledWith('Costura Cabedal');
+  });
+
+  it('operador com setores permitidos não vê os outros setores', () => {
+    render(
+      <ModoCorte
+        ops={opsPrevia()}
+        onLancarLote={vi.fn()}
+        facaPadrao={PADRAO}
+        onOutrosSetores={vi.fn()}
+        setoresPermitidos={['Palmilha · Fibra', 'Palmilha · Forração']}
+      />,
+    );
+    const grupo = screen.getByRole('group', { name: 'Setores de corte' });
+    expect(within(grupo).getAllByRole('button')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /Costura Cabedal/ })).toBeNull();
+  });
+
 });
