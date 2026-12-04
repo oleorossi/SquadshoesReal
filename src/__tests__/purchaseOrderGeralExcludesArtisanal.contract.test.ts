@@ -21,6 +21,15 @@ describe('Lista Geral de OC — canal artesanal fica na aba própria', () => {
       .toBeLessThan(page.indexOf('geralOrders.filter'));
   });
 
+  it('OCs por pedido entram na lista Geral, sem toggle desligado por padrão', () => {
+    expect(page).not.toContain("usePersistedState('po-show-per-pv'");
+    expect(page).not.toContain('Mostrar OCs por pedido');
+    expect(page).not.toContain('if (!showPerPv && isPerPvPurchaseOrder(o)) return false');
+    expect(page).toContain('por pedido nesta lista');
+    expect(page).toContain('ver canal dedicado →');
+    expect(page).toContain("closed = new Set(['cancelled', 'canceled', 'received'])");
+  });
+
   it('não manda OC artesanal para execute_purchase_order_command', () => {
     expect(domain).toContain("po.source_type === 'strap_demand'");
     expect(domain).toContain('ARTISANAL_PURCHASE_ORDER_GENERIC_CHANNEL_ERROR');

@@ -18,8 +18,8 @@ const fmtDate = (iso: string) => { try { return new Date(iso).toLocaleDateString
 
 /**
  * Canal dedicado "Compras por Pedido" — lista todas as OCs source_type='per_pv'
- * agrupadas por PV. Separado do menu tradicional /purchase-orders (que esconde
- * essas OCs por padrão) e do MRP/ondas.
+ * agrupadas por PV. O menu /purchase-orders também lista essas OCs; esta página
+ * é o recorte por pedido, separado do MRP/ondas e da aba de tira artesanal.
  */
 export default function PurchaseOrdersPerPv() {
   const { data: orders = [], isLoading } = usePurchaseOrders();
