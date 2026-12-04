@@ -78,6 +78,7 @@ const Contractors = lazy(() => import("./pages/Contractors"));
 // Rotas legadas (/employees, /timesheet) redirecionam para /rh?tab=...
 const PurchaseOrders = lazy(() => import("./pages/PurchaseOrders"));
 const PurchaseOrdersPerPv = lazy(() => import("./pages/PurchaseOrdersPerPv"));
+const PurchaseItems = lazy(() => import("./pages/PurchaseItems"));
 const PurchaseOrderApprovals = lazy(() => import("./pages/PurchaseOrderApprovals"));
 const ComercialDashboard = lazy(() => import("./pages/ComercialDashboard"));
 // ProductionLive/ProductionTimeline não têm rota própria: views legadas chegam
@@ -1191,6 +1192,10 @@ const router = createBrowserRouter([
       {
         path: "purchase-orders/per-pv",
         element: <PurchaseOrdersPerPv />,
+      },
+      {
+        path: "purchase-orders/itens",
+        element: <PurchaseItems />,
       },
       {
         path: "purchase-orders",
