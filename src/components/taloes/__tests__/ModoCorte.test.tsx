@@ -126,22 +126,29 @@ describe('ModoCorte', () => {
     expect(onOutrosSetores).toHaveBeenCalledWith('Costura Cabedal');
   });
 
-  it('no iPad/desktop com onOutrosSetores mostra todos os setores do roteiro, compactos, sem o atalho Outros setores', () => {
+  it('no iPad/desktop com onOutrosSetores mostra todos os setores como ícones coloridos com o nome, sem o atalho Outros setores', () => {
     stubLargura(true);
     const onOutrosSetores = vi.fn();
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} onOutrosSetores={onOutrosSetores} />);
     expect(screen.queryByRole('button', { name: /Outros setores/ })).toBeNull();
     const grupo = screen.getByRole('group', { name: 'Setores' });
-    expect(grupo.getAttribute('data-seletor-setores')).toBe('compacto');
+    expect(grupo.getAttribute('data-seletor-setores')).toBe('icones');
     expect(within(grupo).getByRole('button', { name: /Palmilha · Fibra/ })).toBeTruthy();
     expect(within(grupo).getByRole('button', { name: /Acabamento Palmilha/ })).toBeTruthy();
     expect(within(grupo).getByRole('button', { name: /Costura Cabedal/ })).toBeTruthy();
     const cabedal = document.querySelector('[data-setor-corte="Corte Cabedal"]') as HTMLButtonElement;
     expect(cabedal.disabled).toBe(true);
-    expect(cabedal.textContent).toMatch(/fora do roteiro/i);
-    expect(document.querySelector('[data-setor-corte="Corte de Tiras"]')!.textContent).toMatch(/por faca/i);
-    const chip = document.querySelector('[data-setor-corte="Palmilha · Fibra"]')!;
-    expect(chip.querySelector('[data-feito-falta]')!.textContent).toMatch(/fichas/);
+    expect(cabedal.querySelector('svg')).toBeTruthy();
+    expect(cabedal.getAttribute('title')).toMatch(/fora do roteiro/i);
+    expect(cabedal.textContent).not.toMatch(/fora do roteiro/i);
+    const tiras = document.querySelector('[data-setor-corte="Corte de Tiras"]') as HTMLButtonElement;
+    expect(tiras.getAttribute('title')).toMatch(/por faca/i);
+    expect(tiras.textContent).not.toMatch(/por faca/i);
+    const chip = document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLButtonElement;
+    expect(chip.querySelector('svg')).toBeTruthy();
+    expect(chip.textContent).toMatch(/Fibra/);
+    expect(chip.querySelector('[data-feito-falta]')!.textContent).toMatch(/\d+\/\d+/);
+    expect(chip.getAttribute('title')).toMatch(/feito|falta/i);
     fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
     expect(onOutrosSetores).toHaveBeenCalledWith('Costura Cabedal');
   });
