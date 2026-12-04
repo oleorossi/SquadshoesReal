@@ -7,10 +7,9 @@ import { PurchaseOrderReceiveDialog, type ReceiveLineDraft } from '@/components/
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { usePersistedState } from '@/hooks/usePersistedState';
 import { usePurchaseOrders, usePurchaseOrderItems, usePurchaseOrderItemSummaries, usePurchaseOrderPayments, useUpdatePurchaseOrder, useDeletePurchaseOrder, type PurchaseOrder, type PurchaseOrderItem, type PurchaseOrderItemSummary, type POContentType } from '@/hooks/usePurchaseOrders';
 import { usePurchaseOrderMotorPriority } from '@/hooks/usePurchaseOrderMotorPriority';
-import { motorUrgencyLabel, sortByMotorPriority } from '@/lib/purchaseOrderMotorPriority';
+import { motorUrgencyLabel } from '@/lib/purchaseOrderMotorPriority';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -287,10 +286,10 @@ export default function PurchaseOrders() {
     }, { replace: true });
   }, [setSearchParams]);
 
-  // Canal "Compras por Pedido": OCs source_type='per_pv' ficam escondidas por
-  // padrão (senão duplicam visualmente o que o MRP/ondas já planeja). Toggle
-  // opcional pra incluí-las nesta listagem.
-  const [showPerPv, setShowPerPv] = usePersistedState('po-show-per-pv', false);
+  // OCs por pedido (source_type='per_pv') entram na lista Geral. Antes ficavam
+  // atrás de um toggle desligado por padrão — as OCs aprovadas na aprovação do
+  // PV (ex.: OC-01397..01400) não apareciam. Tira artesanal continua na aba
+  // Demandas automáticas. O canal /purchase-orders/per-pv segue como atalho.
    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
    const [createDialogOpen, setCreateDialogOpen] = useState(false);
    const [avulsoOpen, setAvulsoOpen] = useState(false);
@@ -307,12 +306,11 @@ export default function PurchaseOrders() {
     [orders],
   );
 
-  // Lista Geral: tiras artesanais têm aba própria; per_pv fica atrás do toggle.
+  // Lista Geral: tiras artesanais têm aba própria; OCs por pedido aparecem aqui.
   const geralOrders = useMemo(() => orders.filter(o => {
     if (isArtisanalStrapPurchaseOrder(o)) return false;
-    if (!showPerPv && isPerPvPurchaseOrder(o)) return false;
     return true;
-  }), [orders, showPerPv]);
+  }), [orders]);
 
   const uniqueSuppliers = useMemo(() => {
     const names = new Set(geralOrders.map(o => o.supplier_name).filter(Boolean));
@@ -321,7 +319,7 @@ export default function PurchaseOrders() {
 
   useEffect(() => {
     const hiddenIds = new Set(
-      orders.filter(o => isArtisanalStrapPurchaseOrder(o) || (!showPerPv && isPerPvPurchaseOrder(o))).map(o => o.id),
+      orders.filter(o => isArtisanalStrapPurchaseOrder(o)).map(o => o.id),
     );
     if (hiddenIds.size === 0) return;
     setSelectedIds(prev => {
@@ -333,7 +331,7 @@ export default function PurchaseOrders() {
       }
       return changed ? next : prev;
     });
-  }, [orders, showPerPv]);
+  }, [orders]);
 
   // OC → linha do relatório de custos (pago/vencimento vêm de accounts_payable).
   const toCostRow = useCallback((o: PurchaseOrder): CostReportRow => {
@@ -376,7 +374,17 @@ export default function PurchaseOrders() {
 
   // Prioridade do motor: rascunhos/sugeridas que o motor marcou sobem para o topo.
   const { data: motorPriority } = usePurchaseOrderMotorPriority();
-  const ordered = useMemo(() => sortByMotorPriority(filtered, motorPriority), [filtered, motorPriority]);
+  // Abertas mais recentes primeiro, para a OC recém-aprovada na aprovação do PV
+  // não ficar atrás das 8 "Atrasada" do motor (no iPhone cabem ~5 linhas).
+  // Canceladas e recebidas vão ao fim. O selo Atrasada/Urgente continua na linha.
+  const ordered = useMemo(() => {
+    const recency = (a: PurchaseOrder, b: PurchaseOrder) =>
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    const closed = new Set(['cancelled', 'canceled', 'received']);
+    const open = filtered.filter((o) => !closed.has(o.status)).sort(recency);
+    const done = filtered.filter((o) => closed.has(o.status)).sort(recency);
+    return [...open, ...done];
+  }, [filtered]);
 
   const filteredSummary = useMemo(() => summarizePurchaseOrders(filtered, new Date().toISOString().slice(0, 10)), [filtered]);
 
@@ -704,8 +712,6 @@ export default function PurchaseOrders() {
               ].map(([label, value]) => <Panel key={label} className="p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p></Panel>)}
             </div>
 
-            {/* Toggle do canal "Compras por Pedido" (escondido por padrão pra não
-                duplicar o que o MRP/ondas planeja). */}
             {strapDemandCount > 0 && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <span>
@@ -722,11 +728,8 @@ export default function PurchaseOrders() {
               </div>
             )}
             {perPvCount > 0 && (
-              <div className="flex items-center gap-2 text-sm">
-                <Checkbox id="show-per-pv" checked={showPerPv} onCheckedChange={(v) => setShowPerPv(!!v)} />
-                <Label htmlFor="show-per-pv" className="font-normal cursor-pointer">
-                  Mostrar OCs por pedido ({perPvCount})
-                </Label>
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span>{perPvCount} OC{perPvCount === 1 ? '' : 's'} por pedido nesta lista</span>
                 <Link to="/purchase-orders/per-pv" className="text-xs text-primary hover:underline">
                   ver canal dedicado →
                 </Link>

@@ -146,9 +146,11 @@ describe('motor — telas', () => {
     expect(read('src/pages/TerceirizadosHub.tsx')).toContain('<MotorPrazosResumo />');
   });
 
-  it('lista de OCs coloca no topo as rascunhos priorizadas pelo motor (só leitura)', () => {
+  it('lista de OCs lê a prioridade do motor só para o selo; abertas recentes vêm primeiro', () => {
     const page = read('src/pages/PurchaseOrders.tsx');
-    expect(page).toContain('sortByMotorPriority(filtered, motorPriority)');
+    expect(page).not.toContain('sortByMotorPriority(filtered, motorPriority)');
+    expect(page).toContain('motorUrgencyLabel');
+    expect(page).toContain("closed = new Set(['cancelled', 'canceled', 'received'])");
     const hook = read('src/hooks/usePurchaseOrderMotorPriority.ts');
     expect(hook).not.toMatch(/\.(insert|update|upsert|delete)\(/);
   });
