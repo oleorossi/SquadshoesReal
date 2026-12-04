@@ -30,8 +30,11 @@ const BASELINE = [
   { bucket: 'impar5',   dias: 11, utilNormal: 0,    utilPremium: 0,    pendentes: 11 },
   { bucket: 'n2_cruza', dias: 13, utilNormal: 0,    utilPremium: 0,    pendentes: 13 },
   { bucket: 'n2_seco',  dias: 12, utilNormal: 3914, utilPremium: 1527, pendentes: 0 },
-  { bucket: 'par4',     dias: 12, utilNormal: 6801, utilPremium: 3157, pendentes: 0 },
-  { bucket: 'par6',     dias: 14, utilNormal: 7104, utilPremium: 625,  pendentes: 0 },
+  // 04/12/2026: a pausa de almoço passa a contar INTEIRA quando sai da faixa
+  // 12–14 (ex.: 13:36→15:09 eram 24 min reconhecidos e o motor descontava +36).
+  // par4 +5 min (2 dias), par6 +44 min (2 dias). Regra de 1h mínima inalterada.
+  { bucket: 'par4',     dias: 12, utilNormal: 6806, utilPremium: 3157, pendentes: 0 },
+  { bucket: 'par6',     dias: 14, utilNormal: 7148, utilPremium: 625,  pendentes: 0 },
 ] as const;
 
 function medir(batidas: string[][], dow: number) {

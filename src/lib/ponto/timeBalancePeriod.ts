@@ -151,13 +151,40 @@ type BuildArgs = Omit<ComparativoArgs, 'range' | 'period'> & {
   }>;
 };
 
+const WORKS_KEYS = ['works_sunday', 'works_monday', 'works_tuesday', 'works_wednesday', 'works_thursday', 'works_friday', 'works_saturday'] as const;
+
+/**
+ * Carga semanal CONTRATUAL do funcionário (escala própria ou a padrão): minutos
+ * e dias escalados. A meta semanal do espelho sai daqui (44h ÷ 5 = 8h48/dia),
+ * não da jornada diária da escala — 08–18 c/ 1h dá 9h × 5 = 45h, acima do
+ * contrato e da CLT (auditoria 04/12/2026). Sem carga/dias válidos → null (legado).
+ */
+export function weeklyContractForEmployee(
+  employeeId: string,
+  employees: BuildArgs['employees'],
+  schedules: BuildArgs['schedules'],
+  defaultSchedule: BuildArgs['defaultSchedule'],
+): { weeklyContractMinutes: number; scheduledDows: number[] } | null {
+  const emp = employees.find(e => e.id === employeeId);
+  const sch = (emp?.work_schedule_id && schedules.find(s => s.id === emp.work_schedule_id)) || defaultSchedule;
+  if (!sch) return null;
+  const hours = Number(sch.weekly_hours) || 0;
+  const dows = WORKS_KEYS.map((key, dow) => (sch[key] ? dow : -1)).filter(dow => dow >= 0);
+  if (!(hours > 0) || dows.length === 0) return null;
+  return { weeklyContractMinutes: Math.round(hours * 60), scheduledDows: dows };
+}
+
 function rowsToInputs(
   calculated: ReturnType<typeof computeComparativoRows>,
   employeeMeta: BuildArgs['employeeMeta'],
+  shared: Pick<BuildArgs, 'employees' | 'schedules' | 'defaultSchedule'>,
 ): TimeBalanceEmployeeInput[] {
   return calculated.rows.map(row => {
     const meta = employeeMeta.get(row.id);
+    const contract = weeklyContractForEmployee(row.id, shared.employees, shared.schedules, shared.defaultSchedule);
     return {
+      weeklyContractMinutes: contract?.weeklyContractMinutes ?? null,
+      scheduledDows: contract?.scheduledDows ?? null,
       id: row.id,
       name: row.name,
       department: meta?.department,
@@ -195,7 +222,7 @@ export function buildTimeBalanceReportInputsForRange(args: BuildArgs): TimeBalan
       period: range.from.slice(0, 7),
     });
     return {
-      inputs: rowsToInputs(calculated, employeeMeta),
+      inputs: rowsToInputs(calculated, employeeMeta, shared),
       monthBreakdown: null,
       isCompleteCivilMonths: false,
     };
@@ -231,6 +258,9 @@ export function buildTimeBalanceReportInputsForRange(args: BuildArgs): TimeBalan
           paymentType: meta?.paymentType,
           active: meta?.active !== false,
         });
+        const contract = weeklyContractForEmployee(row.id, shared.employees, shared.schedules, shared.defaultSchedule);
+        agg.weeklyContractMinutes = contract?.weeklyContractMinutes ?? null;
+        agg.scheduledDows = contract?.scheduledDows ?? null;
         byEmployee.set(row.id, agg);
       }
 

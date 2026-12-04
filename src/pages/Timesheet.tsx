@@ -47,6 +47,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PeriodRangeFilter } from '@/components/hr/PeriodRangeFilter';
 import { useUrlTabState } from '@/hooks/useUrlTabState';
 import { usePendingTotal } from '@/hooks/useTimePendings';
+import { cleanDayPunches } from '@/lib/ponto/punchHygiene';
 import { cn } from '@/lib/utils';
 import { createTimesheetImportBatchId } from '@/lib/timeControlFilters';
 import {
@@ -599,14 +600,23 @@ function TimesheetRecordsTab() {
       } else {
         result = { ...(await parseTimesheetXlsx(file)), preSkipped: 0, requiresCoverageConfirmation: false };
       }
+      // Limpeza de leitura (auditoria 04/12/2026): batida repetida no mesmo
+      // minuto e toque duplo (≤2 min) que deixava o dia ímpar. O arquivo original
+      // segue guardado intacto; só a leitura que vira batida no sistema é limpa.
+      let repeatedPunchesRemoved = 0;
       const datedResult = {
         ...result,
         employees: result.employees.map(emp => ({
           ...emp,
-          records: emp.records.map(record => ({
-            ...record,
-            dateStr: record.dateStr || resolveTimesheetRecordDate(record.day, result.startDate, result.endDate),
-          })),
+          records: emp.records.map(record => {
+            const cleaned = cleanDayPunches(record.punches);
+            repeatedPunchesRemoved += cleaned.exactDuplicates + cleaned.repeatedTaps;
+            return {
+              ...record,
+              punches: cleaned.punches,
+              dateStr: record.dateStr || resolveTimesheetRecordDate(record.day, result.startDate, result.endDate),
+            };
+          }),
         })),
       };
       // Preferir a quinzena coberta pelas BATIDAS (ex.: 01–15) — mesmo se o
@@ -684,7 +694,8 @@ function TimesheetRecordsTab() {
       toast.success(
         `${employeesWithExternalId.length} matrícula(s) com batidas, ${matched} vinculada(s) em todas as datas` +
         `${missingExternalIdRows ? `; ${missingExternalIdRows} dia(s) sem matrícula serão contabilizados como inválidos` : ''}` +
-        `${pending ? `; ${pending} dia(s) pendente(s)` : ''}`,
+        `${pending ? `; ${pending} dia(s) pendente(s)` : ''}`
+        + `${repeatedPunchesRemoved ? `; ${repeatedPunchesRemoved} batida(s) repetida(s) ignorada(s)` : ''}`,
       );
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'falha desconhecida';

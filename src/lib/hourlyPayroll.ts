@@ -40,6 +40,10 @@ export const LONG_DAY_MIN = 360;
 /** Janela em que o almoço acontece: 12:00–14:00 (decisão 2026-06-02). */
 export const LUNCH_WINDOW_START = 12 * 60;
 export const LUNCH_WINDOW_END = 14 * 60;
+/** Faixa onde uma lacuna entre batidas é reconhecida como pausa de almoço. Uma
+ *  pausa que TOCA esta faixa conta inteira (ex.: 13:12→14:47 = 1h35). */
+export const LUNCH_BREAK_SEARCH_START = 11 * 60;
+export const LUNCH_BREAK_SEARCH_END = 15 * 60;
 
 export interface HourlyDayInput {
   date: string; // YYYY-MM-DD
@@ -99,10 +103,11 @@ function isPunchOutOfRange(t: string): boolean {
  *   marcas de almoço (mantém o espírito da 2026-10-17 sem travar meio período).
  * - **1, 3 ou ímpar ≥5** → pendência (auditoria 2026-07-30 / 2026-10-17).
  *
- * Almoço (decisão 2026-06-02): com 4+ batidas, é **1h dentro de 12:00–14:00**.
- * Em dia longo (>6h) que cruza o meio-dia, garante **no mínimo 1h** de almoço —
- * se a pessoa bateu pausa MENOR que 1h nessa janela, desconta o que faltar; se
- * bateu pausa MAIOR, respeita a real. O desconto sai da hora normal; o que
+ * Almoço (decisão 2026-06-02): em dia longo (>6h) que cruza o meio-dia, garante
+ * **no mínimo 1h** de almoço — se a pessoa bateu pausa MENOR que 1h, desconta o
+ * que faltar; se bateu pausa MAIOR, respeita a real. A pausa considerada é a
+ * maior lacuna entre batidas que toca 11:00–15:00, contada inteira (04/12/2026:
+ * antes só a parte dentro de 12–14 contava e a pausa era descontada duas vezes). O desconto sai da hora normal; o que
  * sobrar sai do 1,5×. Turno parcial n=2 não cruza essa janela → sem desconto.
  */
 export function splitDayMinutes(
@@ -161,15 +166,22 @@ export function splitDayMinutes(
     && sameDayEnd > 13 * 60
     && (last - first) > LONG_DAY_MIN;
   if (spansLunch) {
-    const onShiftInWin = Math.max(0, Math.min(sameDayEnd, LUNCH_WINDOW_END) - Math.max(first, LUNCH_WINDOW_START));
-    let workedInWin = 0;
-    for (const [a, b] of intervals) {
-      const segEnd = Math.min(b, 1440);
-      if (segEnd <= a) continue;
-      workedInWin += Math.max(0, Math.min(segEnd, LUNCH_WINDOW_END) - Math.max(a, LUNCH_WINDOW_START));
+    // Pausa REAL do almoço = a MAIOR lacuna entre pares que toca a faixa
+    // 11:00–15:00, contada INTEIRA (auditoria 2026-12-04). Antes só contava a
+    // parte da pausa dentro de 12:00–14:00: quem almoçou 13:12→14:47 (1h35) tinha
+    // 48 min reconhecidos e perdia +12 min; 10:54→13:19 / 14:08→18:10 perdia 19 min
+    // em vez de 11. A regra do dono (mínimo de 1h de almoço) continua igual — só
+    // deixa de descontar duas vezes a pausa que já foi batida.
+    let breakTaken = 0;
+    for (let i = 0; i + 1 < intervals.length; i++) {
+      const gapStart = intervals[i][1];
+      const gapEnd = intervals[i + 1][0];
+      if (gapEnd <= gapStart) continue;
+      if (gapStart < LUNCH_BREAK_SEARCH_END && gapEnd > LUNCH_BREAK_SEARCH_START) {
+        breakTaken = Math.max(breakTaken, gapEnd - gapStart);
+      }
     }
-    const breakInWin = Math.max(0, onShiftInWin - workedInWin); // pausa já tirada em 12–14
-    let lunch = Math.max(0, STANDARD_LUNCH_MIN - breakInWin);    // completa até 1h
+    let lunch = Math.max(0, STANDARD_LUNCH_MIN - breakTaken); // completa até 1h
     const fromNormal = Math.min(lunch, normal);
     normal -= fromNormal;
     lunch -= fromNormal;
