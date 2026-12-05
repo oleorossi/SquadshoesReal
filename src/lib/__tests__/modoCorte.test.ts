@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { opsPrevia } from '@/lib/taloesPrevia';
-import { distribuirFaca, estornarLocal, facasComuns, facasDaLinha, facasDoSetor, planejarLote, setorPorFaca } from '@/lib/modoCorte';
+import { distribuirFaca, estornarLocal, facasComuns, facasDaLinha, facasDoSetor, faixasDaGrade, planejarLote, rotuloQuantidadeLancamento, setorPorFaca } from '@/lib/modoCorte';
 import { aplicarLancamentoLocal } from '@/lib/taloesPrevia';
 import { doneFor } from '@/lib/taloes';
 
@@ -10,7 +10,9 @@ describe('Modo corte', () => {
   it('Corte Cabedal e Corte de Tiras lançam por faca; Fibra e Forração por número', () => {
     expect(setorPorFaca('Corte Cabedal')).toBe(true);
     expect(setorPorFaca('Corte de Tiras')).toBe(true);
+    expect(setorPorFaca('Costura Cabedal')).toBe(true);
     expect(setorPorFaca('Palmilha · Fibra')).toBe(false);
+    expect(setorPorFaca('Aviamento')).toBe(false);
   });
 
   it('padrão P≤35, M≤37, G resto: infantil 25..34 vira só P; SP143 34..40 vira P/M/G', () => {
@@ -91,4 +93,46 @@ describe('Modo corte', () => {
     expect(plano).toHaveLength(3);
     expect(plano.every((p) => !p.erro && !p.pulado && p.pares > 0)).toBe(true);
   });
+
+  it('Costura Cabedal usa as navalhas da ficha; sem cadastro, propõe Pequeno/Médio/Grande pela grade', () => {
+    const nums = ['34', '35', '36', '37', '38', '39', '40'];
+    expect(facasDoSetor('Costura Cabedal', nums, { cabedal: null }, PADRAO)?.map((f) => f.label)).toEqual(['P', 'M', 'G']);
+    const proprio = facasDoSetor('Costura Cabedal', nums, { cabedal: [{ label: 'P', sizes: ['34', '35', '36'] }, { label: 'G', sizes: ['37', '38', '39', '40'] }] }, PADRAO);
+    expect(proprio?.map((f) => f.label)).toEqual(['P', 'G']);
+    expect(facasDoSetor('Costura Cabedal', nums, { cabedal: null }, null)?.map((f) => f.label)).toEqual(['Pequeno', 'Médio', 'Grande']);
+    const prop = faixasDaGrade(nums)!;
+    expect(prop.find((f) => f.label === 'Pequeno')?.sizes).toEqual(['34', '35', '36']);
+    expect(prop.find((f) => f.label === 'Médio')?.sizes).toEqual(['37', '38']);
+    expect(prop.find((f) => f.label === 'Grande')?.sizes).toEqual(['39', '40']);
+  });
+
+  it('na Costura Cabedal dá para lançar só a faixa Grande, depois a Pequena', () => {
+    const ops = opsPrevia();
+    const nums = ['34', '35', '36', '37', '38', '39', '40'];
+    const facas = facasDoSetor('Costura Cabedal', nums, { cabedal: null }, PADRAO)!;
+    const grande = facas.find((f) => f.label === 'G')!;
+    const pequeno = facas.find((f) => f.label === 'P')!;
+    // Saldo SP143 OFF WHITE: 34:100 35:100 36:200 37:300 38:200 39:200 40:100
+    const porG = distribuirFaca({ '34': 100, '35': 100, '36': 200, '37': 300, '38': 200, '39': 200, '40': 100 }, grande.sizes, 200);
+    expect(Object.keys(porG).every((k) => grande.sizes.includes(k))).toBe(true);
+    expect(Object.values(porG).reduce((s, n) => s + n, 0)).toBe(200);
+    const planoG = planejarLote({ ops, refKey: 'SP143|OFF WHITE', setores: ['Costura Cabedal'], modo: 'numeros', fichas: 0, porNumero: porG });
+    expect(planoG).toHaveLength(1);
+    expect(planoG[0].erro).toBeNull();
+    expect(planoG[0].pares).toBe(200);
+    expect(planoG[0].partes.every((p) => Object.keys(p.sizes).every((k) => grande.sizes.includes(k)))).toBe(true);
+    const porP = distribuirFaca({ '34': 100, '35': 100, '36': 200, '37': 300, '38': 200, '39': 200, '40': 100 }, pequeno.sizes, 50);
+    const planoP = planejarLote({ ops, refKey: 'SP143|OFF WHITE', setores: ['Costura Cabedal'], modo: 'numeros', fichas: 0, porNumero: porP });
+    expect(planoP[0].erro).toBeNull();
+    expect(planoP[0].pares).toBe(50);
+    expect(planoP[0].partes.every((p) => Object.keys(p.sizes).every((k) => pequeno.sizes.includes(k)))).toBe(true);
+  });
+
+  it('rótulo da quantidade: Cortei no corte, Costurei na Costura Cabedal, Lancei no restante ou na mistura', () => {
+    expect(rotuloQuantidadeLancamento(['Palmilha · Fibra', 'Corte Cabedal'])).toBe('Cortei');
+    expect(rotuloQuantidadeLancamento(['Costura Cabedal'])).toBe('Costurei');
+    expect(rotuloQuantidadeLancamento(['Acabamento Palmilha'])).toBe('Lancei');
+    expect(rotuloQuantidadeLancamento(['Corte Cabedal', 'Costura Cabedal'])).toBe('Lancei');
+  });
+
 });

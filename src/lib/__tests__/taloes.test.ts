@@ -157,11 +157,12 @@ describe('setor de lançamento e pendentes', () => {
     expect(setorLancaPorNumeracao('Montagem')).toBe(false);
   });
 
-  it('o alternador número a número some se entrar Costura Cabedal ou outro setor depois da Preparação', () => {
+  it('Costura Cabedal entra no alternador; setores de total (Aviamento, Montagem) ficam só em fichas', () => {
     expect(setoresPermitemNumeroANumero(['Palmilha · Fibra', 'Corte de Tiras'])).toBe(true);
     expect(setoresPermitemNumeroANumero(['Acabamento Palmilha'])).toBe(true);
-    expect(setoresPermitemNumeroANumero(['Costura Cabedal'])).toBe(false);
-    expect(setoresPermitemNumeroANumero(['Corte de Tiras', 'Costura Cabedal'])).toBe(false);
+    expect(setoresPermitemNumeroANumero(['Costura Cabedal'])).toBe(true);
+    expect(setoresPermitemNumeroANumero(['Corte Cabedal', 'Costura Cabedal'])).toBe(true);
+    expect(setoresPermitemNumeroANumero(['Costura Cabedal', 'Aviamento'])).toBe(false);
     expect(setoresPermitemNumeroANumero(['Aviamento', 'Montagem'])).toBe(false);
     expect(setoresPermitemNumeroANumero([])).toBe(false);
   });

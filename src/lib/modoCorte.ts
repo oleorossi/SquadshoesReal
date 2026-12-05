@@ -8,10 +8,36 @@ import { resolveSheetFacas, type FacaBoundary, type KnifeBucket } from '@/lib/kn
 /** Setores do Modo corte (na ordem da fábrica). */
 export const SETORES_CORTE = ['Palmilha · Fibra', 'Palmilha · Forração', 'Corte Cabedal', 'Corte de Tiras'] as const;
 
-/** Balancim: Corte Cabedal e Corte de Tiras lançam por tamanho de faca (P/M/G); a grade é só conferência. */
+/** Setores que lançam por faixa P/M/G (navalha no corte; faixa na Costura Cabedal). A grade é só conferência. */
 export function setorPorFaca(setor: string): boolean {
   const k = canonicalStage(setor);
-  return k === canonicalStage('Corte Cabedal') || k === canonicalStage('Corte de Tiras');
+  return k === canonicalStage('Corte Cabedal')
+    || k === canonicalStage('Corte de Tiras')
+    || k === canonicalStage('Costura Cabedal');
+}
+
+export function ehCosturaCabedal(setor: string): boolean {
+  return canonicalStage(setor) === canonicalStage('Costura Cabedal');
+}
+
+/** Agrupa os números da grade em Pequeno/Médio/Grande, só para lançar. Não grava cadastro na ficha. */
+export function faixasDaGrade(numeros: string[]): KnifeBucket[] | null {
+  const ks = sortSizes(numeros.map((n) => String(n)).filter(Boolean));
+  if (!ks.length) return null;
+  if (ks.length === 1) return [{ label: 'Pequeno', sizes: ks }];
+  if (ks.length === 2) return [{ label: 'Pequeno', sizes: [ks[0]] }, { label: 'Grande', sizes: [ks[1]] }];
+  const n = ks.length;
+  const base = Math.floor(n / 3);
+  const resto = n - base * 3;
+  const nP = base + (resto > 0 ? 1 : 0);
+  const nM = base + (resto > 1 ? 1 : 0);
+  const i1 = nP;
+  const i2 = nP + nM;
+  return [
+    { label: 'Pequeno', sizes: ks.slice(0, i1) },
+    { label: 'Médio', sizes: ks.slice(i1, i2) },
+    { label: 'Grande', sizes: ks.slice(i2) },
+  ].filter((b) => b.sizes.length);
 }
 
 export function ehSetorCorte(setor: string): boolean {
@@ -60,7 +86,11 @@ export function facasDoSetor(
     if (!Array.isArray(own) || own.length === 0) return null;
     return facasDaLinha(numeros, own, null);
   }
-  return facasDaLinha(numeros, cadastro?.cabedal, padrao);
+  const daFicha = facasDaLinha(numeros, cadastro?.cabedal, padrao);
+  if (daFicha) return daFicha;
+  // [] na ficha é opt-out explícito (número a número). Sem cadastro e sem padrão: propõe faixas pela grade, sem gravar.
+  if (ehCosturaCabedal(setor) && !Array.isArray(cadastro?.cabedal)) return faixasDaGrade(numeros);
+  return null;
 }
 
 function chaveFacas(b: KnifeBucket[]): string {
@@ -104,6 +134,13 @@ export function distribuirFaca(falta: Grade, sizes: string[], qtd: number): Grad
   for (const x of base) if (x.n > 0) out[x.k] = x.n;
   resto -= usado;
   return out;
+}
+
+/** Coluna da quantidade: Cortei no corte, Costurei na Costura Cabedal, Lancei nos demais. */
+export function rotuloQuantidadeLancamento(setores: string[]): string {
+  if (setores.length > 0 && setores.every(ehSetorCorte)) return 'Cortei';
+  if (setores.length > 0 && setores.every(ehCosturaCabedal)) return 'Costurei';
+  return 'Lancei';
 }
 
 export type ModoEntrada = 'fichas' | 'numeros';

@@ -492,9 +492,13 @@ export function setorLancaPorNumeracao(stage: string): boolean {
   return SETORES_POR_NUMERACAO.has(canonicalStage(stage));
 }
 
-/** Número a número (e navalha) só quando todos os setores marcados são da Preparação. Costura Cabedal, Aviamento e o restante lançam só por fichas/talão. */
+/** Número a número / faixa: Preparação e Costura Cabedal. Setores de total (Aviamento, Montagem…) só fichas. */
+export function setorLancaPorFaixaOuNumero(stage: string): boolean {
+  return setorLancaPorNumeracao(stage) || canonicalStage(stage) === canonicalStage('Costura Cabedal');
+}
+
 export function setoresPermitemNumeroANumero(setores: string[]): boolean {
-  return setores.length > 0 && setores.every(setorLancaPorNumeracao);
+  return setores.length > 0 && setores.every(setorLancaPorFaixaOuNumero);
 }
 
 /** Reparte um total do que falta, da menor numeração para a maior (lançamento por total). */
