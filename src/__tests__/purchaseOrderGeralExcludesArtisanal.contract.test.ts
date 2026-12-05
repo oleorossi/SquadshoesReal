@@ -26,7 +26,7 @@ describe('Lista Geral de OC — canal artesanal fica na aba própria', () => {
     expect(page).not.toContain('Mostrar OCs por pedido');
     expect(page).not.toContain('if (!showPerPv && isPerPvPurchaseOrder(o)) return false');
     expect(page).toContain('por pedido nesta lista');
-    expect(page).toContain('ver canal dedicado →');
+    expect(page).toContain('ver na aba Por pedido →');
     expect(page).toContain("closed = new Set(['cancelled', 'canceled', 'received'])");
   });
 

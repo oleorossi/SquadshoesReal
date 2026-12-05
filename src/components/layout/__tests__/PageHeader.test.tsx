@@ -40,6 +40,10 @@ describe('PageHeader — breadcrumb derivado da navegação', () => {
     expect(crumbs('/fichas-tecnicas')).toContain('Fichas');
   });
 
+  it('Ordens de compra: o prefixo /purchase-orders (só redirect) não vira degrau', () => {
+    expect(crumbs('/purchase-orders/per-pv')).toEqual(['Compras', 'Ordens de compra']);
+  });
+
   it('alinha o breadcrumb aos novos nomes dos grupos', () => {
     expect(crumbs('/fichas-tecnicas')).toEqual(['Engenharia', 'Fichas']);
     expect(crumbs('/motor')).toEqual(['Produção', 'Motor de produção']);

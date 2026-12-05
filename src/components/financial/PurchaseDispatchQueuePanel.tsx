@@ -9,7 +9,7 @@ import {
   usePurchaseDispatchQueue,
   useSetPurchaseDispatchHold,
 } from '@/hooks/usePurchaseDispatchQueue';
-import { formatCurrency } from '@/lib/utils';
+import { formatMoney } from '@/lib/utils';
 import { exportPurchaseOrderXmlStub } from '@/lib/purchaseOrderXmlExport';
 import { printPurchaseOrderGrouped } from '@/lib/printPurchaseOrder';
 import { supabase } from '@/integrations/supabase/client';
@@ -48,7 +48,7 @@ function pvLabelText(row: DispatchQueueItem) {
 }
 
 function stateBadge(state: string) {
-  if (state === 'to_send') return <Badge className="bg-primary/10 text-primary border-primary/30">Aprovada · a enviar</Badge>;
+  if (state === 'to_send') return <Badge className="bg-foreground text-background border-foreground">Aprovada · a enviar</Badge>;
   if (state === 'exported') return <Badge variant="outline" className="text-muted-foreground">Enviada</Badge>;
   if (state === 'due') return <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/30">Vencida</Badge>;
   if (state === 'held') return <Badge className="bg-muted text-muted-foreground">Segurada</Badge>;
@@ -243,7 +243,7 @@ export default function PurchaseDispatchQueuePanel() {
                     </td>
                     <td className="px-3 py-2.5 font-mono text-xs">{fmtDate(row.purchase_by_date)}</td>
                     <td className="px-3 py-2.5 text-right font-mono text-xs">
-                      {formatCurrency(Number(row.total_value) || 0)}
+                      {formatMoney(Number(row.total_value) || 0)}
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex flex-wrap justify-end gap-1">
