@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowCounterClockwise, CaretRight } from '@phosphor-icons/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowCounterClockwise, CaretRight, X } from '@phosphor-icons/react';
+import { useMinWidth } from '@/hooks/useMinWidth';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { CampoQuantidade } from '@/components/taloes/CampoQuantidade';
@@ -38,6 +40,15 @@ export interface ModoCorteProps {
 
 const somar = (g: Grade) => Object.values(g).reduce((s, v) => s + (v > 0 ? v : 0), 0);
 const curto = (s: string) => s.replace('Palmilha · ', '');
+
+/** Prefere fichas quando a ref tem grade de ficha; senão mostra pares (evita "0 fichas" enganoso). */
+function rotuloProgresso(ops: TalaoOp[], setor: string, key: string): string {
+  const pr = progressoRefCor(ops, setor, key);
+  const un = pr.fichas.total > 0 ? 'fichas' as const : 'pares' as const;
+  const p = pr[un];
+  return `${textoFeitoFalta(p, un)} · de ${comUnidade(p.total, un)}`;
+}
+
 
 /** Lançar: qualquer combinação de setores de uma vez, fichas ou número a número (navalha só quando todos os marcados compartilham o mapeamento). */
 export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, onDesfazer, busy, aviso, setoresPermitidos, setorInicial }: ModoCorteProps) {
@@ -92,6 +103,21 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   const [porNumero, setPorNumero] = useState<Grade>({});
   const [porFaca, setPorFaca] = useState<Record<string, number>>({});
   const [resumo, setResumo] = useState<PlanoSetor[] | null>(null);
+  const isIpadOuDesktop = useMinWidth(768);
+  const tecladoInset = useKeyboardInset();
+  const ultimoChave = ultimo?.batchId ?? (ultimo ? `${ultimo.quando}|${ultimo.refLabel}` : '');
+  const [mostraConfirmacao, setMostraConfirmacao] = useState(!!ultimo);
+  const ultimoChaveRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ultimoChave) {
+      setMostraConfirmacao(false);
+      return;
+    }
+    ultimoChaveRef.current = ultimoChave;
+    setMostraConfirmacao(true);
+    const t = window.setTimeout(() => setMostraConfirmacao(false), 8_000);
+    return () => clearTimeout(t);
+  }, [ultimoChave]);
 
   const limpar = () => { setFichas(0); setPorNumero({}); setPorFaca({}); setResumo(null); };
 
@@ -126,6 +152,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
       .join(' ').toLowerCase().includes(q));
   }, [linhas, busca]);
   const linha = aberta ? linhas.find((l) => l.key === aberta) ?? null : null;
+  const exibeUltimo = !!ultimo && mostraConfirmacao && !linha;
   useEffect(() => { limpar(); }, [aberta]);
   // Ref/cor concluída (ou fora do setor marcado) depois de um lançamento: fecha o painel,
   // senão no celular a lista fica escondida e o painel vazio (tela "travada").
@@ -266,20 +293,45 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         </div>
       </div>
       {marcados.length > 1 && (
-        <div className="flex flex-wrap gap-1.5 text-xs" data-feito-por-setor>
-          {marcados.map((m) => {
-            const pr = progressoRefCor(ops, m, linha.key).fichas;
-            return <span key={m} className="rounded-md border border-border px-2 py-1 font-mono">{curto(m)}: {textoFeitoFalta(pr)} <span className="text-muted-foreground">· de {comUnidade(pr.total)}</span></span>;
-          })}
-        </div>
+        isIpadOuDesktop ? (
+          <div className="flex flex-wrap gap-1.5 text-xs" data-feito-por-setor>
+            {marcados.map((m) => (
+              <span key={m} className="rounded-md border border-border px-2 py-1">{curto(m)}: {rotuloProgresso(ops, m, linha.key)}</span>
+            ))}
+          </div>
+        ) : (
+          <details className="text-xs" data-feito-por-setor>
+            <summary className="cursor-pointer select-none py-1 font-semibold">Ver por setor</summary>
+            <ul className="mt-1 space-y-0.5 text-muted-foreground">
+              {marcados.map((m) => (
+                <li key={m}>{curto(m)}: {rotuloProgresso(ops, m, linha.key)}</li>
+              ))}
+            </ul>
+          </details>
+        )
       )}
-      <GradePedido
-        celulas={gradeRefCor(ops, base, linha.key)}
-        fichas={progressoRefCor(ops, base, linha.key).fichas}
-        acrescimo={acrescimoGrade}
-        semNumero={feitoSemNumero(ops, base, linha.key)}
-        ficha={gradeDaFichaRefCor(ops, linha.key)}
-      />
+      {isIpadOuDesktop ? (
+        <GradePedido
+          celulas={gradeRefCor(ops, base, linha.key)}
+          fichas={progressoRefCor(ops, base, linha.key).fichas}
+          acrescimo={acrescimoGrade}
+          semNumero={feitoSemNumero(ops, base, linha.key)}
+          ficha={gradeDaFichaRefCor(ops, linha.key)}
+        />
+      ) : (
+        <details className="text-sm">
+          <summary className="cursor-pointer select-none py-2 font-semibold">Ver grade do pedido</summary>
+          <div className="mt-2">
+            <GradePedido
+              celulas={gradeRefCor(ops, base, linha.key)}
+              fichas={progressoRefCor(ops, base, linha.key).fichas}
+              acrescimo={acrescimoGrade}
+              semNumero={feitoSemNumero(ops, base, linha.key)}
+              ficha={gradeDaFichaRefCor(ops, linha.key)}
+            />
+          </div>
+        </details>
+      )}
 
       {permiteNumeroANumero && (
       <div className={`grid gap-1 rounded-lg bg-muted p-1 ${ofereceFaixa ? 'grid-cols-3' : 'grid-cols-2'}`} role="tablist" aria-label="Como lançar">
@@ -413,12 +465,21 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
                 ? <div className="text-red-600">{p.erro}</div>
                 : p.pulado
                   ? <div className="text-muted-foreground">{p.aviso ?? 'Fora do roteiro nesta ref — não entra neste lançamento.'}</div>
-                  : (
+                  : isIpadOuDesktop ? (
                   <ul className="text-[13px]">
                     {p.partes.map((x) => (
                       <li key={x.talao.id}><span className="font-mono font-bold">{codigoTalao(x.op.op, x.talao.n)}</span> · {comUnidade(somar(x.sizes), 'pares')} ({Object.entries(x.sizes).map(([k, v]) => `${k}: ${comUnidade(v, 'pares')}`).join(' · ')})</li>
                     ))}
                   </ul>
+                ) : (
+                  <details className="text-[13px]" data-resumo-taloes>
+                    <summary className="cursor-pointer select-none py-1 text-muted-foreground">Ver talões ({p.partes.length})</summary>
+                    <ul className="mt-1">
+                      {p.partes.map((x) => (
+                        <li key={x.talao.id}><span className="font-mono font-bold">{codigoTalao(x.op.op, x.talao.n)}</span> · {comUnidade(somar(x.sizes), 'pares')} ({Object.entries(x.sizes).map(([k, v]) => `${k}: ${comUnidade(v, 'pares')}`).join(' · ')})</li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
             </div>
           ))}
@@ -434,7 +495,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   );
 
   return (
-    <section aria-label="Modo corte" className="flex flex-col gap-3 pb-36 lg:pb-4" data-modo-corte="1">
+    <section aria-label="Modo corte" className="flex flex-col gap-3 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] lg:pb-4" data-modo-corte="1">
       {aviso && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-600">{aviso}</div>}
 
       <div className="flex items-center justify-between gap-2">
@@ -461,28 +522,43 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         </div>
       </div>
 
-      {(linha || ultimo) && (
-        <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-background/95 p-2 backdrop-blur md:bottom-0 lg:sticky lg:bottom-0 lg:rounded-lg lg:border" data-rodape-corte>
-          {ultimo && (
-            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+      {((linha && !resumo) || exibeUltimo) && (
+        <div
+          className={`fixed inset-x-0 z-30 border-t border-border bg-background/95 p-2 backdrop-blur md:bottom-0 lg:sticky lg:bottom-0 lg:rounded-lg lg:border ${tecladoInset > 0 ? '' : 'bottom-[calc(4rem+env(safe-area-inset-bottom,0px))]'} ${tecladoInset > 0 ? 'pb-2' : 'pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] md:pb-2'}`}
+          style={tecladoInset > 0 ? { bottom: tecladoInset } : undefined}
+          data-rodape-corte
+        >
+          {exibeUltimo && ultimo && (
+            <div className="mb-1.5 flex items-start justify-between gap-2 text-xs">
               <span className="min-w-0 flex-1" data-ultimo-lancamento>
-                <span className="block">Último: <b>{ultimo.refLabel}</b> · {comUnidade(ultimo.itens.reduce((s, i) => s + somar(i.sizes), 0), 'pares')} · {ultimo.quando}</span>
+                <span className="block">Lançado: <b>{ultimo.refLabel}</b> · {comUnidade(ultimo.itens.reduce((s, i) => s + somar(i.sizes), 0), 'pares')} · {ultimo.quando}</span>
                 {(() => {
                   const [ref, ...cor] = ultimo.refLabel.split(' · ');
                   const key = chaveRefCor({ ref, color: cor.join(' · ') });
                   const setoresUlt = [...new Set(ultimo.itens.map((i) => i.setor))];
+                  if (setoresUlt.length === 0) return null;
                   return (
-                    <span className="mt-0.5 block font-mono text-[11px] leading-tight text-muted-foreground">
-                      agora (já salvo) {setoresUlt.map((st) => { const pr = progressoRefCor(ops, st, key).fichas; return `${curto(st)}: ${textoFeitoFalta(pr)} · de ${comUnidade(pr.total)}`; }).join(' | ')}
-                    </span>
+                    <details className="mt-0.5" data-ultimo-por-setor>
+                      <summary className="cursor-pointer select-none text-muted-foreground">Ver por setor</summary>
+                      <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                        {setoresUlt.map((st) => (
+                          <li key={st}>{curto(st)}: {rotuloProgresso(ops, st, key)}</li>
+                        ))}
+                      </ul>
+                    </details>
                   );
                 })()}
               </span>
-              {onDesfazer && (
-                <Button type="button" variant="outline" className="h-9 shrink-0 px-3" disabled={busy} onClick={() => { void onDesfazer(); }}>
-                  <ArrowCounterClockwise className="mr-1 h-4 w-4" aria-hidden /> Desfazer
+              <div className="flex shrink-0 items-center gap-1">
+                {onDesfazer && (
+                  <Button type="button" variant="outline" className="h-9 shrink-0 px-3" disabled={busy} onClick={() => { void onDesfazer(); }}>
+                    <ArrowCounterClockwise className="mr-1 h-4 w-4" aria-hidden /> Desfazer
+                  </Button>
+                )}
+                <Button type="button" variant="ghost" className="h-9 w-9 shrink-0 p-0" aria-label="Fechar confirmação" onClick={() => setMostraConfirmacao(false)}>
+                  <X className="h-4 w-4" aria-hidden />
                 </Button>
-              )}
+              </div>
             </div>
           )}
           {linha && !resumo && (

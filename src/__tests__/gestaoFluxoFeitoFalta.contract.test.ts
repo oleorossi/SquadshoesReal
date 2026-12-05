@@ -39,6 +39,11 @@ describe('Gestão: Fluxo entre setores + feito/falta nos lançamentos', () => {
     expect(corte).toContain('<FeitoFalta');
     expect(corte).toContain('data-ultimo-lancamento');
     expect(corte).toContain('<GradePedido');
+    expect(corte).toContain('data-ultimo-por-setor');
+    expect(corte).not.toContain('agora (já salvo)');
+    const gestao = read('src/pages/GestaoTaloes.tsx');
+    expect(gestao).toContain('useMinWidth(768)');
+    expect(gestao).toContain('!ehOperador && isIpadOuDesktop &&');
   });
 
   it('feito/falta usa a mesma unidade e conta do botão Conferir fichas: o lançamento continua só por fichas', () => {

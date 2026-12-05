@@ -263,4 +263,66 @@ describe('ModoCorte', () => {
     expect(document.querySelector('[data-modo-numeros]')).toBeTruthy();
   });
 
+  const ultimoVariosSetores = {
+    quando: '20:00',
+    refLabel: 'INL01 · OFF WHITE',
+    itens: [
+      { lotId: 'a', codigo: '06199-T01', setor: 'Palmilha · Fibra', sizes: { '27': 10 } },
+      { lotId: 'b', codigo: '06199-T01', setor: 'Palmilha · Forração', sizes: { '27': 10 } },
+      { lotId: 'c', codigo: '06199-T01', setor: 'Expedição', sizes: { '27': 10 } },
+    ],
+  };
+
+  it('a confirmação do último lançamento é uma linha, sem o texto cru dos setores', () => {
+    const onDesfazer = vi.fn();
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} onDesfazer={onDesfazer} ultimo={ultimoVariosSetores} />);
+    const box = document.querySelector('[data-ultimo-lancamento]') as HTMLElement;
+    expect(box.textContent).toMatch(/Lançado:\s*INL01 · OFF WHITE/);
+    expect(box.textContent).toMatch(/20:00/);
+    expect(box.textContent).not.toMatch(/agora \(já salvo\)/);
+    expect(box.querySelector('span.font-mono')).toBeNull();
+    const detalhe = box.querySelector('details[data-ultimo-por-setor]') as HTMLDetailsElement;
+    expect(detalhe).toBeTruthy();
+    expect(detalhe.open).toBe(false);
+    expect(screen.getByRole('button', { name: /Desfazer/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar confirmação' }));
+    expect(document.querySelector('[data-ultimo-lancamento]')).toBeNull();
+  });
+
+  it('no preenchimento o rodapé mostra o botão Lançar e não despeja o texto dos setores', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} onDesfazer={vi.fn()} ultimo={ultimoVariosSetores} facaPadrao={PADRAO} />);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    expect(screen.getByRole('button', { name: /Lançar/ })).toBeTruthy();
+    expect(document.querySelector('[data-ultimo-lancamento]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/agora \(já salvo\)/);
+    expect(document.querySelector('[data-rodape-corte] span.font-mono')).toBeNull();
+  });
+
+  it('no iPhone o resumo antes de gravar esconde a lista longa de talões', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
+    fireEvent.change(screen.getByLabelText('Nº 34 · pares') as HTMLInputElement, { target: { value: '60' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lançar 60 pares/ }));
+    const resumo = screen.getByRole('region', { name: 'Resumo antes de gravar' });
+    expect(resumo.querySelectorAll('[data-resumo-setor]').length).toBeGreaterThan(0);
+    const detalhe = resumo.querySelector('[data-resumo-taloes]') as HTMLDetailsElement;
+    expect(detalhe).toBeTruthy();
+    expect(detalhe.open).toBe(false);
+  });
+
+  it('no iPad o resumo lista os talões abertos, sem recolhê-los', () => {
+    stubLargura(true);
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
+    fireEvent.change(screen.getByLabelText('Nº 34 · pares') as HTMLInputElement, { target: { value: '60' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lançar 60 pares/ }));
+    const resumo = screen.getByRole('region', { name: 'Resumo antes de gravar' });
+    expect(resumo.querySelector('[data-resumo-taloes]')).toBeNull();
+    expect(resumo.textContent).toMatch(/T0/);
+  });
+
 });
