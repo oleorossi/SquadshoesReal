@@ -56,15 +56,18 @@ function tokensCampo(valor: string): string[] {
 
 /** Casa um termo com um valor: exato/parcial (contém) ou typo leve. */
 export function casaTermo(termo: string, valor: string | null | undefined): 'exato' | 'parcial' | 'fuzzy' | null {
-  const t = normalizarBusca(termo);
-  const v = normalizarBusca(valor);
+  return casaNormalizado(normalizarBusca(termo), normalizarBusca(valor));
+}
+
+/** Igual a `casaTermo`, mas com termo e valor JÁ normalizados (índice pré-calculado). */
+function casaNormalizado(t: string, v: string, tokens?: string[]): 'exato' | 'parcial' | 'fuzzy' | null {
   if (!t || !v) return null;
   if (t === v) return 'exato';
   if (v.includes(t)) return 'parcial';
   const tol = toleranciaTypo(t);
   if (!tol) return null;
   if (Math.abs(v.length - t.length) <= tol && distanciaEdicao(t, v) <= tol) return 'fuzzy';
-  for (const tok of tokensCampo(v)) {
+  for (const tok of tokens ?? tokensCampo(v)) {
     if (tok.includes(t) && t.length >= 3) return 'parcial';
     if (Math.abs(tok.length - t.length) <= tol && distanciaEdicao(t, tok) <= tol) return 'fuzzy';
   }
@@ -98,6 +101,55 @@ function camposDaOp(op: TalaoOp): { campo: CampoBuscaTalao; valor: string }[] {
   return out;
 }
 
+
+interface CampoIndexado {
+  campo: CampoBuscaTalao;
+  valor: string;
+  norm: string;
+  tokens: string[];
+}
+
+/** Campos da OP já normalizados, calculados UMA vez por OP (a busca roda a cada tecla). */
+const CACHE_CAMPOS = new WeakMap<TalaoOp, CampoIndexado[]>();
+function camposIndexados(op: TalaoOp): CampoIndexado[] {
+  let c = CACHE_CAMPOS.get(op);
+  if (!c) {
+    c = camposDaOp(op).map((x) => {
+      const norm = normalizarBusca(x.valor);
+      return { campo: x.campo, valor: x.valor, norm, tokens: tokensCampo(norm) };
+    });
+    CACHE_CAMPOS.set(op, c);
+  }
+  return c;
+}
+
+/**
+ * Termo no formato de código de talão: "06199-T01", "6199-T1" ou "6199-T" (parcial).
+ * O nº da OP aceita sem zeros à esquerda; o talão, com 1 ou 2 dígitos.
+ */
+export function parseTermoTalao(termo: string): { suffix: string; n: number | null } | null {
+  const m = /^(\d{1,5})-T(\d{0,2})$/.exec(normalizarBusca(termo));
+  if (!m) return null;
+  return { suffix: m[1].padStart(5, '0'), n: m[2] ? Number(m[2]) : null };
+}
+
+function opTemTalaoDoTermo(op: TalaoOp, p: { suffix: string; n: number | null }): boolean {
+  if (!op.op.endsWith(p.suffix)) return false;
+  return p.n == null || op.lots.some((l) => l.n === p.n);
+}
+
+/** Talões da OP que a busca por código ("06199-T01") deixa de pé; sem código, todos. */
+export function lotesDaBusca(op: TalaoOp, lots: Talao[], termo: string): Talao[] {
+  const codigos = normalizarBusca(termo)
+    .split(/[\s,;]+/)
+    .map(parseTermoTalao)
+    .filter((p): p is { suffix: string; n: number | null } => !!p);
+  if (!codigos.length) return lots;
+  const casam = codigos.filter((p) => op.op.endsWith(p.suffix));
+  if (!casam.length) return lots;
+  return lots.filter((l) => casam.some((p) => p.n == null || p.n === l.n));
+}
+
 export interface SugestaoBusca {
   texto: string;
   campo: CampoBuscaTalao;
@@ -126,10 +178,13 @@ const PRIORIDADE_CAMPO: Record<CampoBuscaTalao, number> = {
 };
 
 function melhorCasaOp(op: TalaoOp, termo: string): 'exato' | 'parcial' | 'fuzzy' | null {
+  const codigo = parseTermoTalao(termo);
+  if (codigo) return opTemTalaoDoTermo(op, codigo) ? 'exato' : null;
+  const t = normalizarBusca(termo);
   let melhor: 'exato' | 'parcial' | 'fuzzy' | null = null;
   const rank = { exato: 0, parcial: 1, fuzzy: 2 };
-  for (const c of camposDaOp(op)) {
-    const r = casaTermo(termo, c.valor);
+  for (const c of camposIndexados(op)) {
+    const r = casaNormalizado(t, c.norm, c.tokens);
     if (!r) continue;
     if (!melhor || rank[r] < rank[melhor]) melhor = r;
     if (melhor === 'exato') return 'exato';

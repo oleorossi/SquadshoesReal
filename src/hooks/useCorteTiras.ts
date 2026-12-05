@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -147,21 +148,25 @@ export function useCorteTirasConfig() {
 
 /** Anexa consumo das tiras às OPs do painel de talões, para a ficha impressa. */
 export function useTaloesTirasCorte(ops: TalaoOp[] | undefined, enabled = true) {
+  // A consulta das tiras não usa as OPs, então sai junto com o painel em vez de esperar ele terminar.
   const { data } = useQuery({
     queryKey: [...CORTE_TIRAS_QUERY_KEY, 'painel'],
-    enabled: enabled && !!ops?.length,
+    enabled,
     queryFn: fetchRowsPainel,
     staleTime: 60_000,
   });
-  const byName = new Map((data?.rows ?? []).map((row) => {
-    const ref = toRef(row);
-    return [ref.name, enabledParts(ref.parts)];
-  }));
-  return (ops ?? []).map((op) => {
-    if (op.tirasCorte?.length) return op;
-    const parts = op.ref ? byName.get(op.ref) : undefined;
-    if (!parts?.length) return op;
-    if (!op.stages.some((s) => s.name === CORTE_DE_TIRAS)) return op;
-    return { ...op, tirasCorte: parts };
-  });
+  // useMemo: mesmo array enquanto nada mudou (índice de busca e cartões memoizados dependem disso).
+  return useMemo(() => {
+    const byName = new Map((data?.rows ?? []).map((row) => {
+      const ref = toRef(row);
+      return [ref.name, enabledParts(ref.parts)];
+    }));
+    return (ops ?? []).map((op) => {
+      if (op.tirasCorte?.length) return op;
+      const parts = op.ref ? byName.get(op.ref) : undefined;
+      if (!parts?.length) return op;
+      if (!op.stages.some((s) => s.name === CORTE_DE_TIRAS)) return op;
+      return { ...op, tirasCorte: parts };
+    });
+  }, [ops, data]);
 }

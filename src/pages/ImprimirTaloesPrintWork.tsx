@@ -53,7 +53,8 @@ async function embutirFotos(folhas: HTMLElement[]): Promise<void> {
   };
   const imgs = folhas.flatMap((f) => [...f.querySelectorAll('img')]).filter((i) => i.src && !i.src.startsWith('data:'));
   await Promise.all(imgs.map(async (img) => {
-    const d = await toData(img.src);
+    // Versão reduzida falhou → tenta a foto original antes de desistir.
+    const d = (await toData(img.src)) ?? (img.dataset.fotoOriginal ? await toData(img.dataset.fotoOriginal) : null);
     if (d) {
       img.src = d;
       await img.decode().catch(() => undefined);
@@ -161,6 +162,7 @@ export default function ImprimirTaloes() {
       const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: paisagem(folhas[0]) ? 'landscape' : 'portrait', compress: true });
       const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
       await embutirFotos(folhas);
+      folhas.forEach((f, i) => f.setAttribute('data-pdf-i', String(i)));
       // html2canvas mede a linha de base do texto no documento REAL com um <img>; o
       // preflight do Tailwind (img { display: block }) quebra essa medida e o texto sai
       // deslocado para baixo. Só durante a captura.
@@ -174,6 +176,12 @@ export default function ImprimirTaloes() {
           useCORS: true,
           backgroundColor: '#ffffff',
           logging: false,
+          // O html2canvas clona o documento INTEIRO a cada página (e lê o estilo de cada nó): com 59
+          // folhas, cada captura reprocessava as outras 58 e o tempo crescia ao quadrado. Aqui as
+          // outras folhas (e a barra) nem entram no clone: só a folha da vez.
+          ignoreElements: (el) => (el.hasAttribute('data-pdf-i')
+            ? el.getAttribute('data-pdf-i') !== String(i)
+            : el.classList.contains('impressao-barra')),
           onclone: (doc) => {
             // A redução de tela do celular não pode ir para o PDF.
             const st = doc.createElement('style');
@@ -181,7 +189,7 @@ export default function ImprimirTaloes() {
             doc.head.appendChild(st);
           },
         });
-        const img = canvas.toDataURL('image/jpeg', 0.9);
+        const img = canvas.toDataURL('image/jpeg', 0.85);
         const deitada = paisagem(folhas[i]);
         if (i > 0) pdf.addPage('a4', deitada ? 'landscape' : 'portrait');
         const largura = deitada ? 297 : 210;
@@ -193,6 +201,7 @@ export default function ImprimirTaloes() {
       window.alert(`Não foi possível gerar o PDF: ${(e as Error).message}. Use "Imprimir" e escolha "Salvar como PDF".`);
     } finally {
       fixBaseline?.remove();
+      document.querySelectorAll('[data-pdf-i]').forEach((el) => el.removeAttribute('data-pdf-i'));
       setGerandoPdf(null);
     }
   }, [params, itens]);

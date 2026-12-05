@@ -22,7 +22,7 @@ describe('TaloesView — parte física (sem lançamento)', () => {
     const cod = codigoTalao(ops[0].op, ops[0].lots[0].n);
     wrap(<TaloesView ops={ops} onImprimirSelecao={vi.fn()} />);
     fireEvent.click(document.querySelector(`[data-codigo="${cod}"]`) as HTMLElement);
-    expect(screen.getByText(/1 talões marcados/i)).toBeTruthy();
+    expect(screen.getByText(/1 talão selecionado/i)).toBeTruthy();
     const box = screen.getByRole('checkbox', { name: `Marcar talão ${cod} para imprimir` });
     expect(box.getAttribute('data-state')).toBe('checked');
   });
