@@ -52,12 +52,12 @@ describe('Tiras — fronteira própria fora de Terceirizados', () => {
   });
 
   it('separa busca global e atalhos do PV conforme o domínio de cada OS', () => {
-    expect(globalSearch).toContain('const strapServiceOrders');
-    expect(globalSearch).toContain('Ordens de Tiras');
-    expect(globalSearch).toContain('/tiras-artesanais?tab=producao&q=');
-    expect(globalSearch).toContain(".from('v_non_strap_service_orders')");
-    expect(globalSearch).toContain(".from('v_strap_service_orders')");
-    expect(globalSearch).toContain(".from('v_strap_service_order_items_operational')");
+    const buscaSql = read('supabase/migrations/20261205021005_busca_global_os_views_canonicas.sql');
+    const buscaQuery = read('src/lib/globalSearchQuery.ts');
+    expect(buscaQuery).toContain('Ordens de Tiras');
+    expect(buscaQuery).toContain('/tiras-artesanais?tab=producao&q=');
+    expect(buscaSql).toContain('FROM public.v_non_strap_service_orders s');
+    expect(buscaSql).toContain('FROM public.v_strap_service_orders s');
     expect(globalSearch).not.toContain('const allServiceOrders');
     expect(pvServiceOrders).toContain('const strapOrder = isStrapServiceOrder(r)');
     expect(pvServiceOrders).toContain("Produção de tiras");
@@ -118,8 +118,6 @@ describe('Tiras — fronteira própria fora de Terceirizados', () => {
     expect(migration).toContain('AND so.artisanal_recipe_id IS NULL');
     expect(migration).toContain('AND NOT coalesce(so.artisanal_stock_entry_done, false)');
     expect(contractorHooks).toContain("isMissingPostgrestRelation(error, 'v_strap_service_orders')");
-    expect(globalSearch).toContain("isMissingPostgrestRelation(error, 'v_non_strap_service_orders')");
-    expect(globalSearch).toContain("isMissingPostgrestRelation(legacyError, 'v_strap_service_orders')");
     expect(consolidatedServiceOrders).not.toContain('created_at, service_order_domain');
     expect(pvServiceOrders).not.toContain('status, service_order_domain');
   });

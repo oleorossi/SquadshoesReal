@@ -615,6 +615,7 @@ export default function PurchaseOrders() {
                   className="flex-1 min-w-[200px]"
                   value={search}
                   onChange={v => setParam('q', v || null)}
+                  debounceMs={250}
                   placeholder="Buscar OC, fornecedor, item, SKU ou cor…"
                   resultCount={filtered.length}
                   totalCount={geralOrders.length}

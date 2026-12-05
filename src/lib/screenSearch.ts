@@ -54,6 +54,38 @@ const EXTRA_ALIASES: Record<string, string[]> = {
   '/rh': ['RH', 'recursos humanos'],
 };
 
+/**
+ * Apelidos do dia a dia (como o pessoal fala no chão de fábrica e no escritório) — somam aos
+ * aliases acima. "ponto" → Ponto (RH), "horas"/"banco de horas" → Ponto, "compras"/"OCs" → Pedidos
+ * de compra, "embarque" → Expedição, "contas a pagar" → Financeiro…
+ */
+const SINONIMOS: Record<string, string[]> = {
+  '/rh?tab=ponto&subtab=corrigir': ['horas', 'banco de horas', 'folha de ponto', 'espelho de ponto', 'ponto eletrônico', 'horas extras', 'atrasos', 'faltas', 'marcação de ponto'],
+  '/rh': ['funcionários', 'funcionário', 'colaboradores', 'folha de pagamento', 'folha', 'férias', 'pessoas'],
+  '/purchase-orders': ['OCs', 'compras', 'pedido de compra', 'pedidos de compra', 'comprar'],
+  '/compras': ['compras', 'comprar', 'suprimentos'],
+  '/compras/entrada-nf': ['entrada de nota', 'recebimento de nota', 'XML de compra', 'dar entrada'],
+  '/sales': ['pedidos', 'vendas', 'pedido', 'PVs'],
+  '/orders': ['OP', 'OPs', 'ordem de produção', 'ordens de produção'],
+  '/producao/taloes': ['talão', 'talões', 'QR do talão', 'código do talão', 'ficha do talão'],
+  '/clients': ['clientes', 'cliente', 'lojas', 'CNPJ', 'grupo econômico', 'grupos econômicos'],
+  '/suppliers': ['fornecedor', 'fornecedores'],
+  '/estoque': ['saldo', 'saldo de estoque', 'insumos', 'matéria-prima'],
+  '/financeiro': ['contas a pagar', 'contas a receber', 'boletos', 'caixa', 'fluxo de caixa', 'cobrança', 'duplicatas'],
+  '/expedicao': ['embarque', 'despacho', 'saída', 'remessa'],
+  '/transporte': ['frete', 'carga'],
+  '/settings': ['usuários', 'usuário', 'permissões', 'acessos', 'perfis de acesso', 'senha'],
+  '/security': ['logs', 'segurança', 'auditoria'],
+  '/fichas-tecnicas': ['modelo', 'modelos', 'referência', 'referências', 'sandália'],
+  '/nfe': ['danfe', 'XML', 'nota de saída'],
+  '/a-fazer': ['pendências do dia', 'tarefas do dia', 'minhas pendências'],
+  '/producao/corte-lookahead': ['cortar', 'mesa de corte'],
+  '/solados': ['solado', 'sola', 'palmilha de solado'],
+  '/tiras-artesanais': ['tira', 'tiras', 'correia'],
+  '/patrimonio': ['ativos', 'imobilizado', 'bens'],
+  '/price-lists': ['tabela', 'tabelas'],
+};
+
 const SECTOR_BY_GROUP: Record<string, string> = {
   Sistema: 'Configurações',
   Início: 'Painel',
@@ -160,6 +192,7 @@ function buildIndex(): IndexedScreen[] {
         item.group,
         SECTOR_BY_GROUP[item.group],
         ...(EXTRA_ALIASES[item.path] ?? []),
+        ...(SINONIMOS[item.path] ?? []),
       ].filter((value): value is string => !!value);
       const phrases = [...new Set(raw.map(phrase).filter(Boolean))];
       const words = [...new Set(phrases.flatMap(tokenize))];
@@ -181,8 +214,9 @@ function rankHit(queryPhrase: string, entry: IndexedScreen): number {
   const labelPhrase = phrase(entry.label);
   let rank = 100;
   if (queryPhrase === labelPhrase) rank = 400;
-  else if (labelPhrase.startsWith(queryPhrase)) rank = entry.phrases.includes(queryPhrase) ? 350 : 300;
-  else if (entry.phrases.includes(queryPhrase)) rank = 200;
+  // Apelido exato ("ocs" → Pedidos de compra) vence tela cujo rótulo só começa igual ("OCs por pedido").
+  else if (entry.phrases.includes(queryPhrase)) rank = labelPhrase.startsWith(queryPhrase) ? 350 : 320;
+  else if (labelPhrase.startsWith(queryPhrase)) rank = 300;
   if (entry.isHub && (phrase(entry.sector) === queryPhrase || entry.phrases.includes(queryPhrase)) && rank < 250) {
     rank = 250;
   }

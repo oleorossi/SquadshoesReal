@@ -23,9 +23,9 @@ describe('Ateliê materialize com OP viva — contratos', () => {
     expect(sql).toContain('SELECT public.reapply_atelier_eligibility()');
   });
 
-  it('GlobalSearch desambigua product_groups via FK canônica', () => {
+  it('GlobalSearch não embute product_groups (a busca é o RPC busca_global, sem join ambíguo)', () => {
     const src = readFileSync(GLOBAL_SEARCH, 'utf8');
-    expect(src).toContain('product_groups!products_group_id_fkey(name)');
     expect(src).not.toMatch(/product_groups\(name\)/);
+    expect(src).not.toContain('product_groups!');
   });
 });

@@ -200,3 +200,34 @@ describe('scoreSearchMatch / rankBySearchScore', () => {
     expect(ranked[0]).toBe('EVA 3MM');
   });
 });
+
+describe('número de documento sem zeros (pv250, op6199, oc1249)', () => {
+  it('casa o número com zeros à esquerda e com prefixo colado', () => {
+    expect(searchMatchesAllTerms('pv250', 'PV-00250')).toBe(true);
+    expect(searchMatchesAllTerms('PV-250', 'PV-00250', 'DAKOTOON')).toBe(true);
+    expect(searchMatchesAllTerms('oc1249', 'OC-01249')).toBe(true);
+    expect(searchMatchesAllTerms('op6199', 'OP-2026-06199')).toBe(true);
+    expect(searchMatchesAllTerms('nf120', 'NF 000120')).toBe(true);
+  });
+
+  it('não confunde números parecidos', () => {
+    expect(searchMatchesAllTerms('pv25', 'PV-00250')).toBe(false);
+    expect(searchMatchesAllTerms('pv250', 'PV-02500')).toBe(false);
+    expect(searchMatchesAllTerms('op6199', 'OP-2026-16199')).toBe(false);
+    expect(searchMatchesAllTerms('oc1249', 'PV-01249')).toBe(false);
+  });
+
+  it('continua casando tudo que já casava (substring, acento, termos AND)', () => {
+    expect(searchMatchesAllTerms('6199', 'OP-2026-06199')).toBe(true);
+    expect(searchMatchesAllTerms('pv 250', 'PV-00250')).toBe(true);
+    expect(searchMatchesAllTerms('tamara napa', 'NAPA SOFT TÂMARA')).toBe(true);
+    expect(searchMatchesAny('op202606199', 'OP-2026-06199')).toBe(true);
+  });
+
+  it('filtro server-side: prefixo colado vira padrão com curinga (superconjunto, nunca perde acerto)', () => {
+    expect(searchNormOrFilter('pv250')).toBe('search_norm.ilike.%pv%250%');
+    expect(searchNormOrFilter('PV-00250')).toBe('search_norm.ilike.%pv%250%');
+    expect(searchNormOrFilter('napa pv250')).toBe('and(search_norm.ilike.%napa%,search_norm.ilike.%pv%250%)');
+    expect(searchNormOrFilter('sp10')).toBe('search_norm.ilike.%sp10%');
+  });
+});

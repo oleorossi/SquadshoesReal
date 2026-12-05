@@ -6,6 +6,7 @@
 export type BuscaTipo =
   | 'pv'
   | 'op'
+  | 'talao'
   | 'cliente'
   | 'referencia'
   | 'oc'
@@ -100,6 +101,9 @@ export function hrefForBusca(
       return `/grupos-economicos/${id}`;
     case 'op':
       return `/orders/${id}/edit`;
+    case 'talao':
+      // titulo = código do talão (06199-T01); a tela de talões filtra por ?q=
+      return `/producao/taloes?q=${q}`;
     case 'cliente':
       return `/clients?q=${q}`;
     case 'referencia':
@@ -136,6 +140,7 @@ export function commandItemValue(tipo: string, id: string, href?: string): strin
 export const BUSCA_GROUP_LABEL: Record<string, string> = {
   pv: 'Pedidos',
   op: 'OPs',
+  talao: 'Talões',
   cliente: 'Clientes',
   referencia: 'Referências',
   oc: 'OCs',

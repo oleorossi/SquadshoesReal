@@ -37,42 +37,31 @@ describe('Descoberta completa das OS de um PV', () => {
 });
 
 describe('Busca global — isolamento por permissão de domínio', () => {
-  it('mantém queries, fontes e chaves independentes para Terceirizados e Tiras', () => {
-    expect(globalSearch).toContain("queryKey: ['global-search-contractor-service-orders', searchTerm]");
-    expect(globalSearch).toContain("queryKey: ['global-search-strap-service-orders', searchTerm]");
-    expect(globalSearch).toContain("enabled: searchEnabled && inScope('os') && canSearchContractorServiceOrders");
-    expect(globalSearch).toContain("enabled: searchEnabled && inScope('os') && canSearchStrapServiceOrders");
-    expect(globalSearch).toContain(".from('v_non_strap_service_orders')");
-    expect(globalSearch).toContain(".from('v_strap_service_order_items_operational')");
+  const buscaLib = read('src/lib/buscaGlobal.ts');
+  const buscaHook = read('src/hooks/useBuscaGlobal.ts');
+  const buscaSql = read('supabase/migrations/20261205021005_busca_global_os_views_canonicas.sql');
+
+  it('mantém fontes e permissões independentes para Terceirizados e Tiras', () => {
+    expect(buscaLib).toContain("os: '/terceirizados'");
+    expect(buscaLib).toContain("os_tira: '/tiras-artesanais'");
+    expect(buscaSql).toContain('FROM public.v_non_strap_service_orders s');
+    expect(buscaSql).toContain('FROM public.v_strap_service_orders s');
+    expect(buscaSql).toContain("'os' = ANY (p_tipos)");
+    expect(buscaSql).toContain("'os_tira' = ANY (p_tipos)");
+    expect(buscaHook).toContain('permitidos.has(r.tipo)');
     expect(globalSearch).not.toContain('const allServiceOrders');
   });
 
-  it('aplica um teto próprio a cada domínio antes de renderizar resultados', () => {
-    expect(globalSearch).toContain('const GLOBAL_SERVICE_ORDER_LIMIT = 6');
-
-    const contractorBlock = globalSearch.slice(
-      globalSearch.indexOf("queryKey: ['global-search-contractor-service-orders'"),
-      globalSearch.indexOf("queryKey: ['global-search-strap-service-orders'"),
-    );
-    const strapBlock = globalSearch.slice(
-      globalSearch.indexOf("queryKey: ['global-search-strap-service-orders'"),
-      globalSearch.indexOf("queryKey: ['global-search-nfe'"),
-    );
-    expect(contractorBlock).toContain('.limit(GLOBAL_SERVICE_ORDER_LIMIT)');
-    expect(strapBlock).toContain('.limit(GLOBAL_SERVICE_ORDER_LIMIT)');
-    expect(strapBlock).toContain('.slice(0, GLOBAL_SERVICE_ORDER_LIMIT)');
+  it('aplica um teto por tipo (inclusive OS) antes de renderizar resultados', () => {
+    expect(buscaSql).toContain('GREATEST(1, LEAST(coalesce(p_limite, 5), 10))');
+    const osBlock = buscaSql.slice(buscaSql.indexOf("(SELECT 'os'::text"), buscaSql.indexOf("(SELECT 'produto'::text"));
+    expect(osBlock.match(/LIMIT v_lim\)/g)).toHaveLength(2);
   });
 
-  it('restringe a contingência pré-migration por erro de relation e filtra localmente', () => {
-    const strapBlock = globalSearch.slice(
-      globalSearch.indexOf("queryKey: ['global-search-strap-service-orders'"),
-      globalSearch.indexOf("queryKey: ['global-search-nfe'"),
-    );
-    expect(strapBlock).toContain(".from('v_strap_service_orders')");
-    expect(strapBlock).toContain("isMissingPostgrestRelation(legacyError, 'v_strap_service_orders')");
-    expect(strapBlock).toContain(".from('service_orders')");
-    expect(strapBlock).toContain('.filter(row => isStrapServiceOrder(row))');
-    expect(strapBlock).toContain('.or(legacySearchParts.join');
+  it('erro de busca aparece (não vira ausência silenciosa de resultados)', () => {
+    expect(globalSearch).toContain('Erro ao buscar');
+    expect(buscaHook).toContain('erro: consultavel ? query.error : null');
+    expect(buscaLib).toContain('if (error) throw');
   });
 });
 
