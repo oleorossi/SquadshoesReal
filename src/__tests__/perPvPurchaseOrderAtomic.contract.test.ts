@@ -51,7 +51,7 @@ describe('Compras por Pedido — geração atômica e idempotente', () => {
   it('alinha o gate visual às roles autorizadas pela RPC/RLS', () => {
     expect(saleOrders).toContain("const canBuy = isAdmin || roles.includes('gerente')");
     expect(saleOrders).toMatch(
-      /<SummaryConsumptionPanel[\s\S]*?onGerarOC=\{canBuy \? \(\{ grossNeed \}\) => setPoGenTarget/,
+      /<SummaryConsumptionPanel[\s\S]*?onGerarOC=\{canBuy \? \(\) => openPvPurchaseOrders/,
     );
     expect(migration).toContain("user_has_any_role(ARRAY['admin', 'gerente'])");
     expect(migration).toContain("FROM PUBLIC, anon");
@@ -60,9 +60,10 @@ describe('Compras por Pedido — geração atômica e idempotente', () => {
   it('Consumo total abre a OC sem descontar estoque; cobertura e botão do PV netam', () => {
     expect(dialog).toContain('initialNetOfStock');
     expect(dialog).toContain('if (open) setNetOfStock(initialNetOfStock)');
-    expect(saleOrders).toContain('netOfStock: !grossNeed');
-    expect(saleOrders).toContain('initialNetOfStock={poGenTarget.netOfStock}');
-    // Botão direto no detalhe do PV e bulk continuam líquidos.
-    expect(saleOrders).toMatch(/setPoGenTarget\(\{[\s\S]*?netOfStock:\s*true/);
+    // Menu único (05/12/2026): o PV não gera mais OC manual — a OC nasce na
+    // aprovação. Os botões só levam a Ordens de compra › Itens filtrada.
+    expect(saleOrders).not.toContain('GeneratePurchaseOrdersDialog');
+    expect(saleOrders).toContain("/purchase-orders/per-pv?");
+    expect(saleOrders).toContain("aba: 'itens'");
   });
 });

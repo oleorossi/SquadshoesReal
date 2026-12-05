@@ -39,7 +39,7 @@ export function useStockAlertNotification() {
       duration: 8000,
       action: {
         label: 'Ver OCs',
-        onClick: () => window.location.assign('/purchase-orders'),
+        onClick: () => window.location.assign('/purchase-orders/per-pv?aba=todas'),
       },
     });
 

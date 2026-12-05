@@ -24,10 +24,12 @@ describe('tipo do pedido e geração de OC', () => {
     expect(orders).toContain("value: 'urgente', label: 'Urgente'");
   });
 
-  it('as duas visões ficam na aba Gerar OC e a entrada antiga continua', () => {
-    expect(page).toContain("value: 'gerar-oc'");
-    expect(page).toContain("value: 'fornecedor'");
-    expect(page).toContain("value: 'pedido'");
+  it('a geração saiu do Planejamento (menu único) e a entrada antiga redireciona', () => {
+    // Gerar OC virou automático (regra 29/11); o link ?tab=gerar-oc cai na
+    // aba Faltas de Ordens de compra.
+    expect(page).not.toContain("value: 'gerar-oc'");
+    expect(page).toContain('legacyOrdensCompraRedirect');
+    expect(readFileSync('src/lib/ordensCompraTabs.ts', 'utf8')).toContain("'gerar-oc'");
     expect(page).toContain('PurchaseProjectionWeeklyContent');
     expect(page).toContain("next.set('tab', 'projecao')");
   });

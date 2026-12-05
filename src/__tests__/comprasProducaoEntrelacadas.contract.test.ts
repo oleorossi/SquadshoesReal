@@ -42,9 +42,13 @@ describe('compras↔produção dispatch slice', () => {
     expect(bump).toContain('refresh_purchase_order_dispatch_fields');
   });
 
-  it('hub de planejamento expõe a fila de envio como entrada', () => {
-    expect(PLANNING).toContain("'fila-envio'");
-    expect(PLANNING).toContain('PurchaseDispatchQueuePanel');
+  it('Ordens de compra expõe a fila de envio como aba (menu único)', () => {
+    // A fila saiu do Planejamento e virou a aba Envio de Ordens de compra;
+    // o link antigo (?tab=fila-envio) redireciona.
+    const HUB = readFileSync(resolve(ROOT, 'src/pages/OrdensCompra.tsx'), 'utf8');
+    expect(HUB).toContain("'envio'");
+    expect(HUB).toContain('PurchaseDispatchQueuePanel');
+    expect(PLANNING).toContain('legacyOrdensCompraRedirect');
     expect(PANEL).toContain('pvLabelText');
     expect(PANEL).toContain('Adiantar');
     expect(PANEL).toContain('Segurar');

@@ -18,7 +18,7 @@ describe('canonicalizeFavorites', () => {
     ]);
     expect(out).toEqual([
       { name: 'Ateliê', path: '/terceirizados' },
-      { name: 'Pedidos de compra', path: '/purchase-orders' },
+      { name: 'Ordens de compra · Todas', path: '/purchase-orders/per-pv?aba=todas' },
     ]);
   });
 

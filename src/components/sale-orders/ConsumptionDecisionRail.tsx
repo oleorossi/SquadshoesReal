@@ -141,9 +141,8 @@ export default function ConsumptionDecisionRail({
       </button>
       )}
 
-      {/* CTA primária = gerar OC. O modo "Consumo total" (grossNeed) decide se
-          a OC nasce com necessidade bruta ou líquida de estoque; o modal ainda
-          permite override. Agrupa por fornecedor no canal Compras por Pedido. */}
+      {/* CTA = ver as OCs dos pedidos. A OC nasce sozinha na aprovação do PV
+          (regra de 29/11); o botão leva a Ordens de compra › Itens filtrada. */}
       {onGerarOC && (
         <Button
           type="button"
@@ -151,7 +150,7 @@ export default function ConsumptionDecisionRail({
           onClick={() => onGerarOC({ grossNeed })}
         >
           <ShoppingCart className="h-4 w-4" />
-          Gerar ordem de compra
+          Ver ordens de compra
         </Button>
       )}
 

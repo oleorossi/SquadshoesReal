@@ -165,7 +165,7 @@ export function PurchaseGenerateBoard({ lines, today, motorEnabled, mode, onGene
                   {line.urgent && <span className="rounded-sm bg-destructive/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-destructive">Urgente</span>}
                   {line.className === 'complexo' && <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase">Complexo</span>}
                   <span className="text-xs text-muted-foreground">{statusLabel(line.status)}</span>
-                  <Link className="text-xs underline" to="/purchase-planning?tab=fila-envio">OCs</Link>
+                  <Link className="text-xs underline" to="/purchase-orders/per-pv?aba=envio">OCs</Link>
                 </li>
               );
             })}

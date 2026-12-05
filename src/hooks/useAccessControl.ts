@@ -82,6 +82,12 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/payroll': 'rh_folha',
   '/purchase-orders': 'financeiro',
   '/purchase-orders/per-pv': 'financeiro',
+  '/purchase-orders/itens': 'financeiro',
+  // Menu único de Ordens de compra (05/12/2026): abas deep-linkadas, mesmo módulo do hub.
+  '/purchase-orders/per-pv?aba=itens': 'financeiro',
+  '/purchase-orders/per-pv?aba=todas': 'financeiro',
+  '/purchase-orders/per-pv?aba=faltas': 'financeiro',
+  '/purchase-orders/per-pv?aba=envio': 'financeiro',
   '/purchase-planning': 'financeiro',
   '/mrp-advanced': 'financeiro',
   '/pricing-calculator': 'financeiro',
