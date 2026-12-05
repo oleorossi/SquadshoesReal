@@ -82,6 +82,7 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/payroll': 'rh_folha',
   '/purchase-orders': 'financeiro',
   '/purchase-orders/per-pv': 'financeiro',
+  '/purchase-orders/itens': 'financeiro',
   '/purchase-planning': 'financeiro',
   '/mrp-advanced': 'financeiro',
   '/pricing-calculator': 'financeiro',
