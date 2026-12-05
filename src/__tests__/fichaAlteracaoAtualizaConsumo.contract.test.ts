@@ -10,6 +10,7 @@ const ROOT = resolve(__dirname, '../..');
 const MIGRATIONS = resolve(ROOT, 'supabase/migrations');
 const MARKER = 'ficha_alteracao_atualiza_consumo_457';
 const FILE = '20270101045700_ficha-alteracao-atualiza-consumo.sql';
+const NEXT = '20270104020000_oc_outbox_falta_liquida_reconcilia.sql';
 
 function latestFileWith(needle: string): string {
   const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort();
@@ -26,7 +27,16 @@ describe('ficha alteração atualiza consumo — contrato 45700', () => {
   const sql = readFileSync(resolve(MIGRATIONS, FILE), 'utf8');
 
   it('é a autoridade viva do auto-resync pós-save da ficha', () => {
-    expect(latestFileWith(MARKER)).toBe(FILE);
+    // 20270104020000 recria os dois gatilhos só para também reenfileirar a
+    // checagem de compra; o auto-resync de consumo continua igual.
+    const latest = latestFileWith(MARKER);
+    expect([FILE, NEXT]).toContain(latest);
+    if (latest === NEXT) {
+      const next = readFileSync(resolve(MIGRATIONS, NEXT), 'utf8');
+      expect(next).toContain('PERFORM private.auto_resync_sheet_consumption_safe(NEW.id)');
+      expect(next).toContain('PERFORM private.auto_resync_sheet_consumption_safe(v_sheet_id)');
+      expect(next).toContain('PERFORM private.auto_resync_sheet_consumption_safe(OLD.sheet_id)');
+    }
     expect(sql).toContain('private.auto_resync_sheet_consumption_safe');
     expect(sql).toContain('auto_resync_unstarted_ops_for_sheet');
     expect(sql).toContain('trg_zz_auto_resync_consumption_on_sheet_change');

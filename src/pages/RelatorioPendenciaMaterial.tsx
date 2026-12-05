@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CircleNotch as Loader2,
@@ -10,7 +10,7 @@ import {
   ArrowSquareOut as ExternalLink,
   ArrowClockwise as RefreshCw,
 } from '@phosphor-icons/react';
-import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
+import { PageHeaderOrToolbar } from '@/components/layout/PageHeaderOrToolbar';
 import { Panel } from '@/components/ui/panel';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -34,9 +34,6 @@ import {
 } from '@/lib/materialPendenciaReport';
 import { cn } from '@/lib/utils';
 
-const GeneratePurchaseOrdersDialog = lazy(
-  () => import('@/components/purchase/GeneratePurchaseOrdersDialog'),
-);
 
 const fmtDate = (iso: string | null | undefined) => {
   if (!iso) return '—';
@@ -47,14 +44,29 @@ const fmtDate = (iso: string | null | undefined) => {
   }
 };
 
-export default function RelatorioPendenciaMaterial() {
+/** Link para a aba Itens filtrada pelos PVs (e, opcional, pelo material). */
+function itemsHref(pvNumbers: string[], material?: string): string {
+  const p = new URLSearchParams({ aba: 'itens' });
+  const pvs = pvNumbers.filter(Boolean);
+  if (pvs.length) p.set('pv', pvs.join('|'));
+  if (material) p.set('q', material);
+  p.set('agrupar', pvs.length === 1 ? 'fornecedor' : 'pedido');
+  return `/purchase-orders/per-pv?${p.toString()}`;
+}
+
+export interface RelatorioPendenciaMaterialProps {
+  /** Dentro de Ordens de compra › Faltas (sem cabeçalho próprio). */
+  embedded?: boolean;
+}
+
+/**
+ * Faltas de material dos PVs aprovados/em produção. A OC nasce sozinha na
+ * aprovação do PV (regra de 29/11) — esta tela não gera OC; leva às OCs/itens.
+ */
+export default function RelatorioPendenciaMaterial({ embedded = false }: RelatorioPendenciaMaterialProps = {}) {
   const [search, setSearch] = useState('');
   const [coverage, setCoverage] = useState<OcCoverageFilter>('all');
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [poGenTarget, setPoGenTarget] = useState<{
-    ids: string[];
-    numbers: string[];
-  } | null>(null);
 
   const { rows, allRows, activePvCount, isLoading, isError, refetch, supplyAvailable } =
     useMaterialPendenciaReport({ search, coverage });
@@ -74,16 +86,13 @@ export default function RelatorioPendenciaMaterial() {
     });
   };
 
-  const openOcForRow = (row: PendenciaMaterialRow) => {
-    setPoGenTarget({
-      ids: row.pvs.map((p) => p.saleOrderId),
-      numbers: row.pvs.map((p) => p.orderNumber || p.saleOrderId),
-    });
-  };
+  const pvNumbersOf = (row: PendenciaMaterialRow) =>
+    row.pvs.map((p) => p.orderNumber || '').filter(Boolean);
 
   return (
-    <div className="w-full space-y-4 page-enter editorial-stagger">
-      <EditorialPageHeader
+    <div className={embedded ? 'w-full space-y-4' : 'w-full space-y-4 page-enter editorial-stagger'}>
+      <PageHeaderOrToolbar
+        embedded={embedded}
         sectionLabel="COMPRAS · PENDÊNCIA"
         title="Relatório de Pendência"
         description="Materiais em falta nos pedidos aprovados e em produção — por quantidade"
@@ -106,12 +115,14 @@ export default function RelatorioPendenciaMaterial() {
               <RefreshCw className={cn('h-3.5 w-3.5', isLoading && 'animate-spin')} />
               Atualizar
             </Button>
-            <Link
-              to="/purchase-orders/per-pv"
-              className="text-sm text-primary hover:underline flex items-center gap-1"
-            >
-              Compras por Pedido <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
+            {!embedded && (
+              <Link
+                to="/purchase-orders/per-pv"
+                className="text-sm text-primary hover:underline flex items-center gap-1"
+              >
+                Ordens de compra <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
+            )}
           </div>
         }
       />
@@ -216,15 +227,11 @@ export default function RelatorioPendenciaMaterial() {
                         <Badge variant="outline">{row.pvCount}</Badge>
                       </TableCell>
                       <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-8 gap-1.5"
-                          onClick={() => openOcForRow(row)}
-                        >
-                          <ShoppingCart className="h-3.5 w-3.5" />
-                          Gerar/atualizar OC
+                        <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5" asChild>
+                          <Link to={itemsHref(pvNumbersOf(row), row.productName)}>
+                            <ShoppingCart className="h-3.5 w-3.5" />
+                            Ver nas OCs
+                          </Link>
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -283,22 +290,14 @@ export default function RelatorioPendenciaMaterial() {
                               })}
                             </ul>
                             <div className="mt-3 flex flex-wrap gap-2">
-                              <Button
-                                type="button"
-                                size="sm"
-                                className="gap-1.5"
-                                onClick={() => openOcForRow(row)}
-                              >
-                                <ShoppingCart className="h-3.5 w-3.5" />
-                                Gerar/atualizar OCs destes PVs
-                              </Button>
-                              <Button type="button" size="sm" variant="outline" asChild>
-                                <Link to="/purchase-orders/per-pv">
-                                  Ver OCs por pedido
+                              <Button type="button" size="sm" className="gap-1.5" asChild>
+                                <Link to={itemsHref(pvNumbersOf(row))}>
+                                  <ShoppingCart className="h-3.5 w-3.5" />
+                                  Ver OCs destes PVs
                                 </Link>
                               </Button>
                               <Button type="button" size="sm" variant="outline" asChild>
-                                <Link to="/purchase-orders">
+                                <Link to="/purchase-orders/per-pv?aba=todas">
                                   Receber OC (sem XML)
                                 </Link>
                               </Button>
@@ -315,17 +314,6 @@ export default function RelatorioPendenciaMaterial() {
         </Panel>
       )}
 
-      {poGenTarget && (
-        <Suspense fallback={null}>
-          <GeneratePurchaseOrdersDialog
-            open={!!poGenTarget}
-            onOpenChange={(v) => { if (!v) setPoGenTarget(null); }}
-            pvIds={poGenTarget.ids}
-            pvNumbers={poGenTarget.numbers}
-            initialNetOfStock
-          />
-        </Suspense>
-      )}
     </div>
   );
 }

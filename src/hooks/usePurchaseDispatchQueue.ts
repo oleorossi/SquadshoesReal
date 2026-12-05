@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
-export type DispatchState = 'due' | 'ready' | 'held' | 'exported' | string;
+/** 'to_send' = OC automática aprovada ainda não enviada (migration 20270104030000). */
+export type DispatchState = 'to_send' | 'due' | 'ready' | 'held' | 'exported' | string;
 
 export interface SourcePvLabel {
   sale_order_id: string;

@@ -47,9 +47,11 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
 
   it('move o planejamento de compras para Compras e corrige rótulos vagos', () => {
     const compras = HUBS.find((hub) => hub.path === '/compras');
-    expect(compras?.children[0]?.path).toBe('/purchase-planning');
+    // Menu único de OCs (05/12/2026): Ordens de compra abre o hub, logo antes do planejamento.
+    expect(compras?.children[0]?.path).toBe('/purchase-orders/per-pv');
+    expect(compras?.children[1]?.path).toBe('/purchase-planning');
     expect(navigationCatalog.find((item) => item.path === '/purchase-planning')?.label).toBe('Planejamento de compras');
-    expect(navigationCatalog.find((item) => item.path === '/purchase-orders/per-pv')?.label).toBe('OCs por pedido');
+    expect(navigationCatalog.find((item) => item.path === '/purchase-orders/per-pv')?.label).toBe('Ordens de compra');
     // Fase 2 do Estoque (29/11/2026): o ajuste virou a aba Contagem de /estoque.
     expect(navigationCatalog.find((item) => item.path === '/estoque?tab=contagem')?.label).toBe('Contagem / ajuste de estoque');
     expect(navigationCatalog.find((item) => item.path === '/etiquetagem-cliente')?.label).toBe('Etiquetas do cliente');

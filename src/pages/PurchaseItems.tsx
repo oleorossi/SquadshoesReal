@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowSquareOut as ExternalLink } from '@phosphor-icons/react';
 import { toast } from 'sonner';
-import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
+import { PageHeaderOrToolbar } from '@/components/layout/PageHeaderOrToolbar';
 import { PurchaseItemsView } from '@/components/purchasing/PurchaseItemsView';
 import { useSaleOrderNumbersByIds } from '@/hooks/usePurchaseOrders';
 import { usePurchaseItemLinesRaw } from '@/hooks/usePurchaseItemLines';
@@ -18,7 +18,12 @@ import { buildExportModel, exportPurchaseItems, type ExportKind } from '@/lib/pu
  * Só leitura. Filtros ficam na URL (?pv=PV-00268&cor=OFF WHITE&agrupar=fornecedor),
  * então "OCs por pedido" abre esta tela já filtrada pelo PV tocado.
  */
-export default function PurchaseItems() {
+export interface PurchaseItemsProps {
+  /** Dentro de Ordens de compra › Itens (sem cabeçalho próprio). */
+  embedded?: boolean;
+}
+
+export default function PurchaseItems({ embedded = false }: PurchaseItemsProps = {}) {
   const [params, setParams] = useSearchParams();
   const { data: raw = [], isLoading } = usePurchaseItemLinesRaw();
   const pvIds = useMemo(() => Array.from(new Set(raw.flatMap((r) => r.purchase_orders?.source_pv_ids ?? []))), [raw]);
@@ -28,7 +33,13 @@ export default function PurchaseItems() {
 
   const { filters, groupBy } = useMemo(() => filtersFromParams(params), [params]);
   const update = useCallback((f: ItemFilters, g: GroupBy) => {
-    setParams(paramsFromFilters(f, g), { replace: true });
+    // Embutida em Ordens de compra, preserva a aba (?aba=itens) ao trocar filtro.
+    setParams((prev) => {
+      const next = paramsFromFilters(f, g);
+      const aba = prev.get('aba');
+      if (aba) next.set('aba', aba);
+      return next;
+    }, { replace: true });
   }, [setParams]);
 
   const onExport = useCallback(async (kind: ExportKind) => {
@@ -44,16 +55,17 @@ export default function PurchaseItems() {
   }, [lines, filters, groupBy]);
 
   return (
-    <div className="w-full space-y-4 page-enter editorial-stagger">
-      <EditorialPageHeader
+    <div className={embedded ? 'w-full space-y-4' : 'w-full space-y-4 page-enter editorial-stagger'}>
+      <PageHeaderOrToolbar
+        embedded={embedded}
         sectionLabel="COMPRAS · ITENS"
         title="Itens de compra"
         description="Tudo que as ordens de compra em aberto pedem: material, cor, quantidade, valor e fornecedor"
-        actions={
+        actions={embedded ? undefined : (
           <Link to="/purchase-orders/per-pv" className="flex items-center gap-1 text-sm text-primary hover:underline">
             OCs por pedido <ExternalLink className="h-3.5 w-3.5" />
           </Link>
-        }
+        )}
       />
       <PurchaseItemsView
         lines={lines}

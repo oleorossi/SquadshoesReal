@@ -76,9 +76,8 @@ const EconomicGroupDetail = lazy(() => import("./pages/EconomicGroupDetail"));
 const Contractors = lazy(() => import("./pages/Contractors"));
 // Employees/Timesheet agora são abas dentro do hub /rh (RHHub).
 // Rotas legadas (/employees, /timesheet) redirecionam para /rh?tab=...
-const PurchaseOrders = lazy(() => import("./pages/PurchaseOrders"));
-const PurchaseOrdersPerPv = lazy(() => import("./pages/PurchaseOrdersPerPv"));
-const PurchaseItems = lazy(() => import("./pages/PurchaseItems"));
+// Menu único de OC (auditoria 05/12/2026): /purchase-orders/per-pv?aba=…
+const OrdensCompra = lazy(() => import("./pages/OrdensCompra"));
 const PurchaseOrderApprovals = lazy(() => import("./pages/PurchaseOrderApprovals"));
 const ComercialDashboard = lazy(() => import("./pages/ComercialDashboard"));
 // ProductionLive/ProductionTimeline não têm rota própria: views legadas chegam
@@ -1190,16 +1189,19 @@ const router = createBrowserRouter([
         element: <NfePage />,
       },
       {
+        // Ordens de compra — menu único com abas (?aba=por-pedido|itens|todas|faltas|envio).
         path: "purchase-orders/per-pv",
-        element: <PurchaseOrdersPerPv />,
+        element: <OrdensCompra />,
       },
       {
+        // Itens de compra (DES-68) virou a aba Itens; filtros (?pv=…) viajam junto.
         path: "purchase-orders/itens",
-        element: <PurchaseItems />,
+        element: <LegacyRouteRedirect to="/purchase-orders/per-pv?aba=itens" />,
       },
       {
+        // Lista tradicional virou a aba Todas; ?open=<id>, ?tab=automaticas e filtros viajam junto.
         path: "purchase-orders",
-        element: <PurchaseOrders />,
+        element: <LegacyRouteRedirect to="/purchase-orders/per-pv?aba=todas" />,
       },
       {
         path: "admin/aprovacao-ordens-compra",
@@ -1343,9 +1345,9 @@ const router = createBrowserRouter([
         lazy: () => import("./pages/InspecaoRecebimento").then(m => ({ Component: m.default })),
       },
       {
-        // Relatório de Pendência — materiais com quantity_short em PVs ativos
+        // Relatório de Pendência virou a aba Faltas de Ordens de compra.
         path: "compras/pendencias-material",
-        lazy: () => import("./pages/RelatorioPendenciaMaterial").then(m => ({ Component: m.default })),
+        element: <LegacyRouteRedirect to="/purchase-orders/per-pv?aba=faltas" />,
       },
       {
         // Inventário cíclico + curva ABC

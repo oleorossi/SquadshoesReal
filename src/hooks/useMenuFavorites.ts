@@ -62,6 +62,10 @@ const LEGACY_PATH_CANON: Record<string, string> = {
   '/producao/apontamento':   '/producao/gestao?aba=setores',
   '/producao/kanban':        '/producao/gestao?aba=quadro',
   '/producao/kanban/gestao': '/producao/gestao?aba=quadro',
+  // Menu único de Ordens de compra (05/12/2026): telas antigas viraram abas.
+  '/purchase-orders':              '/purchase-orders/per-pv?aba=todas',
+  '/purchase-orders/itens':        '/purchase-orders/per-pv?aba=itens',
+  '/compras/pendencias-material':  '/purchase-orders/per-pv?aba=faltas',
 };
 
 // nome canônico por path (pra renomear o favorito reescrito → o nome do item de menu).
@@ -72,6 +76,9 @@ const CANON_NAME: Record<string, string> = {
   '/motor?tab=plano': 'Plano e agenda',
   '/producao/gestao?aba=setores': 'Gestão · Apontar por setor',
   '/producao/gestao?aba=quadro': 'Gestão · Quadro',
+  '/purchase-orders/per-pv?aba=todas': 'Ordens de compra · Todas',
+  '/purchase-orders/per-pv?aba=itens': 'Ordens de compra · Itens',
+  '/purchase-orders/per-pv?aba=faltas': 'Ordens de compra · Faltas',
 };
 
 /**

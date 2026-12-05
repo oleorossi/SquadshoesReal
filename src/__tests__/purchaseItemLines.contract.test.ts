@@ -168,12 +168,14 @@ describe('Itens de compra — arquivo exportado', () => {
 
 describe('Itens de compra — fiação', () => {
   it('rota, menu e acesso registrados; só leitura (sem escrita)', () => {
-    expect(read('src/App.tsx')).toContain('purchase-orders/itens');
-    expect(read('src/data/navigation.ts')).toContain("'/purchase-orders/itens'");
+    // Menu único (05/12/2026): Itens virou aba de Ordens de compra; a rota
+    // antiga redireciona com os filtros.
+    expect(read('src/App.tsx')).toContain('<LegacyRouteRedirect to="/purchase-orders/per-pv?aba=itens" />');
+    expect(read('src/data/navigation.ts')).toContain("'/purchase-orders/per-pv?aba=itens'");
     expect(read('src/hooks/useAccessControl.ts')).toContain("'/purchase-orders/itens': 'financeiro'");
     expect(read('src/hooks/usePurchaseItemLines.ts')).not.toMatch(/\.(insert|update|upsert|delete)\(/);
     const perPv = read('src/pages/PurchaseOrdersPerPv.tsx');
-    expect(perPv).toContain('/purchase-orders/itens?pv=');
+    expect(perPv).toContain('/purchase-orders/per-pv?aba=itens&pv=');
   });
 
   it('exporta com formatMoney/2 casas e xlsx sem formato R$ solto', () => {

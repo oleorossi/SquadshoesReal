@@ -25,7 +25,10 @@ import {
 import { format } from 'date-fns';
 import { useMemo, useState } from 'react';
 
-type Filter = 'all' | 'due' | 'ready' | 'held';
+type Filter = 'all' | 'to_send' | 'due' | 'ready' | 'held' | 'exported';
+
+/** OC já aprovada (automática, regra de 29/11): só exportar/segurar; cancelar e adiantar são de rascunho. */
+const isApprovedRow = (row: DispatchQueueItem) => row.status === 'approved';
 
 function fmtDate(d: string | null) {
   if (!d) return '—';
@@ -45,6 +48,8 @@ function pvLabelText(row: DispatchQueueItem) {
 }
 
 function stateBadge(state: string) {
+  if (state === 'to_send') return <Badge className="bg-primary/10 text-primary border-primary/30">Aprovada · a enviar</Badge>;
+  if (state === 'exported') return <Badge variant="outline" className="text-muted-foreground">Enviada</Badge>;
   if (state === 'due') return <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/30">Vencida</Badge>;
   if (state === 'held') return <Badge className="bg-muted text-muted-foreground">Segurada</Badge>;
   if (state === 'ready') return <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30">Na janela</Badge>;
@@ -88,6 +93,8 @@ export default function PurchaseDispatchQueuePanel() {
   }, [data, filter]);
 
   const counts = useMemo(() => ({
+    to_send: data.filter((r) => r.dispatch_state === 'to_send').length,
+    exported: data.filter((r) => r.dispatch_state === 'exported').length,
     due: data.filter((r) => r.dispatch_state === 'due').length,
     ready: data.filter((r) => r.dispatch_state === 'ready').length,
     held: data.filter((r) => r.dispatch_state === 'held').length,
@@ -146,10 +153,12 @@ export default function PurchaseDispatchQueuePanel() {
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
-            ['all', `Todas (${counts.due + counts.ready + counts.held})`],
+            ['all', `Todas (${counts.to_send + counts.due + counts.ready + counts.held})`],
+            ['to_send', `Aprovadas a enviar (${counts.to_send})`],
             ['due', `Vencidas (${counts.due})`],
             ['ready', `Agendadas (${counts.ready})`],
             ['held', `Seguradas (${counts.held})`],
+            ['exported', `Enviadas 7 dias (${counts.exported})`],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -168,9 +177,10 @@ export default function PurchaseDispatchQueuePanel() {
       </div>
 
       <p className="text-xs text-muted-foreground leading-relaxed">
-        Necessidade temporal das OCs automáticas pós-aprovação do PV.
+        OCs automáticas a enviar ao fornecedor: as <strong className="text-foreground">aprovadas</strong> na
+        aprovação do PV e os rascunhos do canal por pedido.
         <strong className="text-foreground"> Comprar até</strong> já desconta setup
-        (ou 1 dia de fallback). Adiantar / segurar / cancelar / exportar PDF
+        (ou 1 dia de fallback). Exportar marca a OC como enviada; adiantar e cancelar valem só para rascunho
         {counts.due > 0 ? ' — priorize as vencidas.' : '.'}
       </p>
 
@@ -240,45 +250,51 @@ export default function PurchaseDispatchQueuePanel() {
                         <Button
                           size="sm"
                           className="h-8 gap-1"
-                          disabled={busy || row.dispatch_hold}
+                          disabled={busy || row.dispatch_hold || !!row.exported_at}
                           onClick={() => runExport(row)}
                           title={row.supplier_export_xml ? 'PDF + XML' : 'PDF'}
                         >
                           {busyId === row.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <DownloadSimple className="h-3.5 w-3.5" />}
                           Exportar
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 gap-1"
-                          disabled={busy}
-                          onClick={() => advanceMut.mutate(row.id)}
-                        >
-                          <Lightning className="h-3.5 w-3.5" /> Adiantar
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 gap-1"
-                          disabled={busy}
-                          onClick={() => holdMut.mutate({ id: row.id, hold: !row.dispatch_hold })}
-                        >
-                          {row.dispatch_hold ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-                          {row.dispatch_hold ? 'Liberar' : 'Segurar'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 gap-1 text-destructive"
-                          disabled={busy}
-                          onClick={() => {
-                            const reason = window.prompt('Motivo do cancelamento (opcional):');
-                            if (reason === null) return;
-                            cancelMut.mutate({ id: row.id, reason: reason || undefined });
-                          }}
-                        >
-                          <Prohibit className="h-3.5 w-3.5" /> Cancelar
-                        </Button>
+                        {!isApprovedRow(row) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 gap-1"
+                            disabled={busy}
+                            onClick={() => advanceMut.mutate(row.id)}
+                          >
+                            <Lightning className="h-3.5 w-3.5" /> Adiantar
+                          </Button>
+                        )}
+                        {!row.exported_at && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 gap-1"
+                            disabled={busy}
+                            onClick={() => holdMut.mutate({ id: row.id, hold: !row.dispatch_hold })}
+                          >
+                            {row.dispatch_hold ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                            {row.dispatch_hold ? 'Liberar' : 'Segurar'}
+                          </Button>
+                        )}
+                        {!isApprovedRow(row) && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 gap-1 text-destructive"
+                            disabled={busy}
+                            onClick={() => {
+                              const reason = window.prompt('Motivo do cancelamento (opcional):');
+                              if (reason === null) return;
+                              cancelMut.mutate({ id: row.id, reason: reason || undefined });
+                            }}
+                          >
+                            <Prohibit className="h-3.5 w-3.5" /> Cancelar
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>
