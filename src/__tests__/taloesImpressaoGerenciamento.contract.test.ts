@@ -52,7 +52,10 @@ describe('impressão, abas reais e gerenciamento', () => {
     expect(VIEW).toContain('Você quis dizer');
     expect(VIEW).toContain('aplicarFiltros');
     expect(VIEW).toContain('useFiltrosTaloesUrl');
-    expect(VIEW).toContain('Marcar os {codigosVisiveis.length} listados');
+    expect(VIEW).toContain('Selecionar os ${codigosVisiveis.length}');
+    expect(VIEW).toContain('data-marcar-listados');
+    expect(VIEW).toContain('data-acao="gerar-taloes"');
+    expect(VIEW).toContain('data-resumo-selecao');
     const BUSCA = read('src/lib/taloesBusca.ts');
     expect(BUSCA).toContain('distanciaEdicao');
     expect(BUSCA).toContain('f_cor');

@@ -1,5 +1,6 @@
 import { QRCodeSVG } from 'qrcode.react';
 import type { CSSProperties } from 'react';
+import { urlFotoImpressao } from '@/lib/fotoImpressao';
 import {
   canonicalStage, codigoTalao, codigoTicket, fotoTalao, gradeTotal, nomeSetorCanonico, pedidoCliente, qrTalao, qrTicket, sortSizes,
   type Grade, type Talao, type TalaoOp,
@@ -48,7 +49,17 @@ function FotoSandalia({ op, widthMm = 46, heightMm = 56 }: { op: TalaoOp; widthM
   return (
     <div style={box} data-foto-talao={photo.match}>
       <img
-        src={photo.url}
+        src={urlFotoImpressao(photo.url) ?? photo.url}
+        data-foto-original={photo.url}
+        onError={(e) => {
+          // Versão reduzida indisponível: volta para a foto original (uma única tentativa).
+          const img = e.currentTarget;
+          if (img.dataset.foto === 'original') return;
+          img.dataset.foto = 'original';
+          img.src = photo.url ?? '';
+        }}
+        loading="eager"
+        decoding="async"
         crossOrigin="anonymous"
         alt={`${op.ref ?? 'ref'} ${op.color ?? ''}`.trim()}
         style={{ width: '100%', height: '100%', objectFit: 'contain', printColorAdjust: 'exact' } as CSSProperties}
