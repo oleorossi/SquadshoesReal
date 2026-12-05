@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   codigoTalao, codigoTicket, distribuirLancamento, faltaTalao, filtrarPendentesBusca,
   fotosFaltando, parseCodigoTalao, pedidoCliente,
-  qrTicket, resolveTalaoPhoto, resumoPorSetor, rotuloOpPvPedido, setorLancaPorNumeracao,
+  qrTicket, resolveTalaoPhoto, resumoPorSetor, rotuloOpPvPedido, setorLancaPorNumeracao, setoresPermitemNumeroANumero,
   simularTaloes, splitGradeIntoTaloes, taloesPendentesDoSetor, validarLancamento,
   type Talao, type TalaoOp,
 } from '@/lib/taloes';
@@ -155,6 +155,16 @@ describe('setor de lançamento e pendentes', () => {
     expect(setorLancaPorNumeracao('Costura Cabedal')).toBe(false);
     expect(setorLancaPorNumeracao('Aviamento')).toBe(false);
     expect(setorLancaPorNumeracao('Montagem')).toBe(false);
+  });
+
+  it('Costura Cabedal entra no alternador; setores de total (Aviamento, Montagem) ficam só em fichas', () => {
+    expect(setoresPermitemNumeroANumero(['Palmilha · Fibra', 'Corte de Tiras'])).toBe(true);
+    expect(setoresPermitemNumeroANumero(['Acabamento Palmilha'])).toBe(true);
+    expect(setoresPermitemNumeroANumero(['Costura Cabedal'])).toBe(true);
+    expect(setoresPermitemNumeroANumero(['Corte Cabedal', 'Costura Cabedal'])).toBe(true);
+    expect(setoresPermitemNumeroANumero(['Costura Cabedal', 'Aviamento'])).toBe(false);
+    expect(setoresPermitemNumeroANumero(['Aviamento', 'Montagem'])).toBe(false);
+    expect(setoresPermitemNumeroANumero([])).toBe(false);
   });
 
   it('reparte o total do que falta da menor numeração para a maior', () => {

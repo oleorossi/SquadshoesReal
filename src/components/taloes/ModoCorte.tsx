@@ -7,12 +7,12 @@ import { FeitoFalta } from '@/components/taloes/FeitoFalta';
 import { GradePedido } from '@/components/taloes/GradePedido';
 import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
 import { chaveRefCor, feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta } from '@/lib/gestaoProgresso';
-import { canonicalStage, codigoTalao, type Grade, type TalaoOp } from '@/lib/taloes';
+import { canonicalStage, codigoTalao, setoresPermitemNumeroANumero, type Grade, type TalaoOp } from '@/lib/taloes';
 import {
   diasAtraso, distribuirFichas, fichasFaltando, numerosDaLinha, paresPorFicha, saldoPorRefCor, setoresDaGestao, somaPorNumero,
 } from '@/lib/gestaoLancamento';
 import {
-  distribuirFaca, ehSetorCorte, facasComuns, lembrarSetores, planejarLote, setorPorFaca, setoresLembrados,
+  distribuirFaca, ehCosturaCabedal, ehSetorCorte, facasComuns, lembrarSetores, planejarLote, rotuloQuantidadeLancamento, setorPorFaca, setoresLembrados,
   type FacasDaRef, type ModoEntrada, type PlanoSetor, type RegistroLancamento,
 } from '@/lib/modoCorte';
 import { ROTEIRO_ORDEM } from '@/lib/taloesComponentes';
@@ -87,6 +87,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   const [busca, setBusca] = useState('');
   const [aberta, setAberta] = useState<string | null>(null);
   const [modo, setModo] = useState<ModoEntrada>('fichas');
+  const [vistaFaixa, setVistaFaixa] = useState(false);
   const [fichas, setFichas] = useState(0);
   const [porNumero, setPorNumero] = useState<Grade>({});
   const [porFaca, setPorFaca] = useState<Record<string, number>>({});
@@ -136,9 +137,31 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   const facas = linha && todosFaca
     ? facasComuns(marcados, numeros, facasPorRef?.[linha.ref], facaPadrao)
     : null;
-  const rotuloFacas = facas ? `Por navalha (${facas.map((f) => f.label).join('/')})` : 'Número a número';
+  const soCostura = marcados.length > 0 && marcados.every(ehCosturaCabedal);
+  const rotuloFacas = facas
+    ? (soCostura ? `Por faixa (${facas.map((f) => f.label).join('/')})` : `Por navalha (${facas.map((f) => f.label).join('/')})`)
+    : 'Número a número';
+  // Preparação e Costura Cabedal: fichas, número a número e faixa/navalha. Setores de total (Aviamento, Montagem…) só fichas.
+  const permiteNumeroANumero = setoresPermitemNumeroANumero(marcados);
+  const modoEfetivo: ModoEntrada = permiteNumeroANumero ? modo : 'fichas';
+  // Costura Cabedal com faixas: três abas. Corte fica como estava (Fichas | Por navalha, ou Número a número se não houver navalha).
+  const ofereceFaixa = soCostura && !!facas;
+  const usaFaixas = !!facas && (!soCostura || vistaFaixa);
+  const rotuloQtd = rotuloQuantidadeLancamento(marcados);
+  const rotuloFaixa = soCostura ? 'Faixa' : 'Faca';
+  const abasLancamento: { id: 'fichas' | 'numeros' | 'faixas'; rot: string }[] = ofereceFaixa
+    ? [
+        { id: 'fichas', rot: 'Fichas' },
+        { id: 'numeros', rot: 'Número a número' },
+        { id: 'faixas', rot: rotuloFacas },
+      ]
+    : [
+        { id: 'fichas', rot: 'Fichas' },
+        { id: 'numeros', rot: rotuloFacas },
+      ];
+  const abaAtiva = modoEfetivo === 'fichas' ? 'fichas' : usaFaixas && ofereceFaixa ? 'faixas' : 'numeros';
   const avisoSemNavalha = (() => {
-    if (!linha || !todosFaca || facas) return null;
+    if (!linha || !todosFaca || facas || soCostura) return null;
     const temTiras = marcados.some((s) => canonicalStage(s) === canonicalStage('Corte de Tiras'));
     const temCabedal = marcados.some((s) => canonicalStage(s) === canonicalStage('Corte Cabedal'));
     if (temTiras && temCabedal) {
@@ -154,31 +177,31 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
 
   const qtdNumeros: Grade = useMemo(() => {
     if (!linha) return {};
-    if (!facas) return porNumero;
+    if (!usaFaixas) return porNumero;
     const out: Grade = {};
     for (const f of facas) Object.assign(out, distribuirFaca(linha.falta, f.sizes, porFaca[f.label] ?? 0));
     return out;
-  }, [linha, facas, porNumero, porFaca]);
+  }, [linha, facas, usaFaixas, porNumero, porFaca]);
 
   // Grade já com o que vai entrar no setor-base (fichas digitadas ou números/navalhas marcados).
   const acrescimoGrade: Grade | null = useMemo(() => {
     if (!linha) return null;
-    if (modo === 'fichas') {
+    if (modoEfetivo === 'fichas') {
       if (!fichas) return null;
       try { return somaPorNumero(distribuirFichas(linha.itens, fichas)); } catch { return null; }
     }
     return somar(qtdNumeros) ? qtdNumeros : null;
-  }, [linha, modo, fichas, qtdNumeros]);
-  const paresPorSetor = modo === 'fichas' ? fichas * ppf : somar(qtdNumeros);
+  }, [linha, modoEfetivo, fichas, qtdNumeros]);
+  const paresPorSetor = modoEfetivo === 'fichas' ? fichas * ppf : somar(qtdNumeros);
   const preparar = () => {
     if (!linha) return;
-    setResumo(planejarLote({ ops, refKey: linha.key, setores: marcados, modo, fichas, porNumero: qtdNumeros }));
+    setResumo(planejarLote({ ops, refKey: linha.key, setores: marcados, modo: modoEfetivo, fichas, porNumero: qtdNumeros }));
   };
   const confirmar = async () => {
     if (!resumo || !linha || resumo.some((p) => p.erro)) return;
     const efetivos = resumo.filter((p) => !p.pulado && p.pares > 0);
     if (!efetivos.length) return;
-    const origem: OrigemLancamento = modo === 'fichas' ? 'fichas' : facas ? 'navalha' : 'numero';
+    const origem: OrigemLancamento = modoEfetivo === 'fichas' ? 'fichas' : usaFaixas ? 'navalha' : 'numero';
     await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem);
     limpar();
   };
@@ -198,7 +221,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
       />
       {filtradas.length === 0 && (
         <div className="rounded-md border border-border bg-card p-3 text-sm text-muted-foreground">
-          {base ? `Nada pendente em ${curto(base)}.` : 'Marque um setor de corte.'}
+          {base ? `Nada pendente em ${curto(base)}.` : 'Marque um setor.'}
         </div>
       )}
       {filtradas.map((l) => {
@@ -258,22 +281,28 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         ficha={gradeDaFichaRefCor(ops, linha.key)}
       />
 
-      <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="tablist" aria-label="Como lançar">
-        {([['fichas', 'Fichas'], ['numeros', rotuloFacas]] as const).map(([id, rot]) => (
+      {permiteNumeroANumero && (
+      <div className={`grid gap-1 rounded-lg bg-muted p-1 ${ofereceFaixa ? 'grid-cols-3' : 'grid-cols-2'}`} role="tablist" aria-label="Como lançar">
+        {abasLancamento.map(({ id, rot }) => (
           <button
             key={id}
             type="button"
             role="tab"
-            aria-selected={modo === id}
-            onClick={() => { setModo(id); setResumo(null); }}
-            className={`h-12 rounded-md text-base font-semibold ${modo === id ? 'bg-foreground text-background shadow' : 'text-foreground'}`}
+            aria-selected={abaAtiva === id}
+            onClick={() => {
+              setModo(id === 'fichas' ? 'fichas' : 'numeros');
+              setVistaFaixa(id === 'faixas');
+              setResumo(null);
+            }}
+            className={`min-h-12 rounded-md px-1 text-center text-sm font-semibold leading-tight sm:text-base ${abaAtiva === id ? 'bg-foreground text-background shadow' : 'text-foreground'}`}
           >
             {rot}
           </button>
         ))}
       </div>
+      )}
 
-      {modo === 'fichas' && (
+      {modoEfetivo === 'fichas' && (
         <div className="flex flex-col items-center gap-1 py-1" data-modo-fichas>
           <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{rotuloFichas} · 1 ficha = {comUnidade(ppf, 'pares')}</div>
           <CampoQuantidade
@@ -298,11 +327,11 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         </div>
       )}
 
-      {modo === 'numeros' && facas && (
+      {modoEfetivo === 'numeros' && usaFaixas && (
         <div data-modo-faca>
           <p className="mb-1 text-[11px] text-muted-foreground">Quantidades em pares.</p>
           <table className="w-full text-center text-sm">
-            <thead><tr className="text-[11px] uppercase text-muted-foreground"><th className="py-1 text-left">Faca</th><th>Falta</th><th>Cortei</th><th>Fica</th></tr></thead>
+            <thead><tr className="text-[11px] uppercase text-muted-foreground"><th className="py-1 text-left">{rotuloFaixa}</th><th>Falta</th><th>{rotuloQtd}</th><th>Fica</th></tr></thead>
             <tbody>
               {facas.map((f) => {
                 const falta = faltaFaca(f);
@@ -313,7 +342,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
                     <td className="font-mono text-lg font-bold">{falta}</td>
                     <td>
                       <CampoQuantidade
-                        aria-label={`Faca ${f.label} · pares`}
+                        aria-label={`${rotuloFaixa} ${f.label} · pares`}
                         value={c}
                         max={falta}
                         onValue={(v) => { setPorFaca((m) => ({ ...m, [f.label]: v })); setResumo(null); }}
@@ -335,11 +364,11 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         </div>
       )}
 
-      {modo === 'numeros' && !facas && (
+      {modoEfetivo === 'numeros' && !usaFaixas && (
         <div>
         <p className="mb-1 text-[11px] text-muted-foreground">Quantidades em pares.</p>
         <table className="w-full text-center text-sm" data-modo-numeros>
-          <thead><tr className="text-[11px] uppercase text-muted-foreground"><th className="py-1 text-left">Nº</th><th>Falta</th><th>Cortei</th><th>Fica</th><th></th></tr></thead>
+          <thead><tr className="text-[11px] uppercase text-muted-foreground"><th className="py-1 text-left">Nº</th><th>Falta</th><th>{rotuloQtd}</th><th>Fica</th><th></th></tr></thead>
           <tbody>
             {numeros.map((k) => {
               const falta = linha.falta[k] ?? 0;
@@ -370,7 +399,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         </table>
         </div>
       )}
-      {modo === 'numeros' && avisoSemNavalha && (
+      {modoEfetivo === 'numeros' && avisoSemNavalha && (
         <div className="text-xs text-amber-600">{avisoSemNavalha}</div>
       )}
 

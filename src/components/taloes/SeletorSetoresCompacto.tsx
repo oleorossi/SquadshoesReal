@@ -31,7 +31,8 @@ function rotuloAcessivel(item: ItemSetorCompacto): string {
       : item.faltaPares && item.faltaPares > 0
         ? `faltam ${comUnidade(item.faltaPares, 'pares')}`
         : 'em dia';
-  return [item.nome, extra, item.porFaca && ok ? 'por faca' : ''].filter(Boolean).join(', ');
+  const faixa = item.porFaca && ok ? (item.nome === 'Costura Cabedal' ? 'por faixa' : 'por faca') : '';
+  return [item.nome, extra, faixa].filter(Boolean).join(', ');
 }
 
 function resumoCurto(item: ItemSetorCompacto): { texto: string; feitoFalta?: string } | null {

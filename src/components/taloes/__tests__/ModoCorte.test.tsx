@@ -211,4 +211,56 @@ describe('ModoCorte', () => {
     expect(screen.queryByRole('button', { name: /Costura Cabedal/ })).toBeNull();
   });
 
+
+  it('Costura Cabedal tem Fichas, Número a número e Por faixa, com a coluna Costurei', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    const grupo = screen.getByRole('group', { name: 'Setores' });
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
+    fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
+    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
+    expect(screen.getByRole('tab', { name: 'Fichas' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Por faixa (P/M/G)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Por faixa (P/M/G)' }));
+    expect(screen.getByText('Costurei')).toBeTruthy();
+    expect(screen.queryByText('Cortei')).toBeNull();
+    expect(document.querySelector('[data-faca="P"]')).toBeTruthy();
+    expect(document.querySelector('[data-faca="M"]')).toBeTruthy();
+    expect(document.querySelector('[data-faca="G"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
+    expect(document.querySelector('[data-modo-numeros]')).toBeTruthy();
+    expect(screen.getByText('Costurei')).toBeTruthy();
+    expect(screen.queryByText('Cortei')).toBeNull();
+  });
+
+  it('Costura Cabedal + Aviamento some o alternador e fica só fichas', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    const grupo = screen.getByRole('group', { name: 'Setores' });
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
+    fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
+    fireEvent.click(within(grupo).getByRole('button', { name: /Aviamento/ }));
+    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
+    expect(screen.queryByRole('tab', { name: 'Número a número' })).toBeNull();
+    expect(document.querySelector('[data-modo-fichas]')).toBeTruthy();
+  });
+
+  it('Acabamento Palmilha mantém número a número, mas a coluna é Lancei (não Cortei)', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    const grupo = screen.getByRole('group', { name: 'Setores' });
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
+    fireEvent.click(within(grupo).getByRole('button', { name: /Acabamento Palmilha/ }));
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
+    expect(screen.getByText('Lancei')).toBeTruthy();
+    expect(screen.queryByText('Cortei')).toBeNull();
+    expect(document.querySelector('[data-modo-numeros]')).toBeTruthy();
+  });
+
+  it('setor de corte continua com Número a número e a coluna Cortei', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
+    expect(screen.getByText('Cortei')).toBeTruthy();
+    expect(document.querySelector('[data-modo-numeros]')).toBeTruthy();
+  });
+
 });
