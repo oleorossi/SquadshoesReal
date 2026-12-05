@@ -13,10 +13,13 @@
 --     contribuinte, é cancelada. Continua aprovada (regra de 29/11).
 --     Alteração de ficha também passa a reenfileirar a compra dos PVs abertos.
 --
--- Segurança financeira: só OCs criadas A PARTIR de system_settings
--- 'oc_auto_reconcile_since' (= momento em que esta migration for aplicada) são
--- reconciliadas. As OCs que já existem hoje ficam exatamente como estão; para
--- incluí-las é uma decisão explícita (mudar a data), com o relatório do PR.
+-- Segurança financeira: 'oc_auto_reconcile_since' é o corte de criação. Decisão
+-- do Leonardo (05/12/2026): INCLUIR as OCs automáticas aprovadas já existentes,
+-- então o corte nasce em 2000-01-01. Continuam valendo as salvaguardas: só OC
+-- automática por PV aprovada pelo sistema (dispensado), sem PDF, exportação,
+-- recebimento, aprovação humana ou hold, e com digest igual ao último aplicado.
+-- Simulação (rollback): OC-01302 4320→1724 un, OC-01397 163,297→161,9 m e o
+-- rascunho OC-01304 3000→1000 un; nenhum cancelamento.
 -- Excedente de alçada nunca é aplicado sozinho: vira alerta.
 -- OC-01313/OC-01314 e PV-00249/PV-00251 continuam fora.
 -- =============================================================================
@@ -24,8 +27,8 @@
 INSERT INTO public.system_settings(key, value, description, updated_at)
 VALUES (
   'oc_auto_reconcile_since',
-  to_jsonb(now()::text),
-  'OCs automáticas por PV criadas a partir desta data/hora acompanham a necessidade do PV '
+  to_jsonb('2000-01-01T00:00:00-03'::text),
+  'OCs automáticas por PV criadas a partir desta data/hora (corte 2000-01-01: inclui as existentes) acompanham a necessidade do PV '
   'enquanto não forem enviadas (ficha alterada, item movido). 20270104020000.',
   now()
 )
