@@ -17,6 +17,24 @@ export function normalizeForSearch(s: string | null | undefined): string {
     .replace(/[^a-z0-9]/g, ''); // mantém só alfanumérico (remove espaços, hífens, etc)
 }
 
+/** Prefixos de documento que a pessoa digita colado ao número: pv250, op6199, oc1249, nf120. */
+const DOC_TERM = /^(pv|op|oc|os|nfe|nf)(\d{1,12})$/;
+
+/**
+ * `term` e `hay` JÁ normalizados (normalizeForSearch). Além da substring simples, entende número
+ * de documento sem zeros: "pv250" casa "pv00250", "oc1249" casa "oc01249", "op6199" casa
+ * "op202606199" (OP-2026-06199). Só ACRESCENTA acertos: tudo que casava continua casando.
+ */
+export function normalizedTermMatches(term: string, hay: string): boolean {
+  if (!term) return true;
+  if (hay.includes(term)) return true;
+  const doc = DOC_TERM.exec(term);
+  if (!doc) return false;
+  const digits = doc[2].replace(/^0+/, '') || '0';
+  // prefixo + (ano de 4 dígitos, só em OP) + zeros + número, sem dígito depois
+  return new RegExp(`${doc[1]}(?:\\d{4})?0*${digits}(?!\\d)`).test(hay);
+}
+
 /**
  * Retorna true se `query` está contida em `haystack` após normalização.
  * Use em filters: `array.filter(item => searchMatches(item.name, query))`.
@@ -26,7 +44,7 @@ export function normalizeForSearch(s: string | null | undefined): string {
 export function searchMatches(haystack: string | null | undefined, query: string | null | undefined): boolean {
   const q = normalizeForSearch(query);
   if (!q) return true;
-  return normalizeForSearch(haystack).includes(q);
+  return normalizedTermMatches(q, normalizeForSearch(haystack));
 }
 
 /**
@@ -36,7 +54,7 @@ export function searchMatches(haystack: string | null | undefined, query: string
 export function searchMatchesAny(query: string | null | undefined, ...haystacks: Array<string | null | undefined>): boolean {
   const q = normalizeForSearch(query);
   if (!q) return true;
-  return haystacks.some(h => normalizeForSearch(h).includes(q));
+  return haystacks.some(h => normalizedTermMatches(q, normalizeForSearch(h)));
 }
 
 /**
@@ -75,7 +93,7 @@ export function searchMatchesAllTerms(query: string | null | undefined, ...hayst
   const normHaystacks = haystacks.map(normalizeForSearch);
   return terms.every(term => {
     const t = normalizeForSearch(term);
-    return t === '' || normHaystacks.some(h => h.includes(t));
+    return t === '' || normHaystacks.some(h => normalizedTermMatches(t, h));
   });
 }
 
@@ -118,8 +136,15 @@ export function searchNormOrFilter(query: string | null | undefined, column = 's
     .map(normalizeForSearch)
     .filter(Boolean);
   if (tokens.length === 0) return '';
-  if (tokens.length === 1) return `${column}.ilike.%${tokens[0]}%`;
-  return `and(${tokens.map(t => `${column}.ilike.%${t}%`).join(',')})`;
+  // "pv250" também precisa achar "pv00250" (search_norm guarda o nº com zeros): vira %pv%250%.
+  const pattern = (t: string) => {
+    const doc = DOC_TERM.exec(t);
+    const digits = doc ? doc[2].replace(/^0+/, '') : '';
+    // ≥ 3 dígitos: "op1"/"op2" (listas separadas por vírgula) continuam literais.
+    return doc && digits.length >= 3 ? `${doc[1]}%${digits}` : t;
+  };
+  if (tokens.length === 1) return `${column}.ilike.%${pattern(tokens[0])}%`;
+  return `and(${tokens.map(t => `${column}.ilike.%${pattern(t)}%`).join(',')})`;
 }
 
 /**

@@ -33,7 +33,7 @@ import AddToStockDialog from '@/components/suppliers/AddToStockDialog';
 import AddBoletoFinanceDialog from '@/components/suppliers/AddBoletoFinanceDialog';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { convertNfToStockUnit, toNfConversionProduct } from '@/lib/nfUnitConversion';
-import { searchMatchesAllTerms } from '@/lib/searchUtils';
+import { useSearchFilter } from '@/hooks/useSearchFilter';
 import { SearchInput } from '@/components/ui/search-input';
 import { HighlightMatch } from '@/components/ui/highlight-match';
 import { useCan } from '@/hooks/useAccessControl';
@@ -414,7 +414,7 @@ export default function Suppliers() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   // Auditoria visual 11/06/2026: busca não persiste entre sessões (chave
   // genérica 'search' compartilhada entre telas escondia a lista ao abrir).
-  const [search, setSearch] = useState('');
+  const { search, setSearch, filtered } = useSearchFilter(suppliers, (s) => [s.name, s.trade_name, s.cnpj, s.city, s.state, s.phone]);
   const [stockDialogInvoiceId, setStockDialogInvoiceId] = useState<string | null>(null);
   const [stockDialogItems, setStockDialogItems] = useState<InvoiceItem[]>([]);
   const [itemsDialogSupplier, setItemsDialogSupplier] = useState<Supplier | null>(null);
@@ -429,9 +429,6 @@ export default function Suppliers() {
       addSupplier.mutate({ ...data, name: data.name || '' });
     }
   };
-
-  const filtered = suppliers.filter(s =>
-    searchMatchesAllTerms(search, s.name, s.trade_name, s.cnpj, s.city, s.state, s.phone));
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
