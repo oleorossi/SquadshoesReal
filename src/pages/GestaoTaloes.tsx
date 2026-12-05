@@ -19,6 +19,7 @@ import { useAccessControl } from '@/hooks/useAccessControl';
 import { completarComponentes, podeVerGerenciamentoTaloes } from '@/lib/taloesComponentes';
 import { montarRelatorioSemanal } from '@/lib/taloesRelatorio';
 import { weekStartISO } from '@/lib/purchaseProjectionWeekly';
+import { useMinWidth } from '@/hooks/useMinWidth';
 import { useTaloesRelatorio } from '@/hooks/useTaloesRelatorio';
 import { aplicarLancamentoLocal, previaCompleta, PREVIA_AVISO } from '@/lib/taloesPrevia';
 import type { TalaoOp } from '@/lib/taloes';
@@ -109,6 +110,7 @@ export default function GestaoTaloes() {
   const [weekStart, setWeekStart] = useState(() => weekStartISO(new Date()));
   const [setorRel, setSetorRel] = useState('__todos__');
   const [setorLancar, setSetorLancar] = useState(setorUrl);
+  const isIpadOuDesktop = useMinWidth(768);
   const [lancando, setLancando] = useState(false);
   const [relAberto, setRelAberto] = useState(params.get('rel') === '1');
   const [ultimo, setUltimo] = useState<RegistroLancamento | null>(null);
@@ -396,7 +398,7 @@ export default function GestaoTaloes() {
         />
       </div>
 
-      {!ehOperador && (
+      {!ehOperador && isIpadOuDesktop && (
       <details className="rounded-lg border border-border bg-card p-3" open={relAberto} onToggle={(e) => setRelAberto((e.target as HTMLDetailsElement).open)}>
         <summary className="min-h-11 cursor-pointer select-none py-2 text-base font-semibold">Relatório semanal (por setor e por OP)</summary>
         {relAberto && (
