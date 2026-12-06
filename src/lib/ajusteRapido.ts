@@ -44,6 +44,19 @@ export function fmtQty(n: number): string {
   return n.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
 }
 
+/**
+ * `stock_movements.order_id` aponta para `orders` (OP), não para `sale_orders` (PV).
+ * Um UUID de PV nessa coluna viola a FK e o lançamento inteiro não grava.
+ * Só aceita id quando a busca devolveu exatamente uma OP.
+ */
+export function productionOrderIdFromRows(
+  rows: Array<{ id: string }> | null | undefined,
+): string | null {
+  if (!rows || rows.length !== 1) return null;
+  const id = rows[0]?.id;
+  return typeof id === 'string' && id.length > 0 ? id : null;
+}
+
 export function readRecentes(storage: Pick<Storage, 'getItem'> | null | undefined = defaultStorage()): string[] {
   if (!storage) return [];
   try {

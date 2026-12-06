@@ -4,6 +4,7 @@ import {
   debitoGrandeResumo,
   defaultMoveKind,
   isDebitoGrande,
+  productionOrderIdFromRows,
   readRecentes,
   rememberRecente,
 } from '@/lib/ajusteRapido';
@@ -39,6 +40,18 @@ describe('debitoGrandeResumo', () => {
     expect(debitoGrandeResumo(10, 0, 'm')).toContain('10 m');
     expect(debitoGrandeResumo(100, 40, 'un')).toContain('60 un');
     expect(debitoGrandeResumo(100, 40, 'un')).toContain('60%');
+  });
+});
+
+describe('productionOrderIdFromRows', () => {
+  it('só devolve id quando a busca achou exatamente uma OP', () => {
+    expect(productionOrderIdFromRows([{ id: 'op-1' }])).toBe('op-1');
+  });
+  it('não usa UUID de PV / lista vazia / mais de uma OP', () => {
+    expect(productionOrderIdFromRows(null)).toBeNull();
+    expect(productionOrderIdFromRows([])).toBeNull();
+    expect(productionOrderIdFromRows([{ id: 'op-1' }, { id: 'op-2' }])).toBeNull();
+    expect(productionOrderIdFromRows([{ id: '' }])).toBeNull();
   });
 });
 

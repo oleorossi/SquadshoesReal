@@ -16,6 +16,7 @@ import {
   Warning as AlertTriangle,
 } from '@phosphor-icons/react';
 import { adjustStockSafe } from '@/lib/stockAdjustments';
+import { productionOrderIdFromRows } from '@/lib/ajusteRapido';
 import {
   MOVEMENT_KIND_LABEL,
   MOVEMENT_REASONS,
@@ -97,12 +98,15 @@ export function ManualStockOutDialog({ open, onOpenChange, product, initialKind 
     }
     setLoading(true);
     try {
-      // Nº do pedido (opcional) → sale_orders.id para rastrear o consumo.
+      // Nº do pedido (opcional) → orders.id (OP). UUID de PV quebra a FK.
       let orderId: string | null = null;
       if (orderNumber.trim()) {
-        const { data: so } = await supabase
-          .from('sale_orders').select('id').ilike('order_number', orderNumber.trim()).maybeSingle();
-        orderId = so?.id ?? null;
+        const { data: ops } = await supabase
+          .from('orders')
+          .select('id')
+          .ilike('order_number', orderNumber.trim())
+          .limit(2);
+        orderId = productionOrderIdFromRows(ops);
       }
       const result = await adjustStockSafe({
         productId: product.id,

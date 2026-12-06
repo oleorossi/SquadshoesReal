@@ -35,6 +35,7 @@ import {
   defaultMoveKind,
   fmtQty,
   isDebitoGrande,
+  productionOrderIdFromRows,
   readRecentes,
   rememberRecente,
 } from '@/lib/ajusteRapido';
@@ -202,12 +203,13 @@ export function StockMovePanel({
     try {
       let orderId: string | null = null;
       if (kind === 'saida' && reasonKey === 'consumo_manual' && orderNumber.trim()) {
-        const { data: so } = await supabase
-          .from('sale_orders')
+        // FK de stock_movements.order_id é orders (OP). UUID de PV quebra o save.
+        const { data: ops } = await supabase
+          .from('orders')
           .select('id')
           .ilike('order_number', orderNumber.trim())
-          .maybeSingle();
-        orderId = so?.id ?? null;
+          .limit(2);
+        orderId = productionOrderIdFromRows(ops);
       }
       const result = await adjustProductsStock(
         planned.map((p) => ({

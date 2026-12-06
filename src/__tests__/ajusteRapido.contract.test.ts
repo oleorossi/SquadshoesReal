@@ -51,4 +51,13 @@ describe('lançamento rápido na aba Ajuste', () => {
     expect(index).toContain("kinds={['saida', 'ajuste']}");
     expect(index).toContain('<StockAdjustmentPage embedded />');
   });
+
+  it('liga o nº do pedido à OP (orders), nunca ao PV — senão a FK de stock_movements.order_id recusa o save', () => {
+    expect(panel).toContain("from('orders')");
+    expect(panel).toContain('productionOrderIdFromRows');
+    expect(panel).not.toMatch(/from\(['"]sale_orders['"]\)/);
+    const manual = read('src/components/inventory/ManualStockOutDialog.tsx');
+    expect(manual).toContain("from('orders')");
+    expect(manual).not.toMatch(/from\(['"]sale_orders['"]\)/);
+  });
 });
