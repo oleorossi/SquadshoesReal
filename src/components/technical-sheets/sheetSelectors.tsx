@@ -884,10 +884,16 @@ export function DirectComponentSelect({
   onChange,
   fallbackLabel,
   fallbackGroupLabel,
+  usedProductIds,
+  hideLabel,
 }: {
   label: string;
   value: string;
   onChange: (productId: string, productName: string, unitPrice: number, unit: string) => void;
+  /** SKUs já usados em outras linhas da ficha — aparecem bloqueados ("já na ficha") pra evitar repetição. */
+  usedProductIds?: readonly string[];
+  /** Esconde o rótulo visual (fica só no aria-label do botão). */
+  hideLabel?: boolean;
   /** Snapshot `product_name` do JSONB — usado quando o produto sumiu/está inativo. */
   fallbackLabel?: string;
   /** Snapshot `group_name` — subtítulo quando o produto vivo não resolve o grupo. */
@@ -971,9 +977,14 @@ export function DirectComponentSelect({
     ? (fallbackGroupLabel || selected?.groupName || '').toString().trim()
     : (selected?.groupName || fallbackGroupLabel || '').toString().trim();
 
+  const usedSet = useMemo(
+    () => new Set((usedProductIds || []).map((id) => id.toLowerCase())),
+    [usedProductIds],
+  );
+
   return (
     <div>
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+      {!hideLabel && <Label className="text-xs text-muted-foreground">{label}</Label>}
       {unresolved && (
         <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400 flex items-start gap-1">
           <AlertTriangle className="h-3 w-3 mt-0.5 shrink-0" />
@@ -990,8 +1001,10 @@ export function DirectComponentSelect({
             variant="outline"
             role="combobox"
             aria-expanded={open}
+            aria-label={hideLabel ? label : undefined}
             className={cn(
-              'mt-1 h-auto min-h-9 w-full justify-between py-1.5 text-sm font-normal',
+              'h-auto min-h-9 w-full justify-between py-1.5 text-sm font-normal',
+              !hideLabel && 'mt-1',
               unresolved && 'border-amber-500/60 text-amber-800 dark:text-amber-300',
             )}
           >
@@ -1006,7 +1019,7 @@ export function DirectComponentSelect({
             <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[350px] p-0" align="start">
+        <PopoverContent className="w-[min(440px,calc(100vw-2rem))] p-0" align="start">
           <Command shouldFilter={false} label="Buscar item por nome, SKU, cor ou grupo...">
             <SearchLocatorStrip
               label="Localizar item"
@@ -1031,11 +1044,15 @@ export function DirectComponentSelect({
                 )}
               </CommandEmpty>
               <CommandGroup heading="Itens (SKU)">
-                {itemCap.visible.map((p) => (
+                {itemCap.visible.map((p) => {
+                  const alreadyUsed = p.id !== value && usedSet.has(p.id.toLowerCase());
+                  return (
                   <CommandItem
                     key={p.id}
                     value={p.id}
+                    disabled={alreadyUsed}
                     onSelect={() => {
+                      if (alreadyUsed) return;
                       const unit = (p.unit || '').toString().trim();
                       onChange(p.id, p.name, Number(p.unit_price || 0), unit);
                       setOpen(false);
@@ -1061,8 +1078,14 @@ export function DirectComponentSelect({
                         </span>
                       ) : null}
                     </div>
+                    {alreadyUsed && (
+                      <span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        já na ficha
+                      </span>
+                    )}
                   </CommandItem>
-                ))}
+                  );
+                })}
                 {itemCap.capped && (
                   <div className="px-2 py-1.5 text-xs text-muted-foreground">
                     {searchRefineHint(itemCap.totalMatched, itemCap.cap)}

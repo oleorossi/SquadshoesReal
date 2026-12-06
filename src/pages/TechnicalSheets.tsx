@@ -32,7 +32,7 @@ import { SignedImage } from '@/components/ui/signed-image';
 import { ZoomableImage } from '@/components/ui/image-lightbox';
 import { useDisplaySizeKeys } from '@/lib/soleGradeKeys';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { FileText, Plus, Trash as Trash2, PencilSimple as Pencil, CircleNotch as Loader2, Package, Copy, Stack as Layers, Scissors, Drop as Droplets, Shield, Cube as Box, Footprints, FloppyDisk as Save, Wrench, Tag, ImageSquare as ImagePlus, Warning as AlertTriangle, ClockCounterClockwise as History, Factory, MagicWand as Wand2, ArrowsClockwise as RefreshCw, Gauge, ArrowLeft, ClipboardText as ClipboardCopy, Lock, Palette, CurrencyDollar as DollarSign, GridFour, ListBullets } from '@phosphor-icons/react';
+import { FileText, Plus, Trash as Trash2, PencilSimple as Pencil, CircleNotch as Loader2, Package, Copy, Stack as Layers, Scissors, Drop as Droplets, Shield, Footprints, FloppyDisk as Save, Wrench, Tag, ImageSquare as ImagePlus, Warning as AlertTriangle, ClockCounterClockwise as History, Factory, MagicWand as Wand2, ArrowsClockwise as RefreshCw, Gauge, ArrowLeft, ClipboardText as ClipboardCopy, Lock, Palette, CurrencyDollar as DollarSign, GridFour, ListBullets } from '@phosphor-icons/react';
 import DeleteConfirmButton from '@/components/ui/delete-confirm-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -152,7 +152,6 @@ import TechnicalStrapSourceEditor from '@/components/technical-sheets/TechnicalS
 import { referenceStrapBaseGroups } from '@/lib/referenceStrapBaseGroups';
 import { CONSUMPTION_SECTORS, normalizeDirectComponentSectors } from '@/lib/consumptionSector';
 import {
-  directComponentDisplayUnit,
   refreshDirectComponentLabels,
   type DirectComponentLabelLike,
   type LiveProductLabelLike,
@@ -170,8 +169,11 @@ import { getTechnicalSheetAuditGaps, type TechnicalSheetAuditRow } from '@/lib/t
 import { needsCabedalParConfirmation, CABEDAL_PAR_CONFIRM_MESSAGE } from '@/lib/cabedalParPeGuard';
 import { Link as Link2, Info } from '@phosphor-icons/react';
 import { SoleSizeConjugationsEditor } from '@/components/inventory/SoleSizeConjugationsEditor';
-import { ComponentGroupSelect, GroupMaterialSelect, SoleClassificationBadge, SoleProductSelect, DirectComponentSelect, NcmInlineEditor } from '@/components/technical-sheets/sheetSelectors';
-import { emptyDirectComponentLine, validateDirectComponentsForSave } from '@/lib/directComponentGroup';
+import { DirectComponentsEditor } from '@/components/technical-sheets/DirectComponentsEditor';
+import { ColorFollowSummary } from '@/components/technical-sheets/ColorFollowSummary';
+import type { DirectComponentLine } from '@/lib/directComponentGroup';
+import { ComponentGroupSelect, GroupMaterialSelect, SoleClassificationBadge, SoleProductSelect, NcmInlineEditor } from '@/components/technical-sheets/sheetSelectors';
+import { validateDirectComponentsForSave } from '@/lib/directComponentGroup';
 import {
   UNICOLOR_SOLE_CLASSIFICATION,
   UNICOLOR_SOLE_COLOR,
@@ -1792,6 +1794,11 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
   }, [sheet.id, sheet.updated_at]);
 
   // Catálogo vivo pra COMPONENTES: nome, unidade e grupo — o JSONB é snapshot.
+  const groupNameById = useMemo(
+    () => new Map((groups || []).map((g) => [g.id as string, String(g.name || '')])),
+    [groups],
+  );
+
   const directComponentLiveProducts = useMemo((): LiveProductLabelLike[] => {
     return (products || []).map((p) => {
       const embedName = (p as { product_groups?: { name?: string | null } | null })
@@ -2449,6 +2456,9 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
         </div>
       </div>
 
+      {/* iPhone: o resumo compacto de prontidão (chips no topo) já basta —
+          a grade de 5 etapas repetia a mesma informação e empurrava as abas. */}
+      <div className="hidden sm:block">
       <TechnicalSheetReadinessRail
         sheet={{
           ...sheet,
@@ -2460,6 +2470,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
         auditLoaded={sheetAuditLoaded}
         onSelectTab={setAbaAtiva}
       />
+      </div>
 
       <Tabs
         value={abaAtiva}
@@ -4100,93 +4111,14 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
 
             <Separator />
 
-            {/* Componentes Diretos — SKU obrigatório (débito exato). */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Box className="h-3.5 w-3.5 text-green-600" />
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Componentes</span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Componentes avulsos (ABS, fivelas, ilhós…). Escolha o{' '}
-                <strong className="text-foreground">item (SKU)</strong> — o débito usa exatamente esse produto.
-                A unidade da quantidade vem do cadastro do item.
-              </p>
-
-              {(form.direct_components || []).map((comp: any, idx: number) => {
-                const live = directComponentLiveProducts.find((p) => p.id === comp.product_id);
-                const unit = directComponentDisplayUnit(comp, live);
-                return (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end border-l-2 border-green-400/30 pl-3">
-                  <DirectComponentSelect
-                    label={`Componente ${idx + 1}`}
-                    value={comp.product_id || ''}
-                    fallbackLabel={comp.product_name || ''}
-                    fallbackGroupLabel={comp.group_name || ''}
-                    onChange={(pid, pname, price, pUnit) => {
-                      const prod = (products || []).find((p: any) => p.id === pid);
-                      const gid = prod?.group_id || null;
-                      const gname = (groups || []).find((g: any) => g.id === gid)?.name
-                        || prod?.product_groups?.name
-                        || prod?.groupName
-                        || null;
-                      const liveUnit = (pUnit || prod?.unit || '').toString().trim() || null;
-                      const arr = [...(form.direct_components || [])];
-                      arr[idx] = {
-                        ...arr[idx],
-                        product_id: pid,
-                        product_name: pname,
-                        unit_price: price,
-                        unit: liveUnit,
-                        group_id: gid,
-                        group_name: gname,
-                      };
-                      updateField('direct_components', arr);
-                    }}
-                  />
-                  <div>
-                    <Label className="text-xs text-muted-foreground">
-                      Qtd por par
-                      {unit ? <span className="font-mono"> ({unit})</span> : null}
-                    </Label>
-                    <NumberInput value={comp.quantity || 0} onChange={v => {
-                      const arr = [...(form.direct_components || [])];
-                      arr[idx] = { ...arr[idx], quantity: v };
-                      updateField('direct_components', arr);
-                    }} className="mt-1 h-9 text-sm" placeholder="0" step={!unit || unit === 'un' ? '1' : '0.01'} />
-                  </div>
-                  <div>
-                    <Label className="text-xs text-muted-foreground">Setor de consumo</Label>
-                    <Select
-                      value={comp.consumption_sector || 'Aviamento'}
-                      onValueChange={(sector) => {
-                        const arr = [...(form.direct_components || [])];
-                        arr[idx] = { ...arr[idx], consumption_sector: sector };
-                        updateField('direct_components', arr);
-                      }}
-                    >
-                      <SelectTrigger className="mt-1 h-9 text-sm"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {CONSUMPTION_SECTORS.map(sector => <SelectItem key={sector} value={sector}>{sector}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex items-end gap-2">
-                    <Button variant="ghost" size="icon" aria-label="Remover componente" className="h-9 w-9 text-destructive hover:text-destructive" onClick={() => {
-                      const arr = [...(form.direct_components || [])];
-                      arr.splice(idx, 1);
-                      updateField('direct_components', arr);
-                    }}>
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              );})}
-              <Button variant="outline" size="sm" className="gap-1.5" onClick={() => {
-                      updateField('direct_components', [...(form.direct_components || []), emptyDirectComponentLine()]);
-              }}>
-                <Plus className="h-3.5 w-3.5" /> Adicionar Componente
-              </Button>
-            </div>
+            {/* Componentes Diretos — SKU obrigatório (débito exato), sem repetição. */}
+            <DirectComponentsEditor
+              lines={(form.direct_components || []) as DirectComponentLine[]}
+              onChange={(next) => updateField('direct_components', next)}
+              products={products || []}
+              groups={groups || []}
+              liveProducts={directComponentLiveProducts}
+            />
           </div>
 
           </div>
@@ -4199,6 +4131,14 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
               A grade inline acima fixa o Cabedal principal em dm²/par e
               suporta "Puxar Grade do Solado" +
               "Replicar 1º". Fonte única. */}
+
+          <ColorFollowSummary
+            hasStraps={!!form.has_straps}
+            strapLines={form.strap_colors || []}
+            directComponents={(form.direct_components || []) as DirectComponentLine[]}
+            groupNameById={groupNameById}
+            upperLabel={form.upper_material || null}
+          />
 
           {/* ═══ SECTION 2: Tiras ═══ */}
           <div className="rounded-lg border bg-card p-4 space-y-4">
@@ -4349,6 +4289,13 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
 
         {/* TAB: Range Aviamento — faixas P/M/G próprias do setor de Aviamento */}
         <TabsContent value="range-aviamento" className="mt-4 space-y-4">
+          <ColorFollowSummary
+            hasStraps={!!form.has_straps}
+            strapLines={form.strap_colors || []}
+            directComponents={(form.direct_components || []) as DirectComponentLine[]}
+            groupNameById={groupNameById}
+            upperLabel={form.upper_material || null}
+          />
           <div className="rounded-lg border bg-muted/20 px-4 py-2.5 flex items-center gap-3">
             <Paperclip className="h-4 w-4 text-primary shrink-0" />
             <div>

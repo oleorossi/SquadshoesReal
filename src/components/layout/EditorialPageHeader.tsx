@@ -126,7 +126,9 @@ export function EditorialPageHeader({
           'flex flex-col md:flex-row md:items-end md:justify-between',
           denser ? 'gap-1.5 md:gap-3' : 'gap-2 md:gap-4',
         )}>
-          <div className={cn('min-w-0 flex-1', denser ? 'space-y-0.5' : 'space-y-1')}>
+          {/* min-w no título: no iPad retrato (sidebar fixa + 4 ações) o título
+              encolhia até 1 letra por linha ("F/I/C/H/A/S"). As ações quebram linha. */}
+          <div className={cn('min-w-0 flex-1 md:min-w-[14rem]', denser ? 'space-y-0.5' : 'space-y-1')}>
             <h1 className={cn(
               'sr-only md:not-sr-only break-words font-display uppercase leading-none tracking-tight text-foreground',
               denser
@@ -148,7 +150,7 @@ export function EditorialPageHeader({
             )}
           </div>
           {actions && (
-            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0 md:shrink md:justify-end">
               {actions}
             </div>
           )}
