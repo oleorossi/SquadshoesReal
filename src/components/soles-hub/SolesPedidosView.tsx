@@ -26,14 +26,18 @@ import {
   PACKAGING_MODE_LABEL,
   PACKAGING_STATUS_LABEL,
   boxShort,
+  groupByBoxType,
   groupByOrder,
+  groupBySoleType,
   groupIssues,
   isClosedOrder,
   sectorTotals,
   sortedSizes,
+  type BoxTypeGroup,
   type OrderGroup,
   type PackagingPlanItem,
   type SolePackagingLine,
+  type SoleTypeGroup,
 } from '@/lib/solesPackagingByOrder';
 
 /**
@@ -43,9 +47,10 @@ import {
  * (Solados → Estoque), o plano de caixas (Embalagens → Conferência de Débitos)
  * e a OC do pedido (Compras). Só leitura.
  *
- * iPhone (< 768 px): só o operacional — o que separar para cada OP aberta
- * (solado por numeração + caixas) e o que está faltando. Totais e pendências
- * de cadastro/dados ficam no iPad e no computador.
+ * iPhone (< 768 px): só o operacional. Agrupa por tipo de solado (código,
+ * ex. SL01-02) + cor, somando a grade de todas as referências, OPs e PVs
+ * (t443u). Caixas ficam num bloco próprio por tipo (o físico é um só).
+ * Totais e pendências de cadastro/dados ficam no iPad e no computador.
  */
 
 const fmt = (v: number) => Math.round(v).toLocaleString('pt-BR');
@@ -83,14 +88,14 @@ function IssueChips({ issues, className }: { issues: string[]; className?: strin
 }
 
 /** Grade a consumir por numeração; numeração sem físico suficiente fica em vermelho. */
-function GradeStrip({ line, compact }: { line: SolePackagingLine; compact?: boolean }) {
-  const sizes = sortedSizes(line.sole_pending_grade);
+function GradeStrip({ pending, stock, compact }: { pending: Record<string, number>; stock: Record<string, number>; compact?: boolean }) {
+  const sizes = sortedSizes(pending);
   if (!sizes.length) return <span className="text-xs text-muted-foreground">—</span>;
   return (
     <div className={cn('flex flex-wrap gap-1', compact ? 'gap-0.5' : 'gap-1')}>
       {sizes.map((s) => {
-        const need = line.sole_pending_grade[s] ?? 0;
-        const have = line.sole_stock_grade[s] ?? 0;
+        const need = pending[s] ?? 0;
+        const have = stock[s] ?? 0;
         const short = need > have;
         return (
           <span
@@ -125,10 +130,226 @@ function Kpi({ label, value, hint, tone }: { label: string; value: string; hint?
   );
 }
 
-// ── iPhone: cartão operacional por OP ─────────────────────────────────────
-function OpCard({ line }: { line: SolePackagingLine }) {
+// ── Grupo por tipo de solado + cor (t443u) ────────────────────────────────
+function soleTypeLabel(g: SoleTypeGroup) {
+  if (!g.sole_sku && !g.sole_group_name) return 'Sem solado';
+  const name = g.sole_sku ?? g.sole_group_name;
+  return `${name}${g.sole_color ? ` · ${g.sole_color}` : ''}`;
+}
+
+function SoleTypeCard({ group, defaultOpen = false }: { group: SoleTypeGroup; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
-    <li className="rounded-lg border border-border bg-card p-3 space-y-2" data-op-card>
+    <li className="rounded-lg border border-border bg-card overflow-hidden" data-sole-type={group.key}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full text-left p-3 space-y-2 hover:bg-muted/30"
+        aria-expanded={open}
+        aria-label={`${soleTypeLabel(group)}, ${fmt(group.pairs)} pares, ${open ? 'recolher' : 'ver'} pedidos`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">Tipo de solado</p>
+            <p className="text-sm font-semibold truncate">
+              <Footprints className="mr-1 inline h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              {soleTypeLabel(group)}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {group.ops} {group.ops === 1 ? 'OP' : 'OPs'} · {group.orders} {group.orders === 1 ? 'PV' : 'PVs'}
+            </p>
+          </div>
+          <span className="shrink-0 text-right">
+            <span className="block text-lg font-bold font-mono tabular-nums leading-none">{fmt(group.pairs)}</span>
+            <span className="text-[11px] text-muted-foreground">pares</span>
+            {group.soleShort > 0
+              ? <span className="block text-xs font-mono text-destructive">falta {fmt(group.soleShort)}</span>
+              : <span className="block text-xs text-muted-foreground">físico {fmt(group.soleStock)}</span>}
+          </span>
+        </div>
+        <GradeStrip pending={group.pendingGrade} stock={group.stockGrade} compact />
+        {group.boxes.length > 0 && (
+          <p className="text-[11px] text-muted-foreground truncate">
+            Caixas deste tipo: {group.boxes.map((b) => `${b.box_name ?? 'Sem caixa'} ${fmt(b.remaining)}`).join(' · ')}
+          </p>
+        )}
+        <IssueChips issues={group.issues.filter((i) => i === 'falta_solado' || i === 'falta_caixa' || i === 'embalagem_nao_configurada')} />
+        <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          {open ? <CaretDown className="h-3.5 w-3.5" aria-hidden="true" /> : <CaretRight className="h-3.5 w-3.5" aria-hidden="true" />}
+          {open ? 'Pedidos neste solado' : 'Ver pedidos e referências'}
+        </span>
+      </button>
+      {open && (
+        <ul className="border-t border-border bg-muted/20 p-2 space-y-2">
+          {group.lines.map((l) => <OpCard key={l.order_id} line={l} nested />)}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function BoxTypeCard({ group, defaultOpen = false }: { group: BoxTypeGroup; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <li className="rounded-lg border border-border bg-card overflow-hidden" data-box-type={group.key}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full text-left p-3 space-y-1.5 hover:bg-muted/30"
+        aria-expanded={open}
+        aria-label={`${group.box_name ?? 'Sem caixa'}, ${fmt(group.remaining)} ${group.unit ?? 'cx'}, ${open ? 'recolher' : 'ver'} pedidos`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">Tipo de caixa</p>
+            <p className="text-sm font-semibold truncate">
+              <Package className="mr-1 inline h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              {group.box_name ?? 'Sem caixa'}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {group.ops} {group.ops === 1 ? 'OP' : 'OPs'} · {group.orders} {group.orders === 1 ? 'PV' : 'PVs'}
+            </p>
+          </div>
+          <span className="shrink-0 text-right font-mono tabular-nums">
+            <span className="block text-lg font-bold leading-none">{fmt(group.remaining)}</span>
+            <span className="text-[11px] font-sans font-normal text-muted-foreground">{group.unit ?? 'caixas'}</span>
+            <span className={cn('block text-xs', group.short > 0 ? 'text-destructive' : 'text-muted-foreground')}>
+              físico {fmt(group.available)}{group.short > 0 ? ` · falta ${fmt(group.short)}` : ''}
+            </span>
+          </span>
+        </div>
+        <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          {open ? <CaretDown className="h-3.5 w-3.5" aria-hidden="true" /> : <CaretRight className="h-3.5 w-3.5" aria-hidden="true" />}
+          {open ? 'Pedidos nesta caixa' : 'Ver pedidos'}
+        </span>
+      </button>
+      {open && (
+        <ul className="border-t border-border divide-y divide-border/60">
+          {group.lines.map((l) => {
+            const items = l.packaging.filter((p) => (p.box_type_id ?? p.box_name) && (p.box_type_id === group.box_type_id || (!group.box_type_id && p.box_name === group.box_name)));
+            const need = items.reduce((s, p) => s + (p.remaining ?? 0), 0);
+            return (
+              <li key={l.order_id} className="px-3 py-2 text-xs">
+                <span className="font-medium">{l.reference_code} · {l.color}</span>
+                <span className="ml-1 font-mono text-muted-foreground">{l.sale_order_number} · {l.order_number}</span>
+                <span className="float-right font-mono tabular-nums">{fmt(need)} {group.unit ?? 'cx'}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function SoleTypeBlock({ group }: { group: SoleTypeGroup }) {
+  const [open, setOpen] = useState(true);
+  const tableFits = useMinWidth(1280);
+  const pvGroups = groupByOrder(group.lines);
+  return (
+    <section className="rounded-lg border border-border overflow-hidden" data-sole-type={group.key}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 bg-muted/30 text-left hover:bg-muted/50"
+        aria-expanded={open}
+      >
+        {open ? <CaretDown className="h-3.5 w-3.5" aria-hidden="true" /> : <CaretRight className="h-3.5 w-3.5" aria-hidden="true" />}
+        <span className="font-semibold">{soleTypeLabel(group)}</span>
+        <span className="text-xs text-muted-foreground">{group.ops} OPs · {group.orders} PVs</span>
+        <span className="ml-auto flex items-center gap-3 text-xs font-mono tabular-nums">
+          <span>{fmt(group.pairs)} pares</span>
+          <span className="text-muted-foreground">físico {fmt(group.soleStock)}</span>
+          <span className={group.soleShort > 0 ? 'text-destructive' : 'text-muted-foreground'}>
+            falta {fmt(group.soleShort)}
+            {group.soleOnOrder > 0 && <span className="text-muted-foreground"> · OC {fmt(group.soleOnOrder)}</span>}
+          </span>
+        </span>
+      </button>
+      {open && (
+        <div className="p-3 space-y-3 border-t border-border">
+          <div>
+            <p className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1">Grade somada (todas as referências)</p>
+            <GradeStrip pending={group.pendingGrade} stock={group.stockGrade} />
+          </div>
+          {group.boxes.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Caixas deste solado: {group.boxes.map((b) => `${b.box_name ?? 'Sem caixa'} ${fmt(b.remaining)} ${b.unit ?? 'cx'}`).join(' · ')}
+              <span className="text-muted-foreground"> (o físico da caixa está no bloco de caixas, para não repetir o estoque)</span>
+            </p>
+          )}
+          {tableFits ? (
+            pvGroups.map((g) => <OrderBlock key={g.sale_order_id} group={g} />)
+          ) : (
+            <ul className="grid gap-2 grid-cols-1 lg:grid-cols-2">
+              {group.lines.map((l) => <OpCard key={l.order_id} line={l} nested />)}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function BoxTypeBlock({ groups }: { groups: BoxTypeGroup[] }) {
+  if (!groups.length) return null;
+  return (
+    <Panel
+      title="Caixas por tipo"
+      subtitle="O físico é um só por tipo de caixa, somado entre todos os solados, PVs e referências."
+      flush
+    >
+      <ul className="divide-y divide-border">
+        {groups.map((g) => <BoxTypeRow key={g.key} group={g} />)}
+      </ul>
+    </Panel>
+  );
+}
+
+function BoxTypeRow({ group }: { group: BoxTypeGroup }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li data-box-type={group.key}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-left hover:bg-muted/40"
+        aria-expanded={open}
+      >
+        {open ? <CaretDown className="h-3.5 w-3.5" aria-hidden="true" /> : <CaretRight className="h-3.5 w-3.5" aria-hidden="true" />}
+        <span className="font-semibold">{group.box_name ?? 'Sem caixa'}</span>
+        <span className="text-xs text-muted-foreground">{group.ops} OPs · {group.orders} PVs</span>
+        <span className="ml-auto flex items-center gap-3 text-xs font-mono tabular-nums">
+          <span>{fmt(group.remaining)} {group.unit ?? 'cx'}</span>
+          <span className="text-muted-foreground">físico {fmt(group.available)}</span>
+          <span className={group.short > 0 ? 'text-destructive' : 'text-muted-foreground'}>falta {fmt(group.short)}</span>
+          {group.onOrder > 0 && <span className="text-muted-foreground">OC {fmt(group.onOrder)}</span>}
+        </span>
+      </button>
+      {open && (
+        <ul className="px-8 pb-3 space-y-1">
+          {group.lines.map((l) => {
+            const need = l.packaging
+              .filter((p) => (group.box_type_id && p.box_type_id === group.box_type_id) || (!group.box_type_id && p.box_name === group.box_name))
+              .reduce((s, p) => s + (p.remaining ?? 0), 0);
+            return (
+              <li key={l.order_id} className="text-xs flex justify-between gap-3">
+                <span><span className="font-medium">{l.reference_code} · {l.color}</span> <span className="font-mono text-muted-foreground">{l.sale_order_number} · {l.order_number}</span></span>
+                <span className="font-mono tabular-nums shrink-0">{fmt(need)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+// ── Cartão operacional por OP (detalhe do grupo) ──────────────────────────
+// ── iPhone: cartão operacional por OP ─────────────────────────────────────
+function OpCard({ line, nested }: { line: SolePackagingLine; nested?: boolean }) {
+  return (
+    <li className={cn("rounded-lg p-3 space-y-2", nested ? "border border-border/60 bg-card" : "border border-border bg-card")} data-op-card>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold truncate">
@@ -151,7 +372,7 @@ function OpCard({ line }: { line: SolePackagingLine }) {
             <span className="ml-auto text-destructive font-mono">falta {fmt(line.sole_short_pairs)}</span>
           )}
         </p>
-        <GradeStrip line={line} compact />
+        <GradeStrip pending={line.sole_pending_grade} stock={line.sole_stock_grade} compact />
       </div>
       {line.packaging.map((p, i) => (
         <p key={`${p.box_type_id ?? i}`} className="flex items-center gap-1.5 text-xs">
@@ -241,7 +462,7 @@ function OrderBlock({ group }: { group: OrderGroup }) {
                       <span className="text-muted-foreground"> · físico {fmt(l.sole_stock_pairs)}</span>
                       {l.sole_short_pairs > 0 && <span className="text-destructive"> · falta {fmt(l.sole_short_pairs)}</span>}
                     </p>
-                    <GradeStrip line={l} />
+                    <GradeStrip pending={l.sole_pending_grade} stock={l.sole_stock_grade} />
                   </td>
                   <td className="hidden lg:table-cell px-3 py-2 text-right font-mono tabular-nums text-xs">
                     {fmt(l.sole_debited_pairs)}
@@ -384,7 +605,8 @@ export default function SolesPedidosView() {
     if (!showClosed || !wide) out = out.filter((l) => !isClosedOrder(l.order_status));
     return out;
   }, [lines, search, onlyShort, showClosed, wide]);
-  const groups = useMemo(() => groupByOrder(filtered), [filtered]);
+  const soleGroups = useMemo(() => groupBySoleType(filtered), [filtered]);
+  const boxGroups = useMemo(() => groupByBoxType(filtered), [filtered]);
   const totals = useMemo(() => sectorTotals(lines), [lines]);
   const openLines = filtered;
 
@@ -441,16 +663,29 @@ export default function SolesPedidosView() {
         <div>
           <h2 className="text-base font-semibold">Separar solado e caixa</h2>
           <p className="text-xs text-muted-foreground">
-            {fmt(openLines.length)} OPs abertas · por semana de faturamento
+            {fmt(openLines.length)} OPs abertas · somadas por tipo de solado e cor, independente da referência
           </p>
         </div>
         {toolbar}
         {openLines.length === 0 ? (
           <EmptyState size="sm" icon={CheckCircle} title="Nada para separar" />
         ) : (
-          <ul className="space-y-2">
-            {openLines.map((l) => <OpCard key={l.order_id} line={l} />)}
-          </ul>
+          <div className="space-y-3">
+            {boxGroups.length > 0 && (
+              <div className="space-y-1.5">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Caixas</h3>
+                <ul className="space-y-2">
+                  {boxGroups.map((g) => <BoxTypeCard key={g.key} group={g} />)}
+                </ul>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Solados</h3>
+              <ul className="space-y-2">
+                {soleGroups.map((g) => <SoleTypeCard key={g.key} group={g} />)}
+              </ul>
+            </div>
+          </div>
         )}
       </div>
     );
@@ -482,9 +717,11 @@ export default function SolesPedidosView() {
 
       <IssuesPanel />
 
+      <BoxTypeBlock groups={boxGroups} />
+
       <Panel
-        title="Por pedido"
-        subtitle="Solado vem da reserva da OP (o que falta passar na Solagem). Caixa vem do plano de embalagem do PV (modo × linha do solado)."
+        title="Por tipo de solado"
+        subtitle="Mesmo código e cor (ex. SL01-02 · Caramelo) somam a grade de todas as referências, OPs e PVs. Abra o grupo para ver cada pedido."
         actions={
           <div className="flex items-center gap-2">
             <Button asChild variant="outline" size="sm"><Link to="/embalagens?tab=soles">Caixas por solado</Link></Button>
@@ -494,10 +731,10 @@ export default function SolesPedidosView() {
       >
         <div className="space-y-3">
           {toolbar}
-          {groups.length === 0 ? (
+          {soleGroups.length === 0 ? (
             <EmptyState size="sm" icon={CheckCircle} title="Nenhum pedido com esse filtro" />
           ) : (
-            groups.map((g) => <OrderBlock key={g.sale_order_id} group={g} />)
+            soleGroups.map((g) => <SoleTypeBlock key={g.key} group={g} />)
           )}
         </div>
       </Panel>
