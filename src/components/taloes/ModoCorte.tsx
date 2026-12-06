@@ -20,6 +20,7 @@ import {
 import { ROTEIRO_ORDEM } from '@/lib/taloesComponentes';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
 import type { OrigemLancamento } from '@/lib/lancamentosHistorico';
+import type { ResumoAvisos } from '@/lib/lancamentoAvisos';
 
 export interface ModoCorteProps {
   ops: TalaoOp[];
@@ -36,6 +37,9 @@ export interface ModoCorteProps {
   setoresPermitidos?: readonly string[] | null;
   /** Setor vindo da URL ou do relatório: entra na seleção. */
   setorInicial?: string;
+  /** O que o banco não lançou (ou limitou) no último "Confirmar e lançar". */
+  avisosLancamento?: ResumoAvisos | null;
+  onFecharAvisos?: () => void;
 }
 
 const somar = (g: Grade) => Object.values(g).reduce((s, v) => s + (v > 0 ? v : 0), 0);
@@ -51,7 +55,7 @@ function rotuloProgresso(ops: TalaoOp[], setor: string, key: string): string {
 
 
 /** Lançar: qualquer combinação de setores de uma vez, fichas ou número a número (navalha só quando todos os marcados compartilham o mapeamento). */
-export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, onDesfazer, busy, aviso, setoresPermitidos, setorInicial }: ModoCorteProps) {
+export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, onDesfazer, busy, aviso, setoresPermitidos, setorInicial, avisosLancamento, onFecharAvisos }: ModoCorteProps) {
   const noRoteiro = useMemo(() => new Set(setoresDaGestao(ops).map(canonicalStage)), [ops]);
   const lista: string[] = useMemo(() => {
     const vistos = new Set<string>();
@@ -244,7 +248,9 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
     const origem: OrigemLancamento = modoEfetivo === 'fichas' ? 'fichas' : usaFaixas ? 'navalha' : 'numero';
     setErroLancar(null);
     try {
-      await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem, efetivos.some((p) => p.limitado) ? { limitarAoSaldo: true, fecharJaLancado: true } : undefined);
+      // Sempre limita ao saldo: o banco lança o que cabe em cada talão/setor, pula com aviso o que não
+      // cabe (talão já cheio, setor travado pela sequência) e não derruba os outros setores do lote.
+      await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem, { limitarAoSaldo: true, fecharJaLancado: true });
     } catch (e) {
       // O banco recusou (ou a rede caiu): nada foi gravado. Mostra o motivo aqui, sem sair do resumo.
       setErroLancar(`Não lançou. ${(e as Error)?.message || 'Erro ao gravar.'}`);
@@ -379,6 +385,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{rotuloFichas} · 1 ficha = {comUnidade(ppf, 'pares')}</div>
           <CampoQuantidade
             aria-label={rotuloFichas}
+            unidade="fichas"
             value={fichas}
             max={fichasFalta}
             onValue={(v) => { setFichas(v); setResumo(null); }}
@@ -415,6 +422,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
                     <td>
                       <CampoQuantidade
                         aria-label={`${rotuloFaixa} ${f.label} · pares`}
+                        unidade="pares"
                         value={c}
                         max={falta}
                         onValue={(v) => { setPorFaca((m) => ({ ...m, [f.label]: v })); setResumo(null); }}
@@ -452,6 +460,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
                   <td>
                     <CampoQuantidade
                       aria-label={`Nº ${k} · pares`}
+                      unidade="pares"
                       value={c}
                       max={falta}
                       disabled={!falta}
@@ -529,6 +538,36 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   return (
     <section aria-label="Modo corte" className="flex flex-col gap-3 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] lg:pb-4" data-modo-corte="1">
       {aviso && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-600">{aviso}</div>}
+      {avisosLancamento && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-avisos-lancamento={avisosLancamento.tom}
+          className={`rounded-lg border-2 p-3 ${avisosLancamento.tom === 'nada' ? 'border-red-500/50 bg-red-500/10' : 'border-amber-500/60 bg-amber-500/10'}`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className={`text-[11px] font-semibold uppercase tracking-wide ${avisosLancamento.tom === 'nada' ? 'text-red-600' : 'text-amber-700 dark:text-amber-400'}`}>
+                {avisosLancamento.tom === 'nada' ? 'Não gravou' : 'Gravado com avisos'}
+              </div>
+              <div className="text-base font-semibold leading-tight">{avisosLancamento.titulo}</div>
+            </div>
+            {onFecharAvisos && (
+              <Button type="button" variant="ghost" className="h-11 w-11 shrink-0 p-0" aria-label="Fechar avisos do lançamento" onClick={onFecharAvisos}>
+                <X className="h-4 w-4" aria-hidden />
+              </Button>
+            )}
+          </div>
+          <ul className="mt-2 space-y-1.5 text-sm leading-snug">
+            {avisosLancamento.linhas.map((l) => (
+              <li key={`${l.setor}|${l.status}`} data-aviso-status={l.status} className="flex gap-2">
+                <span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${l.status === 'pulado' || l.status === 'sem_saldo' ? 'bg-red-500' : 'bg-amber-500'}`} />
+                <span className="min-w-0"><b>{curto(l.setor)}</b>: {l.texto}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">

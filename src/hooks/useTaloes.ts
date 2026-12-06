@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import type { Grade, TalaoOp } from '@/lib/taloes';
 import type { OrigemLancamento } from '@/lib/lancamentosHistorico';
+import type { StatusItemLote } from '@/lib/lancamentoAvisos';
 
 export const TALOES_QUERY_KEY = ['taloes-painel'] as const;
 export const MEU_ULTIMO_QUERY_KEY = ['meu-ultimo-lancamento'] as const;
@@ -109,7 +110,15 @@ export interface LoteResult {
   pares_lancados?: number;
   /** Só com fecharJaLancado: pares fechados como "já lançados antes dos talões" (quantity 0, não somam no setor). */
   pares_fechados?: number;
-  results?: { lot_id: string; stage_name: string; sizes?: Grade; pedido?: number; lancado?: number; fechado?: number; sizes_fechado?: Grade }[];
+  /** Itens pulados ou sem saldo (com limitarAoSaldo o lote não cai por causa deles). */
+  pulados?: number;
+  avisos?: { status: StatusItemLote; rotulo: string; mensagem: string }[];
+  results?: {
+    lot_id: string; stage_name: string; sizes?: Grade; pedido?: number; lancado?: number; fechado?: number; sizes_fechado?: Grade;
+    /** lancado | limitado | fechado | sem_saldo | pulado (+ motivo em linguagem do banco). */
+    status?: StatusItemLote | null;
+    motivo?: string | null;
+  }[];
 }
 
 /** Sem resposta do servidor em tanto tempo: pára de esperar (o lote é idempotente, repetir com o mesmo batchId é seguro). */

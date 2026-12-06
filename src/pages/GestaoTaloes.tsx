@@ -25,6 +25,7 @@ import { aplicarLancamentoLocal, fecharLancamentoLocal, previaCompleta, PREVIA_A
 import type { TalaoOp } from '@/lib/taloes';
 import type { OsTaloes } from '@/lib/taloesOs';
 import { CircleNotch as Loader2 } from '@phosphor-icons/react';
+import { resumirAvisosLote, textoAvisos, type ResumoAvisos, type ResultadoLoteAvisos } from '@/lib/lancamentoAvisos';
 
 // Apontar por setor (ex-Chão de Fábrica / Apontamento): uma aba por setor, com OPs e quantidade.
 // Fica num chunk à parte: quem só lança produção (e o Operador de corte) não baixa as 9 telas de setor.
@@ -114,6 +115,8 @@ export default function GestaoTaloes() {
   const [lancando, setLancando] = useState(false);
   const [relAberto, setRelAberto] = useState(params.get('rel') === '1');
   const [ultimo, setUltimo] = useState<RegistroLancamento | null>(null);
+  /** O que o banco limitou/pulou no último lançamento: fica na tela até fechar ou lançar de novo. */
+  const [avisosLote, setAvisosLote] = useState<ResumoAvisos | null>(null);
   // Último lançamento salvo no banco: o Desfazer continua depois de recarregar a tela.
   const { data: ultimoBanco } = useMeuUltimoLancamento(!previa && carregaLancar);
   const [desfeitos, setDesfeitos] = useState<string[]>([]);
@@ -213,6 +216,7 @@ export default function GestaoTaloes() {
   const lancarLote = async (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento = 'numero', opcoes?: { limitarAoSaldo?: boolean; fecharJaLancado?: boolean }) => {
     const itens: RegistroLancamento['itens'] = [];
     const batchId = crypto.randomUUID();
+    setAvisosLote(null);
     if (previa) {
       setSimOps((curr) => planos.reduce((acc, pl) => {
         const lanca = pl.limitado ? pl.limitado.partesLanca : pl.partes;
@@ -221,7 +225,23 @@ export default function GestaoTaloes() {
       }, curr));
       for (const pl of planos) for (const p of pl.limitado ? pl.limitado.partesLanca : pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
       setUltimo({ batchId, quando: hora(), refLabel, itens });
-      toast.success(`Lançado na prévia: ${refLabel} em ${planos.length} setor(es) (nada gravado)`);
+      // Prévia: o mesmo resumo de avisos que o banco devolve (limitado/fechado por setor).
+      const simulado: ResultadoLoteAvisos = { pares_lancados: 0, pares_fechados: 0, results: [] };
+      for (const pl of planos) {
+        for (const pt of pl.partes) {
+          const pedido = Object.values(pt.sizes).reduce((a, b) => a + b, 0);
+          const lanc = pl.limitado ? Object.values(pl.limitado.partesLanca.find((x) => x.talao.id === pt.talao.id)?.sizes ?? {}).reduce((a, b) => a + b, 0) : pedido;
+          const fech = pl.limitado ? Object.values(pl.limitado.partesFecha.find((x) => x.talao.id === pt.talao.id)?.sizes ?? {}).reduce((a, b) => a + b, 0) : 0;
+          simulado.pares_lancados! += lanc;
+          simulado.pares_fechados! += fech;
+          simulado.results!.push({ stage_name: pl.setor, pedido, lancado: lanc, fechado: fech,
+            status: lanc >= pedido ? 'lancado' : lanc > 0 ? 'limitado' : fech > 0 ? 'fechado' : 'sem_saldo' });
+        }
+      }
+      const avPrevia = resumirAvisosLote(simulado);
+      setAvisosLote(avPrevia);
+      if (avPrevia) toast.warning(`Prévia (nada gravado): ${textoAvisos(avPrevia)}`, { duration: 12_000 });
+      else toast.success(`Lançado na prévia: ${refLabel} em ${planos.length} setor(es) (nada gravado)`);
       return;
     }
     if (emCurso.current) return;
@@ -243,16 +263,17 @@ export default function GestaoTaloes() {
           itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes });
         }
       }
-      const limitados = planos.filter((pl) => pl.limitado);
-      const parcial = limitados.length
-        ? ` ${limitados.map((pl) => {
-          const l = pl.limitado!;
-          return l.lanca > 0
-            ? `${pl.setor}: lançou ${l.lanca} e fechou ${l.fecha} pares já lançados antes dos talões.`
-            : `${pl.setor}: ${l.fecha} pares fechados (já lançados antes dos talões), nenhum par somado.`;
-        }).join(' ')}`
-        : '';
-      toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}.${parcial}`, limitados.length ? { duration: 12_000 } : undefined);
+      // O banco diz, item a item, o que entrou, o que só fechou e o que pulou (sem travar os outros setores).
+      const avisos = resumirAvisosLote(res);
+      setAvisosLote(avisos);
+      const setoresGravados = [...new Set(itens.map((x) => x.setor))];
+      if (avisos?.tom === 'nada') {
+        toast.error(`${refLabel}: ${textoAvisos(avisos)}`, { duration: 15_000 });
+      } else if (avisos) {
+        toast.warning(`Lançado: ${refLabel}${setoresGravados.length ? ` em ${setoresGravados.join(' + ')}` : ''}. ${textoAvisos(avisos)}`, { duration: 15_000 });
+      } else {
+        toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}.`);
+      }
     } catch (e) {
       // Sem isto o toque em "Confirmar e lançar" falhava em silêncio (o erro só sumia no console).
       toast.error(`Não lançou: ${(e as Error)?.message || 'erro ao gravar'}. Nada foi gravado.`, { duration: 15_000 });
@@ -421,6 +442,8 @@ export default function GestaoTaloes() {
           onLancarLote={lancarLote}
           ultimo={ultimoEfetivo}
           onDesfazer={desfazer}
+          avisosLancamento={avisosLote}
+          onFecharAvisos={() => setAvisosLote(null)}
           setoresPermitidos={setoresOperador}
           setorInicial={setorLancar}
         />
