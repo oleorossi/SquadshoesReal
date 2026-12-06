@@ -30,6 +30,8 @@ import { useForceDeleteProductFlow } from '@/components/inventory/ForceDeletePro
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { useCan } from '@/hooks/useAccessControl';
 import { useSoleBalanceSummary } from '@/hooks/useSoleBalance';
+import { useMinWidth } from '@/hooks/useMinWidth';
+import SolesPedidosView from '@/components/soles-hub/SolesPedidosView';
 import type { SoleBalanceSummaryRow } from '@/lib/soleBalance';
 
 // ── Tipos ───────────────────────────────────────────────────────────────────
@@ -98,6 +100,24 @@ export default function SolesHub() {
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const perm = useCan('/solados');
+  // Visão por pedido (PV × OP: solado + caixa) ou por solado (cadastro/estoque).
+  // No iPhone abre por pedido: é o que o setor usa para separar.
+  const wide = useMinWidth(768);
+  // Os cartões do cabeçalho são do cadastro (visão por solado) e espremiam o
+  // título no iPad retrato; ficam só na visão por solado com tela larga.
+  const roomy = useMinWidth(1024);
+  const visaoParam = searchParams.get('visao');
+  const [visaoSalva, setVisaoSalva] = usePersistedState<'pedidos' | 'solado'>('soles-hub-visao', 'pedidos');
+  const visao: 'pedidos' | 'solado' =
+    visaoParam === 'pedidos' || visaoParam === 'solado' ? visaoParam : (!wide ? 'pedidos' : visaoSalva);
+  const changeVisao = (next: 'pedidos' | 'solado') => {
+    setVisaoSalva(next);
+    setSearchParams((previous) => {
+      const params = new URLSearchParams(previous);
+      params.set('visao', next);
+      return params;
+    }, { replace: true });
+  };
 
   // Exclusão de solado — reaproveita o fluxo padrão de exclusão de produto
   // (solado É um row de `products`). Faz delete direto se não há vínculos;
@@ -254,8 +274,13 @@ export default function SolesHub() {
         <EditorialPageHeader
           sectionLabel="ENGENHARIA · SOLADOS"
           title="Gestão de Solados"
-          description="Tudo sobre solados num só lugar — cadastro, conjugação, estoque e consumos."
-          actions={
+          description="Solados e caixas por pedido, mais cadastro, conjugação, estoque e consumos de cada solado."
+          actions={(visao === 'pedidos' || !roomy) ? (perm.canCreate && visao === 'solado' ? (
+            <Button onClick={() => setCreateOpen(true)} className="gap-1.5">
+              <Plus className="h-4 w-4" />
+              Adicionar Solado
+            </Button>
+          ) : undefined) : (
             <div className="flex items-center gap-3 flex-wrap">
               <Card className="px-3 py-2">
                 <p className="text-xs uppercase tracking-wider text-muted-foreground">Solados</p>
@@ -280,7 +305,7 @@ export default function SolesHub() {
                 </Button>
               )}
             </div>
-          }
+          )}
         />
 
         <SoleCreateDialog
@@ -296,6 +321,35 @@ export default function SolesHub() {
         {/* Dialog de exclusão forçada (aparece quando o solado tem vínculos) */}
         {deleteFlow.dialog}
 
+        <div
+          role="tablist"
+          aria-label="Visão de solados"
+          className="inline-flex rounded-lg border border-border/60 bg-muted/40 p-1 gap-0.5"
+        >
+          {([
+            { value: 'pedidos', label: 'Por pedido' },
+            { value: 'solado', label: 'Por solado' },
+          ] as const).map((v) => (
+            <button
+              key={v.value}
+              type="button"
+              role="tab"
+              aria-selected={visao === v.value}
+              onClick={() => changeVisao(v.value)}
+              className={cn(
+                'min-h-8 rounded-md px-3 text-sm font-medium transition-colors',
+                visao === v.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+
+        {visao === 'pedidos' ? (
+          <SolesPedidosView />
+        ) : (
+        <>
         <SoleSpecGapsPanel
           compact
           onOpenSole={openSoleFromGaps}
@@ -505,6 +559,8 @@ export default function SolesHub() {
             )}
           </div>
         </div>
+        </>
+        )}
       </div>
     </AppLayout>
   );
