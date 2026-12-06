@@ -531,6 +531,7 @@ export function describeStrapSwitchEffects(preview: StrapSwitchPreview): string[
   lines.push(oss.length
     ? `OS afetada${oss.length > 1 ? 's' : ''}: ${oss.join(', ')}.`
     : 'Nenhuma OS existente é afetada; a OS nova nasce quando o motor liberar a demanda.');
+  lines.push('Se o executor ainda não tiver capacidade diária cadastrada, a demanda nasce suspensa e a OS só sai depois desse cadastro.');
   lines.push('A pendência desta tira fecha e o aviso some do "A fazer".');
   return lines;
 }
