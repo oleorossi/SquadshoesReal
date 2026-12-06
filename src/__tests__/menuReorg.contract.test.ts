@@ -52,8 +52,9 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
     expect(compras?.children[1]?.path).toBe('/purchase-planning');
     expect(navigationCatalog.find((item) => item.path === '/purchase-planning')?.label).toBe('Planejamento de compras');
     expect(navigationCatalog.find((item) => item.path === '/purchase-orders/per-pv')?.label).toBe('Ordens de compra');
-    // Fase 2 do Estoque (29/11/2026): o ajuste virou a aba Contagem de /estoque.
-    expect(navigationCatalog.find((item) => item.path === '/estoque?tab=contagem')?.label).toBe('Contagem / ajuste de estoque');
+    // Menu único do Estoque (05/12/2026): Contagem e Ajuste são abas separadas.
+    expect(navigationCatalog.find((item) => item.path === '/estoque?tab=contagem')?.label).toBe('Contagem de estoque');
+    expect(navigationCatalog.find((item) => item.path === '/estoque?tab=ajuste')?.label).toBe('Ajuste e saída de estoque');
     expect(navigationCatalog.find((item) => item.path === '/etiquetagem-cliente')?.label).toBe('Etiquetas do cliente');
   });
 

@@ -98,7 +98,11 @@ async function loadAllProducts(): Promise<ProductRow[]> {
   return all;
 }
 
-export default function EntradaNfPage() {
+/**
+ * `embedded`: dentro de Estoque › Entrada (menu único, 05/12/2026) a página
+ * perde o cabeçalho próprio; em Compras (/compras/entrada-nf) continua igual.
+ */
+export default function EntradaNfPage({ embedded = false }: { embedded?: boolean } = {}) {
   const qc = useQueryClient();
   const [parsed, setParsed] = useState<ParsedNFe | null>(null);
   const [xmlRaw, setXmlRaw] = useState('');
@@ -324,17 +328,24 @@ export default function EntradaNfPage() {
   const fmt = money;
 
   return (
-    <div className="space-y-4 pb-24 px-3 sm:px-0">
-      <EditorialPageHeader
-        sectionLabel="Compras"
-        title="Entrada por NF"
-        description="Solte o XML da nota, confira o fornecedor, a OC e os itens, e confirme a entrada no estoque. Sem consulta à SEFAZ."
-        actions={
-          <Button asChild variant="outline" size="sm">
-            <Link to="/purchase-orders"><ArrowLeft className="h-4 w-4 mr-1" /> Pedidos de compra</Link>
-          </Button>
-        }
-      />
+    <div className={cn('space-y-4', embedded ? 'pb-8' : 'pb-24 px-3 sm:px-0')}>
+      {embedded ? (
+        <p className="text-sm text-muted-foreground">
+          Solte o XML da nota, confira o fornecedor, a OC e os itens, e confirme a entrada no estoque. Sem consulta à SEFAZ.
+        </p>
+      ) : (
+        <EditorialPageHeader
+          sectionLabel="Compras"
+          title="Entrada por NF"
+          description="Solte o XML da nota, confira o fornecedor, a OC e os itens, e confirme a entrada no estoque. Sem consulta à SEFAZ."
+          actions={
+            <Button asChild variant="outline" size="sm">
+              {/* /purchase-orders virou redirect (#861): link direto pro destino final. */}
+              <Link to="/purchase-orders/per-pv?aba=todas"><ArrowLeft className="h-4 w-4 mr-1" /> Ordens de compra</Link>
+            </Button>
+          }
+        />
+      )}
 
       {!parsed ? (
         <Panel className="p-0">

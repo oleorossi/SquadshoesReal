@@ -109,12 +109,19 @@ export const navigationCatalog: NavigationResource[] = [
   // Materiais (ex-Estoque)
   { path: '/materiais', label: 'Materiais', group: 'Materiais', icon: Box, surfaces: ['hub', 'command'], preload: () => import('@/pages/MateriaisHub') },
   { path: '/estoque', label: 'Estoque', group: 'Materiais', icon: Package, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Index') },
-  { path: '/grupos', label: 'Grupos', group: 'Materiais', icon: FolderOpen, surfaces: ['command'], preload: () => import('@/pages/Groups') },
-  { path: '/estoque?tab=contagem', label: 'Contagem / ajuste de estoque', group: 'Materiais', icon: Boxes, surfaces: ['command'], preload: () => import('@/pages/StockAdjustmentPage') },
-  { path: '/estoque/qualidade', label: 'Qualidade', group: 'Materiais', icon: ShieldCheck, surfaces: ['command'], preload: () => import('@/pages/EstoqueQualidade') },
-  { path: '/estoque/inventario', label: 'Inventário ABC', group: 'Materiais', icon: BarChart3, surfaces: ['command'], preload: () => import('@/pages/InventarioABC') },
-  { path: '/reservas-estoque', label: 'Reservas e Em Produção', group: 'Materiais', icon: Package, surfaces: ['command'], preload: () => import('@/pages/StockReservations') },
-  { path: '/estoque?tab=conversion', label: 'Auditoria de Unidades', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/components/inventory/tabs/UnitConversionAuditTab') },
+  // Menu único de Estoque (05/12/2026): as telas antigas viraram abas/vistas de
+  // /estoque. Cmd+K e permissões apontam direto pro destino final (não pro redirect).
+  { path: '/estoque?tab=entrada', label: 'Entrada no estoque', group: 'Materiais', icon: FileArrowUp, surfaces: ['command'], preload: () => import('@/pages/Index') },
+  { path: '/estoque?tab=contagem', label: 'Contagem de estoque', group: 'Materiais', icon: Boxes, surfaces: ['command'], preload: () => import('@/pages/StockAdjustmentPage') },
+  { path: '/estoque?tab=ajuste', label: 'Ajuste e saída de estoque', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/pages/Index') },
+  { path: '/estoque?tab=saldo&vista=reservas', label: 'Reservas e em produção', group: 'Materiais', icon: Package, surfaces: ['command'], preload: () => import('@/components/inventory/ReservasEstoquePanel') },
+  { path: '/estoque?tab=saldo&vista=zerados', label: 'Materiais zerados', group: 'Materiais', icon: AlertTriangle, surfaces: ['command'], preload: () => import('@/components/inventory/ZeradosPanel') },
+  { path: '/estoque?tab=saldo&vista=organizar', label: 'Grupos de material', group: 'Materiais', icon: FolderOpen, surfaces: ['command'], preload: () => import('@/components/groups/GroupOrganizationPanel') },
+  { path: '/estoque?tab=ajuste&vista=qualidade', label: 'Quarentena e bloqueio', group: 'Materiais', icon: ShieldCheck, surfaces: ['command'], preload: () => import('@/pages/EstoqueQualidade') },
+  { path: '/estoque?tab=historico', label: 'Histórico do estoque', group: 'Materiais', icon: Clock, surfaces: ['command'], preload: () => import('@/pages/StockHistory') },
+  { path: '/estoque?tab=analises', label: 'Valor do estoque', group: 'Materiais', icon: TrendingUp, surfaces: ['command'], preload: () => import('@/components/inventory/tabs/ReportTab') },
+  { path: '/estoque?tab=analises&vista=abc', label: 'Curva ABC', group: 'Materiais', icon: BarChart3, surfaces: ['command'], preload: () => import('@/pages/InventarioABC') },
+  { path: '/estoque?tab=analises&vista=unidades', label: 'Auditoria de unidades', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/components/inventory/tabs/UnitConversionAuditTab') },
 
   // Compras
   { path: '/compras', label: 'Compras', group: 'Compras', icon: Basket, surfaces: ['hub', 'command'], preload: () => import('@/pages/ComprasHub') },

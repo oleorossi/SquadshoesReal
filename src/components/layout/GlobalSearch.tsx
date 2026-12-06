@@ -109,7 +109,9 @@ const QUICK_ACTIONS: { label: string; path: string; permPath: string; keywords: 
   { label: 'Criar PV (novo pedido de venda)', path: '/sales/new', permPath: '/sales', keywords: 'criar novo pv pedido venda' },
   { label: 'Novo cliente', path: '/clients', permPath: '/clients', keywords: 'novo cliente cadastrar' },
   { label: 'Ir para Diagnósticos', path: '/system-diagnostics', permPath: '/system-diagnostics', keywords: 'diagnostico diagnosticos sistema' },
-  { label: 'Ajuste de estoque', path: '/estoque?tab=contagem', permPath: '/ajuste-estoque', keywords: 'ajuste estoque ajustar' },
+  { label: 'Ajuste de estoque', path: '/estoque?tab=ajuste', permPath: '/ajuste-estoque', keywords: 'ajuste estoque ajustar saida perda' },
+  { label: 'Contagem de estoque', path: '/estoque?tab=contagem', permPath: '/ajuste-estoque', keywords: 'contagem contar inventario estoque planilha' },
+  { label: 'Dar entrada no estoque', path: '/estoque?tab=entrada', permPath: '/estoque', keywords: 'entrada estoque nota fiscal nf xml receber' },
   // Motor de produção (/motor): cada aba achável pelo que a pessoa digita.
   { label: 'Prazos do motor', path: '/motor?tab=prazos', permPath: '/motor', keywords: 'prazos prazo motor prestador dias uteis lead oc faturamento' },
   { label: 'Plano e agenda do motor', path: '/motor?tab=plano', permPath: '/motor', keywords: 'plano agenda motor fim previsto ordem unica' },

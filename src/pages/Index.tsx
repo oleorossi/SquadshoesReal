@@ -1,22 +1,42 @@
-import { useEffect, useState, useMemo, useRef, lazy, Suspense } from 'react';
-import { useUrlTabState } from '@/hooks/useUrlTabState';
+import { useEffect, useState, useRef, lazy, Suspense, type ReactNode } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { Package, GridFour as LayoutGrid, Bell, ClockCounterClockwise as History, ArrowsLeftRight as ArrowRightLeft, Stack as Layers, CircleNotch as Loader2, ArrowsDownUp, ClipboardText, ChartBar, ArrowSquareOut } from '@phosphor-icons/react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Package, ArrowLineDown, ClipboardText, Scales, ClockCounterClockwise, ChartBar, CircleNotch, DeviceTablet,
+} from '@phosphor-icons/react';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { HubTabsList } from '@/components/layout/HubTabs';
 import { useIsAdmin } from '@/hooks/useUserManagement';
+import { useMinWidth } from '@/hooks/useMinWidth';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
-
+import { cn } from '@/lib/utils';
 import { MaterialsTab } from '@/components/inventory/tabs/MaterialsTab';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
+import {
+  ESTOQUE_TAB_DEFS,
+  estoqueTabDef,
+  resolveEstoque,
+  visibleTabs,
+  visibleVistas,
+  type EstoqueTab,
+} from '@/lib/estoqueTabs';
 
-// Abas fora de Materiais entram sob demanda — abrir o hub não paga recharts /
-// Overview / histórico (programa otimização Fase 1.2).
+// Tudo fora da vista aberta entra sob demanda: abrir o Estoque no iPhone não
+// baixa gráficos (recharts), histórico, ABC nem a planilha de contagem.
+const StockBalancesByFamily = lazy(() => import('@/components/inventory/StockBalancesByFamily'));
+const ZeradosPanel = lazy(() => import('@/components/inventory/ZeradosPanel'));
+const ReservasEstoquePanel = lazy(() => import('@/components/inventory/ReservasEstoquePanel'));
+const GroupOrganizationPanel = lazy(() => import('@/components/groups/GroupOrganizationPanel'));
+const StrapTypeClassificationPanel = lazy(() => import('@/components/groups/StrapTypeClassificationPanel'));
+const EntradaNfPage = lazy(() => import('./EntradaNfPage'));
+const StockMovePanel = lazy(() => import('@/components/inventory/StockMovePanel'));
+const StockAdjustmentPage = lazy(() => import('./StockAdjustmentPage'));
+const ContagensTab = lazy(() => import('./InventarioABC').then((m) => ({ default: m.ContagensTab })));
+const AbcTab = lazy(() => import('./InventarioABC').then((m) => ({ default: m.AbcTab })));
+const QualidadeRetencao = lazy(() => import('./EstoqueQualidade').then((m) => ({ default: m.QualidadeRetencao })));
+const RecallTab = lazy(() => import('./EstoqueQualidade').then((m) => ({ default: m.RecallTab })));
+const StockHistory = lazy(() => import('./StockHistory'));
 const ReportTab = lazy(() =>
   import('@/components/inventory/tabs/ReportTab').then((m) => ({ default: m.ReportTab })),
-);
-const NotificationsTab = lazy(() =>
-  import('@/components/inventory/tabs/NotificationsTab').then((m) => ({ default: m.NotificationsTab })),
 );
 const UnitConversionAuditTab = lazy(() =>
   import('@/components/inventory/tabs/UnitConversionAuditTab').then((m) => ({
@@ -24,24 +44,17 @@ const UnitConversionAuditTab = lazy(() =>
   })),
 );
 const AuditLogTab = lazy(() => import('@/components/inventory/tabs/AuditLogTab'));
-const StockHistory = lazy(() => import('./StockHistory'));
-const GroupOrganizationPanel = lazy(() => import('@/components/groups/GroupOrganizationPanel'));
-const StockBalancesByFamily = lazy(() => import('@/components/inventory/StockBalancesByFamily'));
-const StockMovePanel = lazy(() => import('@/components/inventory/StockMovePanel'));
-const StockAdjustmentPage = lazy(() => import('./StockAdjustmentPage'));
 
 function TabFallback() {
   return (
     <div className="flex justify-center py-12">
-      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      <CircleNotch className="h-6 w-6 animate-spin text-muted-foreground" />
     </div>
   );
 }
 
-// Categorias de material para filtro inline (chips).
+// Categorias de material para filtro inline (chips) — vista "Cadastro de materiais".
 // 'Solado' REMOVIDO em 18/05/2026 — gestão de solados vive em /solados (SolesHub).
-// User pediu deduplicação: "hoje vejo status do Solado em estoque e em gestão
-// de solados, quero apenas em gestão de solados".
 const MATERIAL_CATEGORIES = [
   { value: 'all',       label: 'Todos' },
   { value: 'Cabedal',   label: 'Cabedal' },
@@ -50,103 +63,59 @@ const MATERIAL_CATEGORIES = [
   { value: 'Material Base', label: 'Material Base' },
   { value: 'Cola / Químico', label: 'Químicos' },
   { value: 'Componente',label: 'Componentes' },
-  // 'Embalagem' REMOVIDO em 04/07/2026 — embalagem tem módulo próprio em
-  // /embalagens (box_types). O silo products/Embalagem estava vazio (0 itens).
 ];
 
-// ── Estoque em 5 abas (Fase 2, aprovada por Leonardo em 29/11/2026) ──
-// Saldos · Movimentar · Contagem · Histórico · Relatórios. As telas antigas
-// (Materiais, Organização, Visão geral, Alertas, Auditoria de unidades, Log,
-// Ajuste de estoque) viraram sub-vistas; links antigos continuam abrindo a
-// vista certa pelos aliases abaixo.
-const MAIN_TABS = ['saldos', 'movimentar', 'contagem', 'history', 'relatorios'] as const;
-type MainTab = (typeof MAIN_TABS)[number];
-
-type SaldosView = 'familia' | 'lista' | 'organizar';
-type ReportView = 'overview' | 'alerts' | 'conversion' | 'audit';
-
-/** `?tab=` antigo → aba nova. */
-const TAB_ALIASES: Record<string, MainTab> = {
-  materials: 'saldos',
-  componentes: 'saldos',
-  consumables: 'saldos',
-  organization: 'saldos',
-  grupos: 'saldos',
-  organizacao: 'saldos',
-  overview: 'relatorios',
-  report: 'relatorios',
-  painel: 'relatorios',
-  alerts: 'relatorios',
-  notifications: 'relatorios',
-  conversion: 'relatorios',
-  'unit-audit': 'relatorios',
-  conversoes: 'relatorios',
-  unidades: 'relatorios',
-  audit: 'relatorios',
-  ajuste: 'contagem',
-  inventario: 'contagem',
-  historico: 'history',
+const TAB_ICONS: Record<EstoqueTab, typeof Package> = {
+  saldo: Package,
+  entrada: ArrowLineDown,
+  contagem: ClipboardText,
+  ajuste: Scales,
+  historico: ClockCounterClockwise,
+  analises: ChartBar,
 };
 
-/** `?tab=` antigo → sub-vista de Saldos. */
-const SALDOS_VIEW_ALIASES: Record<string, SaldosView> = {
-  materials: 'lista',
-  componentes: 'lista',
-  consumables: 'lista',
-  organization: 'organizar',
-  grupos: 'organizar',
-  organizacao: 'organizar',
-};
+/** Parâmetros que pertencem a uma vista e não devem vazar para outra. */
+const VISTA_PARAMS = ['filter', 'search', 'sortKey', 'sortDir', 'pagina', 'threshold', 'autoRefresh', 'refreshSeconds', 'q', 'criar'];
 
-/** `?tab=` antigo → sub-vista de Relatórios (Auditoria de unidades etc.). */
-const REPORT_VIEW_ALIASES: Record<string, ReportView> = {
-  overview: 'overview',
-  report: 'overview',
-  painel: 'overview',
-  alerts: 'alerts',
-  notifications: 'alerts',
-  conversion: 'conversion',
-  'unit-audit': 'conversion',
-  conversoes: 'conversion',
-  unidades: 'conversion',
-  audit: 'audit',
-};
-
-const TAB_TRIGGER_CLASS =
-  'min-w-[150px] justify-start gap-2 border border-transparent px-3 py-2 text-left font-sans normal-case tracking-normal data-[state=active]:border-foreground/20 data-[state=active]:bg-background data-[state=active]:shadow-sm';
-
-const MAIN_TAB_META: { value: MainTab; label: string; hint: string; icon: typeof Package }[] = [
-  { value: 'saldos', label: 'Saldos', hint: 'físico, reservado, disponível', icon: Package },
-  { value: 'movimentar', label: 'Movimentar', hint: 'entrada · saída · ajuste', icon: ArrowsDownUp },
-  { value: 'contagem', label: 'Contagem', hint: 'planilha → prévia → salvar', icon: ClipboardText },
-  { value: 'history', label: 'Histórico', hint: 'quem, quando, categoria', icon: History },
-  { value: 'relatorios', label: 'Relatórios', hint: 'visão geral, alertas, unidades', icon: ChartBar },
-];
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={
+      aria-pressed={active}
+      className={cn(
+        'shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm transition-colors',
         active
-          ? 'px-3 py-1.5 rounded-full text-xs font-semibold bg-foreground text-background transition-colors'
-          : 'px-3 py-1.5 rounded-full text-xs font-medium border border-border bg-background text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors'
-      }
+          ? 'bg-foreground font-medium text-background'
+          : 'border border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground',
+      )}
     >
       {children}
     </button>
   );
 }
 
+/**
+ * Estoque — menu único (pedido do Leonardo em 05/12/2026, mesmo molde das
+ * Ordens de compra #861). Abas pelo que a pessoa vai fazer:
+ *
+ *   Saldo · Entrada · Contagem · Ajuste · Histórico · Análises
+ *
+ * No iPhone (< 768 px) só aparece o operacional: Saldo, Entrada, Contagem e
+ * Ajuste. Histórico e Análises (valor, curva ABC, gráficos, unidades, log)
+ * ficam no iPad e no computador. As telas antigas (Grupos, Reservas,
+ * Inventário ABC, Qualidade, Ajuste de estoque) viraram vistas e as rotas
+ * antigas redirecionam mantendo os filtros (ver `@/lib/estoqueTabs`).
+ */
 export default function Index() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const isAdmin = useIsAdmin();
+  const phone = !useMinWidth(768);
   const requestedTab = searchParams.get('tab');
+  const requestedVista = searchParams.get('vista');
 
-  // Redireciona tabs legadas para seus hubs canônicos. Bookmarks/links antigos
-  // continuam funcionando sem manter uma segunda superfície operacional.
+  // Tabs que viraram outros hubs (bookmarks antigos).
   useEffect(() => {
     if (requestedTab === 'solados') {
       navigate('/solados', { replace: true });
@@ -155,33 +124,36 @@ export default function Index() {
     }
   }, [requestedTab, navigate]);
 
-  // A aba mora na URL (contrato do lote L6a): F5 e Voltar preservam a aba.
-  const { value: activeTab, setValue: setActiveTab } = useUrlTabState({
-    values: MAIN_TABS as unknown as string[],
-    defaultValue: 'saldos',
-    aliases: TAB_ALIASES,
-  });
+  const ctx = { phone, admin: isAdmin };
+  const { tab, vista, blockedOnPhone } = resolveEstoque(requestedTab, requestedVista, ctx);
 
-  // Sub-vistas semeadas UMA vez pelo `?tab=` cru, antes da normalização.
-  const [saldosView, setSaldosView] = useState<SaldosView>(
-    () => (requestedTab && SALDOS_VIEW_ALIASES[requestedTab]) || 'familia',
-  );
-  const [reportView, setReportView] = useState<ReportView>(() => {
-    const v = requestedTab ? REPORT_VIEW_ALIASES[requestedTab] : undefined;
-    return v === 'audit' && !isAdmin ? 'overview' : v ?? 'overview';
-  });
-
-  // Link interno com `?tab=` antigo enquanto a tela já está aberta (ex.:
-  // "Organizar" dentro da lista) também precisa trocar a sub-vista.
+  // `?tab=` antigo (materials, alerts, conversion…) vira URL nova uma vez, sem
+  // perder os outros parâmetros. A checagem usa o perfil "computador/admin"
+  // para não reescrever o link só porque a vista não aparece no iPhone.
   useEffect(() => {
-    if (!requestedTab) return;
-    const sv = SALDOS_VIEW_ALIASES[requestedTab];
-    if (sv) setSaldosView(sv);
-    const rv = REPORT_VIEW_ALIASES[requestedTab];
-    if (rv && (rv !== 'audit' || isAdmin)) setReportView(rv);
-  }, [requestedTab, isAdmin]);
+    if (requestedTab === 'solados' || requestedTab === 'strap-stock') return;
+    const full = resolveEstoque(requestedTab, requestedVista, { phone: false, admin: true });
+    if (full.canonical) return;
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set('tab', full.tab);
+      p.set('vista', full.vista);
+      return p;
+    }, { replace: true });
+  }, [requestedTab, requestedVista, setSearchParams]);
 
-  // Filtro de categoria de material (chip inline) — vista "Lista completa".
+  const go = (nextTab: EstoqueTab, nextVista?: string) => {
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      VISTA_PARAMS.forEach((k) => p.delete(k));
+      p.set('tab', nextTab);
+      if (nextVista) p.set('vista', nextVista);
+      else p.delete('vista');
+      return p;
+    });
+  };
+
+  // Filtro de categoria (vista Cadastro). `?tab=componentes` já abre em Componentes.
   const [materialCategory, setMaterialCategory] = useState<string>('all');
   const semeouCategoria = useRef(false);
   useEffect(() => {
@@ -190,140 +162,181 @@ export default function Index() {
     if (requestedTab === 'componentes') setMaterialCategory('Componente');
   }, [requestedTab]);
 
-  const reportViews = useMemo(
-    () => [
-      { value: 'overview' as const, label: 'Visão geral' },
-      { value: 'alerts' as const, label: 'Alertas' },
-      { value: 'conversion' as const, label: 'Auditoria de unidades' },
-      ...(isAdmin ? [{ value: 'audit' as const, label: 'Log de alterações' }] : []),
-    ],
-    [isAdmin],
+  const tabs = visibleTabs(ctx);
+  const vistas = visibleVistas(tab, ctx);
+  const def = estoqueTabDef(tab);
+
+  const vistaChips = vistas.length > 1 && !blockedOnPhone && (
+    <div className={cn('flex gap-2', phone ? '-mx-1 overflow-x-auto px-1 pb-1' : 'flex-wrap')} role="group" aria-label={`Vistas de ${def.label}`}>
+      {vistas.map((v) => (
+        <Chip key={v.value} active={vista === v.value} onClick={() => go(tab, v.value)}>
+          {v.label}
+        </Chip>
+      ))}
+    </div>
   );
 
   return (
-    <div className="space-y-6 editorial-stagger">
+    <div className="space-y-5 editorial-stagger">
       <EditorialPageHeader
-        sectionNumber="01"
-        sectionLabel="INVENTÁRIO SQUAD"
+        sectionLabel="Materiais"
         title="Estoque"
-        description="Saldos, movimentações, contagem, histórico e relatórios"
+        description={phone
+          ? 'Consultar saldo, dar entrada, contar e ajustar.'
+          : 'Saldo, entrada, contagem, ajuste, histórico e análises num lugar só.'}
       />
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v)}>
-        <TabsList indicator="none" className="h-auto w-full justify-start gap-1 overflow-x-auto border-y border-foreground/15 bg-muted/20 p-1">
-          {MAIN_TAB_META.map(({ value, label, hint, icon: Icon }) => (
-            <TabsTrigger key={value} value={value} className={TAB_TRIGGER_CLASS}>
-              <Icon className="h-4 w-4 shrink-0" />
-              <span><span className="block text-xs font-semibold">{label}</span><span className="block text-[9px] font-normal text-muted-foreground">{hint}</span></span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-
-        <div className="mt-4">
-          {/* ── Saldos ── */}
-          <TabsContent value="saldos">
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 flex-wrap">
-                <Chip active={saldosView === 'familia'} onClick={() => setSaldosView('familia')}>Por família</Chip>
-                <Chip active={saldosView === 'lista'} onClick={() => setSaldosView('lista')}>Lista completa</Chip>
-                <Chip active={saldosView === 'organizar'} onClick={() => setSaldosView('organizar')}>
-                  <span className="inline-flex items-center gap-1"><Layers className="h-3.5 w-3.5" /> Organizar grupos</span>
-                </Chip>
-                <Separator orientation="vertical" className="h-5 mx-1" />
-                <Button variant="outline" size="sm" className="h-7 text-xs gap-1.5" onClick={() => navigate('/fichas-tecnicas')}>
-                  Fichas de Componentes ↗
-                </Button>
-              </div>
-
-              {saldosView === 'familia' && (
-                <Suspense fallback={<TabFallback />}>
-                  <StockBalancesByFamily />
-                </Suspense>
-              )}
-
-              {saldosView === 'organizar' && (
-                <Suspense fallback={<TabFallback />}>
-                  <GroupOrganizationPanel permPath="/estoque" />
-                </Suspense>
-              )}
-
-              {saldosView === 'lista' && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {MATERIAL_CATEGORIES.map((cat) => (
-                      <Chip key={cat.value} active={materialCategory === cat.value} onClick={() => setMaterialCategory(cat.value)}>
-                        {cat.label}
-                      </Chip>
-                    ))}
-                  </div>
-                  {/* Solado removido em 18/05/2026 — vive em /solados */}
-                  {materialCategory !== 'all' ? (
-                    <MaterialsTab defaultGroupName={materialCategory} title={
-                      MATERIAL_CATEGORIES.find(c => c.value === materialCategory)?.label ?? materialCategory
-                    } />
-                  ) : (
-                    <MaterialsTab />
+      <Tabs value={tab} onValueChange={(v) => go(v as EstoqueTab)} className="space-y-4">
+        {phone ? (
+          // iPhone: quatro botões do mesmo tamanho, sempre visíveis (sem rolar).
+          <div className="grid grid-cols-4 gap-1 rounded-md border border-border bg-muted/30 p-1" role="tablist" aria-label="Seções do estoque">
+            {tabs.map((t) => {
+              const Icon = TAB_ICONS[t.value];
+              const active = t.value === tab && !blockedOnPhone;
+              return (
+                <button
+                  key={t.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => go(t.value)}
+                  className={cn(
+                    'flex min-h-[56px] flex-col items-center justify-center gap-1 rounded px-1 text-xs',
+                    active ? 'bg-background font-semibold text-foreground shadow-sm' : 'text-muted-foreground',
                   )}
-                </div>
-              )}
-            </div>
-          </TabsContent>
+                >
+                  <Icon className="h-5 w-5" weight={active ? 'fill' : 'regular'} />
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <HubTabsList
+            ariaLabel="Seções do estoque"
+            tabs={ESTOQUE_TAB_DEFS.map((t) => ({ value: t.value, label: t.label, icon: TAB_ICONS[t.value] }))}
+          />
+        )}
 
-          {/* ── Movimentar ── */}
-          <TabsContent value="movimentar">
-            <Suspense fallback={<TabFallback />}>
-              <StockMovePanel />
-            </Suspense>
-          </TabsContent>
+        {!phone && <p className="-mt-1 text-sm text-muted-foreground">{def.hint}.</p>}
 
-          {/* ── Contagem (ex-Ajuste de estoque) ── */}
-          <TabsContent value="contagem">
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>Baixe a planilha, conte, importe, confira a prévia e salve. Cada linha vira movimento com motivo e responsável.</span>
-                <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => navigate('/estoque/inventario')}>
-                  Inventário ABC <ArrowSquareOut className="h-3.5 w-3.5" />
-                </Button>
-              </div>
+        {blockedOnPhone ? (
+          <div className="flex flex-col items-center gap-3 rounded-md border border-border bg-card px-4 py-10 text-center">
+            <DeviceTablet className="h-8 w-8 text-muted-foreground" />
+            <p className="max-w-xs text-sm">
+              {def.label} fica no iPad e no computador. No iPhone o estoque mostra só o dia a dia: saldo, entrada, contagem e ajuste.
+            </p>
+            <Button variant="outline" onClick={() => go('saldo')}>Ver saldo</Button>
+          </div>
+        ) : (
+          <>
+            {/* ── Saldo: consultar ── */}
+            <TabsContent value="saldo" className="mt-0 space-y-4">
+              {vistaChips}
               <Suspense fallback={<TabFallback />}>
-                <StockAdjustmentPage embedded />
+                {vista === 'familia' && <StockBalancesByFamily compact={phone} />}
+                {vista === 'zerados' && <ZeradosPanel compact={phone} />}
+                {vista === 'reservas' && <ReservasEstoquePanel />}
+                {vista === 'organizar' && (
+                  <div className="space-y-5">
+                    <StrapTypeClassificationPanel />
+                    <GroupOrganizationPanel permPath="/estoque" />
+                  </div>
+                )}
+                {vista === 'lista' && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {MATERIAL_CATEGORIES.map((cat) => (
+                        <Chip key={cat.value} active={materialCategory === cat.value} onClick={() => setMaterialCategory(cat.value)}>
+                          {cat.label}
+                        </Chip>
+                      ))}
+                    </div>
+                    {materialCategory !== 'all' ? (
+                      <MaterialsTab defaultGroupName={materialCategory} title={
+                        MATERIAL_CATEGORIES.find(c => c.value === materialCategory)?.label ?? materialCategory
+                      } />
+                    ) : (
+                      <MaterialsTab />
+                    )}
+                  </div>
+                )}
               </Suspense>
-            </div>
-          </TabsContent>
+            </TabsContent>
 
-          {/* ── Histórico ── */}
-          <TabsContent value="history">
-            <Suspense fallback={<TabFallback />}>
-              <StockHistory hideHeader />
-            </Suspense>
-          </TabsContent>
-
-          {/* ── Relatórios ── */}
-          <TabsContent value="relatorios">
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 flex-wrap">
-                {reportViews.map((v) => (
-                  <Chip key={v.value} active={reportView === v.value} onClick={() => setReportView(v.value)}>
-                    {v.value === 'overview' && <LayoutGrid className="mr-1 inline h-3.5 w-3.5" />}
-                    {v.value === 'alerts' && <Bell className="mr-1 inline h-3.5 w-3.5" />}
-                    {v.value === 'conversion' && <ArrowRightLeft className="mr-1 inline h-3.5 w-3.5" />}
-                    {v.label}
-                  </Chip>
-                ))}
-                <Separator orientation="vertical" className="h-5 mx-1" />
-                <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={() => navigate('/estoque/inventario')}>Curva ABC ↗</Button>
-                <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={() => navigate('/estoque/qualidade')}>Qualidade ↗</Button>
-                <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={() => navigate('/reservas-estoque')}>Reservas ↗</Button>
-              </div>
+            {/* ── Entrada: nota fiscal ou avulsa ── */}
+            <TabsContent value="entrada" className="mt-0 space-y-4">
+              {vistaChips}
               <Suspense fallback={<TabFallback />}>
-                {reportView === 'overview' && <ReportTab />}
-                {reportView === 'alerts' && <NotificationsTab />}
-                {reportView === 'conversion' && <UnitConversionAuditTab />}
-                {reportView === 'audit' && isAdmin && <AuditLogTab />}
+                {vista === 'nf' && <EntradaNfPage embedded />}
+                {vista === 'avulsa' && (
+                  <StockMovePanel
+                    kinds={['entrada']}
+                    title="Entrada sem nota"
+                    hint="Sobra que voltou, devolução, amostra recebida. Para compra com nota, use Nota fiscal (XML)."
+                  />
+                )}
               </Suspense>
-            </div>
-          </TabsContent>
-        </div>
+            </TabsContent>
+
+            {/* ── Contagem: contar e acertar ── */}
+            <TabsContent value="contagem" className="mt-0 space-y-4">
+              {vistaChips}
+              <Suspense fallback={<TabFallback />}>
+                {vista === 'planilha' && (
+                  <div className="space-y-3">
+                    <p className="text-sm text-muted-foreground">
+                      Baixe a planilha, conte, importe, confira a prévia e salve. Cada linha vira movimento com motivo e responsável.
+                    </p>
+                    <StockAdjustmentPage embedded />
+                  </div>
+                )}
+                {vista === 'material' && (
+                  <StockMovePanel
+                    kinds={['ajuste']}
+                    title="Contar um material"
+                    hint="Ache o material e digite quanto tem na prateleira. O sistema lança a diferença como ajuste."
+                  />
+                )}
+                {vista === 'ciclica' && <ContagensTab />}
+              </Suspense>
+            </TabsContent>
+
+            {/* ── Ajuste: saída, perda, bloqueio ── */}
+            <TabsContent value="ajuste" className="mt-0 space-y-4">
+              {vistaChips}
+              <Suspense fallback={<TabFallback />}>
+                {vista === 'material' && (
+                  <StockMovePanel
+                    kinds={['saida', 'ajuste']}
+                    title="Saída ou ajuste"
+                    hint="Perda, amostra, consumo fora da OP ou acerto de saldo. Sempre com motivo."
+                  />
+                )}
+                {vista === 'qualidade' && <QualidadeRetencao />}
+                {vista === 'recall' && <RecallTab />}
+              </Suspense>
+            </TabsContent>
+
+            {/* ── Histórico (iPad e computador) ── */}
+            <TabsContent value="historico" className="mt-0">
+              <Suspense fallback={<TabFallback />}>
+                <StockHistory hideHeader />
+              </Suspense>
+            </TabsContent>
+
+            {/* ── Análises (iPad e computador) ── */}
+            <TabsContent value="analises" className="mt-0 space-y-4">
+              {vistaChips}
+              <Suspense fallback={<TabFallback />}>
+                {vista === 'valor' && <ReportTab />}
+                {vista === 'abc' && <AbcTab />}
+                {vista === 'unidades' && <UnitConversionAuditTab />}
+                {vista === 'log' && isAdmin && <AuditLogTab />}
+              </Suspense>
+            </TabsContent>
+          </>
+        )}
       </Tabs>
     </div>
   );

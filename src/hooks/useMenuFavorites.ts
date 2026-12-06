@@ -66,6 +66,17 @@ const LEGACY_PATH_CANON: Record<string, string> = {
   '/purchase-orders':              '/purchase-orders/per-pv?aba=todas',
   '/purchase-orders/itens':        '/purchase-orders/per-pv?aba=itens',
   '/compras/pendencias-material':  '/purchase-orders/per-pv?aba=faltas',
+  // Menu único de Estoque (05/12/2026): telas antigas viraram abas/vistas.
+  '/grupos':                 '/estoque?tab=saldo&vista=organizar',
+  '/reservas-estoque':       '/estoque?tab=saldo&vista=reservas',
+  '/ajuste-estoque':         '/estoque?tab=contagem',
+  '/estoque/qualidade':      '/estoque?tab=ajuste&vista=qualidade',
+  '/estoque/inventario':     '/estoque?tab=analises&vista=abc',
+  '/estoque/historico':      '/estoque?tab=historico',
+  '/unit-audit':             '/estoque?tab=analises&vista=unidades',
+  '/estoque?tab=conversion': '/estoque?tab=analises&vista=unidades',
+  '/estoque?tab=history':    '/estoque?tab=historico',
+  '/estoque?tab=alerts':     '/estoque?tab=saldo&vista=zerados',
 };
 
 // nome canônico por path (pra renomear o favorito reescrito → o nome do item de menu).
