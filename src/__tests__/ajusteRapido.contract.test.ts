@@ -34,11 +34,17 @@ describe('lançamento rápido na aba Ajuste', () => {
     expect(panel).toContain('Confirmar baixa grande?');
   });
 
-  it('na aba Ajuste aponta a planilha antiga, sem tirá-la de Contagem', () => {
-    expect(index).toContain('planilhaHref="/estoque?tab=contagem&vista=planilha"');
-    expect(legacyEstoqueRedirect('/ajuste-estoque', '')).toBe('/estoque?tab=contagem&vista=planilha');
-    expect(read('src/lib/estoqueTabs.ts')).toContain("label: 'Planilha de contagem'");
-    expect(read('src/lib/estoqueTabs.ts')).toContain("value: 'ajuste'");
+  it('a planilha mora na aba Ajuste; /ajuste-estoque abre essa vista', () => {
+    expect(index).toContain('planilhaHref="/estoque?tab=ajuste&vista=planilha"');
+    expect(legacyEstoqueRedirect('/ajuste-estoque', '')).toBe('/estoque?tab=ajuste&vista=planilha');
+    const tabs = read('src/lib/estoqueTabs.ts');
+    expect(tabs).toContain("label: 'Planilha de contagem'");
+    expect(tabs).toMatch(/value: 'ajuste'[^]*value: 'planilha'/);
+    // Contagem não tem mais a vista planilha.
+    const contagem = tabs.slice(tabs.indexOf("value: 'contagem'"), tabs.indexOf("value: 'ajuste'"));
+    expect(contagem).not.toContain("value: 'planilha'");
+    expect(contagem).toContain("value: 'material'");
+    expect(contagem).toContain("value: 'ciclica'");
   });
 
   it('não remove a aba Ajuste nem a planilha', () => {

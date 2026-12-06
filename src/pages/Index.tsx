@@ -279,8 +279,24 @@ export default function Index() {
               </Suspense>
             </TabsContent>
 
-            {/* ── Contagem: contar e acertar ── */}
+            {/* ── Contagem: contar um material ou cíclica ── */}
             <TabsContent value="contagem" className="mt-0 space-y-4">
+              {vistaChips}
+              <Suspense fallback={<TabFallback />}>
+                {vista === 'material' && (
+                  <StockMovePanel
+                    kinds={['ajuste']}
+                    title="Contar um material"
+                    hint="Ache o material e digite quanto tem na prateleira. O sistema lança a diferença como ajuste."
+                    planilhaHref="/estoque?tab=ajuste&vista=planilha"
+                  />
+                )}
+                {vista === 'ciclica' && <ContagensTab />}
+              </Suspense>
+            </TabsContent>
+
+            {/* ── Ajuste: planilha (iPad/computador), saída, perda, bloqueio ── */}
+            <TabsContent value="ajuste" className="mt-0 space-y-4">
               {vistaChips}
               <Suspense fallback={<TabFallback />}>
                 {vista === 'planilha' && (
@@ -293,25 +309,10 @@ export default function Index() {
                 )}
                 {vista === 'material' && (
                   <StockMovePanel
-                    kinds={['ajuste']}
-                    title="Contar um material"
-                    hint="Ache o material e digite quanto tem na prateleira. O sistema lança a diferença como ajuste."
-                  />
-                )}
-                {vista === 'ciclica' && <ContagensTab />}
-              </Suspense>
-            </TabsContent>
-
-            {/* ── Ajuste: saída, perda, bloqueio ── */}
-            <TabsContent value="ajuste" className="mt-0 space-y-4">
-              {vistaChips}
-              <Suspense fallback={<TabFallback />}>
-                {vista === 'material' && (
-                  <StockMovePanel
                     kinds={['saida', 'ajuste']}
                     title="Movimentar estoque"
                     hint="Busque o material, informe a quantidade e grave. Pode juntar vários no mesmo lançamento."
-                    planilhaHref="/estoque?tab=contagem&vista=planilha"
+                    planilhaHref="/estoque?tab=ajuste&vista=planilha"
                   />
                 )}
                 {vista === 'qualidade' && <QualidadeRetencao />}

@@ -10,7 +10,7 @@ describe('Estoque Fase 2 — saldos por família', () => {
   it('links da Fase 2 continuam caindo na aba certa', () => {
     const tabs = read('src/lib/estoqueTabs.ts');
     expect(tabs).toContain("saldos: { tab: 'saldo' }");
-    expect(tabs).toContain("movimentar: { tab: 'ajuste' }");
+    expect(tabs).toContain("movimentar: { tab: 'ajuste', vista: 'material' }");
     expect(tabs).toContain("organization: { tab: 'saldo', vista: 'organizar' }");
     expect(read('src/App.tsx')).toMatch(/path: "ajuste-estoque",\s*element: <LegacyInventoryRedirect \/>/);
   });

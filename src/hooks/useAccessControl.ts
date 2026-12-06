@@ -21,6 +21,7 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/estoque?tab=contagem': 'estoque',
   '/estoque?tab=entrada': 'estoque',
   '/estoque?tab=ajuste': 'estoque',
+  '/estoque?tab=ajuste&vista=planilha': 'estoque',
   '/estoque?tab=saldo&vista=reservas': 'estoque',
   '/estoque?tab=saldo&vista=zerados': 'estoque',
   '/estoque?tab=saldo&vista=organizar': 'estoque',
