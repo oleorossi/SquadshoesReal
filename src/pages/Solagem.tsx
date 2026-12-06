@@ -44,6 +44,7 @@ import {
 import { finalizeSelectedSectorOrders } from '@/lib/production/finalizeSelectedSectorOrders';
 import { SectorApontamentoShell } from '@/components/production/SectorApontamentoShell';
 import { ChamadaHojeChip } from '@/components/ficha-montadores/ChamadaHojeChip';
+import { SoleShortageAlert } from '@/components/production/SoleShortageAlert';
 
 
 
@@ -239,6 +240,8 @@ export default function Solagem() {
       return true;
     });
   }, [baseSolagemOrders, filterPeriod, filterCategoria]);
+
+  const solagemOrderIds = useMemo(() => solagemOrders.map((o) => o.id), [solagemOrders]);
 
   const sel = useMarqueeSelection(solagemOrders, (o) => o.id);
 
@@ -570,6 +573,9 @@ export default function Solagem() {
             </div>
           </>}
         />
+
+        {/* Aviso de numeração sem solado (não trava: a Solagem baixa só o saldo). */}
+        <SoleShortageAlert orderIds={solagemOrderIds} />
 
         <OrderMultiSelectToolbar
           search={searchQuery}

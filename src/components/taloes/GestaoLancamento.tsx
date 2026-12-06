@@ -7,6 +7,7 @@ import { GradePedido } from '@/components/taloes/GradePedido';
 import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
 import { ehSetorCorte, setorPorFaca } from '@/lib/modoCorte';
 import { useMinWidth } from '@/hooks/useMinWidth';
+import { SoleShortageAlert } from '@/components/production/SoleShortageAlert';
 import { feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta, type Progresso } from '@/lib/gestaoProgresso';
 import {
   canonicalStage,
@@ -56,6 +57,9 @@ function opCurta(op: string): string {
  */
 export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onSetor, onModoCorte }: GestaoLancamentoProps) {
   const setores = useMemo(() => setoresDaGestao(ops), [ops]);
+  // Aviso de solado (Solagem): só OPs ainda abertas.
+  const opsAbertasIds = useMemo(() => ops.filter((o) => o.status !== 'Finalizado').map((o) => o.order_id), [ops]);
+  const largo = useMinWidth(768);
   const [setor, setSetor] = useState<string>(setorInicial || '');
   const [busca, setBusca] = useState('');
   const [aberta, setAberta] = useState<string | null>(null);
@@ -156,6 +160,10 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
           <div className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">Nenhuma OP aberta com talões.</div>
         )}
       </div>
+
+      {setorAtivo && canonicalStage(setorAtivo) === canonicalStage('Solagem') && (
+        <SoleShortageAlert orderIds={opsAbertasIds} compact={!largo} />
+      )}
 
       {setorAtivo && (
         <div>
