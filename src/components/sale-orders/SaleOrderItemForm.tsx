@@ -26,6 +26,7 @@ import StrapCatalogResolutionDrawer, {
 import SaleOrderItemDublagemControls from './SaleOrderItemDublagemControls';
 import StrapPvOrigemChooser, {
   StrapPvOrigemBulkActions,
+  type StrapPvOrigemChoice,
 } from './StrapPvOrigemChooser';
 import { ProductFormDialog } from '@/components/inventory/ProductFormDialog';
 import {
@@ -135,6 +136,16 @@ import { SignedImage } from '@/components/ui/signed-image';
 import { resolveReferenceThumbnailUrl } from '@/lib/referenceImage';
 import { isCommittedSaleOrderStrapSnapshotStatus } from '@/lib/saleOrderStateMachine';
 import { shouldSkipCommittedStrapReconcile } from '@/lib/strapSnapshotGuard';
+import StrapViabilityNotice from '@/components/strap-viability/StrapViabilityNotice';
+import StrapViabilityFixDialog from '@/components/strap-viability/StrapViabilityFixDialog';
+import {
+  changedStrapLineIds,
+  checkStrapLinesViability,
+  correctionQueueHref,
+  issueFromLine,
+  type StrapLineViability,
+  type StrapViabilityIssue,
+} from '@/lib/strapViability';
 import {
   reconcileEditableStrapSnapshots,
   strapPresentationLines,
@@ -843,6 +854,119 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
     () => new Map(strapLines.map((l) => [l.key, l])),
     [strapLines],
   );
+
+  // ── Trava: tira que não gera consumo, OC nem OS (mesma regra do motor) ──
+  // Só linhas novas/alteradas travam (igual ao gatilho do banco); o snapshot
+  // já congelado de um PV aprovado não é revalidado aqui.
+  const initialStrapLinesRef = useRef(Array.isArray(item.strap_colors) ? item.strap_colors : []);
+  const viabilityLines = useMemo(
+    () => (Array.isArray(item.strap_colors) ? item.strap_colors as unknown as Array<Record<string, unknown>> : []),
+    [item.strap_colors],
+  );
+  const viabilityEnabled = !preserveCommittedStrapSnapshot && !productionExcluded && viabilityLines.length > 0;
+  const strapViabilityQuery = useQuery({
+    queryKey: ['strap_line_viability', 'pv', JSON.stringify(viabilityLines), JSON.stringify(strapSourcingMap)],
+    enabled: viabilityEnabled,
+    staleTime: 30_000,
+    queryFn: () => checkStrapLinesViability({ lines: viabilityLines, scope: 'pv', sourcing: strapSourcingMap }),
+  });
+  const viabilityByLine = useMemo(() => {
+    const map = new Map<string, StrapLineViability>();
+    if (!viabilityEnabled) return map;
+    for (const row of strapViabilityQuery.data ?? []) if (row.line_id) map.set(row.line_id, row);
+    return map;
+  }, [strapViabilityQuery.data, viabilityEnabled]);
+  const strapViabilityBlocking = useMemo<StrapViabilityIssue[]>(() => {
+    if (!viabilityEnabled) return [];
+    const changed = item.id
+      ? changedStrapLineIds(initialStrapLinesRef.current as unknown as Array<Record<string, unknown>>, viabilityLines)
+      : null;
+    return (strapViabilityQuery.data ?? [])
+      .filter((row) => !row.viable && (!changed || (row.line_id ? changed.has(row.line_id) : true)))
+      .map((row) => issueFromLine(row, {
+        kind: 'pv',
+        sale_order_id: null,
+        sale_order_item_id: item.id ?? null,
+        item_color: item.color ?? null,
+        ref: selectedRef?.name ?? null,
+      }));
+  }, [item.color, item.id, selectedRef?.name, strapViabilityQuery.data, viabilityEnabled, viabilityLines]);
+  const [strapViabilityFix, setStrapViabilityFix] = useState<{ issue: StrapViabilityIssue; related: StrapViabilityIssue[] } | null>(null);
+  // Troca a origem de UMA tira (Prestador × Comprar pronto) gravando origem e
+  // sourcing no mesmo setState. Usado pelo seletor e pela correção da trava.
+  const applyStrapPvOrigem = (strap: SaleOrderItemStrap, next: StrapPvOrigemChoice) => {
+    const snapshotStraps = (item.strap_colors as SaleOrderItemStrap[]) || [];
+    const lineKey = technicalStrapLineId(strap);
+    // D2: a tira mantém a napa e a cor que já tem.
+    const updated = snapshotStraps.map((entry) => {
+      if (technicalStrapLineId(entry) !== lineKey) return entry;
+      return { ...entry, pv_origem: next };
+    });
+    if (lineKey && next === 'sku_acabado' && !isPurchasedReadyStrap(strap)) {
+      // Comprar pronto só registra napa · cor + metros;
+      // o save recalcula os metros e não cria SKU.
+      // Sem color_id UUID o precheck do banco recusa —
+      // não congela sourcing incompleto.
+      const candidate = buyReadyStrapSourcing(
+        strap,
+        strapLineByKey.get(lineKey),
+      );
+      if (!candidate.color_id) {
+        if (onUpdateFields) {
+          onUpdateFields(index, { strap_colors: updated });
+        } else {
+          onUpdate(index, 'strap_colors', updated);
+        }
+        toast.error(
+          'Defina a cor canônica da tira antes de escolher Comprar pronto.',
+        );
+        return;
+      }
+      const nextSourcing = setStrapSourcing(
+        strapSourcingMap,
+        lineKey,
+        candidate,
+      );
+      if (onUpdateFields) {
+        onUpdateFields(index, {
+          strap_colors: updated,
+          strap_sourcing: nextSourcing,
+        });
+      } else {
+        onUpdate(index, 'strap_colors', updated);
+        onUpdate(index, 'strap_sourcing', nextSourcing);
+      }
+      // Napa em Comprar pronto não abre cadastro Hub
+      // (45300 so-registra). STRASS usa outro caminho.
+      return;
+    }
+    // Prestador: grava origem e sourcing no mesmo
+    // setState pra o save ler pv_origem coerente.
+    if (lineKey && !isPurchasedReadyStrap(strap)) {
+      const nextSourcing = setInternalStrapSourcing(
+        strapSourcingMap,
+        lineKey,
+        strapPreviewIdentityFromLine(
+          strapLineByKey.get(lineKey),
+          strap.color_id,
+        ),
+        strap.color_id,
+      );
+      if (onUpdateFields) {
+        onUpdateFields(index, {
+          strap_colors: updated,
+          strap_sourcing: nextSourcing,
+        });
+      } else {
+        onUpdate(index, 'strap_colors', updated);
+        onUpdate(index, 'strap_sourcing', nextSourcing);
+      }
+    } else if (onUpdateFields) {
+      onUpdateFields(index, { strap_colors: updated });
+    } else {
+      onUpdate(index, 'strap_colors', updated);
+    }
+  };
   // O cadastro é assíncrono. Um retorno não pode colorir outra posição/item
   // caso o pedido ou a ficha tenham mudado enquanto o modal estava aberto.
   const latestStrapColorContextRef = useRef({
@@ -1288,9 +1412,10 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
     || strapSnapshotMissing
     || strapCanonicalMainMissing
     || strapMaterialIssues.length > 0
-    || selectedStrapColorIssues.length > 0;
+    || selectedStrapColorIssues.length > 0
+    || strapViabilityBlocking.length > 0;
   const colorIssueKey = hasColorIssue
-    ? `${item.color}|${coverColorIssues.map(i => i.name).join(',')}|${strapSnapshotMissing}|${strapCanonicalMainMissing}|${strapMaterialIssues.join(',')}|${selectedStrapColorIssues.map((issue) => `${issue.lineId}:${issue.label}`).join(',')}`
+    ? `${item.color}|${coverColorIssues.map(i => i.name).join(',')}|${strapSnapshotMissing}|${strapCanonicalMainMissing}|${strapMaterialIssues.join(',')}|${selectedStrapColorIssues.map((issue) => `${issue.lineId}:${issue.label}`).join(',')}|${strapViabilityBlocking.map((issue) => `${issue.line_id}:${issue.reasons?.[0]?.code}`).join(',')}`
     : '';
 
   // Reporta a pendência ao pai (chave estável evita churn) + limpa no unmount.
@@ -1304,6 +1429,7 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
           ...(strapCanonicalMainMissing ? ['identidade canônica da cor das tiras'] : []),
           ...strapMaterialIssues.map((label) => `material de ${label}`),
           ...selectedStrapColorIssues.map((issue) => issue.label),
+          ...strapViabilityBlocking.map((issue) => `${issue.label}${issue.color ? ` ${issue.color}` : ''} (não gera consumo, OC nem OS)`),
         ],
         message: strapSnapshotMissing
           ? 'Esta referência exige tiras, mas o item não possui snapshot das linhas técnicas. Abra a ficha técnica, cadastre as tiras e volte ao pedido; nenhuma cor ou variante será inferida.'
@@ -1313,6 +1439,8 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
               ? `Selecione um material permitido para ${strapMaterialIssues.join(', ')} antes de salvar o pedido.`
             : selectedStrapColorIssues.length > 0
               ? `Defina uma cor canônica para ${selectedStrapColorIssues.map((issue) => issue.label).join(', ')} antes de salvar o pedido.`
+            : strapViabilityBlocking.length > 0
+              ? `${strapViabilityBlocking.map((issue) => `${issue.label}${issue.color ? ` (${issue.color})` : ''}: ${issue.reasons?.[0]?.message ?? 'cadastro incompleto'}`).join(' · ')}. Use "Cadastrar o que falta" na tira ou troque a origem antes de salvar.`
               : undefined,
       }
       : null);
@@ -2754,6 +2882,28 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
           }
           return null;
         })()}
+        {strapViabilityBlocking.length > 0 && (
+          <StrapViabilityNotice
+            context="pv"
+            blocking={strapViabilityBlocking}
+            correctionHref={correctionQueueHref()}
+            onFix={(issue, related) => setStrapViabilityFix({ issue, related })}
+          />
+        )}
+        <StrapViabilityFixDialog
+          issue={strapViabilityFix?.issue ?? null}
+          related={strapViabilityFix?.related}
+          open={!!strapViabilityFix}
+          onOpenChange={(open) => { if (!open) setStrapViabilityFix(null); }}
+          onResolved={() => { void strapViabilityQuery.refetch(); }}
+          onSwitchToPrestador={strapViabilityFix?.issue.options?.prestador.ok
+            ? () => {
+              const target = ((item.strap_colors as SaleOrderItemStrap[]) || [])
+                .find((entry) => technicalStrapLineId(entry) === strapViabilityFix.issue.line_id);
+              if (target && !isPurchasedReadyStrap(target)) applyStrapPvOrigem(target, 'fabrica');
+            }
+            : undefined}
+        />
         {(item.strap_colors as any[])?.length > 0 && (!!item.color || ((item.strap_colors as any[]) || []).some((s: any) => !!s?.color)) && (() => {
           const straps = strapPresentationDefinitions;
           const snapshotStraps = (item.strap_colors as SaleOrderItemStrap[]) || [];
@@ -3558,83 +3708,16 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                               catalogDefault={originDefault}
                               allowBuyReady={strapLineAllowsBuyReadyOrigem(strap)}
                               allowPrestador={!isPurchasedReadyStrap(strap)}
+                              prestadorBlockedReason={viabilityByLine.get(lineId)?.options.prestador.ok === false
+                                ? viabilityByLine.get(lineId)?.options.prestador.message ?? null : null}
+                              buyReadyBlockedReason={viabilityByLine.get(lineId)?.options.comprar_pronto.ok === false
+                                ? viabilityByLine.get(lineId)?.options.comprar_pronto.message ?? null : null}
                               disabled={isStrapPvOrigemChoiceLocked({
                                 committedSnapshot: preserveCommittedStrapSnapshot,
                                 productionExcluded,
                                 pvOrigem: originChoice,
                               })}
-                              onChange={(next) => {
-                                const lineKey = technicalStrapLineId(strap);
-                                // D2: a tira mantém a napa e a cor que já tem.
-                                const updated = snapshotStraps.map((entry) => {
-                                  if (technicalStrapLineId(entry) !== lineKey) return entry;
-                                  return { ...entry, pv_origem: next };
-                                });
-                                if (lineKey && next === 'sku_acabado' && !isPurchasedReadyStrap(strap)) {
-                                  // Comprar pronto só registra napa · cor + metros;
-                                  // o save recalcula os metros e não cria SKU.
-                                  // Sem color_id UUID o precheck do banco recusa —
-                                  // não congela sourcing incompleto.
-                                  const candidate = buyReadyStrapSourcing(
-                                    strap,
-                                    strapLineByKey.get(lineKey),
-                                  );
-                                  if (!candidate.color_id) {
-                                    if (onUpdateFields) {
-                                      onUpdateFields(index, { strap_colors: updated });
-                                    } else {
-                                      onUpdate(index, 'strap_colors', updated);
-                                    }
-                                    toast.error(
-                                      'Defina a cor canônica da tira antes de escolher Comprar pronto.',
-                                    );
-                                    return;
-                                  }
-                                  const nextSourcing = setStrapSourcing(
-                                    strapSourcingMap,
-                                    lineKey,
-                                    candidate,
-                                  );
-                                  if (onUpdateFields) {
-                                    onUpdateFields(index, {
-                                      strap_colors: updated,
-                                      strap_sourcing: nextSourcing,
-                                    });
-                                  } else {
-                                    onUpdate(index, 'strap_colors', updated);
-                                    onUpdate(index, 'strap_sourcing', nextSourcing);
-                                  }
-                                  // Napa em Comprar pronto não abre cadastro Hub
-                                  // (45300 so-registra). STRASS usa outro caminho.
-                                  return;
-                                }
-                                // Prestador: grava origem e sourcing no mesmo
-                                // setState pra o save ler pv_origem coerente.
-                                if (lineKey && !isPurchasedReadyStrap(strap)) {
-                                  const nextSourcing = setInternalStrapSourcing(
-                                    strapSourcingMap,
-                                    lineKey,
-                                    strapPreviewIdentityFromLine(
-                                      strapLineByKey.get(lineKey),
-                                      strap.color_id,
-                                    ),
-                                    strap.color_id,
-                                  );
-                                  if (onUpdateFields) {
-                                    onUpdateFields(index, {
-                                      strap_colors: updated,
-                                      strap_sourcing: nextSourcing,
-                                    });
-                                  } else {
-                                    onUpdate(index, 'strap_colors', updated);
-                                    onUpdate(index, 'strap_sourcing', nextSourcing);
-                                  }
-                                } else if (onUpdateFields) {
-                                  onUpdateFields(index, { strap_colors: updated });
-                                } else {
-                                  onUpdate(index, 'strap_colors', updated);
-                                }
-                              }}
+                              onChange={(next) => applyStrapPvOrigem(strap, next)}
                             />
                             <div className="flex items-center justify-between gap-1">
                               <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Estoque</span>

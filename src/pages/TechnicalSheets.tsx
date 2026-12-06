@@ -181,6 +181,15 @@ import {
 } from '@/lib/soleClassification';
 import { updateSoleProfile } from '@/services/soleProfileService';
 import DublagemGlueSelect from '@/components/technical-sheets/DublagemGlueSelect';
+import StrapViabilityNotice from '@/components/strap-viability/StrapViabilityNotice';
+import StrapViabilityFixDialog from '@/components/strap-viability/StrapViabilityFixDialog';
+import {
+  checkTechnicalSheetViability,
+  correctionQueueHref,
+  technicalSheetVerdict,
+  type StrapViabilityIssue,
+  type ViabilityVerdict,
+} from '@/lib/strapViability';
 const STATUSES = ['Ativo', 'Em desenvolvimento', 'Descontinuado'] as const;
 const STATUS_FICHA = ['rascunho', 'em_revisao', 'validada', 'publicada'] as const;
 const STATUS_FICHA_LABELS: Record<string, string> = { rascunho: 'Rascunho', em_revisao: 'Em Revisão', validada: 'Validada', publicada: 'Publicada' };
@@ -1536,6 +1545,9 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
     values: ['id', 'engineering', 'range-aviamento', 'production', 'costs', 'variants', 'media', 'ficha-corte', 'terceirizados'] as const,
     defaultValue: 'id',
   });
+  // Trava de tira/componente sem consumo, OC ou OS (mesma regra do banco).
+  const [viability, setViability] = useState<ViabilityVerdict | null>(null);
+  const [viabilityFix, setViabilityFix] = useState<{ issue: StrapViabilityIssue; related: StrapViabilityIssue[] } | null>(null);
   const tabGuidance: Record<string, { eyebrow: string; title: string; description: string }> = {
     id: {
       eyebrow: 'ETAPA 1 · CADASTRO',
@@ -2312,6 +2324,38 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
         return;
       }
 
+      // Tira/componente que não gera consumo, OC nem OS não entra na ficha.
+      // Só linhas novas/alteradas travam; legadas intactas viram aviso.
+      if ('strap_colors' in patch || 'direct_components' in patch) {
+        const persisted = persistedFormRef.current as unknown as Record<string, unknown>;
+        let result = null;
+        try {
+          result = await checkTechnicalSheetViability({
+            strapColors: (payload.strap_colors || []) as unknown[],
+            directComponents: (payload.direct_components || []) as unknown[],
+            strapBaseGroupId: (payload as { strap_base_group_id?: string | null }).strap_base_group_id
+              ?? sheet.strap_base_group_id ?? null,
+          });
+        } catch {
+          result = null; // a checagem é ajuda; o gatilho do banco segue como trava final
+        }
+        const verdict = technicalSheetVerdict({
+          result,
+          sheet: { id: sheet.id, ref: form.name || sheet.name, version: sheet.version },
+          beforeStraps: (persisted.strap_colors || []) as Array<Record<string, unknown>>,
+          afterStraps: (payload.strap_colors || []) as Array<Record<string, unknown>>,
+          beforeComponents: (persisted.direct_components || []) as Array<Record<string, unknown>>,
+          afterComponents: (payload.direct_components || []) as Array<Record<string, unknown>>,
+        });
+        setViability(verdict.blocking.length || verdict.warnings.length ? verdict : null);
+        if (verdict.blocking.length > 0) {
+          toast.error('Tira ou componente sem consumo, OC ou OS. Veja o aviso no topo da ficha.', { duration: 8000 });
+          setAbaAtiva(verdict.blocking.some((i) => i.kind === 'componente') && verdict.blocking.every((i) => i.kind === 'componente')
+            ? 'engineering' : 'range-aviamento');
+          return;
+        }
+      }
+
       // Anula risco ~2× (cadastro por pé): exige confirmação explícita POR PAR
       // antes de gravar consumo de cabedal. Heurística/peer no painel de
       // Diagnósticos; aqui a confirmação é barata e fecha a porta do save.
@@ -2448,6 +2492,27 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
           </div>
         </div>
       </div>
+
+      {viability && (
+        <StrapViabilityNotice
+          context="ficha"
+          blocking={viability.blocking}
+          warnings={viability.warnings}
+          correctionHref={correctionQueueHref({ ficha: sheet.id })}
+          onFix={(issue, related) => setViabilityFix({ issue, related })}
+          onDismiss={() => setViability(null)}
+        />
+      )}
+      <StrapViabilityFixDialog
+        issue={viabilityFix?.issue ?? null}
+        related={viabilityFix?.related}
+        open={!!viabilityFix}
+        onOpenChange={(open) => { if (!open) setViabilityFix(null); }}
+        onResolved={() => {
+          setViability(null);
+          toast.success('Cadastro feito. Salve a ficha de novo.');
+        }}
+      />
 
       <TechnicalSheetReadinessRail
         sheet={{

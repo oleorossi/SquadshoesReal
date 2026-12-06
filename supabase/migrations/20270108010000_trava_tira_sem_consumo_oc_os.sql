@@ -13,8 +13,12 @@
 --     finished_product_id (caminho do Strass).
 -- A linha some em silêncio. O Strass 6mm funciona porque é
 -- finished_product_group com SKU acabado (fornecedor + preço).
+-- Meia cana NÃO é comprada pronta: a napa vai ao prestador externo (Rodrigo,
+-- Nova Serrana, R$ 1,20/m). A correção certa dessas linhas é trocar a origem
+-- para Prestador — a tela de Correção sugere isso; a regra aqui não muda.
 --
--- O que esta migration faz (não grava dado, não reprocessa PV, não liga flag):
+-- O que esta migration faz (não altera ficha/PV/cadastro, não reprocessa PV,
+-- não liga flag; só cria a tabela de pendências e a semeia — seção 9):
 --   1) private.strap_demand_line_kept_by_motor: o predicado EXATO com que o
 --      motor decide manter uma linha. enqueue_sale_order_strap_demands passa a
 --      usá-lo (troca de texto 1:1, mesma semântica de NULL; falha alto se o
@@ -407,6 +411,9 @@ BEGIN
 
   RETURN jsonb_build_object(
     'line_id', v_line_id,
+    'measure_id', v_measure_id,
+    'base_group_id', CASE WHEN coalesce(array_length(v_base_set, 1), 0) = 1 THEN v_base_set[1] END,
+    'color_id', v_color_id,
     'label', v_label,
     'group_name', v_group_name,
     'color', v_color,
@@ -758,6 +765,7 @@ BEGIN
   WITH f AS (
     SELECT 'ficha'::text AS kind, ts.id AS sheet_id, coalesce(nullif(ts.code, ''), ts.name) AS ref,
            ts.version, NULL::uuid AS sale_order_id, NULL::text AS order_number, NULL::text AS item_color,
+           NULL::uuid AS item_id,
            l.value AS line,
            public.strap_line_viability(l.value, 'ficha', NULL, ts.strap_base_group_id) AS v
       FROM public.technical_sheets ts,
@@ -765,6 +773,7 @@ BEGIN
      WHERE ts.retired_at IS NULL AND jsonb_typeof(l.value) = 'object'
   ), p AS (
     SELECT 'pv'::text, ts.id, coalesce(nullif(ts.code, ''), ts.name), ts.version, so.id, so.order_number, i.color,
+           i.id,
            l.value,
            public.strap_line_viability(
              l.value, 'pv',
@@ -781,7 +790,7 @@ BEGIN
        AND jsonb_typeof(l.value) = 'object'
   ), c AS (
     SELECT 'componente'::text, ts.id, coalesce(nullif(ts.code, ''), ts.name), ts.version,
-           NULL::uuid, NULL::text, NULL::text, c.value,
+           NULL::uuid, NULL::text, NULL::text, NULL::uuid, c.value,
            public.direct_component_viability(c.value)
       FROM public.technical_sheets ts,
            jsonb_array_elements(CASE WHEN jsonb_typeof(ts.direct_components) = 'array' THEN ts.direct_components ELSE '[]'::jsonb END) c(value)
@@ -801,15 +810,17 @@ BEGIN
            'group_name', coalesce(a.v ->> 'group_name', a.line ->> 'group_name'),
            'color', a.v ->> 'color',
            'origin', a.v ->> 'origin',
-           'measure_id', a.line ->> 'measure_id',
-           'base_group_id', coalesce(a.line ->> 'base_group_id', a.line ->> 'material_group_id'),
+           'measure_id', coalesce(a.v ->> 'measure_id', a.line ->> 'measure_id'),
+           'base_group_id', coalesce(a.v ->> 'base_group_id', a.line ->> 'base_group_id', a.line ->> 'material_group_id'),
            'base_group_name', a.line ->> 'base_group_name',
-           'color_id', a.line ->> 'color_id',
+           'color_id', coalesce(a.v ->> 'color_id', a.line ->> 'color_id'),
+           'sale_order_item_id', a.item_id,
+           'line_id', coalesce(a.v ->> 'line_id', a.line ->> 'technical_strap_line_id', a.line ->> 'id'),
            'reasons', a.v -> 'reasons',
            'options', a.v -> 'options',
-           'fix_key', concat_ws('|', a.v ->> 'origin', a.line ->> 'measure_id',
-             coalesce(a.line ->> 'base_group_id', a.line ->> 'material_group_id'),
-             a.line ->> 'color_id', a.line ->> 'group_id', a.line ->> 'product_id')
+           'fix_key', concat_ws('|', a.v ->> 'origin', coalesce(a.v ->> 'measure_id', a.line ->> 'measure_id'),
+             coalesce(a.v ->> 'base_group_id', a.line ->> 'base_group_id', a.line ->> 'material_group_id'),
+             coalesce(a.v ->> 'color_id', a.line ->> 'color_id'), a.line ->> 'group_id', a.line ->> 'product_id')
          ) ORDER BY a.kind, a.ref, a.order_number), '[]'::jsonb)
     INTO v_out
     FROM allrows a
@@ -898,6 +909,13 @@ BEGIN
          updated_at = now()
    WHERE id = v_variant.id;
 
+  -- Pendências do motor (seção 9) dos PVs abertos: revalida na hora, para o
+  -- aviso do "A fazer" sumir no próximo snapshot sem esperar o PV ser salvo.
+  IF to_regclass('public.strap_viability_pendencies') IS NOT NULL THEN
+    PERFORM private.record_strap_viability_pendencies(x.sale_order_id)
+       FROM (SELECT DISTINCT sale_order_id FROM public.strap_viability_pendencies WHERE resolved_at IS NULL) x;
+  END IF;
+
   RETURN public.resolve_artisanal_strap_source_availability(v_variant.id)
     || jsonb_build_object('variant_id', v_variant.id, 'finished_product_id', v_product.id);
 END;
@@ -982,7 +1000,7 @@ BEGIN
       ) VALUES (
         p_sale_order_id, v_row.item_id, v_row.line_id, v_row.v ->> 'label', v_row.v ->> 'group_name',
         v_row.v ->> 'color', v_row.v ->> 'origin', coalesce(v_row.v -> 'reasons', '[]'::jsonb),
-        concat_ws('|', v_row.v ->> 'origin', v_row.line ->> 'measure_id', v_row.line ->> 'base_group_id', v_row.line ->> 'color_id')
+        concat_ws('|', v_row.v ->> 'origin', v_row.v ->> 'measure_id', v_row.v ->> 'base_group_id', v_row.v ->> 'color_id')
       )
       ON CONFLICT (sale_order_item_id, technical_strap_line_id) WHERE resolved_at IS NULL
       DO UPDATE SET reasons = EXCLUDED.reasons,
@@ -1069,3 +1087,28 @@ BEGIN
   EXECUTE replace(v_def, v_old, v_new);
 END
 $patch$;
+
+-- Semeia as pendências dos PVs abertos já existentes (o aviso aparece no
+-- próximo snapshot do "A fazer" sem esperar alguém salvar o PV). Idempotente:
+-- o índice único parcial só mantém uma pendência aberta por linha.
+DO $seed$
+DECLARE
+  v_so record;
+BEGIN
+  FOR v_so IN
+    SELECT so.id FROM public.sale_orders so
+     WHERE so.deleted_at IS NULL
+       AND so.status IN ('Rascunho', 'Aprovado', 'Em Produção')
+       AND EXISTS (SELECT 1 FROM public.sale_order_items i
+                    WHERE i.sale_order_id = so.id
+                      AND jsonb_typeof(i.strap_colors) = 'array'
+                      AND jsonb_array_length(i.strap_colors) > 0)
+  LOOP
+    BEGIN
+      PERFORM private.record_strap_viability_pendencies(v_so.id);
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'pendencias de tira do PV % nao semeadas: %', v_so.id, SQLERRM;
+    END;
+  END LOOP;
+END
+$seed$;

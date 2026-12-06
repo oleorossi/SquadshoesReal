@@ -113,6 +113,8 @@ import { printArtisanalStrapBatch } from '@/lib/printArtisanalStrapBatch';
 import { useUpdateGroup } from '@/hooks/useGroups';
 import { ArtisanalStrapNeedsBoard } from '@/components/artisanal-straps/ArtisanalStrapNeedsBoard';
 import StrapCalculator from './StrapCalculator';
+import StrapCorrectionQueue from '@/components/strap-viability/StrapCorrectionQueue';
+import { useStrapViabilityIssues } from '@/hooks/useStrapViability';
 
 const TAB_VALUES = [
   'operacao',
@@ -128,13 +130,14 @@ const TAB_VALUES = [
   'desempenho',
   'historico-estoque',
   'diagnostico',
+  'correcao',
 ] as const;
 
 type HubTab = (typeof TAB_VALUES)[number];
 type PrimaryTab = 'operacao' | 'configuracao' | 'controle';
 type OperationView = 'necessidade' | 'demandas' | 'producao';
 type ConfigurationView = 'cadastro' | 'variantes' | 'ferramentas';
-type ControlView = 'desempenho' | 'historico-estoque' | 'diagnostico';
+type ControlView = 'desempenho' | 'historico-estoque' | 'diagnostico' | 'correcao';
 
 const PRIMARY_TAB_BY_HUB_TAB: Record<HubTab, PrimaryTab> = {
   operacao: 'operacao',
@@ -150,6 +153,7 @@ const PRIMARY_TAB_BY_HUB_TAB: Record<HubTab, PrimaryTab> = {
   desempenho: 'controle',
   'historico-estoque': 'controle',
   diagnostico: 'controle',
+  correcao: 'controle',
 };
 
 interface WorkspaceNavItem<T extends string> {
@@ -179,7 +183,7 @@ function WorkspaceSectionNav<T extends string>({
         <p className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{eyebrow}</p>
         <h2 className="mt-0.5 text-sm font-semibold text-foreground">{title}</h2>
       </div>
-      <div className={cn('grid gap-px bg-border', items.length === 2 ? 'sm:grid-cols-2' : 'lg:grid-cols-3')} role="tablist">
+      <div className={cn('grid gap-px bg-border', items.length === 2 ? 'sm:grid-cols-2' : items.length >= 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'lg:grid-cols-3')} role="tablist">
         {items.map((item) => {
           const selected = item.value === value;
           return (
@@ -665,7 +669,9 @@ export default function ArtisanalStraps() {
     : activeTab === 'receitas' || activeTab === 'calculadora'
       ? 'ferramentas'
       : 'cadastro';
-  const controlView: ControlView = activeTab === 'diagnostico'
+  const controlView: ControlView = activeTab === 'correcao'
+    ? 'correcao'
+    : activeTab === 'diagnostico'
     ? 'diagnostico'
     : activeTab === 'historico-estoque' && isAdmin
       ? 'historico-estoque'
@@ -690,6 +696,8 @@ export default function ArtisanalStraps() {
   const legacyMigrationDiagnosticsQuery = useArtisanalStrapLegacyMigrationDiagnostics(
     activeArea === 'controle' && controlView === 'diagnostico' && catalog.capabilities.resolve_strap_migration,
   );
+  // Contador da aba Correção (o mesmo RPC da fila; barato e com cache).
+  const strapIssuesQuery = useStrapViabilityIssues(activeArea === 'controle');
   const realYieldQuery = useArtisanalStrapRealYieldHistory(activeArea === 'controle' && controlView === 'desempenho');
   const costVarianceQuery = useArtisanalStrapCostVariance(activeArea === 'controle' && controlView === 'desempenho');
 
@@ -987,9 +995,18 @@ export default function ArtisanalStraps() {
                 icon: Package,
               }] : []),
               { value: 'diagnostico', label: 'Diagnóstico', description: 'Pendências de cadastro e migração', icon: Warning },
+              {
+                value: 'correcao',
+                label: 'Correção',
+                description: 'Tira sem consumo, OC ou OS',
+                icon: Wrench,
+                badge: strapIssuesQuery.data?.length || undefined,
+              },
             ]}
           />
-          {controlView === 'desempenho' ? (
+          {controlView === 'correcao' ? (
+            <StrapCorrectionQueue />
+          ) : controlView === 'desempenho' ? (
             <PerformanceTab
               catalog={catalog}
               realYieldQuery={realYieldQuery}
