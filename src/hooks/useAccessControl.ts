@@ -4,6 +4,7 @@ import { useAuth } from './useAuth';
 import { grantableDestinations, getNavigationHub } from '@/data/navigation';
 import { useOperadorCorteScope } from './useOperadorCorte';
 import { rotaLiberadaParaOperador } from '@/lib/lancamentosHistorico';
+import { canSeeField, cloneDefaults, isPermissoesV2, profileFromLegacyRoles } from '@/lib/permissionModel';
 
 /**
  * Route-to-module mapping.
@@ -613,6 +614,11 @@ export function isActionAllowed(path: string, action: PermissionAction, input: R
   const canSeeFinancialValues = useMemo(() => {
     if (isAdmin) return true;
     if (roleKeys.length === 0) return false;
+    // PRÉVIA do modelo de permissões (desligada por padrão): campo sensível
+    // 'pedido.valor' da matriz — padrão fechado, só quem tem grant explícito.
+    if (isPermissoesV2()) {
+      return canSeeField({ profile: profileFromLegacyRoles(roleKeys), state: cloneDefaults() }, 'pedido.valor');
+    }
     // Bloqueia só quando TODAS as roles do usuário estão na blocklist.
     // Se ele acumula 'producao' + 'comercial', mantém acesso a valores
     // pelo papel comercial.
