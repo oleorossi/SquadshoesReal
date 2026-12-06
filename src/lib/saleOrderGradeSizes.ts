@@ -18,14 +18,33 @@ export const SHEET_SPECS_FOR_COLORS_COLUMNS =
 export const sheetSpecsForColorsKey = (referenceId: string | null | undefined) =>
   ['sheet_specs_for_colors', referenceId] as const;
 
-export async function fetchSheetSpecsForColors(referenceId: string) {
-  const { data, error } = await (supabase as any)
+export interface SheetSpecsForColors {
+  upper_material: string | null;
+  upper_material_group_id: string | null;
+  upper_material_product_id: string | null;
+  upper_consumption: number | null;
+  upper_consumption_per_size: Record<string, number> | null;
+  dublagem_glue_id: string | null;
+  lining_material: string | null;
+  insole_material: string | null;
+  lining_accessories: unknown;
+  components_accessories: unknown;
+  sole_group_id: string | null;
+  sole_material: string | null;
+  has_straps: boolean | null;
+  variant_drives_upper: boolean | null;
+  variant_drives_lining: boolean | null;
+}
+
+export async function fetchSheetSpecsForColors(referenceId: string): Promise<SheetSpecsForColors> {
+  const { data, error } = await supabase
     .from('technical_sheets')
     .select(SHEET_SPECS_FOR_COLORS_COLUMNS)
     .eq('id', referenceId)
     .single();
   if (error) throw error;
-  return data;
+  // Os tipos gerados estão atrás do banco (dublagem_glue_id etc.).
+  return data as unknown as SheetSpecsForColors;
 }
 
 export interface SoleSizeRange {
@@ -39,6 +58,8 @@ export interface SoleSizeConjugation {
   sizes: number[];
   display_order: number;
 }
+
+type SoleRangeRow = { name: string | null; stock_grade: unknown; sole_classification: string | null };
 
 export const soleSizeRangeKey = (soleGroupId: string | null | undefined, soleMaterial: string | null | undefined) =>
   ['sole_size_range_specific', soleGroupId, soleMaterial] as const;
@@ -63,7 +84,7 @@ export async function fetchSoleSizeRange(
     let minFrom: number | null = null;
     let maxTo: number | null = null;
     for (const row of rows) {
-      const g = (row as any).stock_grade as Record<string, any> | null;
+      const g = (row as { stock_grade?: unknown }).stock_grade as Record<string, unknown> | null;
       if (!g) continue;
       const sf = g._size_from != null ? Number(g._size_from) : null;
       const st = g._size_to != null ? Number(g._size_to) : null;
@@ -76,7 +97,7 @@ export async function fetchSoleSizeRange(
 
   const soleMat = (soleMaterialRaw || '').trim().toLowerCase();
   if (soleMat) {
-    const matched = (data as any[]).filter(p => {
+    const matched = (data as SoleRangeRow[]).filter(p => {
       const n = (p.name || '').toLowerCase().trim();
       if (!n) return false;
       if (n === soleMat) return true;
@@ -89,14 +110,14 @@ export async function fetchSoleSizeRange(
     const specificRange = aggregate(matched as typeof data);
     if (specificRange) {
       // Pega a classificação da primeira variante matched
-      specificRange.classification = (matched[0] as any)?.sole_classification || 'tradicional';
+      specificRange.classification = matched[0]?.sole_classification || 'tradicional';
       return specificRange;
     }
   }
 
   const fallback = aggregate(data);
   if (fallback) {
-    fallback.classification = (data[0] as any)?.sole_classification || 'tradicional';
+    fallback.classification = (data[0] as SoleRangeRow | undefined)?.sole_classification || 'tradicional';
   }
   return fallback;
 }
@@ -105,12 +126,12 @@ export const soleSizeConjugationsKey = (soleGroupId: string | null | undefined) 
   ['sole_size_conjugations', soleGroupId] as const;
 
 export async function fetchSoleSizeConjugations(soleGroupId: string): Promise<SoleSizeConjugation[]> {
-  const { data } = await (supabase as any)
+  const { data } = await supabase
     .from('sole_size_conjugations')
     .select('size_key, sizes, display_order')
     .eq('sole_group_id', soleGroupId)
     .order('display_order');
-  return (data || []) as SoleSizeConjugation[];
+  return (data || []) as unknown as SoleSizeConjugation[];
 }
 
 export function parseSaleOrderSizeRange(sizes?: string | null, shoeCategory?: string | null): number[] {
