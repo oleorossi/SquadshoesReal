@@ -1,6 +1,6 @@
 /**
  * Ateliê → aba Tiras (specs/tira-material-de-estoque.md R16–R18).
- * RPCs: list_atelier_strap_shortages / generate_atelier_strap_purchase_and_service /
+ * RPCs: list_atelier_strap_shortages / generate_atelier_strap_service /
  * register_atelier_strap_received / register_atelier_strap_produced / list_atelier_strap_jobs.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -216,7 +216,13 @@ export function useAtelierStrapJobs(includeClosed = false, enabled = true) {
   });
 }
 
-export function useGenerateAtelierStrapPurchaseAndService() {
+/**
+ * Prestador: gera só a OS de mão de obra (ou reserva estoque pronto).
+ * A base (napa) é comprada AUTOMATICAMENTE pelo motor strap_demand (OC
+ * "Pedido de tiras"); este botão NÃO cria OC, para não comprar em dobro.
+ * RPC antiga `generate_atelier_strap_purchase_and_service` segue no banco.
+ */
+export function useGenerateAtelierStrapService() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
@@ -227,7 +233,7 @@ export function useGenerateAtelierStrapPurchaseAndService() {
       contractorId?: string | null;
       laborCostPerM?: number | null;
     }) => {
-      const { data, error } = await db.rpc('generate_atelier_strap_purchase_and_service', {
+      const { data, error } = await db.rpc('generate_atelier_strap_service', {
         p_sale_order_id: input.saleOrderId,
         p_product_id: input.productId,
         p_strap_m: input.strapM,
@@ -240,11 +246,10 @@ export function useGenerateAtelierStrapPurchaseAndService() {
     },
     onSuccess: (data) => {
       invalidateAtelierStraps(qc);
-      const po = data?.purchase_order_number ? String(data.purchase_order_number) : null;
       toast.success(
-        po
-          ? `OC ${po} e OS geradas em rascunho. Napa entrega no prestador — não entra no estoque da fábrica.`
-          : 'OC da napa e OS geradas em rascunho.',
+        data?.reason === 'somente_reserva_estoque'
+          ? 'Estoque de tira reservado.'
+          : 'OS de mão de obra gerada em rascunho. A base já é comprada na OC "Pedido de tiras".',
       );
     },
     onError: (err: unknown) => toast.error(errMsg(err)),
