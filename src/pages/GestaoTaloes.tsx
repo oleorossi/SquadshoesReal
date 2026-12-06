@@ -375,10 +375,11 @@ export default function GestaoTaloes() {
               ))}
             </div>
           )}
+          {/* Histórico é análise (admin): no iPhone fica escondido; iPad e computador mantêm. */}
           {verHistorico && (
             <Link
               to={previa ? '/producao/gestao/historico?previa=1' : '/producao/gestao/historico'}
-              className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground sm:ml-auto"
+              className="hidden min-h-11 items-center text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground md:ml-auto md:inline-flex"
               data-link-historico
             >
               Histórico de lançamentos · Operadores

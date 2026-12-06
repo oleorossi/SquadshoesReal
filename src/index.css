@@ -1547,6 +1547,10 @@ a:focus-visible {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 0.5rem;
 }
+/* Gestão › Por setor no iPhone: indicadores (análise) ficam só no iPad/computador. */
+@media (max-width: 767px) {
+  [data-setores-gestao] .grid-kpi-fluid { display: none; }
+}
 .grid-kpi-fluid > * {
   opacity: 0;
   animation: editorial-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
