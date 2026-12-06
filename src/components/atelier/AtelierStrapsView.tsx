@@ -28,7 +28,7 @@ import {
   useAtelierSetStrapYield,
   useAtelierStrapJobs,
   useAtelierStrapShortages,
-  useGenerateAtelierStrapPurchaseAndService,
+  useGenerateAtelierStrapService,
   useRegisterAtelierInternalStrapProduced,
   useRegisterAtelierStrapProduced,
   useRegisterAtelierStrapReceived,
@@ -60,7 +60,7 @@ function ShortageCard({
   row: AtelierStrapShortage;
   contractors: { id: string; name: string }[];
 }) {
-  const generate = useGenerateAtelierStrapPurchaseAndService();
+  const generate = useGenerateAtelierStrapService();
   const produceInternal = useRegisterAtelierInternalStrapProduced();
   const produceLegacy = useRegisterAtelierStrapProduced();
   const setYield = useAtelierSetStrapYield();
@@ -232,7 +232,7 @@ function ShortageCard({
               })}
             >
               {generate.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Truck className="h-3.5 w-3.5" />}
-              {row.to_produce_m > 0 ? 'Gerar OC' : 'Reservar estoque'}
+              {row.to_produce_m > 0 ? 'Gerar OS' : 'Reservar estoque'}
             </Button>
           ) : (
             <Button
@@ -381,8 +381,8 @@ export function AtelierStrapsView() {
         base (napa) é o mesmo para todos os tipos da mesma cor — a tela mostra a quantidade
         de cada tipo e o <strong>subtotal de napa por cor</strong>. Fábrica:{' '}
         <strong>Produzido</strong> consome a napa resolvida, dá entrada no SKU canônico e
-        atende as demandas, sem gerar OC. Prestador: gera OC da napa + OS só quando você
-        clicar; ao voltar, <strong>Recebido</strong> entra a tira.
+        atende as demandas, sem gerar OC. Prestador: a napa é comprada automaticamente
+        (OC «Pedido de tiras»); <strong>Gerar OS</strong> cria só a mão de obra. Ao voltar, <strong>Recebido</strong> entra a tira.
       </p>
 
       {empty ? (

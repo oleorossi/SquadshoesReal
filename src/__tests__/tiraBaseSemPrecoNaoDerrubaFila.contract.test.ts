@@ -3,9 +3,9 @@ import { resolve } from 'node:path';
 
 const MIG = resolve(
   __dirname,
-  '../../supabase/migrations/20270106010000_tira_base_sem_preco_nao_derruba_fila.sql',
+  '../../supabase/migrations/20270107010000_tira_base_sem_preco_nao_derruba_fila.sql',
 );
-const MARKER = 'tira_base_preco_unit_price_20270106010000';
+const MARKER = 'tira_base_preco_unit_price_20270107010000';
 
 describe('Tira artesanal (Meia Cana): base sem purchase_price não derruba a fila do PV', () => {
   const sql = readFileSync(MIG, 'utf8');

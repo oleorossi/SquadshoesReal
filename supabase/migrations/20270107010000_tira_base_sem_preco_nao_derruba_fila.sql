@@ -21,7 +21,7 @@
 --      draft "Pedido de tiras" para preencher o preço, em vez de estourar a fila.
 --
 -- Não aplica dado: não reenfileira job, não cria OC/OS. Não liga flags.
--- Marcador: tira_base_preco_unit_price_20270106010000
+-- Marcador: tira_base_preco_unit_price_20270107010000
 
 DO $patch$
 DECLARE
@@ -30,7 +30,7 @@ DECLARE
   v_def text;
   v_old_price text := 'v_price := coalesce(v_product.purchase_price, 0);';
   v_new_price text :=
-    '-- tira_base_preco_unit_price_20270106010000: preço de compra, senão preço cadastrado.' || E'\n  '
+    '-- tira_base_preco_unit_price_20270107010000: preço de compra, senão preço cadastrado.' || E'\n  '
     || 'v_price := coalesce(nullif(v_product.purchase_price, 0), nullif(v_product.unit_price, 0), 0);';
   v_old_prov text := 'v_provisional := v_supplier.id IS NULL;';
   v_new_prov text :=
@@ -39,8 +39,8 @@ DECLARE
   v_hits integer;
 BEGIN
   v_def := pg_get_functiondef(v_fn);
-  IF position('tira_base_preco_unit_price_20270106010000' IN v_def) > 0 THEN
-    RAISE NOTICE 'upsert_strap_purchase_contribution já corrigida (tira_base_preco_unit_price_20270106010000)';
+  IF position('tira_base_preco_unit_price_20270107010000' IN v_def) > 0 THEN
+    RAISE NOTICE 'upsert_strap_purchase_contribution já corrigida (tira_base_preco_unit_price_20270107010000)';
     RETURN;
   END IF;
 

@@ -73,7 +73,7 @@ describe('Ateliê — aba Tiras', () => {
     const view = read('src/components/atelier/AtelierStrapsView.tsx');
     for (const rpc of [
       'list_atelier_strap_shortages',
-      'generate_atelier_strap_purchase_and_service',
+      'generate_atelier_strap_service',
       'register_atelier_strap_received',
       'register_atelier_strap_produced',
       'list_atelier_strap_jobs',
@@ -81,7 +81,8 @@ describe('Ateliê — aba Tiras', () => {
     ]) {
       expect(hook).toContain(rpc);
     }
-    expect(view).toContain('Gerar OC');
+    expect(view).toContain('Gerar OS');
+    expect(view).not.toContain('Gerar OC');
     expect(view).toContain('Recebido');
     expect(view).toContain('Produzido');
     expect(view).toContain('Salvar rendimento');
@@ -114,7 +115,7 @@ describe('Ateliê — produção interna na nova dinâmica', () => {
     expect(view).toContain('automática');
     expect(view).toContain('Produzido');
     expect(view).toContain('emEstoqueAProduzirLabel');
-    expect(view).toContain('Gerar OC');
+    expect(view).toContain('Gerar OS');
     expect(view).toContain('Pedido de tiras');
 
     expect(mig).toContain('in_stock_m');
@@ -143,7 +144,7 @@ describe('Ateliê — produção interna na nova dinâmica', () => {
     expect(mig).toContain("CONTINUE;");
 
     const view = read('src/components/atelier/AtelierStrapsView.tsx');
-    expect(view).toContain('Gerar OC');
+    expect(view).not.toContain('Gerar OC');
     expect(view).toContain('Pedido de tiras');
     expect(view).toContain('automática');
     expect(view).not.toContain('Gerar OC da napa e OS');
