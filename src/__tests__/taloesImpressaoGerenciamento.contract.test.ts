@@ -34,7 +34,9 @@ describe('impressão, abas reais e gerenciamento', () => {
     // Ficha do talão em A4 paisagem (página nomeada); cartões e corte seguem em retrato.
     expect(LIB).toContain('@page talao { size: A4 landscape');
     expect(LIB).toContain('.folha-paisagem { page: talao; }');
-    expect(LIB).toContain("'portrait'");
+    expect(LIB).toContain('size: A4 portrait');
+    // Só talões: página padrão já em paisagem (sem folha em branco na frente no Chrome).
+    expect(LIB).toContain("'paisagem'");
     expect(IMP).toContain("'landscape'");
     expect(LIB).toContain('.folha-talao + .folha-talao');
     expect(IMP).toContain('Baixar PDF');

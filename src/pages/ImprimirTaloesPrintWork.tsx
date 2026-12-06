@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ResumoTaloesPrint } from '@/components/taloes/ResumoTaloesPrintWork';
+import {
+  FORMATOS, ORDENS, folhasPorFormato, lerFormato, lerOrdem, ordenarItens, type FormatoImpressao, type OrdemImpressao,
+} from '@/lib/taloesResumo';
 import { FichaCorteSemanaPrint, FolhaTalaoA4 } from '@/components/taloes/FichasTalaoPrintWork';
 import { useTaloesPainel } from '@/hooks/useTaloes';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
@@ -17,6 +21,9 @@ function nomeArquivo(params: URLSearchParams, itens: TalaoParaImprimir[]): strin
   const base = nomeArquivoTaloes(params, itens);
   if (tipo === 'cartoes') return base.replace(/^talao|^taloes/, 'cartoes-a4');
   if (tipo === 'pacote') return base.replace(/^talao|^taloes/, 'pacote-talao');
+  const formato = lerFormato(params.get('formato'));
+  if (formato === 'resumo') return base.replace(/^talao|^taloes/, 'resumo-taloes');
+  if (formato === 'ambos') return base.replace(/^talao|^taloes/, 'resumo-e-taloes');
   return base;
 }
 
@@ -85,19 +92,30 @@ function PacoteDoTalao({ item }: { item: TalaoParaImprimir }) {
  *   &tipo=pacote → pacote do talão: folha do talão + cartões A4 dele
  */
 export default function ImprimirTaloes() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const previa = params.get('previa') === '1';
   const tipoUrl = params.get('tipo');
   const tipo = tipoUrl === 'corte' || tipoUrl === 'cartoes' || tipoUrl === 'pacote' ? tipoUrl : 'taloes';
   const auto = params.get('auto') === '1';
+  const formato = lerFormato(params.get('formato'));
+  const ordem = lerOrdem(params.get('ordem'));
+  const mudarParam = useCallback((chave: 'formato' | 'ordem', valor: string, padrao: string) => {
+    setParams((prev) => {
+      const n = new URLSearchParams(prev);
+      if (valor === padrao) n.delete(chave);
+      else n.set(chave, valor);
+      return n;
+    }, { replace: true });
+  }, [setParams]);
 
   const { data, isLoading, error } = useTaloesPainel(!previa);
   const base = useMemo<TalaoOp[]>(() => (previa ? previaCompleta().ops : (data ?? [])), [previa, data]);
   const comTiras = useTaloesTirasCorte(base, !previa);
   const ops = useTaloesNavalhas(comTiras, !previa);
   const sel = useMemo(() => lerSelecaoDaUrl(params), [params]);
-  const itens = useMemo(() => resolverSelecao(ops, sel), [ops, sel]);
+  const itens = useMemo(() => ordenarItens(resolverSelecao(ops, sel), ordem), [ops, sel, ordem]);
+  const folhasFormato = useMemo(() => folhasPorFormato(itens), [itens]);
   const cartoes = useMemo(() => (tipo === 'cartoes' || tipo === 'pacote' ? cartoesA4(itens) : []), [tipo, itens]);
   const opsCorte = useMemo(() => {
     if (!sel.pvs?.length && !sel.ops?.length && !sel.taloes?.length) return ops;
@@ -209,6 +227,8 @@ export default function ImprimirTaloes() {
   const folhasCartoes = folhasDeCartoes(cartoes).length;
   // 1 talão = 1 folha A4 paisagem (só roteiros acima de 15 setores passam de uma).
   const folhasTaloes = itens.reduce((s, i) => s + folhasDoTalao(i.op.stages.length), 0);
+  const folhasImpressao = folhasFormato[formato];
+  const rotuloFolhas = formato === 'folhas' ? 'folha(s) A4 paisagem' : formato === 'resumo' ? 'folha(s) de resumo A4 paisagem' : 'folha(s) A4 paisagem (resumo + talões)';
   const pares = itens.reduce((s, i) => s + i.talao.quantity, 0).toLocaleString('pt-BR');
   const resumo = tipo === 'corte'
     ? `Ficha de corte · ${opsCorte.length} OP(s)`
@@ -216,11 +236,11 @@ export default function ImprimirTaloes() {
       ? `${cartoes.length} cartão(ões) A4 · ${folhasCartoes} folha(s) · 6 por folha`
       : tipo === 'pacote'
         ? `Pacote · ${itens.length} talão(ões) · ${folhasTaloes + folhasCartoes} folha(s) A4 · ${pares} pares`
-        : `${itens.length} talão(ões) · ${folhasTaloes} folha(s) A4 paisagem · ${pares} pares`;
+        : `${itens.length} talão(ões) · ${folhasImpressao} ${rotuloFolhas} · ${pares} pares`;
 
   return (
     <div className="min-h-screen bg-white text-black">
-      <style>{cssImpressaoTaloes(tipo === 'taloes')}</style>
+      <style>{cssImpressaoTaloes(tipo === 'taloes' ? 'paisagem' : tipo === 'pacote' ? 'misto-paisagem' : 'retrato')}</style>
       <div
         className="impressao-barra sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-neutral-300 bg-white px-3 py-2"
         style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}
@@ -254,6 +274,44 @@ export default function ImprimirTaloes() {
           {gerandoPdf ?? 'Baixar PDF'}
         </button>
       </div>
+      {tipo === 'taloes' && !carregando && !vazio && (
+        <div className="impressao-barra flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-neutral-300 bg-neutral-50 px-3 py-2 text-sm" data-opcoes-impressao>
+          <div role="radiogroup" aria-label="O que imprimir" className="flex flex-wrap gap-1.5">
+            {FORMATOS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={formato === f.id}
+                onClick={() => mudarParam('formato', f.id, 'folhas' satisfies FormatoImpressao)}
+                className={`min-h-11 rounded-md border px-3 text-left leading-tight ${formato === f.id ? 'border-black bg-black text-white' : 'border-neutral-400 bg-white'}`}
+                data-formato={f.id}
+              >
+                <span className="block font-semibold">{f.label}</span>
+                <span className={`block text-xs ${formato === f.id ? 'text-neutral-200' : 'text-neutral-600'}`}>
+                  {folhasFormato[f.id]} {folhasFormato[f.id] === 1 ? 'folha' : 'folhas'}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div role="radiogroup" aria-label="Ordem dos talões" className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-neutral-600">Ordem</span>
+            {ORDENS.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                role="radio"
+                aria-checked={ordem === o.id}
+                onClick={() => mudarParam('ordem', o.id, 'fila' satisfies OrdemImpressao)}
+                className={`min-h-11 rounded-md border px-3 font-medium ${ordem === o.id ? 'border-black bg-black text-white' : 'border-neutral-400 bg-white'}`}
+                data-ordem={o.id}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {error && !previa && (
         <div role="alert" className="impressao-barra m-3 rounded-md bg-red-100 p-3 text-sm text-red-700">
           Não foi possível carregar os talões: {(error as Error).message}
@@ -271,7 +329,8 @@ export default function ImprimirTaloes() {
           {tipo === 'pacote' && itens.map((i) => (
             <PacoteDoTalao key={i.talao.id} item={i} />
           ))}
-          {tipo === 'taloes' && itens.map((i) => <FolhaTalaoA4 key={i.talao.id} op={i.op} talao={i.talao} />)}
+          {tipo === 'taloes' && formato !== 'folhas' && <ResumoTaloesPrint itens={itens} />}
+          {tipo === 'taloes' && formato !== 'resumo' && itens.map((i) => <FolhaTalaoA4 key={i.talao.id} op={i.op} talao={i.talao} />)}
         </div>
       )}
     </div>

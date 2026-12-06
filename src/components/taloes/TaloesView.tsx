@@ -37,6 +37,8 @@ import {
   type FiltrosTaloes,
 } from '@/lib/taloesBusca';
 import { alvoDeImpressao, indiceTaloes, resumoSelecao, termoEfetivoBusca } from '@/lib/taloesSelecao';
+import { PreviaImpressaoDialog } from '@/components/taloes/PreviaImpressaoDialog';
+import type { FormatoImpressao, OrdemImpressao } from '@/lib/taloesResumo';
 
 export interface TaloesViewProps {
   ops: TalaoOp[];
@@ -83,6 +85,8 @@ export function TaloesView({
   const [sheetFiltros, setSheetFiltros] = useState(false);
   const [painelFiltros, setPainelFiltros] = useState(false);
   const [setoresAbertos, setSetoresAbertos] = useState(false);
+  /** Prévia antes de abrir a janela de impressão (formato, ordem e o que entra). */
+  const [previaAberta, setPreviaAberta] = useState(false);
   const [limite, setLimite] = useState(OPS_POR_LOTE);
   const { busca, filtros, setEstado, limpar } = useFiltrosTaloesUrl();
   const [autoFoco] = useState(ehDesktopComTeclado);
@@ -222,9 +226,22 @@ export function TaloesView({
   const alvo = useMemo(() => alvoDeImpressao(marcados, codigosVisiveis, filtrando), [marcados, codigosVisiveis, filtrando]);
   const alvoResumo = useMemo(() => resumoSelecao(alvo, indice), [alvo, indice]);
 
+  /** Gerar abre a prévia; de lá sai a impressão (Enter no campo → prévia → Enter imprime). */
   const gerar = () => {
     if (!onImprimirSelecao || !alvo.length) return;
-    onImprimirSelecao(compactarSelecao(opsTodas, new Set(alvo)));
+    setPreviaAberta(true);
+  };
+  const confirmarImpressao = (codigos: string[], formato: FormatoImpressao, ordem: OrdemImpressao) => {
+    if (!onImprimirSelecao || !codigos.length) return;
+    setPreviaAberta(false);
+    onImprimirSelecao({ ...compactarSelecao(opsTodas, new Set(codigos)), formato, ordem });
+  };
+  /** Tirar da prévia = desmarcar. Sem marcação (imprimindo os resultados), parte dos resultados. */
+  const tirarDaImpressao = (codigos: string[]) => {
+    const base = new Set(marcados.size ? marcados : alvo);
+    codigos.forEach((c) => base.delete(c));
+    setMarcados(base);
+    if (!base.size) setPreviaAberta(false);
   };
   const aoTeclar = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
@@ -323,6 +340,14 @@ export function TaloesView({
 
   return (
     <div className="flex flex-col gap-3">
+      <PreviaImpressaoDialog
+        open={previaAberta}
+        onOpenChange={setPreviaAberta}
+        ops={opsTodas}
+        codigos={alvo}
+        onRemover={tirarDaImpressao}
+        onConfirmar={confirmarImpressao}
+      />
       <div
         className="sticky top-0 z-20 rounded-lg border-2 border-primary bg-card p-2 shadow-sm"
         role="search"
@@ -482,11 +507,16 @@ export function TaloesView({
                   {selOp ? ` (${selOp.pv})` : ' — abra um talão'}
                 </DropdownMenuItem>
               )}
+              {onImprimirCorte && (
+                <DropdownMenuItem className="lg:hidden" onSelect={onImprimirCorte}>
+                  Ficha de corte da semana
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
         {onImprimirCorte && (
-          <Button variant="outline" className="h-11 lg:h-9" onClick={onImprimirCorte}>
+          <Button variant="outline" className="hidden h-11 lg:inline-flex lg:h-9" onClick={onImprimirCorte}>
             <Scissors className="mr-1 h-4 w-4" aria-hidden /> Ficha de corte da semana
           </Button>
         )}
@@ -540,22 +570,24 @@ export function TaloesView({
       )}
       {aviso && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-600">{aviso}</div>}
       {semFoto.length > 0 && (
-        <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-600">
-          {semFoto.some((f) => f.motivo === 'sem_foto')
-            ? 'Falta foto da sandália em: '
-            : 'Cor sem foto específica (a ficha usa a foto da ref): '}
-          {semFoto.map((f) => `${f.ref} ${f.color}`).join(' · ')}
-        </div>
+        <details role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-600" data-aviso-fotos>
+          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1">
+            {semFoto.some((f) => f.motivo === 'sem_foto')
+              ? `Falta foto da sandália em ${semFoto.length} ${semFoto.length === 1 ? 'ref/cor' : 'refs/cores'}`
+              : `${semFoto.length} ${semFoto.length === 1 ? 'cor sem foto específica' : 'cores sem foto específica'} (a ficha usa a foto da ref)`}
+            <span className="ml-auto text-xs underline">ver</span>
+          </summary>
+          <div className="pb-1">{semFoto.map((f) => `${f.ref} ${f.color}`).join(' · ')}</div>
+        </details>
       )}
 
-      <div className="rounded-md border border-border bg-card p-3 text-sm text-muted-foreground">
-        Talões é a parte física: a ficha que acompanha os itens. Toque no talão (ou bipe o QR) para marcar e imprimir. Para lançar produção,
-        use{' '}
+      <p className="hidden text-xs text-muted-foreground lg:block">
+        Toque no talão (ou bipe o QR) para marcar e imprimir. Para lançar produção, use{' '}
         <Link to="/producao/gestao" className="font-medium text-foreground underline">
           Gestão
         </Link>
         .
-      </div>
+      </p>
 
       <div className="grid grid-cols-1 gap-3">
         <div className="flex flex-col gap-3">

@@ -71,6 +71,10 @@ describe('TaloesView — busca e filtros', () => {
     expect(lista).not.toContain('06199-T01');
     await user.click(screen.getByText(/selecionar os \d+/i));
     await user.click(screen.getByRole('button', { name: /gerar \d+ talões/i }));
+    // Gerar abre a prévia; nada vai para a impressão antes de confirmar.
+    expect(onImprimirSelecao).not.toHaveBeenCalled();
+    expect(await screen.findByText('Prévia da impressão')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /imprimir \d+ folhas?/i }));
     expect(onImprimirSelecao).toHaveBeenCalled();
     const sel = onImprimirSelecao.mock.calls[0][0];
     const codigos = [...(sel.taloes ?? []), ...(sel.ops ?? [])].join(' ');
