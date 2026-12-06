@@ -764,15 +764,16 @@ export default function Colagem() {
                       className="py-3 px-4 cursor-pointer hover:bg-muted/50 transition-colors"
                       onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
+                      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between" data-op-card-cabecalho>
+                        <div className="flex min-w-0 items-center gap-3">
                           <Checkbox
+                            className="h-6 w-6 lg:h-4 lg:w-4"
                             checked={isSelected}
                             onCheckedChange={() => sel.toggle(order.id)}
                             onClick={(e) => e.stopPropagation()}
                           />
                           <div>
-                            <CardTitle className="text-sm flex items-center gap-2">
+                            <CardTitle className="text-sm flex flex-wrap items-center gap-x-2 gap-y-1">
                               <span className={`transition-transform ${isExpanded ? 'rotate-90' : ''}`}>▶</span>
                               {order.order_number} — {ref?.code} {ref?.name}
                               {(() => {
@@ -809,7 +810,7 @@ export default function Colagem() {
                             ) : null; })()}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0" data-op-card-acoes>
                           <SectorStageActions stage={colagemStage} orderNumber={order.order_number} />
                           <Badge variant="outline" className="text-xs">
                             {(order.status || '').toString()}

@@ -19,6 +19,7 @@ import {
 } from '@/hooks/useProductionEngine';
 import { useAllOrderStages, useApontarProducao, useRealtimeOrderStages } from '@/hooks/useOrderStages';
 import { useCan } from '@/hooks/useAccessControl';
+import { useMinWidth } from '@/hooks/useMinWidth';
 import { useIsAdmin } from '@/hooks/useUserManagement';
 import { useReferenceThumbs } from '@/hooks/useReferenceThumbs';
 import { useOrdersMaterialGate } from '@/hooks/useMaterialGate';
@@ -239,6 +240,9 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
   /** Aba Setores (panorama) × quadro (Chão/Fila). Separado de boardMode para
    *  não mexer nas regras do quadro que dependem de 'chao' | 'fila'. */
   const [gestaoView, setGestaoView] = usePersistedState<'quadro' | 'setores'>('kanban-gestao-view', 'quadro');
+  /** Panorama "Setores" (carga × capacidade) é análise: no iPhone fica escondido e cai no Chão/Fila. */
+  const isIpadOuDesktopQuadro = useMinWidth(768);
+  const verPanorama = gestaoView === 'setores' && isIpadOuDesktopQuadro;
   const [sortMode, setSortMode] = useState<KanbanSortMode>(() => readKanbanSortMode());
   const setSortModePersist = (mode: KanbanSortMode) => {
     setSortMode(mode);
@@ -1047,7 +1051,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
       {/* Abas Chão (kanban) × Fila (reservadas) */}
       <div className="shrink-0 border-b border-border bg-card px-2 md:px-3">
         <Tabs
-          value={gestaoView === 'setores' ? 'setores' : boardMode}
+          value={verPanorama ? 'setores' : boardMode}
           onValueChange={v => {
             if (v === 'setores') {
               setGestaoView('setores');
@@ -1059,18 +1063,18 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
             if (v === 'fila') exitSelectMode();
           }}
         >
-          <TabsList className="h-10 w-full justify-start gap-1 bg-transparent p-0">
-            <TabsTrigger value="chao" className="h-10 gap-1.5 px-3 text-xs font-semibold uppercase tracking-wide data-[state=active]:shadow-none">
+          <TabsList className="h-11 w-full justify-start gap-1 bg-transparent p-0 md:h-10">
+            <TabsTrigger value="chao" className="h-11 flex-1 md:h-10 md:flex-none gap-1.5 px-3 text-xs font-semibold uppercase tracking-wide data-[state=active]:shadow-none">
               <KanbanIcon className="h-4 w-4" />
               Chão
               <span className="font-mono text-[10px] opacity-70">{chaoCount}</span>
             </TabsTrigger>
-            <TabsTrigger value="fila" className="h-10 gap-1.5 px-3 text-xs font-semibold uppercase tracking-wide data-[state=active]:shadow-none">
+            <TabsTrigger value="fila" className="h-11 flex-1 md:h-10 md:flex-none gap-1.5 px-3 text-xs font-semibold uppercase tracking-wide data-[state=active]:shadow-none">
               <ListBullets className="h-4 w-4" />
               Fila
               <span className="font-mono text-[10px] opacity-70">{filaCount}</span>
             </TabsTrigger>
-            <TabsTrigger value="setores" className="h-10 gap-1.5 px-3 text-xs font-semibold uppercase tracking-wide data-[state=active]:shadow-none">
+            <TabsTrigger value="setores" className="hidden h-10 gap-1.5 px-3 text-xs font-semibold uppercase tracking-wide data-[state=active]:shadow-none md:inline-flex">
               <ChartBar className="h-4 w-4" />
               Setores
             </TabsTrigger>
@@ -1081,7 +1085,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
       {/* ── Aba Setores: carga × capacidade, fila por setor e sugestões ────
           Somente leitura. Os fluxos do Chão/Fila (apontar, mover em lote,
           bipar) seguem intactos abaixo — esta aba só troca o conteúdo. */}
-      {gestaoView === 'setores' ? (
+      {verPanorama ? (
         <Suspense fallback={<div className="flex-1 space-y-3 p-3" aria-busy="true"><Skeleton className="h-10 w-full" /><Skeleton className="h-64 w-full" /></div>}>
           <SectorPanorama onOpenOp={openOpInChao} />
         </Suspense>
@@ -1107,8 +1111,8 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
         />
 
         <div className="min-w-0 space-y-1.5">
-        <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-          {/* Primário — sempre visível */}
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:flex-nowrap lg:overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          {/* Primário (iPhone/iPad: quebra linha em vez de rolar para o lado) — sempre visível */}
           <div className="flex shrink-0 rounded-md border border-border overflow-hidden" role="group" aria-label="Ordenação da coluna">
             <button
               type="button"
@@ -1227,7 +1231,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
 
           {/* Tela cheia do navegador: uso em monitor (a rota dedicada sem a casca do ERP deixou de existir). */}
           {canFullscreen && (
-            <Button variant="outline" size="sm" className="h-11 w-11 shrink-0 lg:h-9 lg:w-9 p-0" onClick={toggleFullscreen} aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'} title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}>
+            <Button variant="outline" size="sm" className="hidden h-11 w-11 shrink-0 md:inline-flex lg:h-9 lg:w-9 p-0" onClick={toggleFullscreen} aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'} title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}>
               {isFullscreen ? <ArrowsInSimple className="h-4 w-4" /> : <ArrowsOutSimple className="h-4 w-4" />}
             </Button>
           )}
@@ -1235,7 +1239,7 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
 
         {/* Secundário no celular/iPad portrait — linha própria só quando Filtros aberto */}
         {showSecondaryTools && (
-          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto lg:hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:hidden">
             <Button
               variant={filterAtelierRua ? 'default' : 'outline'}
               size="sm"
@@ -1565,9 +1569,24 @@ export default function ProducaoKanbanGestao({ embedded = false }: { embedded?: 
             >
               <CaretLeft className="h-4 w-4" />
             </Button>
+            {/* iPhone: lista nativa com o nome inteiro do setor (sem faixa rolando para o lado). */}
+            <div className="min-w-0 flex-1 md:hidden" data-quadro-setor-celular>
+              <Select value={activeSector} onValueChange={scrollToSector}>
+                <SelectTrigger className="h-11 w-full text-base font-semibold" aria-label="Setor do quadro">
+                  <SelectValue placeholder="Setor" />
+                </SelectTrigger>
+                <SelectContent>
+                  {navigableColumns.map((sector, index) => (
+                    <SelectItem key={sector} value={sector} className="min-h-11">
+                      {`${String(index + 1).padStart(2, '0')} · ${sector} (${navCountBySector.get(sector) || 0})`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div
               ref={sectorNavEl}
-              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto motion-safe:scroll-smooth [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+              className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex motion-safe:scroll-smooth [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
             >
               {navigableColumns.map((sector, index) => {
                 const count = navCountBySector.get(sector) || 0;
