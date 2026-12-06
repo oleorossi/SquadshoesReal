@@ -155,7 +155,16 @@ export interface PlanoSetor {
   pulado?: boolean;
   aviso?: string;
   /** Os talões passavam do saldo do setor no banco: só o saldo restante entra. */
-  limitado?: { pedido: number; lanca: number; antigos: number };
+  limitado?: {
+    pedido: number;
+    lanca: number;
+    /** Pares que o banco fecha como "já lançados antes dos talões" (sem somar no setor). */
+    fecha: number;
+    antigos: number;
+    /** Só para a prévia: o que entra no setor e o que só fecha o talão (por parte do pedido). */
+    partesLanca: ParteLancamento[];
+    partesFecha: ParteLancamento[];
+  };
 }
 
 function chaveRefOp(op: TalaoOp): string {
@@ -195,8 +204,21 @@ function reduzirGrade(g: Grade, alvo: number): Grade {
 
 const comUnidadePares = (n: number) => `${n} ${n === 1 ? 'par' : 'pares'}`;
 
+/** "20 fichas" quando dá certinho; senão pares. */
+function textoFecha(pares: number, paresPorFicha = 0): { curto: string; fechadas: string } {
+  if (paresPorFicha > 0 && pares % paresPorFicha === 0) {
+    const f = pares / paresPorFicha;
+    const u = f === 1 ? 'ficha' : 'fichas';
+    return { curto: `${f} ${u}`, fechadas: `${f} ${u} ${f === 1 ? 'fechada' : 'fechadas'}` };
+  }
+  return { curto: comUnidadePares(pares), fechadas: `${comUnidadePares(pares)} ${pares === 1 ? 'fechado' : 'fechados'}` };
+}
+
 export interface AjusteSaldo {
+  /** O que entra no setor (talões inteiros que couberem, o último parcial). */
   partes: ParteLancamento[];
+  /** O excedente: pares que só fecham o talão (já lançados antes dos talões). */
+  fechar: ParteLancamento[];
   /** Pares pedidos (soma dos talões) e pares que entram (saldo restante da etapa). */
   pedido: number;
   lanca: number;
@@ -219,6 +241,7 @@ export function ajustarAoSaldoDoBanco(partes: ParteLancamento[], setor: string):
     porOp.set(p.op.order_id, atual);
   }
   const final: ParteLancamento[] = [];
+  const fechar: ParteLancamento[] = [];
   let pedido = 0;
   let lanca = 0;
   let antigos = 0;
@@ -233,17 +256,19 @@ export function ajustarAoSaldoDoBanco(partes: ParteLancamento[], setor: string):
     antigos += Math.max(0, saldoTaloes - saldoBanco);
     let resta = saldoBanco;
     for (const p of ps) {
-      if (resta <= 0) break;
       const n = somaGrade(p.sizes);
-      const sizes = n <= resta ? p.sizes : reduzirGrade(p.sizes, resta);
+      const sizes = resta <= 0 ? {} : n <= resta ? p.sizes : reduzirGrade(p.sizes, resta);
       const usado = somaGrade(sizes);
-      if (usado <= 0) continue;
-      final.push({ ...p, sizes });
-      resta -= usado;
-      lanca += usado;
+      if (usado > 0) { final.push({ ...p, sizes }); resta -= usado; lanca += usado; }
+      const sobra: Grade = {};
+      for (const [k, v] of Object.entries(p.sizes)) {
+        const resto = v - (sizes[k] ?? 0);
+        if (resto > 0) sobra[k] = resto;
+      }
+      if (somaGrade(sobra) > 0) fechar.push({ ...p, sizes: sobra });
     }
   }
-  return cortou ? { partes: final, pedido, lanca, antigos } : null;
+  return cortou ? { partes: final, fechar, pedido, lanca, antigos } : null;
 }
 
 export function planejarLote(args: {
@@ -253,6 +278,8 @@ export function planejarLote(args: {
   modo: ModoEntrada;
   fichas: number;
   porNumero: Grade;
+  /** Pares de 1 ficha (só para escrever "20 fichas" no resumo). */
+  paresPorFicha?: number;
 }): PlanoSetor[] {
   const opsDaRef = args.ops.filter((op) => chaveRefOp(op) === args.refKey);
   return args.setores.map((setor) => {
@@ -275,18 +302,16 @@ export function planejarLote(args: {
       if (!pares) return { setor, linha, partes, pares, erro: 'Nada para lançar.' };
       const ajuste = ajustarAoSaldoDoBanco(partes, setor);
       if (!ajuste) return { setor, linha, partes, pares, erro: null };
-      const nome = setor;
-      const antigosTxt = ajuste.antigos > 0 ? ` — ${comUnidadePares(ajuste.antigos)} já lançados antes dos talões` : '';
-      if (ajuste.lanca <= 0) {
-        return {
-          setor, linha, partes: [], pares: 0, erro: null, pulado: true,
-          aviso: `${nome}: sem saldo para lançar (0 de ${ajuste.pedido})${antigosTxt}. Não entra neste lançamento.`,
-        };
-      }
+      const fecha = ajuste.pedido - ajuste.lanca;
+      const txtFecha = textoFecha(fecha, args.modo === 'fichas' ? args.paresPorFicha : 0);
+      const aviso = ajuste.lanca <= 0
+        ? `${setor}: ${txtFecha.fechadas} — pares já lançados antes dos talões. Nenhum par é somado ao setor.`
+        : `${setor}: lança ${comUnidadePares(ajuste.lanca)} e fecha ${txtFecha.curto} (${comUnidadePares(fecha)} já lançados antes dos talões, sem somar no setor).`;
+      // O banco recebe o pedido inteiro e decide: o que cabe no saldo entra, o excedente fecha o talão.
       return {
-        setor, linha, partes: ajuste.partes, pares: ajuste.lanca, erro: null,
-        limitado: { pedido: ajuste.pedido, lanca: ajuste.lanca, antigos: ajuste.antigos },
-        aviso: `${nome}: lança ${ajuste.lanca} de ${ajuste.pedido}${antigosTxt}.`,
+        setor, linha, partes, pares: ajuste.pedido, erro: null,
+        limitado: { pedido: ajuste.pedido, lanca: ajuste.lanca, fecha, antigos: ajuste.antigos, partesLanca: ajuste.partes, partesFecha: ajuste.fechar },
+        aviso,
       };
     } catch (e) {
       const extra = args.modo === 'fichas' ? ` (faltam ${fichasFaltando(linha)} fichas)` : '';

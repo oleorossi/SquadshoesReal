@@ -356,10 +356,35 @@ describe('ModoCorte', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Lançar / }));
     const resumo = screen.getByRole('region', { name: 'Resumo antes de gravar' });
     const aviso = resumo.querySelector('[data-resumo-limitado]') as HTMLElement;
-    expect(aviso.textContent).toMatch(/Palmilha · Fibra: lança \d+ de \d+ — 100 pares já lançados antes dos talões/);
+    expect(aviso.textContent).toMatch(/Palmilha · Fibra: lança \d+ pares e fecha 100 pares \(100 pares já lançados antes dos talões/);
+    // Lista por talão: o que lança e o que só fecha.
+    expect(resumo.textContent).toMatch(/lança \d+ pares · fecha \d+ pares/);
     fireEvent.click(within(resumo).getByRole('button', { name: 'Confirmar e lançar' }));
     expect(onLancarLote).toHaveBeenCalledTimes(1);
-    expect(onLancarLote.mock.calls[0][3]).toEqual({ limitarAoSaldo: true });
+    expect(onLancarLote.mock.calls[0][3]).toEqual({ limitarAoSaldo: true, fecharJaLancado: true });
+  });
+
+  it('setor sem saldo (já lançado antes dos talões): "Confirmar e lançar" fica ativo e fecha as fichas', async () => {
+    const ops = opsPrevia().map((op) => (op.ref === 'INL01' && op.color === 'ROSADO'
+      ? { ...op, stages: op.stages.map((st) => (st.name === 'Palmilha · Fibra' ? { ...st, processed: st.total } : st)) }
+      : op));
+    const onLancarLote = vi.fn();
+    render(<ModoCorte ops={ops} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('tab', { name: 'Fichas' }));
+    const campo = document.querySelector('input[inputmode="numeric"]') as HTMLInputElement;
+    fireEvent.change(campo, { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Lançar / }));
+    const resumo = screen.getByRole('region', { name: 'Resumo antes de gravar' });
+    const aviso = resumo.querySelector('[data-resumo-limitado]') as HTMLElement;
+    expect(aviso.textContent).toBe('Palmilha · Fibra: 10 fichas fechadas — pares já lançados antes dos talões. Nenhum par é somado ao setor.');
+    expect(resumo.textContent).not.toMatch(/sem saldo para lançar/);
+    const botao = within(resumo).getByRole('button', { name: 'Confirmar e lançar' }) as HTMLButtonElement;
+    expect(botao.disabled).toBe(false);
+    fireEvent.click(botao);
+    expect(onLancarLote).toHaveBeenCalledTimes(1);
+    expect(onLancarLote.mock.calls[0][0][0].limitado).toMatchObject({ lanca: 0, fecha: 120 });
+    expect(onLancarLote.mock.calls[0][3]).toEqual({ limitarAoSaldo: true, fecharJaLancado: true });
   });
 
 });

@@ -154,25 +154,41 @@ describe('Modo corte', () => {
     expect(fibra.limitado).toBeDefined();
     expect(fibra.limitado!.antigos).toBe(100);
     expect(fibra.limitado!.lanca).toBe(fibra.limitado!.pedido - 100);
-    expect(fibra.pares).toBe(fibra.limitado!.lanca);
-    expect(fibra.aviso).toMatch(/lança \d+ de \d+ — 100 pares já lançados antes dos talões/);
+    // O banco recebe o pedido inteiro (o que cabe entra, o excedente fecha o talão).
+    expect(fibra.pares).toBe(fibra.limitado!.pedido);
+    expect(fibra.limitado!.fecha).toBe(100);
+    expect(fibra.aviso).toMatch(/Palmilha · Fibra: lança \d+ pares e fecha 100 pares \(100 pares já lançados antes dos talões/);
     // Ordem dos talões: inteiros primeiro; só o último pode ser parcial; nunca passa do pedido.
-    const pedidos = forracao.partes.map((p) => Object.values(p.sizes).reduce((a, b) => a + b, 0));
-    const lancados = fibra.partes.map((p) => Object.values(p.sizes).reduce((a, b) => a + b, 0));
+    const soma = (ps: typeof fibra.partes) => ps.map((p) => Object.values(p.sizes).reduce((a, b) => a + b, 0));
+    const pedidos = soma(forracao.partes);
+    const lancados = soma(fibra.limitado!.partesLanca);
     lancados.slice(0, -1).forEach((n, i) => expect(n).toBe(pedidos[i]));
     expect(lancados.at(-1)!).toBeLessThanOrEqual(pedidos[lancados.length - 1]);
-    expect(lancados.reduce((a, b) => a + b, 0)).toBe(fibra.pares);
+    expect(lancados.reduce((a, b) => a + b, 0)).toBe(fibra.limitado!.lanca);
+    // O que não entra no setor é exatamente o que fecha os talões: lança + fecha = pedido.
+    expect(soma(fibra.limitado!.partesFecha).reduce((a, b) => a + b, 0)).toBe(100);
+    expect(fibra.limitado!.lanca + fibra.limitado!.fecha).toBe(fibra.limitado!.pedido);
+    expect(soma(fibra.partes).reduce((a, b) => a + b, 0)).toBe(fibra.limitado!.pedido);
   });
 
-  it('saldo 0 no banco: pula o setor, com aviso, e os outros seguem', () => {
+  it('saldo 0 no banco: o setor não é pulado, só fecha os talões (já lançados antes dos talões)', () => {
     const ops = comLegado('zerar');
-    const [fibra, forracao] = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 10, porNumero: {} });
-    expect(fibra.pulado).toBe(true);
-    expect(fibra.pares).toBe(0);
-    expect(fibra.partes).toHaveLength(0);
-    expect(fibra.aviso).toMatch(/sem saldo para lançar \(0 de \d+\)/);
+    const [fibra, forracao] = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 10, porNumero: {}, paresPorFicha: 12 });
+    expect(fibra.pulado).toBeUndefined();
+    expect(fibra.erro).toBeNull();
+    expect(fibra.pares).toBe(120);
+    expect(fibra.limitado).toMatchObject({ pedido: 120, lanca: 0, fecha: 120 });
+    expect(fibra.limitado!.partesLanca).toHaveLength(0);
+    expect(fibra.aviso).toBe('Palmilha · Fibra: 10 fichas fechadas — pares já lançados antes dos talões. Nenhum par é somado ao setor.');
     expect(forracao.pulado).toBeUndefined();
+    expect(forracao.limitado).toBeUndefined();
     expect(forracao.pares).toBeGreaterThan(0);
+  });
+
+  it('sem paresPorFicha ou fora do múltiplo, o resumo fala em pares', () => {
+    const ops = comLegado('zerar');
+    const [fibra] = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra'], modo: 'fichas', fichas: 10, porNumero: {} });
+    expect(fibra.aviso).toBe('Palmilha · Fibra: 120 pares fechados — pares já lançados antes dos talões. Nenhum par é somado ao setor.');
   });
 
   it('setor por faixa no banco (Corte Cabedal / Costura Cabedal) não é cortado pelo cliente', () => {
