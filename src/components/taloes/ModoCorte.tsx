@@ -26,7 +26,7 @@ export interface ModoCorteProps {
   /** Navalhas da ficha, por ref e por setor (Cabedal herda o padrão; Tiras só com cadastro próprio). */
   facasPorRef?: Record<string, FacasDaRef | undefined>;
   facaPadrao?: FacaBoundary[] | null;
-  onLancarLote: (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento) => Promise<void> | void;
+  onLancarLote: (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento, opcoes?: { limitarAoSaldo?: boolean }) => Promise<void> | void;
   ultimo?: RegistroLancamento | null;
   onDesfazer?: () => Promise<void> | void;
   busy?: boolean;
@@ -234,7 +234,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
     const origem: OrigemLancamento = modoEfetivo === 'fichas' ? 'fichas' : usaFaixas ? 'navalha' : 'numero';
     setErroLancar(null);
     try {
-      await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem);
+      await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem, efetivos.some((p) => p.limitado) ? { limitarAoSaldo: true } : undefined);
     } catch (e) {
       // O banco recusou (ou a rede caiu): nada foi gravado. Mostra o motivo aqui, sem sair do resumo.
       setErroLancar(`Não lançou. ${(e as Error)?.message || 'Erro ao gravar.'}`);
@@ -475,7 +475,13 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
                 ? <div className="text-red-600">{p.erro}</div>
                 : p.pulado
                   ? <div className="text-muted-foreground">{p.aviso ?? 'Fora do roteiro nesta ref — não entra neste lançamento.'}</div>
-                  : isIpadOuDesktop ? (
+                  : <>
+                  {p.limitado && (
+                    <div role="note" data-resumo-limitado className="mb-1 rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-[13px] font-medium text-amber-700 dark:text-amber-400">
+                      {p.aviso}
+                    </div>
+                  )}
+                  {isIpadOuDesktop ? (
                   <ul className="text-[13px]">
                     {p.partes.map((x) => (
                       <li key={x.talao.id}><span className="font-mono font-bold">{codigoTalao(x.op.op, x.talao.n)}</span> · {comUnidade(somar(x.sizes), 'pares')} ({Object.entries(x.sizes).map(([k, v]) => `${k}: ${comUnidade(v, 'pares')}`).join(' · ')})</li>
@@ -491,6 +497,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
                     </ul>
                   </details>
                 )}
+                  </>}
             </div>
           ))}
           {erroLancar && (

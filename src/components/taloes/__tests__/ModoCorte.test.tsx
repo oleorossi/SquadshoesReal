@@ -341,4 +341,25 @@ describe('ModoCorte', () => {
     expect(screen.getByRole('region', { name: 'Resumo antes de gravar' })).toBeTruthy();
   });
 
+  it('quando os talões passam do saldo do setor, o resumo avisa e o lançamento pede limite ao saldo', async () => {
+    const ops = opsPrevia().map((op) => (op.ref === 'INL01' && op.color === 'ROSADO'
+      ? { ...op, stages: op.stages.map((st) => (st.name === 'Palmilha · Fibra' ? { ...st, processed: st.processed + 100 } : st)) }
+      : op));
+    const onLancarLote = vi.fn();
+    render(<ModoCorte ops={ops} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
+    // Fibra já vem marcada; marca a Forração também.
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('tab', { name: 'Fichas' }));
+    const campo = document.querySelector('input[inputmode="numeric"]') as HTMLInputElement;
+    fireEvent.change(campo, { target: { value: '75' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Lançar / }));
+    const resumo = screen.getByRole('region', { name: 'Resumo antes de gravar' });
+    const aviso = resumo.querySelector('[data-resumo-limitado]') as HTMLElement;
+    expect(aviso.textContent).toMatch(/Palmilha · Fibra: lança \d+ de \d+ — 100 pares já lançados antes dos talões/);
+    fireEvent.click(within(resumo).getByRole('button', { name: 'Confirmar e lançar' }));
+    expect(onLancarLote).toHaveBeenCalledTimes(1);
+    expect(onLancarLote.mock.calls[0][3]).toEqual({ limitarAoSaldo: true });
+  });
+
 });

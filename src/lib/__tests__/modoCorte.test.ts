@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { opsPrevia } from '@/lib/taloesPrevia';
-import { distribuirFaca, estornarLocal, facasComuns, facasDaLinha, facasDoSetor, faixasDaGrade, planejarLote, rotuloQuantidadeLancamento, setorPorFaca } from '@/lib/modoCorte';
+import { distribuirFaca, estornarLocal, facasComuns, facasDaLinha, facasDoSetor, faixasDaGrade, ajustarAoSaldoDoBanco, planejarLote, rotuloQuantidadeLancamento, setorPorFaca } from '@/lib/modoCorte';
 import { aplicarLancamentoLocal } from '@/lib/taloesPrevia';
 import { doneFor } from '@/lib/taloes';
 
@@ -135,15 +135,48 @@ describe('Modo corte', () => {
     expect(rotuloQuantidadeLancamento(['Corte Cabedal', 'Costura Cabedal'])).toBe('Lancei');
   });
 
-  it('saldo da etapa menor que a soma dos talões (lançado antes dos talões): avisa antes, não deixa o banco recusar', () => {
-    const base = opsPrevia();
-    // 100 pares do setor foram lançados sem talão: a etapa tem 100 a menos que os talões somam.
-    const ops = base.map((op) => (op.ref === 'INL01' && op.color === 'ROSADO'
-      ? { ...op, stages: op.stages.map((st) => (st.name === 'Palmilha · Fibra' ? { ...st, processed: st.processed + 100 } : st)) }
-      : op));
+  const comLegado = (processedPlus: number | 'zerar') => opsPrevia().map((op) => (op.ref === 'INL01' && op.color === 'ROSADO'
+    ? {
+        ...op,
+        stages: op.stages.map((st) => {
+          if (st.name !== 'Palmilha · Fibra') return st;
+          return { ...st, processed: processedPlus === 'zerar' ? st.total : st.processed + processedPlus };
+        }),
+      }
+    : op));
+
+  it('saldo da etapa menor que os talões: lança só o saldo (inteiros que couberem, o último parcial) e avisa', () => {
+    const ops = comLegado(100); // 100 pares de Fibra foram lançados antes dos talões
     const [fibra, forracao] = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 75, porNumero: {} });
-    expect(fibra.erro).toMatch(/o sistema só tem/);
-    expect(fibra.erro).toMatch(/100 pares deste setor foram lançados antes dos talões/);
     expect(forracao.erro).toBeNull();
+    expect(forracao.limitado).toBeUndefined();
+    expect(fibra.erro).toBeNull();
+    expect(fibra.limitado).toBeDefined();
+    expect(fibra.limitado!.antigos).toBe(100);
+    expect(fibra.limitado!.lanca).toBe(fibra.limitado!.pedido - 100);
+    expect(fibra.pares).toBe(fibra.limitado!.lanca);
+    expect(fibra.aviso).toMatch(/lança \d+ de \d+ — 100 pares já lançados antes dos talões/);
+    // Ordem dos talões: inteiros primeiro; só o último pode ser parcial; nunca passa do pedido.
+    const pedidos = forracao.partes.map((p) => Object.values(p.sizes).reduce((a, b) => a + b, 0));
+    const lancados = fibra.partes.map((p) => Object.values(p.sizes).reduce((a, b) => a + b, 0));
+    lancados.slice(0, -1).forEach((n, i) => expect(n).toBe(pedidos[i]));
+    expect(lancados.at(-1)!).toBeLessThanOrEqual(pedidos[lancados.length - 1]);
+    expect(lancados.reduce((a, b) => a + b, 0)).toBe(fibra.pares);
+  });
+
+  it('saldo 0 no banco: pula o setor, com aviso, e os outros seguem', () => {
+    const ops = comLegado('zerar');
+    const [fibra, forracao] = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 10, porNumero: {} });
+    expect(fibra.pulado).toBe(true);
+    expect(fibra.pares).toBe(0);
+    expect(fibra.partes).toHaveLength(0);
+    expect(fibra.aviso).toMatch(/sem saldo para lançar \(0 de \d+\)/);
+    expect(forracao.pulado).toBeUndefined();
+    expect(forracao.pares).toBeGreaterThan(0);
+  });
+
+  it('setor por faixa no banco (Corte Cabedal / Costura Cabedal) não é cortado pelo cliente', () => {
+    expect(ajustarAoSaldoDoBanco([], 'Costura Cabedal')).toBeNull();
+    expect(ajustarAoSaldoDoBanco([], 'Corte Cabedal')).toBeNull();
   });
 });

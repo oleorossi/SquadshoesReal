@@ -154,6 +154,8 @@ export interface PlanoSetor {
   /** Setor marcado, mas esta ref/cor não passa por ele: não entra no lote. */
   pulado?: boolean;
   aviso?: string;
+  /** Os talões passavam do saldo do setor no banco: só o saldo restante entra. */
+  limitado?: { pedido: number; lanca: number; antigos: number };
 }
 
 function chaveRefOp(op: TalaoOp): string {
@@ -164,29 +166,84 @@ function chaveRefOp(op: TalaoOp): string {
 
 /** Planeja o mesmo lançamento em cada setor marcado, validando o saldo de cada um separadamente.
  *  Setor fora do roteiro desta ref/cor é pulado (aviso), sem bloquear os demais. */
+/** Setores por faixa (navalha/Costura): o banco aplica a regra própria de faixas e NÃO limita ao saldo. */
+function setorPorFaixaNoBanco(setor: string): boolean {
+  const k = canonicalStage(setor);
+  return k === canonicalStage('Corte Cabedal') || k === canonicalStage('Costura Cabedal');
+}
+
+const somaGrade = (g: Grade) => Object.values(g).reduce((a, b) => a + b, 0);
+
+/** Reduz uma grade a `alvo` pares (maior resto), sem passar do que cada número tinha. */
+function reduzirGrade(g: Grade, alvo: number): Grade {
+  const total = somaGrade(g);
+  if (alvo >= total) return { ...g };
+  if (alvo <= 0) return {};
+  const base = Object.entries(g).filter(([, v]) => v > 0).map(([k, v]) => {
+    const exato = (v * alvo) / total;
+    return { k, v, n: Math.min(v, Math.floor(exato)), resto: exato - Math.floor(exato) };
+  });
+  let falta = alvo - base.reduce((s, x) => s + x.n, 0);
+  for (const x of [...base].sort((a, b) => b.resto - a.resto || a.k.localeCompare(b.k, undefined, { numeric: true }))) {
+    if (falta <= 0) break;
+    if (x.n < x.v) { x.n += 1; falta -= 1; }
+  }
+  const out: Grade = {};
+  for (const x of base) if (x.n > 0) out[x.k] = x.n;
+  return out;
+}
+
+const comUnidadePares = (n: number) => `${n} ${n === 1 ? 'par' : 'pares'}`;
+
+export interface AjusteSaldo {
+  partes: ParteLancamento[];
+  /** Pares pedidos (soma dos talões) e pares que entram (saldo restante da etapa). */
+  pedido: number;
+  lanca: number;
+  /** Pares já lançados antes dos talões (saíram do saldo da etapa sem número de talão). */
+  antigos: number;
+}
+
 /**
- * Trava igual à do banco (saldo da etapa da OP): se a soma dos talões passa do que a etapa ainda tem,
- * o banco recusa o lote inteiro. Acontece quando parte do setor foi lançada antes dos talões, sem número.
- * Devolve o aviso em português (ou null se cabe).
+ * O banco só aceita o que ainda falta na etapa da OP. Se os talões somam mais (parte do setor foi lançada
+ * antes dos talões, sem número), lança só o saldo restante: talões inteiros na ordem enquanto couberem,
+ * o último parcial, o resto fora. Mesma regra do banco (apontar_talao_lote com limite ao saldo).
+ * Devolve null quando tudo cabe ou quando o setor lança por faixa (aí o banco decide).
  */
-export function saldoDoBancoExcedido(partes: ParteLancamento[], setor: string): string | null {
-  const porOp = new Map<string, { op: TalaoOp; pares: number }>();
+export function ajustarAoSaldoDoBanco(partes: ParteLancamento[], setor: string): AjusteSaldo | null {
+  if (setorPorFaixaNoBanco(setor)) return null;
+  const porOp = new Map<string, { op: TalaoOp; partes: ParteLancamento[] }>();
   for (const p of partes) {
-    const atual = porOp.get(p.op.order_id) ?? { op: p.op, pares: 0 };
-    atual.pares += Object.values(p.sizes).reduce((a, b) => a + b, 0);
+    const atual = porOp.get(p.op.order_id) ?? { op: p.op, partes: [] };
+    atual.partes.push(p);
     porOp.set(p.op.order_id, atual);
   }
-  for (const { op, pares } of porOp.values()) {
-    const saldoBanco = faltaOp(op, setor);
-    if (pares <= saldoBanco) continue;
+  const final: ParteLancamento[] = [];
+  let pedido = 0;
+  let lanca = 0;
+  let antigos = 0;
+  let cortou = false;
+  for (const { op, partes: ps } of porOp.values()) {
+    const doOp = ps.reduce((s, p) => s + somaGrade(p.sizes), 0);
+    const saldoBanco = Math.max(0, faltaOp(op, setor));
+    pedido += doOp;
+    if (doOp <= saldoBanco) { final.push(...ps); lanca += doOp; continue; }
+    cortou = true;
     const saldoTaloes = op.lots.reduce((s, l) => s + faltaTotal(l, setor), 0);
-    const antigos = Math.max(0, saldoTaloes - saldoBanco);
-    const motivo = antigos > 0
-      ? ` ${antigos} pares deste setor foram lançados antes dos talões, sem número, e já saíram do saldo.`
-      : '';
-    return `${op.op}: o sistema só tem ${saldoBanco} pares a lançar em ${setor} e este lançamento tem ${pares}.${motivo} Tire ${setor} deste lançamento (ou reduza) e peça o ajuste do saldo.`;
+    antigos += Math.max(0, saldoTaloes - saldoBanco);
+    let resta = saldoBanco;
+    for (const p of ps) {
+      if (resta <= 0) break;
+      const n = somaGrade(p.sizes);
+      const sizes = n <= resta ? p.sizes : reduzirGrade(p.sizes, resta);
+      const usado = somaGrade(sizes);
+      if (usado <= 0) continue;
+      final.push({ ...p, sizes });
+      resta -= usado;
+      lanca += usado;
+    }
   }
-  return null;
+  return cortou ? { partes: final, pedido, lanca, antigos } : null;
 }
 
 export function planejarLote(args: {
@@ -215,7 +272,22 @@ export function planejarLote(args: {
         ? distribuirFichas(linha.itens, args.fichas)
         : distribuirPorTaloes(linha.itens, args.porNumero);
       const pares = partes.reduce((s, p) => s + Object.values(p.sizes).reduce((a, b) => a + b, 0), 0);
-      return { setor, linha, partes, pares, erro: pares ? saldoDoBancoExcedido(partes, setor) : 'Nada para lançar.' };
+      if (!pares) return { setor, linha, partes, pares, erro: 'Nada para lançar.' };
+      const ajuste = ajustarAoSaldoDoBanco(partes, setor);
+      if (!ajuste) return { setor, linha, partes, pares, erro: null };
+      const nome = setor;
+      const antigosTxt = ajuste.antigos > 0 ? ` — ${comUnidadePares(ajuste.antigos)} já lançados antes dos talões` : '';
+      if (ajuste.lanca <= 0) {
+        return {
+          setor, linha, partes: [], pares: 0, erro: null, pulado: true,
+          aviso: `${nome}: sem saldo para lançar (0 de ${ajuste.pedido})${antigosTxt}. Não entra neste lançamento.`,
+        };
+      }
+      return {
+        setor, linha, partes: ajuste.partes, pares: ajuste.lanca, erro: null,
+        limitado: { pedido: ajuste.pedido, lanca: ajuste.lanca, antigos: ajuste.antigos },
+        aviso: `${nome}: lança ${ajuste.lanca} de ${ajuste.pedido}${antigosTxt}.`,
+      };
     } catch (e) {
       const extra = args.modo === 'fichas' ? ` (faltam ${fichasFaltando(linha)} fichas)` : '';
       return { setor, linha, partes: [], pares: 0, erro: `${(e as Error).message}${extra}` };
