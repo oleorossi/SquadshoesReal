@@ -37,4 +37,16 @@ describe('apontarTalaoLote', () => {
     rpcMock.mockReturnValue(new Promise(() => {}));
     await expect(apontarTalaoLote({ batchId: 'b1', origem: 'fichas', itens, timeoutMs: 20 })).rejects.toThrow(/não respondeu/);
   });
+  it('só manda p_limitar_ao_saldo quando pedido', async () => {
+    rpcMock.mockResolvedValue({ data: { success: true, itens: 2 }, error: null });
+    await apontarTalaoLote({ batchId: 'b1', origem: 'fichas', itens });
+    expect('p_limitar_ao_saldo' in rpcMock.mock.calls[0][1]).toBe(false);
+    await apontarTalaoLote({ batchId: 'b2', origem: 'fichas', itens, limitarAoSaldo: true });
+    expect(rpcMock.mock.calls[1][1].p_limitar_ao_saldo).toBe(true);
+  });
+
+  it('limitando ao saldo, banco sem a nova versão dá erro claro e NÃO cai no modo um a um', async () => {
+    rpcMock.mockResolvedValue({ data: null, error: { message: 'Could not find the function public.apontar_talao_lote(p_batch_id, p_items, p_limitar_ao_saldo, p_origin) in the schema cache' } });
+    await expect(apontarTalaoLote({ batchId: 'b1', origem: 'fichas', itens, limitarAoSaldo: true })).rejects.toThrow(/ainda não foi atualizado/);
+  });
 });

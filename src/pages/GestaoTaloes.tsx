@@ -11,7 +11,7 @@ import { estornarLocal, lembrarSetores, type FacasDaRef, type PlanoSetor, type R
 import { codigoTalao } from '@/lib/taloes';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
 import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
-import { TALOES_QUERY_KEY, MEU_ULTIMO_QUERY_KEY, apontarTalaoLote, useApontarTalao, useMeuUltimoLancamento, useTaloesPainel, type LoteItem } from '@/hooks/useTaloes';
+import { TALOES_QUERY_KEY, MEU_ULTIMO_QUERY_KEY, apontarTalaoLote, useApontarTalao, useMeuUltimoLancamento, useTaloesPainel, type LoteItem, type LoteResult } from '@/hooks/useTaloes';
 import type { OrigemLancamento } from '@/lib/lancamentosHistorico';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useOsTaloesPainel } from '@/hooks/useTaloesOs';
@@ -168,24 +168,24 @@ export default function GestaoTaloes() {
    * Grava os itens numa transação só (apontar_talao_lote). Se o banco ainda não tem a RPC, cai no lançamento um a um.
    * Devolve quantos itens entraram (todos ou nenhum no caminho em lote).
    */
-  const gravarLote = async (itens: LoteItem[], origem: OrigemLancamento, batchId: string, rotulo: string): Promise<number> => {
+  const gravarLote = async (itens: LoteItem[], origem: OrigemLancamento, batchId: string, rotulo: string, limitarAoSaldo = false): Promise<{ feitos: number; res: LoteResult | null }> => {
     const aviso = toast.loading(`Gravando ${itens.length} lançamentos de ${rotulo}…`);
     const lento = setTimeout(() => {
       toast.loading('Ainda gravando. Não toque de novo: o sistema está atualizando a agenda de produção.', { id: aviso });
     }, 12_000);
     try {
-      let r = await apontarTalaoLote({ batchId, origem, itens });
+      let r = await apontarTalaoLote({ batchId, origem, itens, limitarAoSaldo });
       if (r?.needs_confirmation) {
         const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
         if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) throw new Error('Lançamento cancelado. Nada foi gravado.');
-        r = await apontarTalaoLote({ batchId, origem, itens, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
+        r = await apontarTalaoLote({ batchId, origem, itens, limitarAoSaldo, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
       }
       if (r) {
         qc.invalidateQueries({ queryKey: TALOES_QUERY_KEY });
         qc.invalidateQueries({ queryKey: ['order_stages'] });
         qc.invalidateQueries({ queryKey: MEU_ULTIMO_QUERY_KEY });
         qc.invalidateQueries({ queryKey: ['historico-lancamentos'] });
-        return itens.length;
+        return { feitos: itens.length, res: r };
       }
       // RPC ausente (front antes da migration): modo antigo, um a um.
       let feitos = 0;
@@ -198,7 +198,7 @@ export default function GestaoTaloes() {
         }
         feitos += 1;
       }
-      return feitos;
+      return { feitos, res: null };
     } finally {
       clearTimeout(lento);
       toast.dismiss(aviso);
@@ -210,7 +210,7 @@ export default function GestaoTaloes() {
     return lotePendente.current.batchId;
   };
   const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const lancarLote = async (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento = 'numero') => {
+  const lancarLote = async (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento = 'numero', opcoes?: { limitarAoSaldo?: boolean }) => {
     const itens: RegistroLancamento['itens'] = [];
     const batchId = crypto.randomUUID();
     if (previa) {
@@ -226,10 +226,28 @@ export default function GestaoTaloes() {
     const itensLote: LoteItem[] = planos.flatMap((pl) => pl.partes.map((p) => ({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes })));
     const batchLote = batchParaItens(itensLote);
     try {
-      await gravarLote(itensLote, origem, batchLote, refLabel);
+      const { res } = await gravarLote(itensLote, origem, batchLote, refLabel, !!opcoes?.limitarAoSaldo);
       lotePendente.current = null;
-      for (const pl of planos) for (const p of pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
-      toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}`);
+      // O banco devolve o que entrou em cada item (pode ter limitado ao saldo na hora): o Desfazer usa isso.
+      const gravado = res?.results;
+      let i = 0;
+      for (const pl of planos) {
+        for (const p of pl.partes) {
+          const sizes = gravado?.[i]?.sizes ?? p.sizes;
+          i += 1;
+          if (Object.values(sizes).reduce((a, b) => a + b, 0) <= 0) continue;
+          itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes });
+        }
+      }
+      const limitados = planos.filter((pl) => pl.limitado);
+      const parcial = limitados.length
+        ? ` Só o saldo restante: ${limitados.map((pl) => `${pl.setor} ${pl.limitado!.lanca} de ${pl.limitado!.pedido}`).join('; ')}.`
+        : '';
+      toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}.${parcial}`, limitados.length ? { duration: 12_000 } : undefined);
+    } catch (e) {
+      // Sem isto o toque em "Confirmar e lançar" falhava em silêncio (o erro só sumia no console).
+      toast.error(`Não lançou: ${(e as Error)?.message || 'erro ao gravar'}. Nada foi gravado.`, { duration: 15_000 });
+      throw e;
     } finally {
       emCurso.current = false;
       setLancando(false);
