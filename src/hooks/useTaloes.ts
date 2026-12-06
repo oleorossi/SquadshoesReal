@@ -103,6 +103,13 @@ export interface LoteResult {
   warnings?: { code: string; message: string }[];
   batch_id?: string;
   itens?: number;
+  /** Só com limitarAoSaldo: pares pedidos × pares que entraram, e o que entrou em cada item (mesma ordem do pedido). */
+  limitado?: boolean;
+  pares_pedidos?: number;
+  pares_lancados?: number;
+  /** Só com fecharJaLancado: pares fechados como "já lançados antes dos talões" (quantity 0, não somam no setor). */
+  pares_fechados?: number;
+  results?: { lot_id: string; stage_name: string; sizes?: Grade; pedido?: number; lancado?: number; fechado?: number; sizes_fechado?: Grade }[];
 }
 
 /** Sem resposta do servidor em tanto tempo: pára de esperar (o lote é idempotente, repetir com o mesmo batchId é seguro). */
@@ -121,15 +128,24 @@ function lotePromise(args: Record<string, unknown>, timeoutMs: number): Promise<
  * Devolve null se a RPC ainda não existe no banco (o chamador cai no lançamento um a um).
  */
 export async function apontarTalaoLote(
-  p: { batchId: string; origem: OrigemLancamento; itens: LoteItem[]; confirmedWarnings?: string[] | null; timeoutMs?: number },
+  p: { batchId: string; origem: OrigemLancamento; itens: LoteItem[]; confirmedWarnings?: string[] | null; timeoutMs?: number; limitarAoSaldo?: boolean; fecharJaLancado?: boolean },
 ): Promise<LoteResult | null> {
   const { data, error } = await lotePromise({
     p_batch_id: p.batchId,
     p_origin: p.origem,
     p_items: p.itens.map((i) => ({ lot_id: i.lotId, stage_name: i.stageName, sizes: i.sizes })),
     p_confirmed_warnings: p.confirmedWarnings ?? null,
+    // Só manda quando precisa: sem a flag o banco antigo continua servindo.
+    ...(p.limitarAoSaldo || p.fecharJaLancado ? { p_limitar_ao_saldo: true } : {}),
+    ...(p.fecharJaLancado ? { p_fechar_ja_lancado: true } : {}),
   }, p.timeoutMs ?? LOTE_TIMEOUT_MS);
   if (error) {
+    if ((p.limitarAoSaldo || p.fecharJaLancado) && /apontar_talao_lote|PGRST202|Could not find the function|schema cache/i.test(error.message)) {
+      // Nunca cair no modo um a um aqui: ele não limita ao saldo nem fecha talões e gravaria pela metade.
+      throw new Error(p.fecharJaLancado
+        ? 'O banco ainda não foi atualizado para fechar talões já lançados. Nada foi gravado; avise o suporte.'
+        : 'O banco ainda não foi atualizado para lançar só o saldo restante. Tire o setor que passa do saldo ou avise o suporte.');
+    }
     if (/apontar_talao_lote|PGRST202|Could not find the function|schema cache/i.test(error.message)) return null;
     throw new Error(error.message);
   }

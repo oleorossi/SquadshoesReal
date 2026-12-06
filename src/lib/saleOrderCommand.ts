@@ -239,6 +239,21 @@ export function formatSaleOrderCommandFailureMessage(
   const code = err?.code?.trim() || '';
   const haystack = `${message}\n${detail}\n${fallback || ''}`.toLowerCase();
 
+  // pv_mover_item_20270101075100: item em produção / com prestador. O PZ124 já
+  // vem em português (qual OP/OS e o caminho); o 23503 do job do ateliê é o
+  // erro antigo (antes da migration) e não pode chegar cru à tela.
+  if (code === 'PZ124' && message) return message;
+  if (
+    code === '23503'
+    && (haystack.includes('service_order_items_atelier_job_id') || haystack.includes('cabedal_prep_jobs'))
+  ) {
+    return (
+      'O pedido NÃO foi salvo: a cor que você tirou já está em produção e com o prestador (OS do ateliê). '
+      + 'Para levar a cor a outro pedido, use “Mover para outro pedido”. '
+      + 'Para mudar o que está com o prestador, use Ateliê → Com prestadores.'
+    );
+  }
+
   if (
     haystack.includes('sale_order_strap_demands')
     || haystack.includes('demanda de tira')

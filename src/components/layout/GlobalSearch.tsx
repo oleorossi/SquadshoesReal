@@ -1,85 +1,29 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useQueries, keepPreviousData } from '@tanstack/react-query';
-import { useDebounce } from 'use-debounce';
+import { useState, useEffect, useMemo, useCallback, useRef, useContext, createContext, type ReactNode } from 'react';
+import { Command as CommandPrimitive } from 'cmdk';
 import { useNavigate } from 'react-router-dom';
 import {
   MagnifyingGlass as Search, ClipboardText as ClipboardList, Users, Package, FileText,
   X, ArrowRight, House as Home, Buildings, ClockCounterClockwise as Clock, Star,
-  Receipt, ShoppingBag, Truck, FolderOpen, UserCircle, Lightning, Plus, Scissors,
+  Receipt, ShoppingBag, Truck, FolderOpen, UserCircle, Lightning, Plus, Tag, CircleNotch,
+  type Icon,
 } from '@phosphor-icons/react';
-import { menuGroups } from '@/data/navigation';
 import { useMenuFavorites } from '@/hooks/useMenuFavorites';
 import { useAccessControl } from '@/hooks/useAccessControl';
+import { useBuscaGlobal } from '@/hooks/useBuscaGlobal';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
+import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
 import { Badge } from '@/components/ui/badge';
-import { cn, formatCurrency } from '@/lib/utils';
-import { supabase } from '@/integrations/supabase/client';
-import { normalizeForSearch, searchNormOrFilter, searchMatchesAllTerms } from '@/lib/searchUtils';
+import { cn } from '@/lib/utils';
+import { normalizeForSearch, searchMatchesAllTerms } from '@/lib/searchUtils';
 import { searchScreens } from '@/lib/screenSearch';
 import { HighlightMatch as Highlight } from '@/components/ui/highlight-match';
-import { isStrapServiceOrder } from '@/lib/strapServiceOrderIdentity';
-import { isMissingPostgrestRelation } from '@/lib/postgrestErrors';
-import { narrowPostgrestRelation } from '@/lib/narrowPostgrestClient';
-import type { Database } from '@/integrations/supabase/types';
+import { hasVisibleSlashTarget } from '@/lib/slashFocus';
+import { BUSCA_GROUP_LABEL, commandItemValue, hrefForBusca, type BuscaRapidaRow } from '@/lib/globalSearchQuery';
+import { isBuscaHotkey, rotuloMeta, tiposPermitidos, type BuscaEscopo, type BuscaTipoRemoto } from '@/lib/buscaGlobal';
 
-type QueryType = 'cnpj' | 'barcode' | 'invoice' | 'order_number' | 'group' | 'general';
-type Scope =
-  | 'all' | 'orders' | 'sales' | 'clients' | 'products' | 'references' | 'suppliers'
-  | 'purchases' | 'os' | 'nfe' | 'employees' | 'groups';
-
-function detectQueryType(query: string): QueryType {
-  const trimmed = query.trim();
-  if (trimmed.startsWith('/')) return 'group';
-  if (/^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}$/.test(trimmed)) return 'cnpj';
-  if (/^\d{10,13}$/.test(trimmed)) return 'barcode';
-  if (/^NF\s?\d+$/i.test(trimmed)) return 'invoice';
-  if (/^OP[-\s]?\d+$/i.test(trimmed)) return 'order_number';
-  return 'general';
-}
-
-/**
- * Sanitiza input pra `.or(...)` do PostgREST. Vírgula separa clauses, parênteses
- * delimitam grupos, asterisco/percent é wildcard, contrabarra escapa. Quando o
- * usuário digita qualquer um (ex.: "TM, 12"), o filtro fica malformado e a query
- * retorna 0 resultados sem erro visível. Remove os chars problemáticos.
- */
-function sanitizeForPostgrestOr(s: string): string {
-  return s.replace(/[,()]/g, ' ').replace(/[\\%_]/g, '').trim();
-}
-
-/**
- * Constrói o filtro `.or()` do PostgREST com suporte a busca multi-palavra.
- * Termo de 1 palavra → `field.ilike.%termo%` por campo, unidos por OR.
- * Termo com várias palavras → cada campo precisa casar TODAS as palavras
- * (`and(field.ilike.%a%,field.ilike.%b%)`), campos unidos por OR. Assim
- * "sandalia preta" acha o que tem "sandalia" E "preta" no mesmo campo,
- * em qualquer ordem — antes exigia a substring exata "sandalia preta".
- */
-function multiWordOr(fields: string[], rawTerm: string): string {
-  const tokens = rawTerm
-    .split(/\s+/)
-    .map(t => t.replace(/[\\%_,()]/g, '').trim())
-    .filter(t => t.length >= 1);
-  if (tokens.length <= 1) {
-    const t = tokens[0] ?? rawTerm;
-    return fields.map(f => `${f}.ilike.%${t}%`).join(',');
-  }
-  return fields.map(f => `and(${tokens.map(t => `${f}.ilike.%${t}%`).join(',')})`).join(',');
-}
-
-const TYPE_LABELS: Record<QueryType, string> = {
-  cnpj: 'CNPJ',
-  barcode: 'Código de Barras',
-  invoice: 'Nota Fiscal',
-  order_number: 'Ordem de Produção',
-  group: 'Grupo Econômico',
-  general: 'Busca Geral',
-};
-
-const SCOPES: { key: Scope; label: string }[] = [
+const SCOPES: { key: BuscaEscopo; label: string }[] = [
   { key: 'all', label: 'Tudo' },
-  { key: 'orders', label: 'OPs' },
+  { key: 'orders', label: 'OPs e talões' },
   { key: 'sales', label: 'Pedidos' },
   { key: 'clients', label: 'Clientes' },
   { key: 'products', label: 'Materiais' },
@@ -93,93 +37,6 @@ const SCOPES: { key: Scope; label: string }[] = [
 ];
 
 const RECENT_KEY = 'global-search-recent';
-const GLOBAL_SERVICE_ORDER_LIMIT = 6;
-const SERVICE_ORDER_IDENTITY_SELECT = [
-  'id', 'order_number', 'sector', 'status', 'total_value', 'contractor_id', 'created_at',
-  'artisanal_recipe_id', 'canonical_strap_recipe_id', 'artisanal_output_name',
-  'artisanal_output_color', 'artisanal_output_meters', 'artisanal_for_order_meters',
-  'artisanal_for_stock_meters', 'artisanal_base_color', 'artisanal_stock_entry_done',
-].join(', ');
-
-interface ServiceOrderSearchResult {
-  id: string;
-  order_number: string | null;
-  sector: string | null;
-  status: string | null;
-  total_value: number | null;
-  contractors: { name: string | null };
-  is_canonical_strap?: boolean;
-}
-
-type EconomicGroupOrderSearchResult = Pick<
-  Database['public']['Tables']['orders']['Row'],
-  'id' | 'order_number' | 'status' | 'sale_order_id'
->;
-
-type ServiceOrderIdentitySearchRow = Record<string, unknown> & {
-  id: string | null;
-  order_number: string | null;
-  sector: string | null;
-  status: string | null;
-  total_value: number | null;
-  contractor_id: string | null;
-  created_at: string | null;
-  artisanal_recipe_id: string | null;
-  canonical_strap_recipe_id: string | null;
-  artisanal_output_name: string | null;
-  artisanal_output_color: string | null;
-  artisanal_output_meters: number | null;
-  artisanal_for_order_meters: number | null;
-  artisanal_for_stock_meters: number | null;
-  artisanal_base_color: string | null;
-  artisanal_stock_entry_done: boolean | null;
-};
-
-type NonStrapServiceOrderSearchRow = Record<string, unknown> & {
-  id: string | null;
-  order_number: string | null;
-  sector: string | null;
-  status: string | null;
-  total_value: number | null;
-  contractor_id: string | null;
-  created_at: string | null;
-};
-
-type CanonicalStrapServiceOrderSearchRow = Record<string, unknown> & {
-  service_order_id: string | null;
-  service_order_number: string | null;
-  service_order_status: string | null;
-  contractor_id: string | null;
-  contractor_name: string | null;
-  base_product_name: string | null;
-  finished_product_name: string | null;
-  needed_at: string | null;
-};
-
-type CanonicalStrapServiceOrderIdRow = Pick<
-  CanonicalStrapServiceOrderSearchRow,
-  'service_order_id'
->;
-
-// Fachadas estreitas para relações do rollout que ainda não existem no
-// types.ts do HEAD. Em runtime todas usam o mesmo singleton autenticado.
-const serviceOrderIdentitySearch = narrowPostgrestRelation<ServiceOrderIdentitySearchRow>(supabase);
-const nonStrapServiceOrderSearch = narrowPostgrestRelation<NonStrapServiceOrderSearchRow>(supabase);
-const canonicalStrapServiceOrderSearch = narrowPostgrestRelation<CanonicalStrapServiceOrderSearchRow>(supabase);
-const canonicalStrapServiceOrderIds = narrowPostgrestRelation<CanonicalStrapServiceOrderIdRow>(supabase);
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0;
-}
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'object' && error !== null && 'message' in error) {
-    const message = (error as { message?: unknown }).message;
-    if (typeof message === 'string') return message;
-  }
-  return String(error);
-}
 function loadRecent(): string[] {
   try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; }
 }
@@ -194,7 +51,7 @@ function pushRecent(term: string) {
 // Diferente das "buscas recentes" (termos), aqui guardamos os RESULTADOS que o
 // usuário abriu: {type,id,label,href}. Cap 10, dedup por type+id, localStorage.
 export interface RecentItem {
-  type: 'op' | 'pv' | 'client' | 'product' | 'supplier' | 'reference' | 'oc' | 'os' | 'nfe' | 'employee' | 'group' | 'page';
+  type: 'op' | 'pv' | 'talao' | 'client' | 'product' | 'supplier' | 'reference' | 'oc' | 'os' | 'nfe' | 'employee' | 'group' | 'page';
   id: string;
   label: string;
   href: string;
@@ -212,11 +69,39 @@ function pushRecentItem(item: RecentItem) {
   try { localStorage.setItem(RECENT_ITEMS_KEY, JSON.stringify(next)); } catch { /* quota */ }
 }
 
-const RECENT_ITEM_ICON: Record<RecentItem['type'], typeof Package> = {
-  op: ClipboardList, pv: FileText, client: Users, product: Package,
+const RECENT_TYPE_BY_TIPO: Record<BuscaTipoRemoto, RecentItem['type']> = {
+  pv: 'pv', op: 'op', talao: 'talao', cliente: 'client', referencia: 'reference', oc: 'oc', os: 'os', os_tira: 'os',
+  produto: 'product', fornecedor: 'supplier', nfe: 'nfe', pessoa: 'employee', grupo: 'group', grupo_economico: 'group',
+};
+
+const RECENT_ITEM_ICON: Record<RecentItem['type'], Icon> = {
+  op: ClipboardList, pv: FileText, talao: Tag, client: Users, product: Package,
   supplier: Buildings, reference: Package, oc: ShoppingBag, os: Truck,
   nfe: Receipt, employee: UserCircle, group: FolderOpen, page: ArrowRight,
 };
+
+/** Ícone + cor por tipo de resultado. */
+const TIPO_VISUAL: Record<BuscaTipoRemoto, { icon: Icon; tone: string; doc: boolean }> = {
+  op: { icon: ClipboardList, tone: 'text-primary', doc: true },
+  talao: { icon: Tag, tone: 'text-primary', doc: true },
+  pv: { icon: FileText, tone: 'text-success', doc: true },
+  cliente: { icon: Users, tone: 'text-warning', doc: false },
+  grupo_economico: { icon: Buildings, tone: 'text-primary', doc: false },
+  referencia: { icon: Package, tone: 'text-primary', doc: false },
+  oc: { icon: ShoppingBag, tone: 'text-primary', doc: true },
+  produto: { icon: Package, tone: 'text-muted-foreground', doc: false },
+  fornecedor: { icon: Buildings, tone: 'text-muted-foreground', doc: false },
+  os: { icon: Truck, tone: 'text-primary', doc: true },
+  os_tira: { icon: Truck, tone: 'text-primary', doc: true },
+  nfe: { icon: Receipt, tone: 'text-muted-foreground', doc: true },
+  pessoa: { icon: UserCircle, tone: 'text-muted-foreground', doc: false },
+  grupo: { icon: FolderOpen, tone: 'text-muted-foreground', doc: false },
+};
+
+/** Tipos cujo `meta` é um status/setor (vira badge); nos demais é texto auxiliar (SKU, CNPJ, setor…). */
+const META_COMO_BADGE = new Set<BuscaTipoRemoto>(['pv', 'op', 'talao', 'oc', 'os', 'os_tira']);
+/** `meta` que é chave técnica (chave de acesso da NF-e, CNPJ…): não vale mostrar. */
+const META_OCULTA = new Set<BuscaTipoRemoto>(['nfe', 'fornecedor', 'cliente']);
 
 // ── Ações rápidas (spec R9d) — navegam pra rotas existentes; filtradas por
 // permissão de menu (canAccessRoute) e pelo termo digitado. ────────────────
@@ -224,7 +109,10 @@ const QUICK_ACTIONS: { label: string; path: string; permPath: string; keywords: 
   { label: 'Criar PV (novo pedido de venda)', path: '/sales/new', permPath: '/sales', keywords: 'criar novo pv pedido venda' },
   { label: 'Novo cliente', path: '/clients', permPath: '/clients', keywords: 'novo cliente cadastrar' },
   { label: 'Ir para Diagnósticos', path: '/system-diagnostics', permPath: '/system-diagnostics', keywords: 'diagnostico diagnosticos sistema' },
-  { label: 'Ajuste de estoque', path: '/estoque?tab=contagem', permPath: '/ajuste-estoque', keywords: 'ajuste estoque ajustar' },
+  { label: 'Ajuste de estoque', path: '/estoque?tab=ajuste', permPath: '/ajuste-estoque', keywords: 'ajuste estoque ajustar saida perda planilha' },
+  { label: 'Planilha de contagem', path: '/estoque?tab=ajuste&vista=planilha', permPath: '/ajuste-estoque', keywords: 'planilha de contagem planilha estoque inventário' },
+  { label: 'Contagem de estoque', path: '/estoque?tab=contagem', permPath: '/ajuste-estoque', keywords: 'contagem contar inventario estoque ciclica' },
+  { label: 'Dar entrada no estoque', path: '/estoque?tab=entrada', permPath: '/estoque', keywords: 'entrada estoque nota fiscal nf xml receber' },
   // Motor de produção (/motor): cada aba achável pelo que a pessoa digita.
   { label: 'Prazos do motor', path: '/motor?tab=prazos', permPath: '/motor', keywords: 'prazos prazo motor prestador dias uteis lead oc faturamento' },
   { label: 'Plano e agenda do motor', path: '/motor?tab=plano', permPath: '/motor', keywords: 'plano agenda motor fim previsto ordem unica' },
@@ -237,1213 +125,443 @@ const QUICK_ACTIONS: { label: string; path: string; permPath: string; keywords: 
   { label: 'Etiquetas e cartões do talão', path: '/producao/taloes?aba=cartoes', permPath: '/producao/taloes', keywords: 'etiqueta elgin corrugado palmilha cartao a4 talao costura aviamento caixa pacote do talao' },
 ];
 
-// Singleton guard: AppLayout renderiza o GlobalSearch em 3 lugares (sidebar
-// expanded/collapsed/mobile). Sem isso, cada instância escuta o cmd+K e o
-// usuário via 3 dialogs sobrepostos.
-let activeShortcutOwner: symbol | null = null;
+const MAX_TELAS = 6;
+/** Linha selecionada tem fundo escuro (bg-accent): destaque e texto auxiliar precisam inverter. */
+const ITEM_SEL = '[&[data-selected=true]_mark]:bg-white/25 [&[data-selected=true]_mark]:text-accent-foreground [&[data-selected=true]_.sub]:text-accent-foreground/75';
 
-export function GlobalSearch({ compact }: { compact?: boolean }) {
-  const [open, setOpen] = useState(false);
+const GlobalSearchContext = createContext<{
+  open: boolean;
+  setOpen: (open: boolean) => void;
+} | null>(null);
+
+/** Estrela de favoritar uma página. Para o clique ANTES do cmdk pra não navegar ao favoritar. */
+function FavStar({ name, path, fav, onToggle }: { name: string; path: string; fav: boolean; onToggle: (name: string, path: string) => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+      title={fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+      className={cn(
+        'shrink-0 rounded p-2 -m-1 transition-colors',
+        fav ? 'text-primary hover:text-primary/70' : 'text-muted-foreground/50 hover:text-primary',
+      )}
+      onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggle(name, path); }}
+    >
+      <Star className="h-4 w-4" weight={fav ? 'fill' : 'regular'} />
+    </button>
+  );
+}
+
+function ResultadoItem({ row, term, onOpen }: { row: BuscaRapidaRow; term: string; onOpen: (row: BuscaRapidaRow) => void }) {
+  const tipo = row.tipo as BuscaTipoRemoto;
+  const visual = TIPO_VISUAL[tipo];
+  const Icon = visual?.icon ?? ArrowRight;
+  const meta = META_OCULTA.has(tipo) ? null : rotuloMeta(tipo, row.meta);
+  return (
+    <CommandItem
+      value={commandItemValue('hit', `${row.tipo}:${row.id}`)}
+      onSelect={() => onOpen(row)}
+      className={cn('gap-3 min-h-12 px-3 py-2 rounded-md', ITEM_SEL)}
+    >
+      <Icon className={cn('h-5 w-5 shrink-0', visual?.tone)} />
+      <div className="flex-1 min-w-0">
+        <div className={cn('truncate text-sm font-semibold', visual?.doc && 'font-mono tracking-tight')}>
+          <Highlight text={row.titulo} term={term} />
+        </div>
+        {row.subtitulo && (
+          <div className="sub truncate text-xs text-muted-foreground">
+            <Highlight text={row.subtitulo} term={term} />
+          </div>
+        )}
+      </div>
+      {meta && (META_COMO_BADGE.has(tipo)
+        ? <Badge variant="outline" className="text-xs shrink-0 max-w-[40%] truncate">{meta}</Badge>
+        : <span className="hidden sm:block text-xs text-muted-foreground shrink-0 max-w-[30%] truncate">{meta}</span>)}
+      <ArrowRight className="h-3.5 w-3.5 text-muted-foreground shrink-0 hidden sm:block" />
+    </CommandItem>
+  );
+}
+
+function GlobalSearchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<Scope>('all');
+  const [scope, setScope] = useState<BuscaEscopo>('all');
   const [recent, setRecent] = useState<string[]>([]);
+  const [recentItems, setRecentItems] = useState<RecentItem[]>([]);
+  const [selecionado, setSelecionado] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
-  const [debouncedQuery] = useDebounce(query.trim(), 180);
-
-  // Keyboard shortcut: Ctrl+K / Cmd+K — só a 1ª instância montada registra.
-  useEffect(() => {
-    const id = Symbol('global-search');
-    if (activeShortcutOwner) return;
-    activeShortcutOwner = id;
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        setOpen(prev => !prev);
-      }
-    };
-    document.addEventListener('keydown', handler);
-    return () => {
-      document.removeEventListener('keydown', handler);
-      if (activeShortcutOwner === id) activeShortcutOwner = null;
-    };
-  }, []);
-
-  // Recarrega buscas recentes toda vez que abre.
-  useEffect(() => { if (open) setRecent(loadRecent()); }, [open]);
-  // Reseta scope ao fechar.
-  useEffect(() => { if (!open) setScope('all'); }, [open]);
-
-  const detectedType = useMemo(() => detectQueryType(query), [query]);
-  const isGroupSearch = detectedType === 'group';
-  // q normalizado (sem espaços/acentos) pra match com nav items locais.
-  // "novo ped"/"NovoPed" devem casar com "Novo Pedido" — pedido user.
-  const q = normalizeForSearch(query);
-
-  // Busca por grupo: tira a "/" do começo. Busca normal: sanitiza pro PostgREST.
-  const groupTerm = isGroupSearch ? sanitizeForPostgrestOr(debouncedQuery.replace(/^\//, '')) : '';
-  const searchTerm = isGroupSearch ? '' : sanitizeForPostgrestOr(debouncedQuery);
-  const hasMinChars = (isGroupSearch ? groupTerm : searchTerm).length >= 2;
-  // Termo que normaliza pra vazio (só pontuação/símbolos, ex.: "..") NÃO pode
-  // chegar nas queries: searchNormOrFilter('') = '' e .or('') vira `or=()` →
-  // 400 do PostgREST + banner de erro. Sem [a-z0-9] não há o que buscar —
-  // mostra "Nenhum resultado" sem bater no banco.
-  const normOk = searchNormOrFilter(isGroupSearch ? groupTerm : searchTerm) !== '';
-  const searchEnabled = open && hasMinChars && normOk && !isGroupSearch;
-  const groupEnabled = open && hasMinChars && normOk && isGroupSearch;
-
-  // Extrai dígitos sempre que houver ≥4 consecutivos — CNPJ truncado ("00012345")
-  // não casa com "00.012.345/..." armazenado com pontos sem isso.
-  const allDigits = searchTerm.replace(/\D/g, '');
-  const cnpjDigits = allDigits.length >= 4 ? allDigits : '';
-
-  const inScope = (s: Scope) => scope === 'all' || scope === s;
-
-  // Permissões de menu: seções novas só aparecem se o usuário pode acessar a
-  // tela correspondente (spec R8). canAccessRoute é a mesma régua do sidebar.
   const { canAccessRoute } = useAccessControl();
-  const canSearchContractorServiceOrders = canAccessRoute('/terceirizados');
-  const canSearchStrapServiceOrders = canAccessRoute('/tiras-artesanais');
+  const { favorites, toggleFavorite, isFavorite } = useMenuFavorites();
 
-  const [ordersQuery, clientsQuery, productsQuery, saleOrdersQuery, referencesQuery, suppliersQuery, purchaseOrdersQuery, contractorServiceOrdersQuery, strapServiceOrdersQuery, nfeQuery, employeesQuery, stockGroupsQuery, groupQuery] = useQueries({
-    queries: [
-      {
-        queryKey: ['global-search-orders', searchTerm],
-        enabled: searchEnabled && inScope('orders') && canAccessRoute('/orders'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          // search_norm (mig 20260911180000) cobre nº + cor + status sem
-          // acento/caixa/hífen — "op00123" acha "OP-00123".
-          const { data, error } = await supabase
-            .from('orders')
-            .select('id, order_number, status, color')
-            .or(searchNormOrFilter(searchTerm))
-            .order('created_at', { ascending: false })
-            .limit(6);
-          if (error) throw error;
-          return data ?? [];
-        },
-      },
-      {
-        queryKey: ['global-search-clients', searchTerm, cnpjDigits],
-        enabled: searchEnabled && inScope('clients') && canAccessRoute('/clients'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          // search_norm (banco) cobre razao_social+nome_fantasia+client_number sem
-          // acento/caixa; cnpj por dígitos continua casando a coluna crua.
-          const orParts = [searchNormOrFilter(searchTerm)].filter(Boolean);
-          if (cnpjDigits.length >= 4) orParts.push(`cnpj.ilike.%${cnpjDigits}%`);
-          const { data, error } = await supabase
-            .from('clients')
-            .select('id, razao_social, cnpj, nome_fantasia, client_number, cidade')
-            .or(orParts.join(','))
-            .order('razao_social')
-            .limit(6);
-          if (error) throw error;
-          return data ?? [];
-        },
-      },
-      {
-        queryKey: ['global-search-products', searchTerm],
-        enabled: searchEnabled && inScope('products') && canAccessRoute('/estoque'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          // search_norm cobre name+sku+color+technical_name sem acento/caixa
-          // (ex.: "tamara" casa "NAPA SOFT TÂMARA").
-          const { data, error } = await supabase
-            .from('products')
-            .select('id, name, sku, color, quantity, unit, product_groups!products_group_id_fkey(name)')
-            .or(searchNormOrFilter(searchTerm))
-            .order('updated_at', { ascending: false })
-            .limit(6);
-          if (error) throw error;
-          return data ?? [];
-        },
-      },
-      {
-        queryKey: ['global-search-sale-orders', searchTerm, cnpjDigits],
-        enabled: searchEnabled && inScope('sales') && canAccessRoute('/sales'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          // client_name via search_norm (sem acento/caixa); order_number e cnpj
-          // (dígitos) continuam casando as colunas cruas.
-          const orParts = [
-            searchNormOrFilter(searchTerm),
-            `order_number.ilike.%${searchTerm}%`,
-          ].filter(Boolean);
-          if (cnpjDigits.length >= 4) orParts.push(`client_cnpj.ilike.%${cnpjDigits}%`);
-          const { data, error } = await supabase
-            .from('sale_orders')
-            .select('id, order_number, client_name, client_cnpj, status, total')
-            .or(orParts.join(','))
-            .order('created_at', { ascending: false })
-            .limit(6);
-          if (error) throw error;
-          return data ?? [];
-        },
-      },
-      {
-        // Nomes de modelo vivem em technical_sheets.name (product_references
-        // costuma ficar vazia neste DB). Buscamos as duas fontes e unimos.
-        queryKey: ['global-search-references', searchTerm],
-        enabled: searchEnabled && inScope('references') && canAccessRoute('/fichas-tecnicas'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          const [refRes, sheetRes] = await Promise.all([
-            supabase.from('product_references').select('id, name, shoe_category')
-              .or(multiWordOr(['name'], searchTerm)).order('updated_at', { ascending: false }).limit(6),
-            supabase.from('technical_sheets').select('id, name, shoe_category')
-              .or(searchNormOrFilter(searchTerm)).order('updated_at', { ascending: false }).limit(6),
-          ]);
-          const fromRefs = (refRes.data ?? []).map(r => ({ id: r.id, name: r.name, category: r.shoe_category, source: 'product_references' as const }));
-          const fromSheets = (sheetRes.data ?? []).map(r => ({ id: r.id, name: r.name, category: r.shoe_category, source: 'technical_sheets' as const }));
-          const seen = new Set<string>();
-          return [...fromSheets, ...fromRefs].filter(r => {
-            if (!r.name || seen.has(r.name)) return false;
-            seen.add(r.name);
-            return true;
-          }).slice(0, 6);
-        },
-      },
-      {
-        queryKey: ['global-search-suppliers', searchTerm],
-        enabled: searchEnabled && inScope('suppliers') && canAccessRoute('/suppliers'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          // search_norm cobre name+trade_name sem acento/caixa; cnpj por dígitos
-          // continua casando a coluna crua.
-          const orParts = [searchNormOrFilter(searchTerm)].filter(Boolean);
-          if (cnpjDigits.length >= 4) orParts.push(`cnpj.ilike.%${cnpjDigits}%`);
-          const { data, error } = await supabase
-            .from('suppliers')
-            .select('id, name, trade_name, cnpj, active')
-            .or(orParts.join(','))
-            .order('name')
-            .limit(6);
-          if (error) throw error;
-          return data ?? [];
-        },
-      },
-      {
-        // OCs — nº, fornecedor, status, notas via search_norm (spec R8).
-        queryKey: ['global-search-purchase-orders', searchTerm],
-        enabled: searchEnabled && inScope('purchases') && canAccessRoute('/purchase-orders'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          const { data, error } = await supabase
-            .from('purchase_orders')
-            .select('id, order_number, supplier_name, status, total_value')
-            .or(searchNormOrFilter(searchTerm))
-            .order('created_at', { ascending: false })
-            .limit(6);
-          if (error) throw error;
-          return data ?? [];
-        },
-      },
-      {
-        // Domínio Terceirizados: a view exclui Tiras no servidor. Esta consulta
-        // nem é habilitada para quem só possui acesso à Central de Tiras.
-        queryKey: ['global-search-contractor-service-orders', searchTerm],
-        enabled: searchEnabled && inScope('os') && canSearchContractorServiceOrders,
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async (): Promise<ServiceOrderSearchResult[]> => {
-          const orParts = [searchNormOrFilter(searchTerm)].filter(Boolean);
-          const { data: byContractor, error: contractorSearchError } = await supabase
-            .from('contractors')
-            .select('id')
-            .or(searchNormOrFilter(searchTerm))
-            .limit(20);
-          if (contractorSearchError) throw contractorSearchError;
-          const contractorIds = (byContractor ?? []).map(c => c.id);
-          if (contractorIds.length > 0) orParts.push(`contractor_id.in.(${contractorIds.join(',')})`);
-          let { data, error } = await nonStrapServiceOrderSearch
-            .from('v_non_strap_service_orders')
-            .select('id, order_number, sector, status, total_value, contractor_id, created_at')
-            .or(orParts.join(','))
-            .order('created_at', { ascending: false })
-            .limit(GLOBAL_SERVICE_ORDER_LIMIT);
-          if (error) {
-            if (!isMissingPostgrestRelation(error, 'v_non_strap_service_orders')) throw error;
-            // Rollout fail-closed: carrega candidatos no schema antigo e remove
-            // toda identidade de Tiras antes de expor um resultado genérico.
-            const fallback = await serviceOrderIdentitySearch
-              .from('service_orders')
-              .select(SERVICE_ORDER_IDENTITY_SELECT)
-              .or(orParts.join(','))
-              .order('created_at', { ascending: false })
-              .limit(GLOBAL_SERVICE_ORDER_LIMIT * 8);
-            if (fallback.error) throw fallback.error;
-            const candidates = fallback.data ?? [];
-            const candidateIds = candidates.map(row => row.id).filter(isNonEmptyString);
-            const canonicalResult = candidateIds.length > 0
-              ? await canonicalStrapServiceOrderIds
-                .from('v_strap_service_order_items_operational')
-                .select('service_order_id')
-                .in('service_order_id', candidateIds)
-              : { data: [], error: null };
-            if (canonicalResult.error) throw canonicalResult.error;
-            const canonicalIds = new Set(
-              (canonicalResult.data ?? []).map(row => row.service_order_id).filter(isNonEmptyString),
-            );
-            data = candidates
-              .filter(row => !isStrapServiceOrder({
-                ...row,
-                is_canonical_strap: canonicalIds.has(row.id),
-              }))
-              .slice(0, GLOBAL_SERVICE_ORDER_LIMIT);
-            error = null;
-          }
-          const rows = (data ?? []).filter(
-            (row): row is typeof row & { id: string } => isNonEmptyString(row.id),
-          );
-          // Mantém um único formato de retorno; linhas não vazias ganham `contractors` abaixo.
-          if (rows.length === 0) return [];
-          const resultContractorIds = Array.from(
-            new Set(rows.map(row => row.contractor_id).filter(isNonEmptyString)),
-          );
-          const { data: contractors, error: contractorsError } = await supabase
-            .from('contractors')
-            .select('id, name')
-            .in('id', resultContractorIds);
-          if (contractorsError) throw contractorsError;
-          const contractorNameById = new Map(
-            (contractors ?? []).map(row => [row.id, row.name] as const),
-          );
-          return rows.map(row => ({
-            ...row,
-            contractors: {
-              name: row.contractor_id ? contractorNameById.get(row.contractor_id) || null : null,
-            },
-          }));
-        },
-      },
-      {
-        // Domínio Tiras: a view operacional traz a identidade canônica sem
-        // materializar OS genéricas. A segunda fonte é a view positiva de
-        // identidade legada/canônica, preservando OS antigas sem consultar o
-        // dataset de Terceirizados para quem não pode acessá-lo.
-        queryKey: ['global-search-strap-service-orders', searchTerm],
-        enabled: searchEnabled && inScope('os') && canSearchStrapServiceOrders,
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async (): Promise<ServiceOrderSearchResult[]> => {
-          const [{ data: canonicalRows, error: canonicalError }, contractorSearch] = await Promise.all([
-            canonicalStrapServiceOrderSearch
-              .from('v_strap_service_order_items_operational')
-              .select('service_order_id, service_order_number, service_order_status, contractor_id, contractor_name, base_product_name, finished_product_name, needed_at')
-              .or(multiWordOr([
-                'service_order_number',
-                'service_order_status',
-                'contractor_name',
-                'base_product_name',
-                'finished_product_name',
-              ], searchTerm))
-              .order('needed_at', { ascending: false })
-              .limit(GLOBAL_SERVICE_ORDER_LIMIT),
-            supabase
-              .from('contractors')
-              .select('id')
-              .or(searchNormOrFilter(searchTerm))
-              .limit(20),
-          ]);
-          if (canonicalError) throw canonicalError;
-          if (contractorSearch.error) throw contractorSearch.error;
+  // Recarrega recentes toda vez que abre.
+  useEffect(() => {
+    if (!open) return;
+    setRecent(loadRecent());
+    setRecentItems(loadRecentItems());
+  }, [open]);
+  // Reseta escopo e termo ao fechar; foca o campo ao abrir (iPhone Safari incluso).
+  useEffect(() => {
+    if (!open) {
+      setScope('all');
+      setQuery('');
+      return;
+    }
+    const t = window.setTimeout(() => inputRef.current?.focus(), 50);
+    return () => window.clearTimeout(t);
+  }, [open]);
 
-          const legacySearchParts = [searchNormOrFilter(searchTerm)].filter(Boolean);
-          const contractorIds = (contractorSearch.data ?? []).map(row => row.id);
-          if (contractorIds.length > 0) legacySearchParts.push(`contractor_id.in.(${contractorIds.join(',')})`);
-          let { data: legacyRows, error: legacyError } = await serviceOrderIdentitySearch
-            .from('v_strap_service_orders')
-            .select(SERVICE_ORDER_IDENTITY_SELECT)
-            .or(legacySearchParts.join(','))
-            .order('created_at', { ascending: false })
-            .limit(GLOBAL_SERVICE_ORDER_LIMIT);
-          if (legacyError) {
-            if (!isMissingPostgrestRelation(legacyError, 'v_strap_service_orders')) throw legacyError;
-            const fallback = await serviceOrderIdentitySearch
-              .from('service_orders')
-              .select(SERVICE_ORDER_IDENTITY_SELECT)
-              .or(legacySearchParts.join(','))
-              .order('created_at', { ascending: false })
-              .limit(GLOBAL_SERVICE_ORDER_LIMIT * 8);
-            if (fallback.error) throw fallback.error;
-            legacyRows = (fallback.data ?? [])
-              .filter(row => isStrapServiceOrder(row))
-              .slice(0, GLOBAL_SERVICE_ORDER_LIMIT);
-            legacyError = null;
-          }
+  const busca = useBuscaGlobal({ aberto: open, texto: query, escopo: scope });
+  const q = normalizeForSearch(query);
+  const temTexto = q.length > 0;
+  // Chips só dos tipos que o perfil pode abrir (operador de produção não vê "Pedidos", "Clientes"…).
+  const escopos = useMemo(
+    () => SCOPES.filter((sc) => sc.key === 'all' || tiposPermitidos(canAccessRoute, sc.key).length > 0),
+    [canAccessRoute],
+  );
 
-          const legacyContractorIds = Array.from(new Set(
-            (legacyRows ?? []).map(row => row.contractor_id).filter(isNonEmptyString),
-          ));
-          const legacyContractorsResult = legacyContractorIds.length > 0
-            ? await supabase.from('contractors').select('id, name').in('id', legacyContractorIds)
-            : { data: [], error: null };
-          if (legacyContractorsResult.error) throw legacyContractorsResult.error;
-          const legacyContractorNames = new Map(
-            (legacyContractorsResult.data ?? []).map(row => [row.id, row.name] as const),
-          );
-
-          const unique = new Map<string, ServiceOrderSearchResult>();
-          for (const row of canonicalRows ?? []) {
-            if (isNonEmptyString(row.service_order_id) && !unique.has(row.service_order_id)) {
-              unique.set(row.service_order_id, {
-                id: row.service_order_id,
-                order_number: row.service_order_number,
-                sector: 'Tiras',
-                status: row.service_order_status,
-                total_value: null,
-                contractors: { name: row.contractor_name || null },
-                is_canonical_strap: true,
-              });
-            }
-          }
-          for (const row of legacyRows ?? []) {
-            if (isNonEmptyString(row.id) && !unique.has(row.id)) {
-              unique.set(row.id, {
-                ...row,
-                contractors: {
-                  name: row.contractor_id ? legacyContractorNames.get(row.contractor_id) || null : null,
-                },
-                is_canonical_strap: false,
-              });
-            }
-          }
-          return [...unique.values()]
-            .sort((a, b) => (b.order_number || '').localeCompare(a.order_number || '', 'pt-BR', { numeric: true }))
-            .slice(0, GLOBAL_SERVICE_ORDER_LIMIT);
-        },
-      },
-      {
-        // NF-e — nº, série, chave de acesso, destinatário (nome/CNPJ) via search_norm.
-        queryKey: ['global-search-nfe', searchTerm],
-        enabled: searchEnabled && inScope('nfe') && canAccessRoute('/nfe'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          const { data, error } = await supabase
-            .from('nfe_emitidas')
-            .select('id, numero, serie, status, nome_destinatario, valor_total, chave_acesso')
-            .or(searchNormOrFilter(searchTerm))
-            .order('created_at', { ascending: false })
-            .limit(6);
-          if (error) throw error;
-          return data ?? [];
-        },
-      },
-      {
-        // Funcionários — nome/cargo/setor/CPF/telefone via search_norm.
-        queryKey: ['global-search-employees', searchTerm],
-        enabled: searchEnabled && inScope('employees') && canAccessRoute('/rh'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          const { data, error } = await supabase
-            .from('employees')
-            .select('id, name, role, department, active')
-            .or(searchNormOrFilter(searchTerm))
-            .order('name')
-            .limit(6);
-          if (error) throw error;
-          return data ?? [];
-        },
-      },
-      {
-        // Grupos de estoque — nome/descrição/cores/setor via search_norm.
-        queryKey: ['global-search-stock-groups', searchTerm],
-        enabled: searchEnabled && inScope('groups') && canAccessRoute('/grupos'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          const { data, error } = await supabase
-            .from('product_groups')
-            .select('id, name, sector, colors')
-            .or(searchNormOrFilter(searchTerm))
-            .order('name')
-            .limit(6);
-          if (error) throw error;
-          return data ?? [];
-        },
-      },
-      {
-        // Busca por grupo econômico (prefixo "/"). Encadeia:
-        // economic_groups → clients (economic_group_id) → sale_orders (client_id)
-        // → orders (sale_order_id). Mostra o grupo + um preview dos PVs e OPs.
-        queryKey: ['global-search-group', groupTerm],
-        enabled: groupEnabled && canAccessRoute('/clients'),
-        staleTime: 60_000,
-        placeholderData: keepPreviousData,
-        queryFn: async () => {
-          const empty = { groups: [], saleOrders: [], orders: [], clientCount: 0 };
-          const { data: groups, error: gErr } = await supabase
-            .from('economic_groups')
-            .select('id, name, group_number')
-            .or(searchNormOrFilter(groupTerm))
-            .limit(5);
-          if (gErr) throw gErr;
-          if (!groups || groups.length === 0) return empty;
-
-          const groupIds = groups.map(g => g.id);
-          const { data: clients, error: cErr } = await supabase
-            .from('clients')
-            .select('id, economic_group_id')
-            .in('economic_group_id', groupIds);
-          if (cErr) throw cErr;
-          const clientIds = (clients ?? []).map(c => c.id);
-          if (clientIds.length === 0) return { ...empty, groups };
-
-          const { data: saleOrders, error: soErr } = await supabase
-            .from('sale_orders')
-            .select('id, order_number, client_name, status')
-            .in('client_id', clientIds)
-            .order('created_at', { ascending: false })
-            .limit(10);
-          if (soErr) throw soErr;
-
-          const soIds = (saleOrders ?? []).map(s => s.id);
-          let orders: EconomicGroupOrderSearchResult[] = [];
-          if (soIds.length > 0) {
-            const { data: ords } = await supabase
-              .from('orders')
-              .select('id, order_number, status, sale_order_id')
-              .in('sale_order_id', soIds)
-              .order('created_at', { ascending: false })
-              .limit(10);
-            orders = ords ?? [];
-          }
-          return { groups, saleOrders: saleOrders ?? [], orders, clientCount: clientIds.length };
-        },
-      },
-    ],
-  });
-
-  const orders = searchEnabled ? (ordersQuery.data ?? []) : [];
-  const clients = searchEnabled ? (clientsQuery.data ?? []) : [];
-  const products = searchEnabled ? (productsQuery.data ?? []) : [];
-  const saleOrders = searchEnabled ? (saleOrdersQuery.data ?? []) : [];
-  const references = searchEnabled ? (referencesQuery.data ?? []) : [];
-  const suppliers = searchEnabled ? (suppliersQuery.data ?? []) : [];
-  const purchaseOrders = searchEnabled ? (purchaseOrdersQuery.data ?? []) : [];
-  const serviceOrders = searchEnabled && canSearchContractorServiceOrders
-    ? (contractorServiceOrdersQuery.data ?? [])
-    : [];
-  const strapServiceOrders = searchEnabled && canSearchStrapServiceOrders
-    ? (strapServiceOrdersQuery.data ?? [])
-    : [];
-  const nfes = searchEnabled ? (nfeQuery.data ?? []) : [];
-  const employees = searchEnabled ? (employeesQuery.data ?? []) : [];
-  const stockGroups = searchEnabled ? (stockGroupsQuery.data ?? []) : [];
-  const groupResult = groupEnabled ? (groupQuery.data ?? null) : null;
-
-  // Páginas (atalhos) — busca local, instantânea. A superfície `command` do
-  // catálogo já inclui sidebar, Sistema e rotas secundárias sem remontar listas.
-  const filteredNavItems = useMemo(() => {
-    if (!query.trim() || isGroupSearch) return [];
-    return searchScreens(query)
+  // Telas (atalhos) e ações — locais, instantâneas, com sinônimos ("ponto" → Horas, "compras" → OCs).
+  const telas = useMemo(() => {
+    if (!query.trim() || scope !== 'all') return [];
+    return searchScreens(query.replace(/^\s*\/+/, ''))
       .filter((item) => canAccessRoute(item.path))
+      .slice(0, MAX_TELAS)
       .map((item) => ({ name: item.label, icon: item.icon, path: item.path, groupLabel: item.sector }));
-  }, [query, isGroupSearch, canAccessRoute]);
+  }, [query, scope, canAccessRoute]);
+  const quickActions = useMemo(() => {
+    if (scope !== 'all' || !temTexto) return [];
+    return QUICK_ACTIONS.filter(a => canAccessRoute(a.permPath) && searchMatchesAllTerms(query, a.label, a.keywords));
+  }, [query, scope, temTexto, canAccessRoute]);
 
   const goTo = useCallback((path: string, persistTerm?: string, recentItem?: RecentItem) => {
     if (persistTerm) pushRecent(persistTerm);
     if (recentItem) pushRecentItem(recentItem);
-    setOpen(false);
+    onOpenChange(false);
     setQuery('');
     navigate(path);
-  }, [navigate]);
+  }, [navigate, onOpenChange]);
 
-  // Itens acessados recentemente (spec R9b) — recarrega a cada abertura.
-  const [recentItems, setRecentItems] = useState<RecentItem[]>([]);
-  useEffect(() => { if (open) setRecentItems(loadRecentItems()); }, [open]);
+  const abrirResultado = useCallback((row: BuscaRapidaRow) => {
+    const href = hrefForBusca(row.tipo, row.id, row.titulo);
+    const tipo = row.tipo as BuscaTipoRemoto;
+    goTo(href, query, {
+      type: RECENT_TYPE_BY_TIPO[tipo] ?? 'page',
+      id: row.id,
+      label: [row.titulo, row.subtitulo].filter(Boolean).join(' · '),
+      href,
+    });
+  }, [goTo, query]);
 
-  // Ações rápidas: filtradas por permissão de menu + termo digitado (spec R9d).
-  const quickActions = useMemo(() => {
-    if (isGroupSearch) return [];
-    return QUICK_ACTIONS.filter(a =>
-      canAccessRoute(a.permPath) && searchMatchesAllTerms(query, a.label, a.keywords),
-    );
+  const remotoVisivel = busca.consultavel;
+  const totalRemoto = remotoVisivel ? busca.total : 0;
+  const total = telas.length + quickActions.length + totalRemoto;
+  const erro = remotoVisivel ? busca.erro : null;
+  const carregandoSemNada = remotoVisivel && busca.buscando && totalRemoto === 0;
+  const vazio = temTexto && !busca.buscando && !erro && total === 0 && (remotoVisivel || telas.length === 0);
 
-  }, [query, isGroupSearch, canAccessRoute]);
-
-  // Favoritos de menu (mesma fonte da sidebar — persistido por usuário).
-  const { favorites, toggleFavorite, isFavorite } = useMenuFavorites();
-
-  /** Estrela de favoritar uma página, embutida numa CommandItem. Para o clique
-   *  ANTES do cmdk pra não navegar ao favoritar (mouseDown + click). */
-  const FavStar = ({ name, path }: { name: string; path: string }) => {
-    const fav = isFavorite(path);
-    return (
-      <button
-        type="button"
-        aria-label={fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-        title={fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-        className={cn(
-          'shrink-0 rounded p-1 transition-colors',
-          // text-primary: mesma cor da estrela de favorito da sidebar (AppLayout)
-          fav ? 'text-primary hover:text-primary/70' : 'text-muted-foreground/50 hover:text-primary',
-        )}
-        onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-        onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleFavorite(name, path); }}
-      >
-        <Star className="h-3.5 w-3.5" weight={fav ? 'fill' : 'regular'} />
-      </button>
-    );
-  };
-
-  const isLoading = searchEnabled && (
-    ordersQuery.isFetching || clientsQuery.isFetching || productsQuery.isFetching ||
-    saleOrdersQuery.isFetching || referencesQuery.isFetching || suppliersQuery.isFetching ||
-    purchaseOrdersQuery.isFetching || contractorServiceOrdersQuery.isFetching || strapServiceOrdersQuery.isFetching || nfeQuery.isFetching ||
-    employeesQuery.isFetching || stockGroupsQuery.isFetching
-  );
-  const groupLoading = groupEnabled && groupQuery.isFetching;
-  const totalResults = filteredNavItems.length + quickActions.length + orders.length + clients.length +
-    products.length + saleOrders.length + references.length + suppliers.length +
-    purchaseOrders.length + serviceOrders.length + strapServiceOrders.length + nfes.length + employees.length + stockGroups.length;
-  const groupTotal = groupResult
-    ? groupResult.groups.length + groupResult.saleOrders.length + groupResult.orders.length
-    : 0;
-  const queryError = ordersQuery.error || clientsQuery.error || productsQuery.error ||
-    saleOrdersQuery.error || referencesQuery.error || suppliersQuery.error ||
-    purchaseOrdersQuery.error || contractorServiceOrdersQuery.error || strapServiceOrdersQuery.error || nfeQuery.error ||
-    employeesQuery.error || stockGroupsQuery.error || groupQuery.error;
+  // O cmdk só auto-seleciona o 1º item quando a busca muda; resultados que chegam DEPOIS (RPC) ficariam
+  // sem seleção (ou com a seleção velha) e o Enter abriria o item errado. Controlamos a seleção: sempre
+  // o 1º item visível, na ordem em que é desenhado.
+  const primeiroValor = useMemo(() => {
+    if (!temTexto) {
+      if (recentItems[0]) return commandItemValue(recentItems[0].type, recentItems[0].id, recentItems[0].href);
+      if (recent[0]) return commandItemValue('recent', recent[0]);
+      return commandItemValue('page', '/dashboard');
+    }
+    if (quickActions[0]) return commandItemValue('acao', quickActions[0].path);
+    if (telas[0]) return commandItemValue('tela', telas[0].path);
+    const r = remotoVisivel ? busca.grupos[0]?.rows[0] : undefined;
+    return r ? commandItemValue('hit', `${r.tipo}:${r.id}`) : '';
+  }, [temTexto, recentItems, recent, quickActions, telas, remotoVisivel, busca.grupos]);
+  useEffect(() => { setSelecionado(primeiroValor); }, [primeiroValor]);
 
   return (
-    <>
-      {compact ? (
-        <button
-          onClick={() => setOpen(true)}
-          title="Buscar (⌘K) — pedidos, clientes, páginas"
-          aria-label="Abrir busca global (atalho Command+K)"
-          className="flex items-center justify-center h-7 w-7 rounded-lg text-sidebar-muted hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        hideCloseButton
+        onOpenAutoFocus={(e) => { e.preventDefault(); inputRef.current?.focus(); }}
+        className={cn(
+          'p-0 gap-0 overflow-hidden border-2',
+          'w-[100vw] max-w-none left-0 top-0 translate-x-0 translate-y-0 rounded-none h-[100dvh] max-h-[100dvh]',
+          'sm:left-[50%] sm:top-[8%] sm:translate-x-[-50%] sm:translate-y-0 sm:w-[95vw] sm:max-w-3xl sm:h-auto sm:max-h-[min(85dvh,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] sm:rounded-sm',
+        )}
+      >
+        <DialogTitle className="sr-only">Busca rápida</DialogTitle>
+        <DialogDescription className="sr-only">
+          Busque pedidos, OPs, talões, clientes, OCs, materiais, pessoas e telas. Atalhos: Command+K ou barra (/) para abrir, setas para navegar, Enter para abrir.
+        </DialogDescription>
+        <Command
+          shouldFilter={false}
+          value={selecionado}
+          onValueChange={setSelecionado}
+          loop
+          className="rounded-none sm:rounded-sm flex flex-col h-full max-h-[inherit] overflow-hidden"
         >
-          <Search className="h-3.5 w-3.5 shrink-0" />
-        </button>
-      ) : (
-        <button
-          onClick={() => setOpen(true)}
-          aria-label="Abrir busca global (atalho Command+K)"
-          className={cn(
-            'w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors',
-            'text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/60',
-            'border border-sidebar-border/40 bg-sidebar-accent/20'
-          )}
-        >
-          <Search className="h-3.5 w-3.5 shrink-0" />
-          <span className="flex-1 text-left">Buscar pedidos, clientes...</span>
-          <kbd className="inline-flex h-5 items-center gap-0.5 rounded border border-sidebar-border/60 bg-sidebar-background/80 px-1.5 font-mono text-xs font-semibold text-sidebar-foreground/80 shrink-0">
-            ⌘K
-          </kbd>
-        </button>
-      )}
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="p-0 max-w-2xl gap-0 overflow-hidden [&>button]:hidden">
-          <DialogTitle className="sr-only">Busca global</DialogTitle>
-          <DialogDescription className="sr-only">Busque pedidos, clientes, modelos e fornecedores. Atalho: Command+K</DialogDescription>
-          <Command shouldFilter={false} className="rounded-lg">
-            <div className="flex items-center border-b border-border px-3">
-              <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
-              <CommandInput
-                placeholder="Buscar pedidos, clientes, OCs, OSs, NF-e, pessoas…  ( / = grupo econômico )"
-                value={query}
-                onValueChange={setQuery}
-                className="border-0 focus:ring-0"
-              />
-              {q && detectedType !== 'general' && (
-                <Badge variant="secondary" className="text-xs shrink-0 mr-2">
-                  {TYPE_LABELS[detectedType]}
-                </Badge>
-              )}
-              {q && (
-                <button onClick={() => setQuery('')} aria-label="Limpar busca" className="p-1 rounded hover:bg-muted">
-                  <X className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-
-            {/* Chips de escopo — só na busca geral (busca por grupo tem fluxo próprio) */}
-            {q && hasMinChars && !isGroupSearch && (
-              <div className="flex items-center gap-1.5 px-3 py-2 border-b border-border overflow-x-auto">
-                {SCOPES.map(s => (
-                  <button
-                    key={s.key}
-                    onClick={() => setScope(s.key)}
-                    aria-pressed={scope === s.key}
-                    className={cn(
-                      'shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold tracking-tight transition-colors',
-                      scope === s.key
-                        ? 'bg-foreground text-background'
-                        : 'bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground',
-                    )}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
+          <div className="flex items-center gap-2 border-b border-border pl-3 pr-1 sm:px-4 pt-[env(safe-area-inset-top,0px)] sm:pt-0">
+            {busca.buscando
+              ? <CircleNotch className="h-5 w-5 shrink-0 text-muted-foreground animate-spin" aria-hidden="true" />
+              : <Search className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+            <CommandPrimitive.Input
+              ref={inputRef}
+              value={query}
+              onValueChange={setQuery}
+              placeholder="Pedido, OP, talão, cliente, tela…"
+              inputMode="search"
+              enterKeyHint="go"
+              autoCapitalize="off"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              aria-label="Buscar no sistema"
+              className="flex h-14 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground focus-visible:shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+            />
+            {temTexto && (
+              <button type="button" onClick={() => { setQuery(''); inputRef.current?.focus(); }} aria-label="Limpar busca" className="min-h-11 min-w-11 flex items-center justify-center rounded-md hover:bg-muted">
+                <X className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              </button>
             )}
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              aria-label="Fechar busca"
+              className="min-h-11 min-w-11 flex items-center justify-center rounded-md hover:bg-muted shrink-0"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
 
-            <CommandList className="max-h-[420px]">
-              {/* Estado vazio: itens acessados + buscas recentes + atalhos */}
-              {!q && (
-                <div className="overflow-y-auto max-h-[320px]">
-                  {recentItems.length > 0 && (
-                    <CommandGroup heading="Acessados recentemente">
-                      {recentItems.map(item => {
-                        const Icon = RECENT_ITEM_ICON[item.type] ?? ArrowRight;
-                        return (
-                          <CommandItem key={`${item.type}:${item.id}`} onSelect={() => goTo(item.href, undefined, item)}>
-                            <Icon className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="text-xs font-medium truncate">{item.label}</span>
-                            {item.meta && <span className="ml-2 text-xs text-muted-foreground truncate">{item.meta}</span>}
-                            <ArrowRight className="ml-auto h-3 w-3 text-muted-foreground shrink-0" />
-                          </CommandItem>
-                        );
-                      })}
-                    </CommandGroup>
+          {/* Chips de escopo — rolagem horizontal no toque; alvo ≥ 44px */}
+          {remotoVisivel && (
+            <div role="group" aria-label="Filtrar por tipo" className="flex items-center gap-1.5 px-3 py-2 border-b border-border overflow-x-auto [scrollbar-width:none] [-webkit-overflow-scrolling:touch]">
+              {escopos.map(s => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => setScope(s.key)}
+                  aria-pressed={scope === s.key}
+                  className={cn(
+                    'shrink-0 px-3 py-2 rounded-md text-sm font-semibold tracking-tight transition-colors min-h-11',
+                    scope === s.key
+                      ? 'bg-foreground text-background'
+                      : 'bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                   )}
-                  {recent.length > 0 && (
-                    <CommandGroup heading="Buscas recentes">
-                      {recent.map(term => (
-                        <CommandItem key={term} onSelect={() => setQuery(term)}>
-                          <Clock className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                          <span className="text-xs">{term}</span>
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  )}
-                  <CommandGroup heading="Favoritos / Atalhos">
-                    <CommandItem onSelect={() => goTo('/dashboard')}>
-                      <Home className="mr-2 h-3.5 w-3.5 text-primary" />
-                      Início (Dashboard)
-                    </CommandItem>
-                    {favorites.filter(fav => canAccessRoute(fav.path)).map((fav) => (
-                      <CommandItem key={fav.path} onSelect={() => goTo(fav.path)}>
-                        <Star className="mr-2 h-3.5 w-3.5 text-primary" weight="fill" />
-                        <span className="text-sm">{fav.name}</span>
-                        <span className="ml-auto flex items-center gap-0.5 shrink-0">
-                          <FavStar name={fav.name} path={fav.path} />
-                          <ArrowRight className="h-3 w-3 text-muted-foreground" />
-                        </span>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                  {menuGroups.map((group) => {
-                    const allowedItems = group.items.filter(item => canAccessRoute(item.path));
-                    if (allowedItems.length === 0) return null;
-                    return (
-                      <CommandGroup key={group.label} heading={group.label}>
-                        {allowedItems.map((item) => (
-                          <CommandItem key={item.path} onSelect={() => goTo(item.path)}>
-                            <item.icon className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                            {item.label}
-                            <span className="ml-auto shrink-0">
-                              <FavStar name={item.label} path={item.path} />
-                            </span>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    );
-                  })}
-                </div>
-              )}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          )}
 
-              {/* Hint: digitou mas não atingiu o mínimo */}
-              {q && !hasMinChars && filteredNavItems.length === 0 && (
-                <div className="py-6 text-center text-sm text-muted-foreground">
-                  {isGroupSearch
-                    ? 'Digite o nome do grupo econômico após a "/".'
-                    : 'Digite pelo menos 2 caracteres pra buscar.'}
-                </div>
-              )}
-
-              {/* ───────── MODO GRUPO ECONÔMICO ───────── */}
-              {isGroupSearch && hasMinChars && (
-                <>
-                  {groupLoading && groupTotal === 0 && (
-                    <div className="py-6 text-center text-sm text-muted-foreground">Buscando grupo…</div>
-                  )}
-                  {!groupLoading && !queryError && groupResult && groupResult.groups.length === 0 && (
-                    <CommandEmpty>
-                      <div className="py-2">
-                        <p>Nenhum grupo econômico para "{groupTerm}"</p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Digite parte do nome do grupo após a "/".
-                        </p>
-                      </div>
-                    </CommandEmpty>
-                  )}
-                  {groupResult && groupResult.groups.length > 0 && (
-                    <>
-                      <CommandGroup heading="Grupo econômico">
-                        {groupResult.groups.map(g => (
-                          <CommandItem key={g.id} onSelect={() => goTo(`/grupos-economicos/${g.id}`, query)}>
-                            <Buildings className="mr-2 h-3.5 w-3.5 text-primary" />
-                            <div className="flex-1 min-w-0">
-                              <span className="text-xs font-semibold truncate">
-                                <Highlight text={g.name} term={groupTerm} />
-                              </span>
-                              {g.group_number != null && (
-                                <span className="text-muted-foreground text-xs ml-2 font-mono">#{g.group_number}</span>
-                              )}
-                            </div>
-                            <span className="text-xs text-muted-foreground shrink-0">ver 360°</span>
-                            <ArrowRight className="ml-1.5 h-3 w-3 text-muted-foreground shrink-0" />
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-
-                      {groupResult.saleOrders.length > 0 && (
-                        <>
-                          <CommandSeparator />
-                          <CommandGroup heading={`Pedidos de venda do grupo (${groupResult.saleOrders.length})`}>
-                            {groupResult.saleOrders.map(so => (
-                              <CommandItem key={so.id} onSelect={() => goTo(`/sales/edit/${so.id}`, query)}>
-                                <FileText className="mr-2 h-3.5 w-3.5 text-success" />
-                                <div className="flex-1 min-w-0">
-                                  <span className="font-mono text-xs font-semibold">{so.order_number}</span>
-                                  <span className="text-muted-foreground text-xs ml-2 truncate">{so.client_name}</span>
-                                </div>
-                                <Badge variant="outline" className="text-xs shrink-0">{so.status}</Badge>
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </>
-                      )}
-
-                      {groupResult.orders.length > 0 && (
-                        <>
-                          <CommandSeparator />
-                          <CommandGroup heading={`Ordens de produção do grupo (${groupResult.orders.length})`}>
-                            {groupResult.orders.map(op => (
-                              <CommandItem key={op.id} onSelect={() => goTo(`/orders/${op.id}/edit`, query)}>
-                                <ClipboardList className="mr-2 h-3.5 w-3.5 text-primary" />
-                                <div className="flex-1 min-w-0">
-                                  <span className="font-mono text-xs font-semibold">{op.order_number}</span>
-                                </div>
-                                <Badge variant="outline" className="text-xs shrink-0">{op.status}</Badge>
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </>
-                      )}
-                    </>
-                  )}
-                </>
-              )}
-
-              {/* ───────── MODO BUSCA GERAL ───────── */}
-              {!isGroupSearch && q && hasMinChars && isLoading && totalResults === 0 && (
-                <div className="py-6 text-center text-sm text-muted-foreground">Buscando…</div>
-              )}
-
-              {q && hasMinChars && !isLoading && queryError && (
-                <div className="py-6 text-center text-sm">
-                  <p className="text-destructive font-medium">Erro ao buscar</p>
-                  <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
-                    {getErrorMessage(queryError).slice(0, 200)}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-2">
-                    Verifique sua conexão e tente de novo. Se persistir, contate o suporte.
-                  </p>
-                </div>
-              )}
-
-              {!isGroupSearch && q && hasMinChars && !isLoading && !queryError && totalResults === 0 && (
-                <CommandEmpty>
-                  <div className="py-2">
-                    <p>Nenhum resultado para "{query}"</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Tente nº do pedido (OP-…), nome do cliente, CNPJ, produto — ou "/" + nome do grupo econômico.
-                    </p>
-                  </div>
-                </CommandEmpty>
-              )}
-
-              {/* Ações rápidas (spec R9d) — só com busca ativa; permissão via canAccessRoute */}
-              {!isGroupSearch && q && quickActions.length > 0 && (
-                <CommandGroup heading="Ações rápidas">
-                  {quickActions.map(a => (
-                    <CommandItem key={a.path} onSelect={() => goTo(a.path)}>
-                      {a.label.startsWith('Criar') || a.label.startsWith('Novo') || a.label.startsWith('Nova')
-                        ? <Plus className="mr-2 h-3.5 w-3.5 text-primary" />
-                        : <Lightning className="mr-2 h-3.5 w-3.5 text-primary" />}
-                      <span className="text-xs font-medium">{a.label}</span>
-                      <ArrowRight className="ml-auto h-3 w-3 text-muted-foreground shrink-0" />
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              )}
-
-              {filteredNavItems.length > 0 && (
-                <CommandGroup heading="Páginas">
-                  {filteredNavItems.map(item => (
-                    <CommandItem key={item.path} onSelect={() => goTo(item.path, undefined, { type: 'page', id: item.path, label: item.name, href: item.path, meta: item.groupLabel })}>
-                      <item.icon className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                      <span className="text-xs font-medium"><Highlight text={item.name} term={q} /></span>
-                      {item.groupLabel !== item.name && (
-                        <span className="ml-2 text-xs text-muted-foreground">· {item.groupLabel}</span>
-                      )}
-                      <span className="ml-auto flex items-center gap-0.5 shrink-0">
-                        <FavStar name={item.name} path={item.path} />
-                        <ArrowRight className="h-3 w-3 text-muted-foreground" />
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              )}
-
-              {orders.length > 0 && (
-                <CommandGroup heading={`Ordens de Produção (${orders.length})`}>
-                  {orders.map(op => (
-                    <CommandItem
-                      key={op.id}
-                      onSelect={() => goTo(`/orders/${op.id}/edit`, query, { type: 'op', id: op.id, label: op.order_number, href: `/orders/${op.id}/edit`, meta: op.color || undefined })}
-                    >
-                      <ClipboardList className="mr-2 h-3.5 w-3.5 text-primary" />
-                      <div className="flex-1 min-w-0">
-                        <span className="font-mono text-xs font-semibold">
-                          <Highlight text={op.order_number} term={searchTerm} />
-                        </span>
-                        {op.color && <span className="text-muted-foreground text-xs ml-2">{op.color}</span>}
-                      </div>
-                      <Badge variant="outline" className="text-xs shrink-0">{op.status}</Badge>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              )}
-
-              {saleOrders.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`Pedidos de Venda (${saleOrders.length})`}>
-                    {saleOrders.map(so => (
-                      <CommandItem
-                        key={so.id}
-                        onSelect={() => goTo(`/sales/edit/${so.id}`, query, { type: 'pv', id: so.id, label: `${so.order_number} · ${so.client_name ?? ''}`.trim(), href: `/sales/edit/${so.id}` })}
-                      >
-                        <FileText className="mr-2 h-3.5 w-3.5 text-success" />
-                        <div className="flex-1 min-w-0">
-                          <span className="font-mono text-xs font-semibold">
-                            <Highlight text={so.order_number} term={searchTerm} />
-                          </span>
-                          <span className="text-muted-foreground text-xs ml-2 truncate">
-                            <Highlight text={so.client_name} term={searchTerm} />
-                          </span>
-                        </div>
-                        {so.total != null && Number(so.total) > 0 && (
-                          <span className="text-xs font-mono text-muted-foreground shrink-0 mr-2">{formatCurrency(so.total)}</span>
-                        )}
-                        <Badge variant="outline" className="text-xs shrink-0">{so.status}</Badge>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </>
-              )}
-
-              {clients.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`Clientes (${clients.length})`}>
-                    {clients.map(c => (
-                      <CommandItem
-                        key={c.id}
-                        onSelect={() => goTo(`/clients?q=${encodeURIComponent(c.razao_social || c.cnpj || '')}`, query, { type: 'client', id: c.id, label: c.razao_social || c.nome_fantasia || c.cnpj || 'Cliente', href: `/clients?q=${encodeURIComponent(c.razao_social || c.cnpj || '')}`, meta: c.cidade || undefined })}
-                      >
-                        <Users className="mr-2 h-3.5 w-3.5 text-warning" />
-                        <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
-                            <Highlight text={c.razao_social} term={searchTerm} />
-                          </span>
-                          {c.cidade && <span className="text-muted-foreground text-xs ml-2">{c.cidade}</span>}
-                          {c.cnpj && (
-                            <span className="text-muted-foreground text-xs ml-2 font-mono">
-                              <Highlight text={c.cnpj} term={searchTerm} />
-                            </span>
-                          )}
-                        </div>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </>
-              )}
-
-              {suppliers.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`Fornecedores (${suppliers.length})`}>
-                    {suppliers.map(s => (
-                      <CommandItem
-                        key={s.id}
-                        onSelect={() => goTo(`/suppliers?q=${encodeURIComponent(s.trade_name || s.name || '')}`, query)}
-                      >
-                        <Buildings className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                        <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
-                            <Highlight text={s.trade_name || s.name} term={searchTerm} />
-                          </span>
-                          {s.cnpj && (
-                            <span className="text-muted-foreground text-xs ml-2 font-mono">
-                              <Highlight text={s.cnpj} term={searchTerm} />
-                            </span>
-                          )}
-                        </div>
-                        {s.active === false && <Badge variant="outline" className="text-xs shrink-0">inativo</Badge>}
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </>
-              )}
-
-              {products.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`Materiais / Estoque (${products.length})`}>
-                    {products.map(p => (
-                      <CommandItem
-                        key={p.id}
-                        onSelect={() => goTo(`/estoque?q=${encodeURIComponent(p.sku || p.name || '')}`, query, { type: 'product', id: p.id, label: p.name, href: `/estoque?q=${encodeURIComponent(p.sku || p.name || '')}`, meta: p.product_groups?.name || undefined })}
-                      >
-                        <Package className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                        <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
-                            <Highlight text={p.name} term={searchTerm} />
-                          </span>
-                          {p.color && <span className="text-muted-foreground text-xs ml-1">({p.color})</span>}
-                          {p.product_groups?.name && (
-                            <span className="text-muted-foreground text-xs ml-2 truncate">{p.product_groups.name}</span>
-                          )}
-                          {p.sku && (
-                            <span className="text-muted-foreground text-xs ml-2 font-mono">
-                              <Highlight text={p.sku} term={searchTerm} />
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-xs font-mono text-muted-foreground shrink-0">
-                          {Number(p.quantity).toLocaleString('pt-BR')} {p.unit}
-                        </span>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </>
-              )}
-
-              {references.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`Modelos / Referências (${references.length})`}>
-                    {references.map(r => (
-                      <CommandItem
-                        key={r.id}
-                        onSelect={() => goTo(`/fichas-tecnicas?q=${encodeURIComponent(r.name)}`, query)}
-                      >
-                        <Package className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                        <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
-                            <Highlight text={r.name} term={searchTerm} />
-                          </span>
-                          {r.category && <span className="text-muted-foreground text-xs ml-2">({r.category})</span>}
-                        </div>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </>
-              )}
-
-              {purchaseOrders.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`Ordens de Compra (${purchaseOrders.length})`}>
-                    {purchaseOrders.map(po => (
-                      <CommandItem
-                        key={po.id}
-                        onSelect={() => goTo(`/purchase-orders?q=${encodeURIComponent(po.order_number || '')}`, query, { type: 'oc', id: po.id, label: `${po.order_number} · ${po.supplier_name ?? 'Sem fornecedor'}`, href: `/purchase-orders?q=${encodeURIComponent(po.order_number || '')}` })}
-                      >
-                        <ShoppingBag className="mr-2 h-3.5 w-3.5 text-primary" />
-                        <div className="flex-1 min-w-0">
-                          <span className="font-mono text-xs font-semibold">
-                            <Highlight text={po.order_number} term={searchTerm} />
-                          </span>
-                          <span className="text-muted-foreground text-xs ml-2 truncate">
-                            <Highlight text={po.supplier_name} term={searchTerm} />
-                          </span>
-                        </div>
-                        {po.total_value != null && Number(po.total_value) > 0 && (
-                          <span className="text-xs font-mono text-muted-foreground shrink-0 mr-2">{formatCurrency(po.total_value)}</span>
-                        )}
-                        <Badge variant="outline" className="text-xs shrink-0">{po.status}</Badge>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </>
-              )}
-
-              {serviceOrders.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`Ordens de Serviço (${serviceOrders.length})`}>
-                    {serviceOrders.map(os => (
-                      <CommandItem
-                        key={os.id}
-                        onSelect={() => goTo(`/terceirizados?tab=orders&q=${encodeURIComponent(os.order_number || '')}`, query, { type: 'os', id: os.id, label: `${os.order_number} · ${os.contractors?.name ?? 'Sem prestador'}`, href: `/terceirizados?tab=orders&q=${encodeURIComponent(os.order_number || '')}`, meta: os.sector || undefined })}
-                      >
-                        <Truck className="mr-2 h-3.5 w-3.5 text-primary" />
-                        <div className="flex-1 min-w-0">
-                          <span className="font-mono text-xs font-semibold">
-                            <Highlight text={os.order_number} term={searchTerm} />
-                          </span>
-                          {os.contractors?.name && (
-                            <span className="text-muted-foreground text-xs ml-2 truncate">
-                              <Highlight text={os.contractors.name} term={searchTerm} />
-                            </span>
-                          )}
-                          {os.sector && <span className="text-muted-foreground text-xs ml-2">({os.sector})</span>}
-                        </div>
-                        <Badge variant="outline" className="text-xs shrink-0">{os.status}</Badge>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </>
-              )}
-
-              {strapServiceOrders.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`Ordens de Tiras (${strapServiceOrders.length})`}>
-                    {strapServiceOrders.map(os => {
-                      const href = os.is_canonical_strap
-                        ? `/tiras-artesanais?tab=producao&q=${encodeURIComponent(os.order_number || '')}`
-                        : '/tiras-artesanais?tab=diagnostico';
+          <CommandList
+            className="flex-1 max-h-none sm:max-h-[min(60vh,520px)] overflow-y-auto overscroll-contain p-1"
+            onTouchMove={() => { if (document.activeElement === inputRef.current && 'ontouchstart' in window) inputRef.current?.blur(); }}
+          >
+            {/* Estado vazio: itens acessados + buscas recentes + atalhos */}
+            {!temTexto && (
+              <div>
+                {recentItems.length > 0 && (
+                  <CommandGroup heading="Acessados recentemente">
+                    {recentItems.map(item => {
+                      const Icon = RECENT_ITEM_ICON[item.type] ?? ArrowRight;
                       return (
-                        <CommandItem
-                          key={os.id}
-                          onSelect={() => goTo(href, query, {
-                            type: 'os',
-                            id: os.id,
-                            label: `${os.order_number} · ${os.contractors?.name ?? 'Sem prestador'}`,
-                            href,
-                            meta: 'Tiras',
-                          })}
-                        >
-                          <Scissors className="mr-2 h-3.5 w-3.5 text-primary" />
-                          <div className="min-w-0 flex-1">
-                            <span className="font-mono text-xs font-semibold">
-                              <Highlight text={os.order_number} term={searchTerm} />
-                            </span>
-                            {os.contractors?.name && (
-                              <span className="ml-2 truncate text-xs text-muted-foreground">
-                                <Highlight text={os.contractors.name} term={searchTerm} />
-                              </span>
-                            )}
-                          </div>
-                          <Badge variant="outline" className="shrink-0 text-xs">
-                            {os.is_canonical_strap ? os.status : 'Histórica'}
-                          </Badge>
+                        <CommandItem key={`${item.type}:${item.id}`} value={commandItemValue(item.type, item.id, item.href)} onSelect={() => goTo(item.href, undefined, item)} className="gap-3 min-h-12 px-3">
+                          <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="text-sm font-medium truncate">{item.label}</span>
+                          {item.meta && <span className="text-xs text-muted-foreground truncate">{item.meta}</span>}
+                          <ArrowRight className="ml-auto h-3.5 w-3.5 text-muted-foreground shrink-0" />
                         </CommandItem>
                       );
                     })}
                   </CommandGroup>
-                </>
-              )}
-
-              {nfes.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`NF-e (${nfes.length})`}>
-                    {nfes.map(nf => (
-                      <CommandItem
-                        key={nf.id}
-                        onSelect={() => goTo(`/nfe?q=${encodeURIComponent(nf.numero || nf.chave_acesso || '')}`, query, { type: 'nfe', id: nf.id, label: `NF ${nf.numero ?? 's/nº'} · ${nf.nome_destinatario ?? ''}`.trim(), href: `/nfe?q=${encodeURIComponent(nf.numero || nf.chave_acesso || '')}` })}
-                      >
-                        <Receipt className="mr-2 h-3.5 w-3.5 text-primary" />
-                        <div className="flex-1 min-w-0">
-                          <span className="font-mono text-xs font-semibold">
-                            <Highlight text={nf.numero ? `NF ${nf.numero}` : 'NF s/nº'} term={searchTerm} />
-                          </span>
-                          {nf.nome_destinatario && (
-                            <span className="text-muted-foreground text-xs ml-2 truncate">
-                              <Highlight text={nf.nome_destinatario} term={searchTerm} />
-                            </span>
-                          )}
-                        </div>
-                        {nf.valor_total != null && Number(nf.valor_total) > 0 && (
-                          <span className="text-xs font-mono text-muted-foreground shrink-0 mr-2">{formatCurrency(nf.valor_total)}</span>
-                        )}
-                        <Badge variant="outline" className="text-xs shrink-0">{nf.status}</Badge>
+                )}
+                {recent.length > 0 && (
+                  <CommandGroup heading="Buscas recentes">
+                    {recent.map(term => (
+                      <CommandItem key={term} value={commandItemValue('recent', term)} onSelect={() => setQuery(term)} className="gap-3 min-h-11 px-3">
+                        <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span className="text-sm">{term}</span>
                       </CommandItem>
                     ))}
                   </CommandGroup>
-                </>
-              )}
-
-              {employees.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`Funcionários (${employees.length})`}>
-                    {employees.map(e => (
-                      <CommandItem
-                        key={e.id}
-                        onSelect={() => goTo(`/rh?tab=funcionarios&q=${encodeURIComponent(e.name || '')}`, query, { type: 'employee', id: e.id, label: e.name, href: `/rh?tab=funcionarios&q=${encodeURIComponent(e.name || '')}`, meta: e.role || undefined })}
-                      >
-                        <UserCircle className="mr-2 h-3.5 w-3.5 text-warning" />
-                        <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
-                            <Highlight text={e.name} term={searchTerm} />
-                          </span>
-                          {e.role && <span className="text-muted-foreground text-xs ml-2">{e.role}</span>}
-                          {e.department && <span className="text-muted-foreground text-xs ml-1">· {e.department}</span>}
-                        </div>
-                        {e.active === false && <Badge variant="outline" className="text-xs shrink-0">inativo</Badge>}
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </>
-              )}
-
-              {stockGroups.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup heading={`Grupos de Estoque (${stockGroups.length})`}>
-                    {stockGroups.map(g => (
-                      <CommandItem
-                        key={g.id}
-                        onSelect={() => goTo(`/grupos?q=${encodeURIComponent(g.name || '')}`, query, { type: 'group', id: g.id, label: g.name, href: `/grupos?q=${encodeURIComponent(g.name || '')}`, meta: g.sector || undefined })}
-                      >
-                        <FolderOpen className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                        <div className="flex-1 min-w-0">
-                          <span className="text-xs font-semibold truncate">
-                            <Highlight text={g.name} term={searchTerm} />
-                          </span>
-                          {g.sector && <span className="text-muted-foreground text-xs ml-2">{g.sector}</span>}
-                        </div>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </>
-              )}
-            </CommandList>
-
-            {q && hasMinChars && (totalResults > 0 || groupTotal > 0) && (
-              <div className="border-t border-border p-2 flex items-center justify-between px-3">
-                <span className="text-xs text-muted-foreground">
-                  {(() => { const n = isGroupSearch ? groupTotal : totalResults; return `${n} ${n === 1 ? 'resultado' : 'resultados'}`; })()}
-                  {isGroupSearch && groupResult && groupResult.clientCount > 0 && (
-                    <span> · {groupResult.clientCount} {groupResult.clientCount === 1 ? 'loja' : 'lojas'} no grupo</span>
-                  )}
-                </span>
-                <span className="text-xs text-muted-foreground font-mono">↑↓ navegar · ↵ abrir</span>
+                )}
+                <CommandGroup heading="Favoritos / Atalhos">
+                  <CommandItem value={commandItemValue('page', '/dashboard')} onSelect={() => goTo('/dashboard')} className="gap-3 min-h-11 px-3">
+                    <Home className="h-4 w-4 shrink-0 text-primary" />
+                    <span className="text-sm">Início (Dashboard)</span>
+                  </CommandItem>
+                  {favorites.filter(fav => canAccessRoute(fav.path)).map((fav) => (
+                    <CommandItem key={fav.path} value={commandItemValue('fav', fav.path)} onSelect={() => goTo(fav.path)} className="gap-3 min-h-11 px-3">
+                      <Star className="h-4 w-4 shrink-0 text-primary" weight="fill" />
+                      <span className="text-sm">{fav.name}</span>
+                      <span className="ml-auto flex items-center gap-1 shrink-0">
+                        <FavStar name={fav.name} path={fav.path} fav={isFavorite(fav.path)} onToggle={toggleFavorite} />
+                        <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+                <div className="px-3 py-3 text-sm text-muted-foreground space-y-1">
+                  <p>Digite um pedido, cliente, OP, OC, talão ou o nome de uma tela.</p>
+                  <p className="text-xs">
+                    Sem zeros e sem acento: <span className="font-mono">6199</span> → OP-2026-06199 · <span className="font-mono">250</span> → PV-00250 ·
+                    {' '}<span className="font-mono">06199-T01</span> ou o QR do talão · <span className="font-mono">ponto</span> → Horas.
+                  </p>
+                </div>
               </div>
             )}
-          </Command>
-        </DialogContent>
-      </Dialog>
-    </>
+
+            {/* Digitou 1 caractere */}
+            {temTexto && !remotoVisivel && telas.length === 0 && quickActions.length === 0 && (
+              <div className="py-6 text-center text-sm text-muted-foreground">Digite pelo menos 2 caracteres pra buscar.</div>
+            )}
+
+            {carregandoSemNada && telas.length === 0 && quickActions.length === 0 && (
+              <div role="status" className="py-6 text-center text-sm text-muted-foreground">Buscando…</div>
+            )}
+
+            {erro && !busca.buscando && (
+              <div role="alert" className="py-6 text-center text-sm">
+                <p className="text-destructive font-medium">Erro ao buscar</p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
+                  {(erro instanceof Error ? erro.message : String(erro)).slice(0, 200)}
+                </p>
+                <p className="text-xs text-muted-foreground mt-2">Verifique sua conexão e tente de novo. Se persistir, contate o suporte.</p>
+              </div>
+            )}
+
+            {vazio && (
+              <CommandEmpty>
+                <div className="py-2">
+                  <p>Nenhum resultado para "{query.trim()}"</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Tente o nº (6199, 250), o nome do cliente, o código do talão (06199-T01) ou o nome de uma tela.
+                  </p>
+                </div>
+              </CommandEmpty>
+            )}
+
+            {/* Ações rápidas */}
+            {quickActions.length > 0 && (
+              <CommandGroup heading="Ações rápidas">
+                {quickActions.map(a => (
+                  <CommandItem key={a.path} value={commandItemValue('acao', a.path)} onSelect={() => goTo(a.path)} className="gap-3 min-h-11 px-3">
+                    {/^(Criar|Novo|Nova)/.test(a.label)
+                      ? <Plus className="h-4 w-4 shrink-0 text-primary" />
+                      : <Lightning className="h-4 w-4 shrink-0 text-primary" />}
+                    <span className="text-sm font-medium">{a.label}</span>
+                    <ArrowRight className="ml-auto h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+
+            {/* Telas */}
+            {telas.length > 0 && (
+              <CommandGroup heading="Telas">
+                {telas.map(item => (
+                  <CommandItem
+                    key={item.path}
+                    value={commandItemValue('tela', item.path)}
+                    onSelect={() => goTo(item.path, undefined, { type: 'page', id: item.path, label: item.name, href: item.path, meta: item.groupLabel })}
+                    className={cn('gap-3 min-h-11 px-3', ITEM_SEL)}
+                  >
+                    <item.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="text-sm font-medium truncate"><Highlight text={item.name} term={query} /></span>
+                    {item.groupLabel !== item.name && (
+                      <span className="sub text-xs text-muted-foreground truncate">· {item.groupLabel}</span>
+                    )}
+                    <span className="ml-auto flex items-center gap-1 shrink-0">
+                      <FavStar name={item.name} path={item.path} fav={isFavorite(item.path)} onToggle={toggleFavorite} />
+                      <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+
+            {/* Resultados do banco, agrupados por tipo (grupo com melhor correspondência primeiro) */}
+            {remotoVisivel && busca.grupos.map(g => (
+              <CommandGroup
+                key={g.tipo}
+                heading={`${BUSCA_GROUP_LABEL[g.tipo] ?? g.tipo} (${g.rows.length})`}
+              >
+                {g.rows.map(row => (
+                  <ResultadoItem key={`${row.tipo}:${row.id}`} row={row} term={busca.termo} onOpen={abrirResultado} />
+                ))}
+              </CommandGroup>
+            ))}
+          </CommandList>
+
+          {temTexto && (
+            <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]">
+              <span className="text-xs text-muted-foreground" aria-live="polite">
+                {total} {total === 1 ? 'resultado' : 'resultados'}
+              </span>
+              <span className="hidden [@media(hover:hover)]:inline text-xs text-muted-foreground font-mono">↑↓ navegar · ↵ abrir · esc fechar</span>
+            </div>
+          )}
+        </Command>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function GlobalSearchProvider({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const acao = isBuscaHotkey(e);
+      if (!acao) return;
+      // "/" numa tela com busca própria (SearchInput) foca ESSA busca — convenção que já existia.
+      // ⌘K/Ctrl+K sempre abre a paleta; "/" abre a paleta nas telas sem busca local (Painel, etc.).
+      if (acao === 'open' && hasVisibleSlashTarget()) return;
+      e.preventDefault();
+      if (acao === 'toggle') setOpen((prev) => !prev);
+      else setOpen(true);
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, []);
+  return (
+    <GlobalSearchContext.Provider value={{ open, setOpen }}>
+      {children}
+      <GlobalSearchDialog open={open} onOpenChange={setOpen} />
+    </GlobalSearchContext.Provider>
+  );
+}
+
+export function GlobalSearch({ compact }: { compact?: boolean }) {
+  const ctx = useContext(GlobalSearchContext);
+  const open = () => ctx?.setOpen(true);
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={open}
+        title="Buscar (⌘K ou /) — pedidos, OPs, talões, clientes, telas"
+        aria-label="Abrir busca global (atalho Command+K)"
+        className="flex items-center justify-center h-11 w-11 rounded-lg text-sidebar-muted hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
+      >
+        <Search className="h-5 w-5 shrink-0" />
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={open}
+      aria-label="Abrir busca global (atalho Command+K)"
+      className={cn(
+        'w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors min-h-11',
+        'text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/60',
+        'border border-sidebar-border/40 bg-sidebar-accent/20'
+      )}
+    >
+      <Search className="h-4 w-4 shrink-0" />
+      <span className="flex-1 text-left">Buscar pedidos, OPs, clientes...</span>
+      <kbd className="hidden sm:inline-flex h-6 items-center gap-0.5 rounded border border-sidebar-border/60 bg-sidebar-background/80 px-1.5 font-mono text-sm font-semibold text-sidebar-foreground/80 shrink-0">
+        ⌘K
+      </kbd>
+    </button>
   );
 }

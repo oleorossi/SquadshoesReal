@@ -89,11 +89,16 @@ export const navigationCatalog: NavigationResource[] = [
   { path: '/producao/corte-lookahead', label: 'Corte', group: 'Produção', icon: Scissors, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoCorteLookahead') },
   // Mantém o path concedível histórico para não invalidar permissões por item;
   // a rota redireciona imediatamente para a Central em Modo Gestão.
-  { path: '/producao/kanban', label: 'Central de Produção', group: 'Produção', icon: Kanban, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoKanban') },
+  // Central de Produção (Kanban) virou a aba "Quadro" da Gestão. Mesmo motivo do Apontamento: o path
+  // continua concedível (portão do banco e permissões gravadas) mas sai da sidebar, do hub e do Cmd+K.
+  { path: '/producao/kanban', label: 'Gestão › Quadro', group: 'Produção', icon: Kanban, surfaces: ['hidden'], preload: () => import('@/pages/ProducaoKanbanGestao') },
   { path: '/producao/estouro', label: 'Estouro', group: 'Produção', icon: AlertTriangle, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoEstouro') },
   { path: '/producao/taloes', label: 'Talões', group: 'Produção', icon: ListChecks, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Taloes') },
-  { path: '/producao/gestao', label: 'Gestão', group: 'Produção', icon: BarChart3, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/GestaoTaloes') },
-  { path: '/producao/apontamento', label: 'Apontamento', group: 'Produção', icon: ListChecks, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Setores') },
+  { path: '/producao/gestao', label: 'Gestão', group: 'Produção', icon: BarChart3, surfaces: ['hub-child', 'command'] /* inclui Quadro (ex-Central) e Apontar por setor */, preload: () => import('@/pages/GestaoTaloes') },
+  // Apontamento (ex-Chão de Fábrica) virou a aba "Apontar por setor" da Gestão. O path continua
+  // concedível: o portão do banco (can_execute_production_pointing) e as permissões já gravadas
+  // usam '/producao/apontamento'. Fora da sidebar, do hub e do Cmd+K (a Gestão tem os sinônimos).
+  { path: '/producao/apontamento', label: 'Gestão › Apontar por setor', group: 'Produção', icon: ListChecks, surfaces: ['hidden'], preload: () => import('@/pages/GestaoTaloes') },
   { path: '/producao/calculadora-grade', label: 'Grade', group: 'Produção', icon: Calculator, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/CalculadoraGrade') },
   { path: '/producao/analises', label: 'Análises', group: 'Produção', icon: BarChart3, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/ProducaoAnalises') },
   { path: '/producao/produtividade', label: 'Produtividade por Modelo', group: 'Produção', icon: Gauge, surfaces: ['command', 'hub-shortcut'], preload: () => import('@/pages/ProdutividadeModelos') },
@@ -104,21 +109,33 @@ export const navigationCatalog: NavigationResource[] = [
   // Materiais (ex-Estoque)
   { path: '/materiais', label: 'Materiais', group: 'Materiais', icon: Box, surfaces: ['hub', 'command'], preload: () => import('@/pages/MateriaisHub') },
   { path: '/estoque', label: 'Estoque', group: 'Materiais', icon: Package, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Index') },
-  { path: '/grupos', label: 'Grupos', group: 'Materiais', icon: FolderOpen, surfaces: ['command'], preload: () => import('@/pages/Groups') },
-  { path: '/estoque?tab=contagem', label: 'Contagem / ajuste de estoque', group: 'Materiais', icon: Boxes, surfaces: ['command'], preload: () => import('@/pages/StockAdjustmentPage') },
-  { path: '/estoque/qualidade', label: 'Qualidade', group: 'Materiais', icon: ShieldCheck, surfaces: ['command'], preload: () => import('@/pages/EstoqueQualidade') },
-  { path: '/estoque/inventario', label: 'Inventário ABC', group: 'Materiais', icon: BarChart3, surfaces: ['command'], preload: () => import('@/pages/InventarioABC') },
-  { path: '/reservas-estoque', label: 'Reservas e Em Produção', group: 'Materiais', icon: Package, surfaces: ['command'], preload: () => import('@/pages/StockReservations') },
-  { path: '/estoque?tab=conversion', label: 'Auditoria de Unidades', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/components/inventory/tabs/UnitConversionAuditTab') },
+  // Menu único de Estoque (05/12/2026): as telas antigas viraram abas/vistas de
+  // /estoque. Cmd+K e permissões apontam direto pro destino final (não pro redirect).
+  { path: '/estoque?tab=entrada', label: 'Entrada no estoque', group: 'Materiais', icon: FileArrowUp, surfaces: ['command'], preload: () => import('@/pages/Index') },
+  { path: '/estoque?tab=contagem', label: 'Contagem de estoque', group: 'Materiais', icon: Boxes, surfaces: ['command'], preload: () => import('@/pages/Index') },
+  { path: '/estoque?tab=ajuste', label: 'Ajuste e saída de estoque', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/pages/Index') },
+  { path: '/estoque?tab=ajuste&vista=planilha', label: 'Planilha de contagem', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/pages/StockAdjustmentPage') },
+  { path: '/estoque?tab=saldo&vista=reservas', label: 'Reservas e em produção', group: 'Materiais', icon: Package, surfaces: ['command'], preload: () => import('@/components/inventory/ReservasEstoquePanel') },
+  { path: '/estoque?tab=saldo&vista=zerados', label: 'Materiais zerados', group: 'Materiais', icon: AlertTriangle, surfaces: ['command'], preload: () => import('@/components/inventory/ZeradosPanel') },
+  { path: '/estoque?tab=saldo&vista=organizar', label: 'Grupos de material', group: 'Materiais', icon: FolderOpen, surfaces: ['command'], preload: () => import('@/components/groups/GroupOrganizationPanel') },
+  { path: '/estoque?tab=ajuste&vista=qualidade', label: 'Quarentena e bloqueio', group: 'Materiais', icon: ShieldCheck, surfaces: ['command'], preload: () => import('@/pages/EstoqueQualidade') },
+  { path: '/estoque?tab=historico', label: 'Histórico do estoque', group: 'Materiais', icon: Clock, surfaces: ['command'], preload: () => import('@/pages/StockHistory') },
+  { path: '/estoque?tab=analises', label: 'Valor do estoque', group: 'Materiais', icon: TrendingUp, surfaces: ['command'], preload: () => import('@/components/inventory/tabs/ReportTab') },
+  { path: '/estoque?tab=analises&vista=abc', label: 'Curva ABC', group: 'Materiais', icon: BarChart3, surfaces: ['command'], preload: () => import('@/pages/InventarioABC') },
+  { path: '/estoque?tab=analises&vista=unidades', label: 'Auditoria de unidades', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/components/inventory/tabs/UnitConversionAuditTab') },
 
   // Compras
   { path: '/compras', label: 'Compras', group: 'Compras', icon: Basket, surfaces: ['hub', 'command'], preload: () => import('@/pages/ComprasHub') },
   { path: '/purchase-planning', label: 'Planejamento de compras', group: 'Compras', icon: Calendar, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/PurchasePlanning') },
   { path: '/quotations', label: 'Cotações (RFQ)', group: 'Compras', icon: FileSpreadsheet, surfaces: ['hidden'], preload: () => import('@/pages/Quotations') },
-  { path: '/purchase-orders', label: 'Pedidos de compra', group: 'Compras', icon: ShoppingBag, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/PurchaseOrders') },
-  { path: '/purchase-orders/per-pv', label: 'OCs por pedido', group: 'Compras', icon: ShoppingCart, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/PurchaseOrdersPerPv') },
+  // Menu único de OC (auditoria 05/12/2026). As antigas /purchase-orders,
+  // /purchase-orders/itens e /compras/pendencias-material redirecionam para as abas.
+  { path: '/purchase-orders/per-pv', label: 'Ordens de compra', group: 'Compras', icon: ShoppingBag, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/OrdensCompra') },
+  { path: '/purchase-orders/per-pv?aba=itens', label: 'Itens de compra', group: 'Compras', icon: ListChecks, surfaces: ['command'], preload: () => import('@/pages/PurchaseItems') },
+  { path: '/purchase-orders/per-pv?aba=todas', label: 'Todas as OCs', group: 'Compras', icon: ShoppingCart, surfaces: ['command'], preload: () => import('@/pages/PurchaseOrders') },
+  { path: '/purchase-orders/per-pv?aba=faltas', label: 'Faltas de material', group: 'Compras', icon: AlertTriangle, surfaces: ['command'], preload: () => import('@/pages/RelatorioPendenciaMaterial') },
+  { path: '/purchase-orders/per-pv?aba=envio', label: 'Fila de envio de OC', group: 'Compras', icon: ShoppingBag, surfaces: ['command'], preload: () => import('@/components/financial/PurchaseDispatchQueuePanel') },
   { path: '/compras/entrada-nf', label: 'Entrada por NF', group: 'Compras', icon: FileArrowUp, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/EntradaNfPage') },
-  { path: '/compras/pendencias-material', label: 'Pendências', group: 'Compras', icon: AlertTriangle, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/RelatorioPendenciaMaterial') },
   { path: '/compras/inspecao', label: 'Inspeção', group: 'Compras', icon: ClipboardCheck, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/InspecaoRecebimento') },
   { path: '/suppliers', label: 'Fornecedores', group: 'Compras', icon: Briefcase, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/Suppliers') },
   { path: '/custos-insumos', label: 'Custos', group: 'Compras', icon: DollarSign, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/InputCostsPage') },
@@ -235,10 +252,8 @@ const hubsDeclarados: NavigationHub[] = [
     groups: ['Produção'],
     children: [
       resource('/motor'),
-      resource('/producao/kanban'),
       resource('/producao/taloes'),
       resource('/producao/gestao'),
-      resource('/producao/apontamento'),
       resource('/terceirizados'),
       resource('/producao/corte-lookahead'),
       resource('/producao/calculadora-grade'),
@@ -280,11 +295,9 @@ const hubsDeclarados: NavigationHub[] = [
     icon: Basket,
     groups: ['Compras'],
     children: [
-      resource('/purchase-planning'),
-      resource('/purchase-orders'),
       resource('/purchase-orders/per-pv'),
+      resource('/purchase-planning'),
       resource('/compras/entrada-nf'),
-      resource('/compras/pendencias-material'),
       resource('/compras/inspecao'),
       resource('/suppliers'),
       resource('/custos-insumos'),

@@ -138,3 +138,29 @@ describe('calculateHourlyPayroll', () => {
     expect(r.gross_value).toBe(0);
   });
 });
+
+describe('splitDayMinutes — pausa de almoço fora de 12–14 (auditoria 04/12/2026)', () => {
+  it('almoço 13:12→14:47 (1h35) não desconta nada a mais (Thais 15/10)', () => {
+    const r = splitDayMinutes(['08:05', '13:12', '14:47', '19:26'], 4, false);
+    // pares reais: 307 + 279 = 586 min. Antes o motor pagava 574 (−12).
+    expect(r.normal + r.premium).toBe(586);
+  });
+
+  it('almoço 13:19→14:08 (49 min) completa só os 11 min que faltam pra 1h (Camila 05/09)', () => {
+    const r = splitDayMinutes(['10:54', '13:19', '14:08', '18:10'], 6, false);
+    // pares: 145 + 242 = 387; regra de 1h mínima → 387 − 11 = 376. Antes: 368.
+    expect(r.normal + r.premium).toBe(376);
+  });
+
+  it('pausa curta fora do almoço não conta como almoço (maior lacuna vale)', () => {
+    const r = splitDayMinutes(['07:53', '12:05', '12:33', '14:11', '14:16', '17:57'], 3, false);
+    // maior lacuna 28 min → completa 32 min (igual à regra anterior)
+    expect(r.normal + r.premium).toBe(539);
+  });
+
+  it('almoço normal 12:00→13:00 continua 9h', () => {
+    const r = splitDayMinutes(['08:00', '12:00', '13:00', '18:00'], 3, false);
+    expect(r.normal).toBe(540);
+    expect(r.premium).toBe(0);
+  });
+});

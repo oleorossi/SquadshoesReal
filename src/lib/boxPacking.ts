@@ -296,6 +296,36 @@ export function packSaleOrderItemBySize({ grade, fichas, capacity }: PackItemInp
 }
 
 /**
+ * Plano de caixas das embalagens INDIVIDUAIS (amarrado / fitilho): capacidade 1,
+ * ou seja, cada par é um volume (mesma regra do lado SQL, que mantém fitilho e
+ * capacidade 1 no cálculo legado: volumes = pares).
+ *
+ * `packSaleOrderItem` declina aqui de propósito — a regra da sobra pressupõe
+ * ficha MAIOR que a caixa, e com capacidade 1 toda ficha (12 pares) passa da
+ * guarda `Σgrade < 2 × capacidade`. Sem este plano a tela de etiquetas barrava
+ * "Não foi possível fechar as caixas" em todo PV Individual + Fitilho.
+ *
+ * Σ pares das caixas == fichas × Σgrade; uma caixa por par, por numeração.
+ */
+export function packSaleOrderItemIndividual({ grade, fichas }: Pick<PackItemInput, 'grade' | 'fichas'>): PackedBox[] {
+  const sorted = normalizeGrade(grade);
+  if (!sorted.length || !Number.isFinite(fichas) || fichas <= 0) return [];
+  const boxes: PackedBox[] = [];
+  for (const g of sorted) {
+    for (let i = 0; i < g.qty * fichas; i++) {
+      boxes.push({
+        kind: 'single',
+        size: g.size,
+        contents: [{ size: g.size, qty: 1 }],
+        pairs: 1,
+        partial: false,
+      });
+    }
+  }
+  return boxes;
+}
+
+/**
  * Peso de uma caixa em kg.
  * O peso do par vem SEMPRE da ficha técnica da referência
  * (`technical_sheets.weight_per_pair_kg`), independente da categoria do item;

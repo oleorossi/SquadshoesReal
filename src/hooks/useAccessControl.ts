@@ -15,10 +15,22 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/estoque/historico': 'estoque',
   '/estoque/qualidade': 'estoque',
   '/estoque/inventario': 'estoque',
-  // Deep-link Cmd+K / destino concedível da aba Auditoria de Unidades
+  // Menu único de Estoque (05/12/2026): abas/vistas concedíveis e do Cmd+K.
+  // As rotas antigas (/grupos, /reservas-estoque, /ajuste-estoque, /unit-audit,
+  // /estoque/qualidade, /estoque/inventario) seguem mapeadas abaixo como redirect.
   '/estoque?tab=conversion': 'estoque',
-  // Aba Contagem (ex-/ajuste-estoque, que hoje redireciona pra cá)
   '/estoque?tab=contagem': 'estoque',
+  '/estoque?tab=entrada': 'estoque',
+  '/estoque?tab=ajuste': 'estoque',
+  '/estoque?tab=ajuste&vista=planilha': 'estoque',
+  '/estoque?tab=saldo&vista=reservas': 'estoque',
+  '/estoque?tab=saldo&vista=zerados': 'estoque',
+  '/estoque?tab=saldo&vista=organizar': 'estoque',
+  '/estoque?tab=ajuste&vista=qualidade': 'estoque',
+  '/estoque?tab=historico': 'estoque',
+  '/estoque?tab=analises': 'estoque',
+  '/estoque?tab=analises&vista=abc': 'estoque',
+  '/estoque?tab=analises&vista=unidades': 'estoque',
   '/compras/alcadas': 'financeiro',
   '/compras/inspecao': 'financeiro',
   '/compras/pendencias-material': 'financeiro',
@@ -83,6 +95,12 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/payroll': 'rh_folha',
   '/purchase-orders': 'financeiro',
   '/purchase-orders/per-pv': 'financeiro',
+  '/purchase-orders/itens': 'financeiro',
+  // Menu único de Ordens de compra (05/12/2026): abas deep-linkadas, mesmo módulo do hub.
+  '/purchase-orders/per-pv?aba=itens': 'financeiro',
+  '/purchase-orders/per-pv?aba=todas': 'financeiro',
+  '/purchase-orders/per-pv?aba=faltas': 'financeiro',
+  '/purchase-orders/per-pv?aba=envio': 'financeiro',
   '/purchase-planning': 'financeiro',
   '/mrp-advanced': 'financeiro',
   '/pricing-calculator': 'financeiro',
@@ -213,7 +231,7 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/reports': 'sistema',
   '/audit-logs': 'sistema',
   '/system-diagnostics': 'sistema',
-  // Alias → /estoque?tab=conversion (mesmo módulo do destino)
+  // Alias → /estoque?tab=analises&vista=unidades (mesmo módulo do destino)
   '/unit-audit': 'estoque',
   '/navigation-audit': 'sistema',
 
@@ -322,6 +340,14 @@ function resolveCanonicalAliasOwner(path: string): string | null {
   const [pathname, query = ''] = path.split('?');
   if (pathname === '/label-system' && new URLSearchParams(query).get('tab') === 'client-import') {
     return '/etiquetagem-cliente';
+  }
+  // Apontamento e Central moram dentro da Gestão (abas "Apontar por setor" e "Quadro"): quem tem o
+  // item Apontamento (ou Central) abre a aba, sem precisar do item Gestão; o grant de Gestão não abre as abas.
+  if (pathname === '/producao/gestao') {
+    const aba = new URLSearchParams(query).get('aba');
+    if (aba === 'setores') return '/producao/apontamento';
+    // Quadro = ex-Central de Produção: quem tem o item Central abre a aba.
+    if (aba === 'quadro') return '/producao/kanban';
   }
   if (pathname === '/calculadora-tiras' || pathname === '/artisanal-recipes') {
     return '/tiras-artesanais';

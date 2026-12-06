@@ -45,7 +45,7 @@ describe('TaloesView — busca e filtros', () => {
   it('digitar Rossdo sugere ROSADO e mostra as OPs da cor', async () => {
     const user = userEvent.setup();
     renderView();
-    const input = screen.getByLabelText(/buscar cor/i);
+    const input = screen.getByLabelText(/buscar por número da OP/i);
     await user.type(input, 'Rossdo');
     expect(await screen.findByText(/você quis dizer/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'ROSADO' })).toBeTruthy();
@@ -56,21 +56,21 @@ describe('TaloesView — busca e filtros', () => {
   it('clicar em Você quis dizer ROSADO deixa a busca exata', async () => {
     const user = userEvent.setup();
     renderView();
-    await user.type(screen.getByLabelText(/buscar cor/i), 'Rossdo');
+    await user.type(screen.getByLabelText(/buscar por número da OP/i), 'Rossdo');
     await user.click(screen.getByRole('button', { name: 'ROSADO' }));
-    expect((screen.getByLabelText(/buscar cor/i) as HTMLInputElement).value).toBe('ROSADO');
+    expect((screen.getByLabelText(/buscar por número da OP/i) as HTMLInputElement).value).toBe('ROSADO');
     expect(screen.queryByText(/nenhum resultado exato/i)).toBeNull();
   });
 
   it('filtro de cor e tamanho 37 restringe a lista e o Marcar os N listados', async () => {
     const user = userEvent.setup();
     const { onImprimirSelecao } = renderView('/producao/taloes?f_cor=ROSADO&f_tam=37');
+    const lista = document.querySelector('[aria-label="Talões por OP"]')!.textContent ?? '';
     expect(document.body.textContent).toContain('nº 37');
-    expect(document.body.textContent).toContain('06199-T02');
-    expect(document.body.textContent).not.toContain('06199-T01');
-    await user.click(screen.getByText(/marcar os \d+ listados/i));
-    await user.click(screen.getByText(/imprimir talões/i));
-    await user.click(screen.getByText(/selecionados/i));
+    expect(lista).toContain('06199-T02');
+    expect(lista).not.toContain('06199-T01');
+    await user.click(screen.getByText(/selecionar os \d+/i));
+    await user.click(screen.getByRole('button', { name: /gerar \d+ talões/i }));
     expect(onImprimirSelecao).toHaveBeenCalled();
     const sel = onImprimirSelecao.mock.calls[0][0];
     const codigos = [...(sel.taloes ?? []), ...(sel.ops ?? [])].join(' ');

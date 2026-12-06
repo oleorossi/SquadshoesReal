@@ -26,16 +26,26 @@ const EXTRA_ALIASES: Record<string, string[]> = {
   '/fiscal': ['fiscal', 'nota fiscal', 'NF-e'],
   '/motor': ['motor', 'motor de produção', 'prazos do motor', 'prazos', 'capacidade', 'equipe por setor', 'equipe', 'reservas do ateliê', 'comprar até', 'recalcular fila', 'fila do dia', 'plano e agenda', 'sequência / liberação', 'liberação', 'programação', 'programação de produção', 'setores'],
   '/producao/corte-lookahead': ['fila de corte'],
-  '/producao/kanban': ['modo gestão', 'kanban', 'gestão', 'central de produção'],
+  '/producao/gestao': ['gestão', 'lançar produção', 'apontamento', 'apontar por setor', 'apontar produção', 'chão de fábrica', 'chão', 'fluxo', 'fluxo entre setores', 'passo a passo', 'central', 'central de produção', 'kanban', 'quadro', 'modo gestão', 'fila', 'setores', 'modo corte', 'relatório semanal'],
   '/producao/estouro': ['estouro de produção'],
   '/producao/calculadora-grade': ['calculadora grade', 'calculadora de grade'],
   '/expedicao/ficha-conferencia': ['conferencia por cliente', 'conferencia da expedicao'],
   '/producao/taloes': ['fichas de operador', 'etiquetas e cartoes', 'etiqueta elgin', 'cartao a4 do talao', 'pacote do talao', 'taloes'],
-  '/estoque?tab=contagem': ['ajustes', 'ajuste de estoque', 'contagem', 'inventário'],
-  '/estoque/qualidade': ['qualidade de estoque'],
-  '/purchase-orders': ['ordens de compra', 'ordem de compra', 'OC'],
-  '/purchase-orders/per-pv': ['compras por pedido', 'por pedido', 'OCs por pedido'],
-  '/compras/pendencias-material': ['relatório de pendência', 'pendência de material'],
+  '/estoque?tab=contagem': ['contagem', 'inventário', 'contar estoque', 'contagem cíclica'],
+  '/estoque?tab=ajuste': ['ajustes', 'ajuste de estoque', 'saída de estoque', 'perda', 'baixa de estoque', 'ajuste rápido'],
+  '/estoque?tab=ajuste&vista=planilha': ['planilha de contagem', 'planilha de estoque', 'ajuste de estoque'],
+  '/estoque?tab=entrada': ['entrada', 'entrada de estoque', 'entrada avulsa', 'receber material'],
+  '/estoque?tab=ajuste&vista=qualidade': ['qualidade de estoque', 'quarentena', 'bloqueio', 'recall'],
+  '/estoque?tab=saldo&vista=reservas': ['reservas', 'reservado', 'em produção'],
+  '/estoque?tab=saldo&vista=zerados': ['zerados', 'estoque zerado', 'alertas de estoque'],
+  '/estoque?tab=saldo&vista=organizar': ['grupos', 'famílias', 'organizar grupos'],
+  '/estoque?tab=analises': ['valor do estoque', 'valorização', 'gráficos de estoque', 'relatórios de estoque'],
+  '/estoque?tab=analises&vista=abc': ['curva abc', 'inventário abc'],
+  '/purchase-orders/per-pv': ['ordens de compra', 'ordem de compra', 'OC', 'pedidos de compra', 'compras por pedido', 'por pedido', 'OCs por pedido'],
+  '/purchase-orders/per-pv?aba=itens': ['itens de compra', 'itens das ordens de compra', 'o que comprar', 'material por cor', 'material por fornecedor', 'tiras a comprar'],
+  '/purchase-orders/per-pv?aba=todas': ['lista de OCs', 'nova OC', 'receber OC', 'lançar avulsa'],
+  '/purchase-orders/per-pv?aba=faltas': ['relatório de pendência', 'pendência de material', 'pendências', 'falta de material'],
+  '/purchase-orders/per-pv?aba=envio': ['fila de envio', 'enviar OC', 'exportar OC'],
   '/compras/inspecao': ['inspeção de recebimento', 'inspeção recebimento'],
   '/custos-insumos': ['custos de insumos'],
   '/purchase-planning': ['MRP', 'planejamento de compras'],
@@ -52,6 +62,38 @@ const EXTRA_ALIASES: Record<string, string[]> = {
   '/terceirizados': ['prestador', 'prestadores', 'OS', 'ordem de serviço'],
   '/nfe': ['nota fiscal', 'notas fiscais', 'NF-e'],
   '/rh': ['RH', 'recursos humanos'],
+};
+
+/**
+ * Apelidos do dia a dia (como o pessoal fala no chão de fábrica e no escritório) — somam aos
+ * aliases acima. "ponto" → Ponto (RH), "horas"/"banco de horas" → Ponto, "compras"/"OCs" → Pedidos
+ * de compra, "embarque" → Expedição, "contas a pagar" → Financeiro…
+ */
+const SINONIMOS: Record<string, string[]> = {
+  '/rh?tab=ponto&subtab=corrigir': ['horas', 'banco de horas', 'folha de ponto', 'espelho de ponto', 'ponto eletrônico', 'horas extras', 'atrasos', 'faltas', 'marcação de ponto'],
+  '/rh': ['funcionários', 'funcionário', 'colaboradores', 'folha de pagamento', 'folha', 'férias', 'pessoas'],
+  '/purchase-orders/per-pv': ['OCs', 'compras', 'pedido de compra', 'pedidos de compra', 'comprar'],
+  '/compras': ['compras', 'comprar', 'suprimentos'],
+  '/compras/entrada-nf': ['entrada de nota', 'recebimento de nota', 'XML de compra', 'dar entrada'],
+  '/sales': ['pedidos', 'vendas', 'pedido', 'PVs'],
+  '/orders': ['OP', 'OPs', 'ordem de produção', 'ordens de produção'],
+  '/producao/taloes': ['talão', 'talões', 'QR do talão', 'código do talão', 'ficha do talão'],
+  '/clients': ['clientes', 'cliente', 'lojas', 'CNPJ', 'grupo econômico', 'grupos econômicos'],
+  '/suppliers': ['fornecedor', 'fornecedores'],
+  '/estoque': ['saldo', 'saldo de estoque', 'insumos', 'matéria-prima'],
+  '/financeiro': ['contas a pagar', 'contas a receber', 'boletos', 'caixa', 'fluxo de caixa', 'cobrança', 'duplicatas'],
+  '/expedicao': ['embarque', 'despacho', 'saída', 'remessa'],
+  '/transporte': ['frete', 'carga'],
+  '/settings': ['usuários', 'usuário', 'permissões', 'acessos', 'perfis de acesso', 'senha'],
+  '/security': ['logs', 'segurança', 'auditoria'],
+  '/fichas-tecnicas': ['modelo', 'modelos', 'referência', 'referências', 'sandália'],
+  '/nfe': ['danfe', 'XML', 'nota de saída'],
+  '/a-fazer': ['pendências do dia', 'tarefas do dia', 'minhas pendências'],
+  '/producao/corte-lookahead': ['cortar', 'mesa de corte'],
+  '/solados': ['solado', 'sola', 'palmilha de solado'],
+  '/tiras-artesanais': ['tira', 'tiras', 'correia'],
+  '/patrimonio': ['ativos', 'imobilizado', 'bens'],
+  '/price-lists': ['tabela', 'tabelas'],
 };
 
 const SECTOR_BY_GROUP: Record<string, string> = {
@@ -160,6 +202,7 @@ function buildIndex(): IndexedScreen[] {
         item.group,
         SECTOR_BY_GROUP[item.group],
         ...(EXTRA_ALIASES[item.path] ?? []),
+        ...(SINONIMOS[item.path] ?? []),
       ].filter((value): value is string => !!value);
       const phrases = [...new Set(raw.map(phrase).filter(Boolean))];
       const words = [...new Set(phrases.flatMap(tokenize))];
@@ -181,8 +224,9 @@ function rankHit(queryPhrase: string, entry: IndexedScreen): number {
   const labelPhrase = phrase(entry.label);
   let rank = 100;
   if (queryPhrase === labelPhrase) rank = 400;
-  else if (labelPhrase.startsWith(queryPhrase)) rank = entry.phrases.includes(queryPhrase) ? 350 : 300;
-  else if (entry.phrases.includes(queryPhrase)) rank = 200;
+  // Apelido exato ("ocs" → Pedidos de compra) vence tela cujo rótulo só começa igual ("OCs por pedido").
+  else if (entry.phrases.includes(queryPhrase)) rank = labelPhrase.startsWith(queryPhrase) ? 350 : 320;
+  else if (labelPhrase.startsWith(queryPhrase)) rank = 300;
   if (entry.isHub && (phrase(entry.sector) === queryPhrase || entry.phrases.includes(queryPhrase)) && rank < 250) {
     rank = 250;
   }

@@ -39,6 +39,8 @@ function pathForGroup(group: string | undefined): string | undefined {
   return hubPathByGroup.get(group) ?? firstDestinationByGroup.get(group)?.path;
 }
 
+const REDIRECT_ONLY_PREFIXES = new Set<string>(['/purchase-orders']);
+
 const segmentLabels: Record<string, string> = {
   new: 'Novo',
   edit: 'Editar',
@@ -163,6 +165,9 @@ export default function PageHeader({ title, compact }: { title?: string; subtitl
     }
 
     const isLast = index === segments.length - 1;
+    // Prefixo que virou só redirect (ex.: /purchase-orders → aba Todas do menu
+    // único) não vira degrau: a trilha fica "Compras › Ordens de compra".
+    if (!isLast && REDIRECT_ONLY_PREFIXES.has(pathAccum)) return;
     crumbs.push({
       label: labelForPath(pathAccum, segment),
       // Prefixos que não estão no catálogo podem ser aliases; nunca os tornamos links.

@@ -48,7 +48,8 @@ import ZplPreviewDialog, { type ThermalPdfSourceLabel, type ZplPreviewLabel } fr
 import { ThermalPdfPrintGuideDialog } from './ThermalPdfPrintGuideDialog';
 import { PartialPrintSelectionDialog } from './PartialPrintSelectionDialog';
 import { PartialExternalBoxDialog } from './PartialExternalBoxDialog';
-import { openPrintTab, printHtmlAsPdf } from '@/lib/printPdf';
+import { openPrintTab, printHtmlPartsAsPdf } from '@/lib/printPdf';
+import { splitHtmlParts } from '@/lib/pdfParts';
 import {
   confirmPrintJob,
   createPrintJob,
@@ -72,7 +73,7 @@ import { cn } from '@/lib/utils';
 import { isCancelledOrDraftOrder } from '@/lib/orderStatus';
 import { productionOrderVisibleOperationally } from '@/lib/operationalScope';
 import { labelStrapSequence } from '@/lib/labelStrapSequence';
-import { packSaleOrderItem, packSaleOrderItemBySize } from '@/lib/boxPacking';
+import { packSaleOrderItem, packSaleOrderItemBySize, packSaleOrderItemIndividual } from '@/lib/boxPacking';
 import { toast } from 'sonner';
 import { useCompanies } from '@/hooks/useNfe';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
@@ -1078,7 +1079,7 @@ export function LabelProductionTab() {
     staleTime: 30000,
   });
   const [showConfig, setShowConfig] = useState(false);
-  const [printRequest, setPrintRequest] = useState<{ html: string; jobId: string | Promise<string> } | null>(null);
+  const [printRequest, setPrintRequest] = useState<{ html: string[]; jobId: string | Promise<string> } | null>(null);
   const [zplPreview, setZplPreview] = useState<{
     labels: ZplPreviewLabel[];
     graphics: { name: string; mono: MonoBitmap }[];
@@ -1650,7 +1651,8 @@ export function LabelProductionTab() {
           { duration: 12_000 },
         );
       }
-      const html = buildHangtagHtml(labels);
+      // Em partes: o corpo do POST tem teto de ~4,5MB na Vercel (ver pdfParts.ts).
+      const html = splitHtmlParts(labels, (part) => buildHangtagHtml(part));
       const jobId = await jobPromise;
       setPrintRequest({ html, jobId });
       queryClient.invalidateQueries({ queryKey: ['print_history'] });
@@ -1876,7 +1878,8 @@ export function LabelProductionTab() {
         return;
       }
 
-      const html = buildThermalLabelsHtml(labels, logoUrl, { width: dimensions.width, height: dimensions.height }, labelConfig, resolveSender().senderCnpj);
+      const senderCnpj = resolveSender().senderCnpj;
+      const html = splitHtmlParts(labels, (part) => buildThermalLabelsHtml(part, logoUrl, { width: dimensions.width, height: dimensions.height }, labelConfig, senderCnpj));
       setPrintRequest({
         html,
         jobId: createPrintJob({
@@ -2001,7 +2004,8 @@ export function LabelProductionTab() {
           allBoxEligibleGroups(),
         ).flatMap(g => g.orders.map((o: any) => o.id).filter(Boolean)),
       )];
-      const html = buildBoxIdentificationHtml(boxItems);
+      // 2 rótulos por A4: partes pares, pra nenhuma folha ficar pela metade.
+      const html = splitHtmlParts(boxItems, (part) => buildBoxIdentificationHtml(part), { align: 2 });
       setPrintRequest({
         html,
         jobId: createPrintJob({
@@ -2288,9 +2292,13 @@ export function LabelProductionTab() {
           const porNumeracao = so?.box_grouping === 'numeracao_unica'
             ? packSaleOrderItemBySize(packInput)
             : [];
+          // Individual + Amarrado/Fitilho: capacidade 1 = um volume por par. A
+          // regra da sobra não se aplica (ficha > caixa é o pressuposto dela).
           const packed = porNumeracao.length > 0
             ? porNumeracao
-            : packSaleOrderItem(packInput);
+            : capacity === 1
+              ? packSaleOrderItemIndividual(packInput)
+              : packSaleOrderItem(packInput);
           if (packed.length === 0) {
             throw new Error(
               `Não foi possível fechar as caixas de ${group.refCode || group.refName}. ` +
@@ -2545,7 +2553,8 @@ export function LabelProductionTab() {
         return;
       }
       const orderIds = boxGroups.flatMap(g => g.orders.map((o: any) => o.id));
-      const html = buildBoxIdentificationHtml(boxItems);
+      // 2 rótulos por A4: partes pares, pra nenhuma folha ficar pela metade.
+      const html = splitHtmlParts(boxItems, (part) => buildBoxIdentificationHtml(part), { align: 2 });
       setPrintRequest({
         html,
         jobId: createPrintJob({
@@ -2576,7 +2585,7 @@ export function LabelProductionTab() {
     const target = printTabRef.current;
     printTabRef.current = null;
     setPrintRequest(null);
-    void printHtmlAsPdf(request.html, {
+    void printHtmlPartsAsPdf(request.html, {
       filename: `etiquetas-${new Date().toISOString().slice(0, 10)}`,
       title: 'Etiquetas',
       target,

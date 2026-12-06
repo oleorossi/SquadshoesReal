@@ -1,7 +1,10 @@
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
+import { encodedBodyBytes, mergePdfBytes } from '@/lib/pdfParts';
+import { setPdfDeliveryProgress } from '@/lib/pdfDeliveryStore';
 import {
   beginPdfDelivery,
+  downloadPdfFile,
   isIosBrowser,
   isPdfDeliveryCancelled,
   renderPdfBytesClient,
@@ -160,10 +163,12 @@ export function printJobWaitHtml(jobId: string, accessToken: string): string {
 /**
  * Teto de bytes do documento.
  *
- * O corpo de uma requisição na Vercel é limitado a ~4,5MB. Etiqueta é leve — 120
- * rótulos medidos dão **24KB** —, mas a ficha é densa (tabelas com estilo
- * embutido em cada elemento). Acima disso a requisição é recusada, e como não há
- * plano B o usuário precisa saber ANTES, com uma mensagem que diz o que fazer.
+ * O corpo de uma requisição na Vercel é limitado a ~4,5MB e é medido JÁ
+ * CODIFICADO (form-urlencoded, ~1,4× o HTML cru — por isso o guard usa
+ * `encodedBodyBytes`, não o tamanho do HTML). A ficha é densa (tabelas com estilo
+ * embutido em cada elemento) e um lote grande de etiquetas também passa disso:
+ * 948 rótulos de caixa = 4,3MB crus / 6MB no corpo (02/12/2026). Etiquetas vão em
+ * PARTES (`printHtmlPartsAsPdf`); o resto precisa avisar ANTES, dizendo o que fazer.
  */
 export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 
@@ -386,7 +391,7 @@ async function printHtmlAsPdfIos(html: string, opts: PrintPdfOptions): Promise<b
   sessionPrefetch = null;
   const jobPromise = Promise.resolve(opts.jobId);
 
-  const size = new Blob([html]).size;
+  const size = encodedBodyBytes(html);
   if (size > MAX_DOCUMENT_BYTES) {
     const msg = documentTooLargeMessage(size);
     toast.error(msg, { duration: 12_000 });
@@ -433,6 +438,132 @@ async function printHtmlAsPdfIos(html: string, opts: PrintPdfOptions): Promise<b
   }
 }
 
+/** Texto livre na aba de espera (andamento por parte). Só enquanto ela é HTML. */
+function setPrintTabText(tab: Window | null, text: string) {
+  if (!tab || tab.closed) return;
+  try {
+    const el = tab.document.getElementById('pdf-wait-stage');
+    if (el) el.textContent = text;
+    else setPrintTabStage(tab, 'preparing');
+  } catch { /* aba já exibindo um PDF ou navegou */ }
+}
+
+const PART_RETRY_WAIT_MS = 15_000;
+const PART_MAX_RETRIES = 4;
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Gera UM PDF a partir de várias partes de HTML (cada uma cabe no limite da
+ * Vercel): renderiza as partes em sequência no `/api/render-pdf`, junta os PDFs
+ * no navegador, na ordem, e entrega um arquivo só — na aba (desktop) ou no
+ * overlay (iOS). Mostra "Parte i de n" enquanto trabalha.
+ *
+ * Com uma parte só, é exatamente `printHtmlAsPdf`.
+ *
+ * O `jobId` (auditoria de impressão) vai SÓ na última parte: o servidor marca o
+ * lote como gerado quando ela termina; qualquer falha devolve `false` e o
+ * chamador marca como falho, como no envio único.
+ */
+export async function printHtmlPartsAsPdf(parts: string[], opts: PrintPdfOptions): Promise<boolean> {
+  if (parts.length <= 1) return printHtmlAsPdf(parts[0] ?? '', opts);
+
+  const ios = isIosBrowser();
+  const { filename, landscape = false } = opts;
+  const title = opts.title || titleFromFilename(filename);
+  const tab = ios ? null : (opts.target ?? null);
+  const sessionPromise = sessionPrefetch ?? supabase.auth.getSession();
+  sessionPrefetch = null;
+  const total = parts.length;
+
+  const progress = (text: string) => {
+    if (ios) setPdfDeliveryProgress(text);
+    else setPrintTabText(tab, text);
+  };
+  const fail = (msg: string) => {
+    if (ios) setPdfDeliveryError(msg);
+    else avisarNaAba(tab, msg);
+    toast.error(msg, { duration: 12_000 });
+    return false;
+  };
+
+  const tooBig = parts.find((p) => encodedBodyBytes(p) > MAX_DOCUMENT_BYTES);
+  if (tooBig !== undefined) {
+    const msg = documentTooLargeMessage(encodedBodyBytes(tooBig));
+    toast.error(msg, { duration: 12_000 });
+    if (!ios) avisarNaAba(tab, msg);
+    return false;
+  }
+
+  if (ios) beginPdfDelivery({ title, filename });
+  else setPrintTabStage(tab, 'sending');
+
+  try {
+    const [{ data: { session }, error: sessionError }, printJobId] = await Promise.all([
+      sessionPromise,
+      Promise.resolve(opts.jobId),
+    ]);
+    if (sessionError || !session?.access_token) {
+      return fail('Sua sessão expirou. Entre novamente antes de gerar o PDF.');
+    }
+
+    const pdfs: Uint8Array[] = [];
+    for (let i = 0; i < total; i++) {
+      if (ios ? isPdfDeliveryCancelled() : !!tab?.closed) return false;
+      progress(`Gerando o PDF — parte ${i + 1} de ${total}…`);
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const result = await renderPdfBytesClient({
+            html: parts[i],
+            filename: `${filename}-parte-${i + 1}`,
+            title,
+            accessToken: session.access_token,
+            landscape,
+            jobId: i === total - 1 ? (printJobId || undefined) : undefined,
+            preserve: false,
+          });
+          pdfs.push(result.bytes);
+          break;
+        } catch (err) {
+          const status = (err as { status?: number }).status;
+          // Limite de ritmo do servidor (12 envios/min): espera e tenta a mesma parte.
+          if (status === 429 && attempt < PART_MAX_RETRIES) {
+            progress(`Servidor ocupado — aguardando para a parte ${i + 1} de ${total}…`);
+            await waitMs(PART_RETRY_WAIT_MS);
+            continue;
+          }
+          throw err;
+        }
+      }
+    }
+
+    if (ios ? isPdfDeliveryCancelled() : !!tab?.closed) return false;
+    progress(`Juntando as ${total} partes num PDF só…`);
+    const merged = await mergePdfBytes(pdfs);
+    const outName = filename.replace(/\.pdf$/i, '');
+
+    if (ios) {
+      setPdfDeliveryReady({ bytes: merged, safariUrl: null, filename: outName });
+      return true;
+    }
+    const copy = merged.buffer.slice(merged.byteOffset, merged.byteOffset + merged.byteLength) as ArrayBuffer;
+    const url = URL.createObjectURL(new Blob([copy], { type: 'application/pdf' }));
+    let shown = false;
+    if (tab && !tab.closed) {
+      try { tab.location.replace(url); shown = true; } catch { /* cai no download */ }
+    }
+    if (!shown) downloadPdfFile(merged, outName);
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
+    return true;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return false;
+    const msg = err instanceof Error ? err.message : 'erro desconhecido';
+    return fail(`Não foi possível gerar o PDF: ${msg}`);
+  }
+}
+
 /**
  * Manda o HTML pro servidor (fila async) e deixa o NAVEGADOR exibir a espera
  * + PDF na aba (desktop). No iOS usa overlay in-app com Compartilhar/Salvar.
@@ -450,7 +581,7 @@ export async function printHtmlAsPdf(html: string, opts: PrintPdfOptions): Promi
   sessionPrefetch = null;
   const jobPromise = Promise.resolve(opts.jobId);
 
-  const bytes = new Blob([html]).size;
+  const bytes = encodedBodyBytes(html);
   if (bytes > MAX_DOCUMENT_BYTES) {
     const msg = documentTooLargeMessage(bytes);
     toast.error(msg, { duration: 12_000 });

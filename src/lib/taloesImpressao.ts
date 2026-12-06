@@ -3,7 +3,7 @@
  *
  * A impressão NÃO acontece mais dentro do layout do app (sidebar, barra inferior
  * do celular e a própria lista vazavam para a folha e geravam 9 páginas para 1
- * talão). A tela dedicada só tem as folhas A4 — 1 talão = 1 folha.
+ * talão). A tela dedicada só tem as folhas A4 — 1 talão = 1 folha (A4 paisagem, roteiro inteiro).
  *
  * Seleção na URL por código do talão (06199-T02), por OP ou por pedido (PV),
  * sempre só leitura: gerar a impressão não grava nada no banco.
@@ -120,11 +120,17 @@ export function abrirJanelaImpressao(url: string): void {
 
 /**
  * CSS só desta janela. O `@page` aqui vem depois do print.css global (A4 paisagem)
- * e por isso vence: talão é A4 RETRATO, margem 7 mm, folha de 194 × 281 mm.
+ * e por isso vence. A ficha do talão é A4 PAISAGEM (página nomeada `talao`, margem
+ * 7 mm, folha de 281 × 194 mm, 4 × 3 tickets); cartões A4 e ficha de corte seguem em
+ * RETRATO (194 × 281 mm). Quando a impressão só tem fichas de talão, o padrão da janela
+ * também vira paisagem (navegadores sem páginas nomeadas, como o Safari, usam o padrão).
  * A quebra é ANTES da 2ª folha em diante (nunca depois da última → sem página em branco).
  */
-export const CSS_IMPRESSAO_TALOES = `
-@page { size: A4 portrait; margin: 7mm; }
+export function cssImpressaoTaloes(soPaisagem = false): string {
+  return `
+@page { size: A4 ${soPaisagem ? 'landscape' : 'portrait'}; margin: 7mm; }
+@page talao { size: A4 landscape; margin: 7mm; }
+.folha-paisagem { page: talao; }
 @media screen {
   .impressao-folhas { zoom: var(--escala-folha, 1); }
   .impressao-folhas { background: #d4d4d4; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px 8px 48px; overflow-x: auto; }
@@ -133,6 +139,7 @@ export const CSS_IMPRESSAO_TALOES = `
     box-shadow: 0 1px 8px rgba(0,0,0,.3); flex-shrink: 0;
   }
   .impressao-folhas .folha-impressao { height: auto !important; min-height: 297mm; }
+  .impressao-folhas .folha-paisagem { width: 297mm !important; height: 210mm !important; }
 }
 @media print {
   html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
@@ -143,3 +150,6 @@ export const CSS_IMPRESSAO_TALOES = `
   .folha-talao { break-inside: avoid; page-break-inside: avoid; }
 }
 `;
+}
+
+export const CSS_IMPRESSAO_TALOES = cssImpressaoTaloes(false);

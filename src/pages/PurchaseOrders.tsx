@@ -7,10 +7,9 @@ import { PurchaseOrderReceiveDialog, type ReceiveLineDraft } from '@/components/
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { usePersistedState } from '@/hooks/usePersistedState';
-import { usePurchaseOrders, usePurchaseOrderItems, usePurchaseOrderItemSummaries, usePurchaseOrderPayments, useUpdatePurchaseOrder, useDeletePurchaseOrder, type PurchaseOrder, type PurchaseOrderItem, type PurchaseOrderItemSummary, type POContentType } from '@/hooks/usePurchaseOrders';
+import { usePurchaseOrders, usePurchaseOrder, type PurchaseOrderServerFilters, usePurchaseOrderItems, usePurchaseOrderItemSummaries, usePurchaseOrderPayments, useUpdatePurchaseOrder, useDeletePurchaseOrder, type PurchaseOrder, type PurchaseOrderItem, type PurchaseOrderItemSummary, type POContentType } from '@/hooks/usePurchaseOrders';
 import { usePurchaseOrderMotorPriority } from '@/hooks/usePurchaseOrderMotorPriority';
-import { motorUrgencyLabel, sortByMotorPriority } from '@/lib/purchaseOrderMotorPriority';
+import { motorUrgencyLabel } from '@/lib/purchaseOrderMotorPriority';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -35,7 +34,9 @@ import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { destinationAfterClosingLinkedModal } from '@/lib/avisoHref';
-import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
+import { PageHeaderOrToolbar } from '@/components/layout/PageHeaderOrToolbar';
+import { ListPagination } from '@/components/ui/list-pagination';
+import { paginateInMemory } from '@/lib/pagination';
 import {
   executePurchaseOrderCommand,
   purchaseOrderLogicalKey,
@@ -210,15 +211,21 @@ const PO_STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: 'cancelled', label: 'Cancelada' },
 ];
 
-export default function PurchaseOrders() {
+export interface PurchaseOrdersProps {
+  /** Dentro de Ordens de compra › Todas: sem cabeçalho de página, ações numa barra. */
+  embedded?: boolean;
+}
+
+export default function PurchaseOrders({ embedded = false }: PurchaseOrdersProps = {}) {
   // A aba mora na URL (contrato do lote L6a): antes era <Tabs defaultValue>, então
   // F5 e o botão Voltar devolviam o usuário à primeira aba.
   const { value: abaAtiva, setValue: setAbaAtiva } = useUrlTabState({
     values: ['all', 'automaticas', 'solados'] as const,
     defaultValue: 'all',
   });
-  const { data: orders = [], isLoading } = usePurchaseOrders();
-  const { data: itemSummaries } = usePurchaseOrderItemSummaries(orders.map(o => o.id));
+  // Lista global enxuta (contadores, fornecedores, badges). A lista filtrada vem
+  // do servidor mais abaixo, depois que os filtros da URL são lidos.
+  const { data: allOrders = [] } = usePurchaseOrders();
   const { data: paymentsMap } = usePurchaseOrderPayments();
   const updateOrder = useUpdatePurchaseOrder();
   const deleteOrder = useDeletePurchaseOrder();
@@ -266,6 +273,27 @@ export default function PurchaseOrders() {
     () => new Set(statusCsv.split(',').map(s => s.trim()).filter(s => VALID_PO_STATUS_FILTERS.includes(s) && s !== 'all')),
     [statusCsv],
   );
+
+  // Filtro no servidor (status, fornecedor, origem, valor, período por criação).
+  // Busca por texto/item, conteúdo e período por vencimento seguem no cliente,
+  // sobre a lista já recortada. Sem filtro, reaproveita a lista global (mesma chave).
+  const serverFilters = useMemo<PurchaseOrderServerFilters | undefined>(() => {
+    const f: PurchaseOrderServerFilters = {
+      statuses: Array.from(statusSet),
+      supplierName: supplierFilter !== 'all' ? supplierFilter : null,
+      origin: originFilter,
+      minValue: minValue ? Number(minValue) : null,
+      maxValue: maxValue ? Number(maxValue) : null,
+      createdFrom: basis === 'criacao' ? fromDate || null : null,
+      createdTo: basis === 'criacao' ? toDate || null : null,
+    };
+    const active = (f.statuses?.length ?? 0) > 0 || !!f.supplierName || (f.origin && f.origin !== 'all')
+      || f.minValue != null || f.maxValue != null || !!f.createdFrom || !!f.createdTo;
+    return active ? f : undefined;
+  }, [statusSet, supplierFilter, originFilter, minValue, maxValue, basis, fromDate, toDate]);
+  const { data: orders = [], isLoading } = usePurchaseOrders({ filters: serverFilters });
+  const { data: itemSummaries } = usePurchaseOrderItemSummaries(orders.map(o => o.id));
+  const [listPage, setListPage] = useState(1);
   const setParam = useCallback((key: string, value: string | null) => {
     setSearchParams(prev => {
       const p = new URLSearchParams(prev);
@@ -287,41 +315,42 @@ export default function PurchaseOrders() {
     }, { replace: true });
   }, [setSearchParams]);
 
-  // Canal "Compras por Pedido": OCs source_type='per_pv' ficam escondidas por
-  // padrão (senão duplicam visualmente o que o MRP/ondas já planeja). Toggle
-  // opcional pra incluí-las nesta listagem.
-  const [showPerPv, setShowPerPv] = usePersistedState('po-show-per-pv', false);
+  // OCs por pedido (source_type='per_pv') entram na lista Geral. Antes ficavam
+  // atrás de um toggle desligado por padrão — as OCs aprovadas na aprovação do
+  // PV (ex.: OC-01397..01400) não apareciam. Tira artesanal continua na aba
+  // Demandas automáticas. O canal /purchase-orders/per-pv segue como atalho.
    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
    const [createDialogOpen, setCreateDialogOpen] = useState(false);
    const [avulsoOpen, setAvulsoOpen] = useState(false);
    const [pdfBusy, setPdfBusy] = useState(false);
    const [bulkBusy, setBulkBusy] = useState(false);
 
-  const perPvCount = useMemo(() => orders.filter(isPerPvPurchaseOrder).length, [orders]);
+  const perPvCount = useMemo(() => allOrders.filter(isPerPvPurchaseOrder).length, [allOrders]);
   const strapDemandCount = useMemo(
-    () => orders.filter(isArtisanalStrapPurchaseOrder).length,
-    [orders],
+    () => allOrders.filter(isArtisanalStrapPurchaseOrder).length,
+    [allOrders],
   );
   const strapDemandPendingCount = useMemo(
-    () => orders.filter(o => isArtisanalStrapPurchaseOrder(o) && (o.status === 'pending' || o.status === 'Pendente')).length,
-    [orders],
+    () => allOrders.filter(o => isArtisanalStrapPurchaseOrder(o) && (o.status === 'pending' || o.status === 'Pendente')).length,
+    [allOrders],
   );
 
-  // Lista Geral: tiras artesanais têm aba própria; per_pv fica atrás do toggle.
+  // Lista Geral: tiras artesanais têm aba própria; OCs por pedido aparecem aqui.
   const geralOrders = useMemo(() => orders.filter(o => {
     if (isArtisanalStrapPurchaseOrder(o)) return false;
-    if (!showPerPv && isPerPvPurchaseOrder(o)) return false;
     return true;
-  }), [orders, showPerPv]);
+  }), [orders]);
+
+  const geralAll = useMemo(() => allOrders.filter(o => !isArtisanalStrapPurchaseOrder(o)), [allOrders]);
 
   const uniqueSuppliers = useMemo(() => {
-    const names = new Set(geralOrders.map(o => o.supplier_name).filter(Boolean));
+    const names = new Set(geralAll.map(o => o.supplier_name).filter(Boolean));
     return Array.from(names).sort();
-  }, [geralOrders]);
+  }, [geralAll]);
 
   useEffect(() => {
     const hiddenIds = new Set(
-      orders.filter(o => isArtisanalStrapPurchaseOrder(o) || (!showPerPv && isPerPvPurchaseOrder(o))).map(o => o.id),
+      orders.filter(o => isArtisanalStrapPurchaseOrder(o)).map(o => o.id),
     );
     if (hiddenIds.size === 0) return;
     setSelectedIds(prev => {
@@ -333,7 +362,7 @@ export default function PurchaseOrders() {
       }
       return changed ? next : prev;
     });
-  }, [orders, showPerPv]);
+  }, [orders]);
 
   // OC → linha do relatório de custos (pago/vencimento vêm de accounts_payable).
   const toCostRow = useCallback((o: PurchaseOrder): CostReportRow => {
@@ -376,7 +405,21 @@ export default function PurchaseOrders() {
 
   // Prioridade do motor: rascunhos/sugeridas que o motor marcou sobem para o topo.
   const { data: motorPriority } = usePurchaseOrderMotorPriority();
-  const ordered = useMemo(() => sortByMotorPriority(filtered, motorPriority), [filtered, motorPriority]);
+  // Abertas mais recentes primeiro, para a OC recém-aprovada na aprovação do PV
+  // não ficar atrás das 8 "Atrasada" do motor (no iPhone cabem ~5 linhas).
+  // Canceladas e recebidas vão ao fim. O selo Atrasada/Urgente continua na linha.
+  const ordered = useMemo(() => {
+    const recency = (a: PurchaseOrder, b: PurchaseOrder) =>
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    const closed = new Set(['cancelled', 'canceled', 'received']);
+    const open = filtered.filter((o) => !closed.has(o.status)).sort(recency);
+    const done = filtered.filter((o) => closed.has(o.status)).sort(recency);
+    return [...open, ...done];
+  }, [filtered]);
+
+  // Página de 50 (≤75 mostra tudo). Volta à 1ª página quando o recorte muda.
+  useEffect(() => { setListPage(1); }, [filtered]);
+  const pageOfOrders = useMemo(() => paginateInMemory(ordered, { page: listPage }), [ordered, listPage]);
 
   const filteredSummary = useMemo(() => summarizePurchaseOrders(filtered, new Date().toISOString().slice(0, 10)), [filtered]);
 
@@ -422,10 +465,10 @@ export default function PurchaseOrders() {
     }
   }, [filtered, itemSummaries]);
 
-  const pendingCount = geralOrders.filter(o => o.status === 'pending').length;
-  const pendingOrders = geralOrders.filter(o => o.status === 'pending');
+  const pendingCount = geralAll.filter(o => o.status === 'pending').length;
+  const pendingOrders = geralAll.filter(o => o.status === 'pending');
   const todayStr = new Date().toISOString().slice(0, 10);
-  const overdueCount = geralOrders.filter(o =>
+  const overdueCount = geralAll.filter(o =>
     o.promised_date && o.promised_date < todayStr &&
     o.status !== 'received' && o.status !== 'cancelled'
   ).length;
@@ -545,8 +588,9 @@ export default function PurchaseOrders() {
   };
 
   return (
-    <div className="w-full space-y-4 page-enter editorial-stagger">
-        <EditorialPageHeader
+    <div className={embedded ? 'w-full space-y-4' : 'w-full space-y-4 page-enter editorial-stagger'}>
+        <PageHeaderOrToolbar
+          embedded={embedded}
           sectionLabel="COMPRAS · ORDENS"
           title="Ordens de Compra"
           description="Gestão de compras e reposição de estoque"
@@ -567,7 +611,8 @@ export default function PurchaseOrders() {
                   <Receipt className="h-4 w-4" /> Lançar Avulsa
                 </Button>
               )}
-              {perm.canCreate && (
+              {/* Embutida em Ordens de compra, o "Nova OC" já está no cabeçalho do hub. */}
+              {perm.canCreate && !embedded && (
                 <Button onClick={() => setCreateDialogOpen(true)} className="gap-2">
                   <Plus className="h-4 w-4" /> Nova OC
                 </Button>
@@ -607,9 +652,10 @@ export default function PurchaseOrders() {
                   className="flex-1 min-w-[200px]"
                   value={search}
                   onChange={v => setParam('q', v || null)}
+                  debounceMs={250}
                   placeholder="Buscar OC, fornecedor, item, SKU ou cor…"
                   resultCount={filtered.length}
-                  totalCount={geralOrders.length}
+                  totalCount={geralAll.length}
                 />
                 {/* Status multi-select (vazio = todos) */}
                 <Popover>
@@ -642,11 +688,11 @@ export default function PurchaseOrders() {
               </div>
               {/* Período + base de data + ações de relatório */}
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5">
+                <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
                   <Label className="text-xs text-muted-foreground flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" /> De</Label>
-                  <Input type="date" value={fromDate} onChange={e => setParam('from', e.target.value || null)} className="h-9 w-[150px]" />
+                  <Input type="date" value={fromDate} onChange={e => setParam('from', e.target.value || null)} className="h-9 min-w-0 flex-1 sm:w-[150px] sm:flex-none" />
                   <Label className="text-xs text-muted-foreground">até</Label>
-                  <Input type="date" value={toDate} onChange={e => setParam('to', e.target.value || null)} className="h-9 w-[150px]" />
+                  <Input type="date" value={toDate} onChange={e => setParam('to', e.target.value || null)} className="h-9 min-w-0 flex-1 sm:w-[150px] sm:flex-none" />
                 </div>
                 <Select value={basis} onValueChange={v => setParam('basis', v === 'criacao' ? 'criacao' : null)}>
                   <SelectTrigger className="w-40 h-9">
@@ -704,8 +750,6 @@ export default function PurchaseOrders() {
               ].map(([label, value]) => <Panel key={label} className="p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p></Panel>)}
             </div>
 
-            {/* Toggle do canal "Compras por Pedido" (escondido por padrão pra não
-                duplicar o que o MRP/ondas planeja). */}
             {strapDemandCount > 0 && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <span>
@@ -722,13 +766,10 @@ export default function PurchaseOrders() {
               </div>
             )}
             {perPvCount > 0 && (
-              <div className="flex items-center gap-2 text-sm">
-                <Checkbox id="show-per-pv" checked={showPerPv} onCheckedChange={(v) => setShowPerPv(!!v)} />
-                <Label htmlFor="show-per-pv" className="font-normal cursor-pointer">
-                  Mostrar OCs por pedido ({perPvCount})
-                </Label>
-                <Link to="/purchase-orders/per-pv" className="text-xs text-primary hover:underline">
-                  ver canal dedicado →
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span>{perPvCount} OC{perPvCount === 1 ? '' : 's'} por pedido nesta lista</span>
+                <Link to="/purchase-orders/per-pv?aba=por-pedido" className="text-xs text-primary hover:underline">
+                  ver na aba Por pedido →
                 </Link>
               </div>
             )}
@@ -863,14 +904,14 @@ export default function PurchaseOrders() {
                           title={search ? `Nenhum resultado para "${search}"` : 'Nenhuma ordem de compra encontrada'}
                           description={hasActiveFilters
                             ? 'Nenhuma OC bate com os filtros atuais. Limpe os filtros para ver todas.'
-                            : 'Crie a primeira OC ou gere automaticamente pelo planejamento de compras.'}
+                            : 'As OCs automáticas nascem na aprovação do pedido; use "Nova OC" para uma compra avulsa.'}
                           action={hasActiveFilters
                             ? <Button variant="outline" size="sm" className="gap-1.5" onClick={clearFilters}><XIcon className="h-3.5 w-3.5" /> Limpar filtros</Button>
                             : perm.canCreate ? <Button size="sm" className="gap-1.5" onClick={() => setCreateDialogOpen(true)}><Plus className="h-4 w-4" /> Nova OC</Button> : undefined}
                         />
                       </TableCell>
                     </TableRow>
-                  ) : ordered.map(o => {
+                  ) : pageOfOrders.items.map(o => {
                     const st = STATUS_MAP[o.status] || STATUS_MAP.pending;
                     const prio = motorPriority?.get(o.id);
                     const prioLabel = prio ? motorUrgencyLabel(prio) : null;
@@ -1045,6 +1086,15 @@ export default function PurchaseOrders() {
                   })}
                 </TableBody>
               </Table>
+              <ListPagination
+                className="mt-3"
+                page={pageOfOrders.page}
+                total={pageOfOrders.total}
+                totalPages={pageOfOrders.totalPages}
+                showPager={pageOfOrders.showPager}
+                onPageChange={setListPage}
+                itemLabel="OCs"
+              />
             </Panel>
           </TabsContent>
 
@@ -1077,11 +1127,10 @@ export default function PurchaseOrders() {
 }
 
 function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClose: () => void }) {
-  const { data: orders = [] } = usePurchaseOrders();
+  const { data: order } = usePurchaseOrder(orderId);
   const { data: items = [], isLoading } = usePurchaseOrderItems(orderId);
   const updateOrder = useUpdatePurchaseOrder();
   const qc = useQueryClient();
-  const order = orders.find(o => o.id === orderId);
   const [editingItems, setEditingItems] = useState<Record<string, { quantity: number; unit_price: number }>>({});
   const [savingItems, setSavingItems] = useState(false);
   const [receiving, setReceiving] = useState(false);
@@ -1093,7 +1142,7 @@ function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClose: () 
   const [partialQtyInput, setPartialQtyInput] = useState('');
   const [partialBusy, setPartialBusy] = useState(false);
 
-  const linkedSoIds = orders.find(o => o.id === orderId)?.linked_sale_order_ids ?? [];
+  const linkedSoIds = order?.linked_sale_order_ids ?? [];
   const { data: linkedSOs = [] } = useQuery({
     queryKey: ['po_linked_sos', orderId, linkedSoIds],
     enabled: linkedSoIds.length > 0,

@@ -6,17 +6,13 @@
  * classe, registra o contado por item e reconcilia o saldo (adjust_stock).
  */
 import { useMemo, useState } from 'react';
-import { useUrlTabState } from '@/hooks/useUrlTabState';
 import { format, parseISO } from 'date-fns';
-import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { Panel } from '@/components/ui/panel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsContent } from '@/components/ui/tabs';
-import { HubTabsList } from '@/components/layout/HubTabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -36,7 +32,7 @@ const ABC_BADGE: Record<string, string> = {
   C: 'bg-muted text-muted-foreground border-border',
 };
 
-function AbcTab() {
+export function AbcTab() {
   const { data: rows, isLoading } = useAbcClassification();
   const summary = useMemo(() => {
     const s: Record<string, { qtd: number; value: number }> = { A: { qtd: 0, value: 0 }, B: { qtd: 0, value: 0 }, C: { qtd: 0, value: 0 } };
@@ -161,7 +157,7 @@ function CountSession({ count }: { count: InventoryCount }) {
   );
 }
 
-function ContagensTab() {
+export function ContagensTab() {
   const { data: counts, isLoading } = useInventoryCounts();
   const open = useOpenInventoryCount();
   const [scope, setScope] = useState<Scope>('A');
@@ -227,35 +223,6 @@ function ContagensTab() {
           </Table>
         )}
       </Panel>
-    </div>
-  );
-}
-
-export default function InventarioABC() {
-  // A aba mora na URL (contrato do lote L6a): antes era <Tabs defaultValue>, então
-  // F5 e o botão Voltar devolviam o usuário à primeira aba.
-  const { value: abaAtiva, setValue: setAbaAtiva } = useUrlTabState({
-    values: ['abc', 'contagens'] as const,
-    defaultValue: 'abc',
-  });
-  return (
-    <div className="space-y-6 pb-12">
-      <EditorialPageHeader
-        sectionNumber="02"
-        sectionLabel="ESTOQUE · INVENTÁRIO"
-        title="Inventário ABC"
-        description="Classificação ABC por valor de estoque e contagem cíclica com reconciliação automática do saldo."
-      />
-      <Tabs value={abaAtiva} onValueChange={setAbaAtiva}>
-        <HubTabsList
-          tabs={[
-            { value: 'abc', label: 'Curva ABC', icon: ChartBar },
-            { value: 'contagens', label: 'Contagens', icon: ClipboardText },
-          ]}
-        />
-        <TabsContent value="abc" className="mt-4"><AbcTab /></TabsContent>
-        <TabsContent value="contagens" className="mt-4"><ContagensTab /></TabsContent>
-      </Tabs>
     </div>
   );
 }

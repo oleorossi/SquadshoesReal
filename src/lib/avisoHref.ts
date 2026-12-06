@@ -12,7 +12,8 @@ const RETURN_LABELS: Array<{ prefix: string; label: string }> = [
   { prefix: '/sales', label: 'Pedidos' },
   { prefix: '/producao/taloes', label: 'Talões' },
   { prefix: '/producao/apontamento', label: 'Apontamento' },
-  { prefix: '/producao/kanban', label: 'Kanban' },
+  { prefix: '/producao/gestao', label: 'Gestão' },
+  { prefix: '/producao/kanban', label: 'Quadro da Gestão' },
   { prefix: '/terceirizados', label: 'Ateliê' },
   { prefix: '/atelie', label: 'Ateliê' },
   { prefix: '/fichas-tecnicas', label: 'Fichas técnicas' },
@@ -231,8 +232,8 @@ export function avisoEstoqueHref(input: { tab?: string; q?: string } = {}): stri
 }
 
 export function avisoApontamentoHref(sub?: string | null): string {
-  if (!sub) return '/producao/apontamento';
-  return `/producao/apontamento?sub=${encodeURIComponent(sub.toLowerCase())}`;
+  if (!sub) return '/producao/gestao?aba=setores';
+  return `/producao/gestao?aba=setores&sub=${encodeURIComponent(sub.toLowerCase())}`;
 }
 
 export function avisoGargalosHref(): string {

@@ -1,18 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
-import { GestaoLancamento } from '@/components/taloes/GestaoLancamento';
 import { ModoCorte } from '@/components/taloes/ModoCorte';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useKnifeFacasDefault } from '@/hooks/useKnifeFacasDefault';
 import { buscarFichasModoCorte } from '@/lib/modoCorteFichas';
-import { estornarLocal, type FacasDaRef, type PlanoSetor, type RegistroLancamento } from '@/lib/modoCorte';
+import { estornarLocal, lembrarSetores, type FacasDaRef, type PlanoSetor, type RegistroLancamento } from '@/lib/modoCorte';
 import { codigoTalao } from '@/lib/taloes';
 import type { FacaBoundary, KnifeBucket } from '@/lib/knifeFacas';
 import { GerenciamentoTaloes } from '@/components/taloes/GerenciamentoTaloes';
-import { TALOES_QUERY_KEY, MEU_ULTIMO_QUERY_KEY, apontarTalaoLote, useApontarTalao, useMeuUltimoLancamento, useTaloesPainel, type LoteItem } from '@/hooks/useTaloes';
+import { TALOES_QUERY_KEY, MEU_ULTIMO_QUERY_KEY, apontarTalaoLote, useApontarTalao, useMeuUltimoLancamento, useTaloesPainel, type LoteItem, type LoteResult } from '@/hooks/useTaloes';
 import type { OrigemLancamento } from '@/lib/lancamentosHistorico';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useOsTaloesPainel } from '@/hooks/useTaloesOs';
@@ -20,19 +19,37 @@ import { useAccessControl } from '@/hooks/useAccessControl';
 import { completarComponentes, podeVerGerenciamentoTaloes } from '@/lib/taloesComponentes';
 import { montarRelatorioSemanal } from '@/lib/taloesRelatorio';
 import { weekStartISO } from '@/lib/purchaseProjectionWeekly';
+import { useMinWidth } from '@/hooks/useMinWidth';
 import { useTaloesRelatorio } from '@/hooks/useTaloesRelatorio';
-import { aplicarLancamentoLocal, previaCompleta, PREVIA_AVISO } from '@/lib/taloesPrevia';
+import { aplicarLancamentoLocal, fecharLancamentoLocal, previaCompleta, PREVIA_AVISO } from '@/lib/taloesPrevia';
 import type { TalaoOp } from '@/lib/taloes';
 import type { OsTaloes } from '@/lib/taloesOs';
+import { CircleNotch as Loader2 } from '@phosphor-icons/react';
+
+// Apontar por setor (ex-Chão de Fábrica / Apontamento): uma aba por setor, com OPs e quantidade.
+// Fica num chunk à parte: quem só lança produção (e o Operador de corte) não baixa as 9 telas de setor.
+const ApontarPorSetor = lazy(() => import('./Setores'));
+// Quadro (ex-Central de Produção / Kanban, modo gestão): colunas por setor, Fila, panorama de Setores,
+// mover/apontar/lote. Chunk próprio pelo mesmo motivo (e porque é o maior do ERP).
+const QuadroProducao = lazy(() => import('./ProducaoKanbanGestao'));
+const FluxoSetores = lazy(() => import('@/components/taloes/FluxoSetores').then((m) => ({ default: m.FluxoSetores })));
+
+type AbaGestao = 'lancar' | 'fluxo' | 'quadro' | 'setores';
 
 /**
- * Gestão: lançar produção por setor → ref/cor → número (relatório semanal recolhido).
+ * Gestão: o único menu de lançamento de produção.
+ *  - "Lançar produção": um ou vários setores → ref/cor → fichas ou número (relatório semanal recolhido).
+ *    Operador de corte só vê os setores permitidos.
+ *  - "Quadro": o quadro de OPs por setor da antiga Central de Produção (Chão · Fila · Setores), agora aqui
+ *    (?aba=quadro). /producao/kanban e /producao/kanban/gestao redirecionam pra cá.
+ *  - "Apontar por setor": as telas por setor do antigo Chão de Fábrica/Apontamento (OPs e quantidade),
+ *    agora dentro da Gestão (?aba=setores). /producao/apontamento redireciona pra cá.
  * Rota própria (/producao/gestao), separada da parte física dos talões.
  */
 export default function GestaoTaloes() {
   const [params, setParams] = useSearchParams();
   const previa = params.get('previa') === '1';
-  const { isAdmin, roles, operadorCorte } = useAccessControl();
+  const { isAdmin, roles, operadorCorte, canAccessRoute, permsLoading } = useAccessControl();
   // Prévia: ?previa=1&operador=Palmilha · Fibra,Palmilha · Forração simula o Operador de corte.
   const operadorPrevia = previa ? (params.get('operador') ?? '').split(',').map((x) => x.trim()).filter(Boolean) : [];
   const setoresOperador: string[] | null = operadorPrevia.length ? operadorPrevia : (previa ? null : operadorCorte);
@@ -41,8 +58,40 @@ export default function GestaoTaloes() {
   const verHistorico = !ehOperador && (isAdmin || (previa && params.get('admin') === '1'));
   const setorUrl = params.get('setor') ?? '';
 
-  const { data, isLoading, error } = useTaloesPainel(!previa);
-  const { data: osRemoto = [] } = useOsTaloesPainel(!previa);
+  // Abas da Gestão. Cada uma segue a permissão que a tela tinha antes da unificação:
+  // lançar = dono/encarregado; por setor = quem tinha o Apontamento (módulo produção ou o grant dele).
+  const podeLancar = !ehOperador && (previa || (podeGerenciar && canAccessRoute('/producao/gestao')));
+  const podeSetores = !ehOperador && (previa || canAccessRoute('/producao/apontamento'));
+  const podeQuadro = !ehOperador && (previa || canAccessRoute('/producao/kanban'));
+  // Fluxo (passo a passo entre setores): só leitura, mesmos dados do Lançar → mesma permissão da Gestão.
+  const podeFluxo = !ehOperador && (previa || canAccessRoute('/producao/gestao?aba=fluxo'));
+  const abaParam = params.get('aba');
+  const abaPedida: AbaGestao = abaParam === 'setores' ? 'setores' : abaParam === 'quadro' ? 'quadro' : abaParam === 'fluxo' ? 'fluxo' : 'lancar';
+  const aba: AbaGestao | null = ehOperador
+    ? 'lancar'
+    : abaPedida === 'setores' && podeSetores ? 'setores'
+    : abaPedida === 'quadro' && podeQuadro ? 'quadro'
+    : abaPedida === 'fluxo' && podeFluxo ? 'fluxo'
+    : podeLancar ? 'lancar'
+    : podeSetores ? 'setores'
+    : podeQuadro ? 'quadro'
+    : podeFluxo ? 'fluxo' : null;
+  const abasVisiveis = ([
+    ['lancar', 'Lançar', 'Lançar produção', podeLancar],
+    ['fluxo', 'Fluxo', 'Fluxo entre setores', podeFluxo],
+    ['quadro', 'Quadro', 'Quadro por setor', podeQuadro],
+    ['setores', 'Por setor', 'Apontar por setor', podeSetores],
+  ] as const).filter((a) => a[3]);
+  const carregaLancar = aba === 'lancar' || aba === 'fluxo';
+  const setAba = (next: AbaGestao) => {
+    const n = new URLSearchParams(params);
+    n.delete('sub'); n.delete('tab'); n.delete('q');
+    if (next === 'lancar') n.delete('aba'); else n.set('aba', next);
+    setParams(n, { replace: true });
+  };
+
+  const { data, isLoading, error } = useTaloesPainel(!previa && carregaLancar);
+  const { data: osRemoto = [] } = useOsTaloesPainel(!previa && carregaLancar);
   const apontar = useApontarTalao();
   const qc = useQueryClient();
   // Toque duplo: um lançamento por vez; e o mesmo lote (mesmo batchId) é reaproveitado se a tentativa anterior falhou/expirou.
@@ -56,23 +105,17 @@ export default function GestaoTaloes() {
     if (previa) return simOps;
     return completarComponentes(data ?? [], osRemoto);
   }, [previa, simOps, data, osRemoto]);
-  const opsTodas = useTaloesTirasCorte(opsBase, !previa);
+  const opsTodas = useTaloesTirasCorte(opsBase, !previa && carregaLancar);
 
   const [weekStart, setWeekStart] = useState(() => weekStartISO(new Date()));
   const [setorRel, setSetorRel] = useState('__todos__');
   const [setorLancar, setSetorLancar] = useState(setorUrl);
+  const isIpadOuDesktop = useMinWidth(768);
   const [lancando, setLancando] = useState(false);
   const [relAberto, setRelAberto] = useState(params.get('rel') === '1');
-  const [modoCorte, setModoCorte] = useState(() => {
-    try { return localStorage.getItem('gestao.modo') !== 'outros'; } catch { return true; }
-  });
-  const trocarModo = (corte: boolean) => {
-    setModoCorte(corte);
-    try { localStorage.setItem('gestao.modo', corte ? 'corte' : 'outros'); } catch { /* sem storage */ }
-  };
   const [ultimo, setUltimo] = useState<RegistroLancamento | null>(null);
   // Último lançamento salvo no banco: o Desfazer continua depois de recarregar a tela.
-  const { data: ultimoBanco } = useMeuUltimoLancamento(!previa);
+  const { data: ultimoBanco } = useMeuUltimoLancamento(!previa && carregaLancar);
   const [desfeitos, setDesfeitos] = useState<string[]>([]);
   const ultimoRemoto: RegistroLancamento | null = useMemo(() => {
     if (!ultimoBanco?.batch_id || desfeitos.includes(ultimoBanco.batch_id) || !ultimoBanco.itens?.length) return null;
@@ -125,24 +168,24 @@ export default function GestaoTaloes() {
    * Grava os itens numa transação só (apontar_talao_lote). Se o banco ainda não tem a RPC, cai no lançamento um a um.
    * Devolve quantos itens entraram (todos ou nenhum no caminho em lote).
    */
-  const gravarLote = async (itens: LoteItem[], origem: OrigemLancamento, batchId: string, rotulo: string): Promise<number> => {
+  const gravarLote = async (itens: LoteItem[], origem: OrigemLancamento, batchId: string, rotulo: string, opcoes: { limitarAoSaldo?: boolean; fecharJaLancado?: boolean } = {}): Promise<{ feitos: number; res: LoteResult | null }> => {
     const aviso = toast.loading(`Gravando ${itens.length} lançamentos de ${rotulo}…`);
     const lento = setTimeout(() => {
       toast.loading('Ainda gravando. Não toque de novo: o sistema está atualizando a agenda de produção.', { id: aviso });
     }, 12_000);
     try {
-      let r = await apontarTalaoLote({ batchId, origem, itens });
+      let r = await apontarTalaoLote({ batchId, origem, itens, ...opcoes });
       if (r?.needs_confirmation) {
         const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
         if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) throw new Error('Lançamento cancelado. Nada foi gravado.');
-        r = await apontarTalaoLote({ batchId, origem, itens, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
+        r = await apontarTalaoLote({ batchId, origem, itens, ...opcoes, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
       }
       if (r) {
         qc.invalidateQueries({ queryKey: TALOES_QUERY_KEY });
         qc.invalidateQueries({ queryKey: ['order_stages'] });
         qc.invalidateQueries({ queryKey: MEU_ULTIMO_QUERY_KEY });
         qc.invalidateQueries({ queryKey: ['historico-lancamentos'] });
-        return itens.length;
+        return { feitos: itens.length, res: r };
       }
       // RPC ausente (front antes da migration): modo antigo, um a um.
       let feitos = 0;
@@ -155,7 +198,7 @@ export default function GestaoTaloes() {
         }
         feitos += 1;
       }
-      return feitos;
+      return { feitos, res: null };
     } finally {
       clearTimeout(lento);
       toast.dismiss(aviso);
@@ -167,12 +210,16 @@ export default function GestaoTaloes() {
     return lotePendente.current.batchId;
   };
   const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const lancarLote = async (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento = 'numero') => {
+  const lancarLote = async (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento = 'numero', opcoes?: { limitarAoSaldo?: boolean; fecharJaLancado?: boolean }) => {
     const itens: RegistroLancamento['itens'] = [];
     const batchId = crypto.randomUUID();
     if (previa) {
-      setSimOps((curr) => planos.reduce((acc, pl) => pl.partes.reduce((a, p) => aplicarLancamentoLocal(a, p.talao.id, pl.setor, p.sizes), acc), curr));
-      for (const pl of planos) for (const p of pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
+      setSimOps((curr) => planos.reduce((acc, pl) => {
+        const lanca = pl.limitado ? pl.limitado.partesLanca : pl.partes;
+        const comLanc = lanca.reduce((a, p) => aplicarLancamentoLocal(a, p.talao.id, pl.setor, p.sizes), acc);
+        return (pl.limitado?.partesFecha ?? []).reduce((a, p) => fecharLancamentoLocal(a, p.talao.id, pl.setor, p.sizes), comLanc);
+      }, curr));
+      for (const pl of planos) for (const p of pl.limitado ? pl.limitado.partesLanca : pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
       setUltimo({ batchId, quando: hora(), refLabel, itens });
       toast.success(`Lançado na prévia: ${refLabel} em ${planos.length} setor(es) (nada gravado)`);
       return;
@@ -183,10 +230,33 @@ export default function GestaoTaloes() {
     const itensLote: LoteItem[] = planos.flatMap((pl) => pl.partes.map((p) => ({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes })));
     const batchLote = batchParaItens(itensLote);
     try {
-      await gravarLote(itensLote, origem, batchLote, refLabel);
+      const { res } = await gravarLote(itensLote, origem, batchLote, refLabel, { limitarAoSaldo: !!opcoes?.limitarAoSaldo, fecharJaLancado: !!opcoes?.fecharJaLancado });
       lotePendente.current = null;
-      for (const pl of planos) for (const p of pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
-      toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}`);
+      // O banco devolve o que entrou em cada item (pode ter limitado ao saldo na hora): o Desfazer usa isso.
+      const gravado = res?.results;
+      let i = 0;
+      for (const pl of planos) {
+        for (const p of pl.partes) {
+          const sizes = gravado?.[i]?.sizes ?? p.sizes;
+          i += 1;
+          if (Object.values(sizes).reduce((a, b) => a + b, 0) <= 0) continue;
+          itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes });
+        }
+      }
+      const limitados = planos.filter((pl) => pl.limitado);
+      const parcial = limitados.length
+        ? ` ${limitados.map((pl) => {
+          const l = pl.limitado!;
+          return l.lanca > 0
+            ? `${pl.setor}: lançou ${l.lanca} e fechou ${l.fecha} pares já lançados antes dos talões.`
+            : `${pl.setor}: ${l.fecha} pares fechados (já lançados antes dos talões), nenhum par somado.`;
+        }).join(' ')}`
+        : '';
+      toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}.${parcial}`, limitados.length ? { duration: 12_000 } : undefined);
+    } catch (e) {
+      // Sem isto o toque em "Confirmar e lançar" falhava em silêncio (o erro só sumia no console).
+      toast.error(`Não lançou: ${(e as Error)?.message || 'erro ao gravar'}. Nada foi gravado.`, { duration: 15_000 });
+      throw e;
     } finally {
       emCurso.current = false;
       setLancando(false);
@@ -243,7 +313,16 @@ export default function GestaoTaloes() {
   const remoto = useTaloesRelatorio(weekStart, opsTodas, filtroSetor, !previa && podeGerenciar && relAberto);
   const relatorio = relatorioPrevia ?? remoto.data ?? null;
 
-  if (!podeGerenciar && !ehOperador && !previa) {
+  if (permsLoading && !previa) {
+    return (
+      <div className="mx-auto max-w-[1600px] p-3 lg:p-5" role="status" aria-label="Carregando permissões">
+        <EditorialPageHeader sectionLabel="Produção · Gestão" title="Gestão" description="Lançar e apontar a produção." />
+        <div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
+      </div>
+    );
+  }
+
+  if (aba === null && !previa) {
     return (
       <div className="mx-auto max-w-[1600px] p-3 lg:p-5">
         <EditorialPageHeader sectionLabel="Produção · Gestão" title="Gestão" description="Lançamentos no sistema e relatório semanal dos setores." />
@@ -262,19 +341,68 @@ export default function GestaoTaloes() {
         title={ehOperador ? 'Modo corte' : 'Gestão'}
         description={ehOperador
           ? `Seus setores: ${setoresOperador!.map((s) => s.replace('Palmilha · ', '')).join(', ')}. Lance o que cortou; a tela mostra só o que falta.`
-          : 'Lance o que foi feito. A tela mostra só o que falta.'}
+          : (aba === 'setores'
+            ? 'Aponte a quantidade produzida em cada setor, direto nas OPs. Tudo cai no mesmo motor do Quadro e do Planejamento.'
+            : aba === 'quadro'
+              ? 'O chão por setor: mova a OP, aponte, veja a fila e a carga de cada setor.'
+              : aba === 'fluxo'
+                ? 'O passo a passo de cada OP, de um setor ao outro: feito, falta, o que foi liberado e quem lançou.'
+                : 'Lance o que foi feito. A tela mostra o feito e o que falta, com o total.')}
       />
-      {verHistorico && (
-        <div className="mb-3 flex justify-end">
-          <Link
-            to={previa ? '/producao/gestao/historico?previa=1' : '/producao/gestao/historico'}
-            className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 text-sm font-medium"
-            data-link-historico
-          >
-            Histórico de lançamentos · Operadores
-          </Link>
+      {(verHistorico || abasVisiveis.length > 1) && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {abasVisiveis.length > 1 && (
+            <div
+              className={`grid w-full gap-1 rounded-lg border border-border bg-muted/40 p-1 sm:w-auto ${abasVisiveis.length === 4 ? 'grid-cols-4 sm:min-w-[40rem]' : abasVisiveis.length === 3 ? 'grid-cols-3 sm:min-w-[32rem]' : 'grid-cols-2 sm:min-w-[22rem]'}`}
+              role="tablist"
+              aria-label="Áreas da Gestão"
+            >
+              {abasVisiveis.map(([id, curto, longo]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={aba === id}
+                  aria-label={longo}
+                  title={longo}
+                  data-aba-gestao={id}
+                  onClick={() => setAba(id)}
+                  className={`min-h-11 rounded-md px-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 ${aba === id ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  <span className="sm:hidden">{curto}</span>
+                  <span className="hidden sm:inline">{longo}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {verHistorico && (
+            <Link
+              to={previa ? '/producao/gestao/historico?previa=1' : '/producao/gestao/historico'}
+              className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground sm:ml-auto"
+              data-link-historico
+            >
+              Histórico de lançamentos · Operadores
+            </Link>
+          )}
         </div>
       )}
+      {aba === 'quadro' && (
+        <Suspense fallback={<div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+          <QuadroProducao embedded />
+        </Suspense>
+      )}
+      {aba === 'setores' && (
+        <Suspense fallback={<div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+          <ApontarPorSetor embedded />
+        </Suspense>
+      )}
+      {aba === 'fluxo' && (
+        <Suspense fallback={<div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+          <FluxoSetores ops={opsTodas} carregando={isLoading && !previa} />
+        </Suspense>
+      )}
+      {aba === 'lancar' && (
+        <>
       {error && !previa && (
         <div role="alert" className="mb-3 rounded-md bg-red-500/10 p-3 text-sm text-red-600">
           Não foi possível carregar os talões: {(error as Error).message}
@@ -283,58 +411,21 @@ export default function GestaoTaloes() {
       {isLoading && !previa && <div className="mb-3 text-sm text-muted-foreground">Carregando…</div>}
 
       <div id="lancar-producao" className="mb-6 scroll-mt-3">
-        {modoCorte || ehOperador ? (
-          <ModoCorte
-            ops={opsTodas}
-            facasPorRef={facasPorRef}
-            facaPadrao={facaPadrao}
-            busy={!previa && (apontar.isPending || lancando)}
-            aviso={previa ? PREVIA_AVISO : null}
-            onLancarLote={lancarLote}
-            ultimo={ultimoEfetivo}
-            onDesfazer={desfazer}
-            onOutrosSetores={ehOperador ? undefined : () => trocarModo(false)}
-            setoresPermitidos={setoresOperador}
-          />
-        ) : (
-        <>
-        <button type="button" className="mb-2 text-sm font-medium underline" onClick={() => trocarModo(true)}>◂ Voltar ao Modo corte</button>
-        <GestaoLancamento
+        <ModoCorte
           ops={opsTodas}
-          setorInicial={setorLancar}
-          onSetor={setSetorLancarUrl}
+          facasPorRef={facasPorRef}
+          facaPadrao={facaPadrao}
           busy={!previa && (apontar.isPending || lancando)}
           aviso={previa ? PREVIA_AVISO : null}
-          onLancar={async (setor, linha, partes) => {
-            const total = partes.reduce((s, p) => s + Object.values(p.sizes).reduce((a, b) => a + b, 0), 0);
-            if (previa) {
-              setSimOps((curr) => partes.reduce((acc, p) => aplicarLancamentoLocal(acc, p.talao.id, setor, p.sizes), curr));
-              toast.success(`Lançado na prévia: ${total} pares de ${linha.ref} · ${linha.color} (nada gravado)`);
-              return;
-            }
-            if (emCurso.current) return;
-            emCurso.current = true;
-            setLancando(true);
-            let feitos = 0;
-            const itensSetor: LoteItem[] = partes.map((p) => ({ lotId: p.talao.id, stageName: setor, sizes: p.sizes }));
-            const batchId = batchParaItens(itensSetor);
-            try {
-              await gravarLote(itensSetor, 'setor', batchId, `${linha.ref} · ${linha.color}`);
-              lotePendente.current = null;
-              feitos = total;
-            } finally {
-              emCurso.current = false;
-              setLancando(false);
-            }
-            if (feitos > 0) toast.success(`Lançado: ${feitos} pares de ${linha.ref} · ${linha.color} em ${setor}`);
-            if (feitos < total) throw new Error(`Lançados ${feitos} de ${total} pares. Confira o saldo antes de lançar de novo.`);
-          }}
+          onLancarLote={lancarLote}
+          ultimo={ultimoEfetivo}
+          onDesfazer={desfazer}
+          setoresPermitidos={setoresOperador}
+          setorInicial={setorLancar}
         />
-        </>
-        )}
       </div>
 
-      {!ehOperador && (
+      {!ehOperador && isIpadOuDesktop && (
       <details className="rounded-lg border border-border bg-card p-3" open={relAberto} onToggle={(e) => setRelAberto((e.target as HTMLDetailsElement).open)}>
         <summary className="min-h-11 cursor-pointer select-none py-2 text-base font-semibold">Relatório semanal (por setor e por OP)</summary>
         {relAberto && (
@@ -349,6 +440,7 @@ export default function GestaoTaloes() {
         setor={setorRel}
         onSetor={setSetorRel}
         onLancarSetor={(setor) => {
+          lembrarSetores([setor]);
           setSetorLancarUrl(setor);
           document.getElementById('lancar-producao')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }}
@@ -356,6 +448,8 @@ export default function GestaoTaloes() {
           </div>
         )}
       </details>
+      )}
+        </>
       )}
     </div>
   );

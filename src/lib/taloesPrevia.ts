@@ -39,6 +39,24 @@ export function aplicarLancamentoLocal(ops: TalaoOp[], lotId: string, stage: str
   });
 }
 
+/** Prévia: fecha o talão como "já lançado antes dos talões" (sobe o feito do talão, o setor não muda). */
+export function fecharLancamentoLocal(ops: TalaoOp[], lotId: string, stage: string, sizes: Grade): TalaoOp[] {
+  return ops.map((op) => {
+    const lot = op.lots.find((l) => l.id === lotId);
+    if (!lot) return op;
+    const key = canonicalStage(stage);
+    const done = { ...doneFor(lot, stage) };
+    for (const [k, raw] of Object.entries(sizes)) {
+      const n = Math.trunc(Number(raw) || 0);
+      if (n > 0) done[k] = (done[k] ?? 0) + n;
+    }
+    const doneMap = { ...lot.done };
+    const existing = Object.keys(doneMap).find((k) => canonicalStage(k) === key) ?? stage;
+    doneMap[existing] = done;
+    return { ...op, lots: op.lots.map((l) => (l.id === lotId ? { ...l, done: doneMap } : l)) };
+  });
+}
+
 type Seed = {
   order_id: string;
   op: string;

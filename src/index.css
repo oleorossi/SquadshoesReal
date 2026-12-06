@@ -147,6 +147,12 @@
   --info-soft:             217 91% 95%;
   --info-soft-foreground:  217 80% 38%;
 
+  /* "Esperando terceiro" (prestador/ateliê, material, solado): violeta, para não
+     se confundir com atrasado (vermelho) nem com andamento (azul). Só status. */
+  --wait:                  252 52% 48%;
+  --wait-soft:             252 70% 95%;
+  --wait-soft-foreground:  252 55% 34%;
+
   /* Stage badges (etapas de fabricação — Novidade editorial) */
   --stage-cut-bg:    217 91% 95%;  --stage-cut-fg:    217 80% 60%;  /* azul Corte */
   --stage-sew-bg:    269 50% 96%;  --stage-sew-fg:    269 70% 70%;  /* roxo Costura */
@@ -434,6 +440,9 @@
   --destructive-soft-foreground: 347 80% 80%;
   --info-soft:                   217 45% 16%;
   --info-soft-foreground:        217 75% 78%;
+  --wait:                        252 60% 70%;
+  --wait-soft:                   252 35% 18%;
+  --wait-soft-foreground:        252 70% 82%;
 
   /* Stage badges (dark) — apenas o -bg ganha fundo escuro. Os -fg NÃO são
      sobrescritos de propósito: são usados como cores de SÉRIE em gráficos

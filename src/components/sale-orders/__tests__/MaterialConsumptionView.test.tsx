@@ -217,14 +217,14 @@ describe('MaterialConsumptionView — tela buy-first', () => {
     expect(screen.queryByLabelText('em estoque')).not.toBeInTheDocument();
   });
 
-  it('“Gerar ordem de compra” só aparece quando o escopo sabe gerar', async () => {
+  it('“Ver ordens de compra” só aparece quando o escopo sabe abrir as OCs', async () => {
     const onGerarOC = vi.fn();
     const { unmount } = renderView();
-    expect(screen.queryByRole('button', { name: /Gerar ordem de compra/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ver ordens de compra/i })).not.toBeInTheDocument();
     unmount();
 
     renderView({ onGerarOC });
-    await userEvent.setup().click(screen.getByRole('button', { name: /Gerar ordem de compra/i }));
+    await userEvent.setup().click(screen.getByRole('button', { name: /Ver ordens de compra/i }));
     expect(onGerarOC).toHaveBeenCalledOnce();
     expect(onGerarOC).toHaveBeenCalledWith({ grossNeed: false });
   });
@@ -314,13 +314,13 @@ describe('MaterialConsumptionView — tela buy-first', () => {
     expect(onSelectedItemIdsChange).toHaveBeenCalledWith([]);
   });
 
-  it('mantém Gerar ordem de compra visível no modo Consumo total', async () => {
+  it('mantém Ver ordens de compra visível no modo Consumo total', async () => {
     const onGerarOC = vi.fn();
     const user = userEvent.setup();
     renderView({ onGerarOC });
     await user.click(screen.getAllByRole('button', { name: 'Consumo total' })[0]);
-    expect(screen.getByRole('button', { name: /Gerar ordem de compra/i })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Gerar ordem de compra/i }));
+    expect(screen.getByRole('button', { name: /Ver ordens de compra/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Ver ordens de compra/i }));
     expect(onGerarOC).toHaveBeenCalledOnce();
     expect(onGerarOC).toHaveBeenCalledWith({ grossNeed: true });
   });

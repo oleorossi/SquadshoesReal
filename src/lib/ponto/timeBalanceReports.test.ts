@@ -126,7 +126,7 @@ describe('timeBalanceReports — fechamento semanal', () => {
     expect(report.weeks[0].days[0].balanceMinutes).toBe(0);
   });
 
-  it('falta e batida incompleta mantêm a meta e habilitam a pendência', () => {
+  it('falta mantém a meta; batida incompleta fica a confirmar (como na folha)', () => {
     const report = buildEmployeeTimeBalanceReport({
       id: 'dora',
       name: 'Dora',
@@ -136,9 +136,58 @@ describe('timeBalanceReports — fechamento semanal', () => {
       ],
     });
 
-    expect(report.totalExpectedMinutes).toBe(960);
-    expect(report.totalDeficitMinutes).toBe(960);
+    expect(report.totalExpectedMinutes).toBe(480);
+    expect(report.totalDeficitMinutes).toBe(480);
     expect(report.pendingPunchDays).toBe(1);
+    expect(report.weeks[0].pendingDays).toBe(1);
+    expect(report.weeks[0].pendingExpectedMinutes).toBe(480);
+  });
+
+  it('meta semanal vem do contrato (44h ÷ 5 dias = 8h48) e não da escala de 9h', () => {
+    const week = ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13']
+      .map(date => ledgerDay(date, 540, 540));
+    const report = buildEmployeeTimeBalanceReport({
+      id: 'eva', name: 'Eva', ledger: week, weeklyContractMinutes: 44 * 60, scheduledDows: [1, 2, 3, 4, 5],
+    });
+
+    expect(report.weeklyContractMinutes).toBe(2640);
+    expect(report.weeks[0].expectedMinutes).toBe(2640);
+    expect(report.weeks[0].workedMinutes).toBe(2700);
+    expect(report.weeks[0].overtimeMinutes).toBe(60);
+    expect(report.weeks[0].deficitMinutes).toBe(0);
+  });
+
+  it('sábado fora da escala não tem meta: tudo que trabalhar conta como HE', () => {
+    const report = buildEmployeeTimeBalanceReport({
+      id: 'eva', name: 'Eva', weeklyContractMinutes: 2640, scheduledDows: [1, 2, 3, 4, 5],
+      ledger: [ledgerDay('2026-11-13', 540, 528), ledgerDay('2026-11-14', 540, 240)],
+    });
+
+    expect(report.weeks[0].expectedMinutes).toBe(528);
+    expect(report.weeks[0].balanceMinutes).toBe(240);
+  });
+
+  it('feriado reduz a meta e a semana parcial do período é marcada', () => {
+    const holiday = { ...ledgerDay('2026-11-20', 0, 0, 'neutral'), is_holiday: true };
+    const report = buildEmployeeTimeBalanceReport({
+      id: 'eva', name: 'Eva', weeklyContractMinutes: 2640, scheduledDows: [1, 2, 3, 4, 5],
+      ledger: [ledgerDay('2026-11-19', 540, 400), holiday],
+    });
+
+    expect(report.weeks[0].expectedMinutes).toBe(528);
+    expect(report.weeks[0].deficitMinutes).toBe(128);
+    expect(report.weeks[0].partial).toBe(true);
+  });
+
+  it('sinaliza noturno, almoço curto e descanso menor que 11h sem mexer no saldo', () => {
+    const late = { ...ledgerDay('2026-10-13', 540, 600), punches: ['08:00', '12:00', '12:30', '23:07'] };
+    const next = { ...ledgerDay('2026-10-14', 540, 540), punches: ['08:00', '12:00', '13:00', '18:00'] };
+    const report = buildEmployeeTimeBalanceReport({ id: 'marcio', name: 'Marcio', ledger: [late, next] });
+
+    expect(report.alerts.nightClockMinutes).toBe(67);
+    expect(report.alerts.shortBreakDays).toBe(1);
+    expect(report.alerts.shortRestDays).toBe(1);
+    expect(report.weeks[0].balanceMinutes).toBe(60);
   });
 
   it('filtra os dois relatórios e ignora regimes não controlados por meta semanal', () => {

@@ -84,7 +84,6 @@ import { cn } from "@/lib/utils";
 const MarginDialog = lazy(() => import('@/components/sale-orders/MarginDialog'));
 const OrderPhotosDialog = lazy(() => import('@/components/sale-orders/OrderPhotosDialog'));
 const OperatorFichasDialog = lazy(() => import('@/components/sale-orders/OperatorFichasDialog'));
-const GeneratePurchaseOrdersDialog = lazy(() => import('@/components/purchase/GeneratePurchaseOrdersDialog'));
 const PostApprovalCabedalDistributeScreen = lazy(() =>
   import('@/components/sale-orders/PostApprovalCabedalDistributeScreen').then((m) => ({
     default: m.PostApprovalCabedalDistributeScreen,
@@ -433,7 +432,15 @@ export default function SaleOrders() {
   const [operatorFichasOpen, setOperatorFichasOpen] = useState(false);
   // Canal "Compras por Pedido" — alvo do modal de geração de OCs (1 ou N PVs).
   // netOfStock: true = comprar só a falta; false = necessidade bruta (Consumo total).
-  const [poGenTarget, setPoGenTarget] = useState<{ ids: string[]; numbers: string[]; netOfStock: boolean } | null>(null);
+  // A OC nasce sozinha na aprovação do PV (regra de 29/11). Aqui o pedido só
+  // leva às OCs dele, na aba Itens de Ordens de compra (filtrada pelos PVs).
+  const openPvPurchaseOrders = (numbers: string[]) => {
+    const pvs = numbers.filter(Boolean);
+    const p = new URLSearchParams({ aba: 'itens' });
+    if (pvs.length) p.set('pv', pvs.join('|'));
+    p.set('agrupar', pvs.length === 1 ? 'fornecedor' : 'pedido');
+    navigate(`/purchase-orders/per-pv?${p.toString()}`);
+  };
 
   // Pós-aprovação: tela full-bleed de Prep. cabedal (costura_cabedal + aviamento).
   const [postApprovalDistribute, setPostApprovalDistribute] = useState<{
@@ -1391,12 +1398,8 @@ export default function SaleOrders() {
   const handleBulkPurchaseOrders = () => {
     const selected = orders.filter(o => selectedIds.has(o.id));
     if (selected.length === 0) return;
-    if (!confirmHidden('Gerar OC de')) return;
-    setPoGenTarget({
-      ids: selected.map(o => o.id),
-      numbers: selected.map(o => o.order_number),
-      netOfStock: true,
-    });
+    if (!confirmHidden('Ver OCs de')) return;
+    openPvPurchaseOrders(selected.map(o => o.order_number));
   };
 
   const handleBulkPackagingChange = async (packagingMode: PackagingMode) => {
@@ -1873,26 +1876,13 @@ export default function SaleOrders() {
           ) : (
             <SummaryConsumptionPanel
               saleOrderIds={consumptionViewIds}
-              onGerarOC={canBuy ? ({ grossNeed }) => setPoGenTarget({
-                ids: consumptionViewIds,
-                numbers: consumptionViewOrders.map((o: any) => o.order_number),
-                netOfStock: !grossNeed,
-              }) : undefined}
+              onGerarOC={canBuy ? () => openPvPurchaseOrders(
+                consumptionViewOrders.map((o: { order_number: string }) => o.order_number),
+              ) : undefined}
             />
           )}
         </div>
 
-        {poGenTarget && (
-          <Suspense fallback={null}>
-            <GeneratePurchaseOrdersDialog
-              open={!!poGenTarget}
-              onOpenChange={(v) => { if (!v) setPoGenTarget(null); }}
-              pvIds={poGenTarget.ids}
-              pvNumbers={poGenTarget.numbers}
-              initialNetOfStock={poGenTarget.netOfStock}
-            />
-          </Suspense>
-        )}
       </>
     );
   }
@@ -2728,7 +2718,7 @@ export default function SaleOrders() {
             onClick: handleBulkApprove,
             disabled: Boolean(bulkStatusProgress),
           }] : []),
-          ...(canBuy ? [{ label: 'Gerar ordem de compra', icon: <ShoppingCart className="h-3.5 w-3.5" />, variant: 'outline' as const, onClick: handleBulkPurchaseOrders }] : []),
+          ...(canBuy ? [{ label: 'Ver OCs dos pedidos', icon: <ShoppingCart className="h-3.5 w-3.5" />, variant: 'outline' as const, onClick: handleBulkPurchaseOrders }] : []),
           { label: 'Emitir NF-e', icon: <Receipt className="h-3.5 w-3.5" />, onClick: () => openBulkNfe('emit') },
           {
             label: 'Embalagem',
@@ -3116,14 +3106,10 @@ export default function SaleOrders() {
                       variant="outline"
                       size="sm"
                       className="gap-2"
-                      onClick={() => setPoGenTarget({
-                        ids: [selectedOrder.id],
-                        numbers: [selectedOrder.order_number],
-                        netOfStock: true,
-                      })}
-                      title="Calcula o consumo da ficha técnica, desconta o estoque e gera uma OC por fornecedor (canal Compras por Pedido)"
+                      onClick={() => openPvPurchaseOrders([selectedOrder.order_number])}
+                      title="A OC nasce na aprovação do pedido. Abre as OCs e os itens deste pedido em Ordens de compra"
                     >
-                      <ShoppingCart className="h-3.5 w-3.5" /> Gerar ordem de compra
+                      <ShoppingCart className="h-3.5 w-3.5" /> Ver OCs do pedido
                     </Button>
                   )}
                   {/* Picking individual — desde 31/07/2026 a baixa sai sozinha na
@@ -3846,17 +3832,6 @@ export default function SaleOrders() {
         </Suspense>
       )}
 
-      {poGenTarget && (
-        <Suspense fallback={null}>
-          <GeneratePurchaseOrdersDialog
-            open={!!poGenTarget}
-            onOpenChange={(v) => { if (!v) setPoGenTarget(null); }}
-            pvIds={poGenTarget.ids}
-            pvNumbers={poGenTarget.numbers}
-            initialNetOfStock={poGenTarget.netOfStock}
-          />
-        </Suspense>
-      )}
     </>
   );
 }

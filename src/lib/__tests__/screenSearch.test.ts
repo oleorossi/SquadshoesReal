@@ -15,10 +15,10 @@ describe('busca de telas', () => {
     }
   });
 
-  it('acha Pedidos de compra por ordem de compra', () => {
+  it('acha Ordens de compra (menu único) por ordem de compra', () => {
     const hit = top('ordem de compra');
-    expect(hit?.path).toBe('/purchase-orders');
-    expect(hit?.label).toBe('Pedidos de compra');
+    expect(hit?.path).toBe('/purchase-orders/per-pv');
+    expect(hit?.label).toBe('Ordens de compra');
     expect(hit?.sector).toBe('Compras');
   });
 
@@ -37,7 +37,8 @@ describe('busca de telas', () => {
     expect(top('pedidos de venda')?.path).toBe('/sales');
     expect(top('PV')?.path).toBe('/sales');
     expect(top('fila de corte')?.path).toBe('/producao/corte-lookahead');
-    expect(top('modo gestão')?.path).toBe('/producao/kanban');
+    expect(top('modo gestão')?.path).toBe('/producao/gestao');
+    expect(top('central de produção')?.path).toBe('/producao/gestao');
     expect(top('engenharia')?.path).toBe('/engenharia');
     expect(top('engenharia')?.label).toBe('Engenharia');
     expect(top('PCP')?.path).toBe('/engenharia');

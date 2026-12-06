@@ -3,6 +3,7 @@ import { MagnifyingGlass as Search, X } from '@phosphor-icons/react';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { registerSlashTarget } from '@/lib/slashFocus';
 
 /**
  * SearchInput — barra de busca PADRÃO do sistema (spec melhorias-busca-sistema).
@@ -21,50 +22,6 @@ import { cn } from '@/lib/utils';
 const HINT_TEXT =
   'Espaço ou "/" combinam termos: "stx alcineu" acha o registro que contém os dois. ' +
   'Acentos, maiúsculas e pontuação são ignorados.';
-
-// ── Atalho "/" ──────────────────────────────────────────────────────────────
-// Registry módulo-level: cada SearchInput montado (sem disableSlashFocus) entra
-// aqui; o listener único foca o ÚLTIMO registrado que esteja visível — dialogs
-// montam por último, então ganham do fundo da tela, que é o esperado.
-const slashTargets: HTMLInputElement[] = [];
-let slashListenerAttached = false;
-
-function isEditableTarget(el: EventTarget | null): boolean {
-  if (!(el instanceof HTMLElement)) return false;
-  const tag = el.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
-}
-
-function handleSlashKey(e: KeyboardEvent) {
-  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (isEditableTarget(e.target)) return;
-  for (let i = slashTargets.length - 1; i >= 0; i--) {
-    const el = slashTargets[i];
-    // offsetParent === null ⇒ escondido (display:none / aba inativa)
-    if (el.isConnected && el.offsetParent !== null) {
-      e.preventDefault();
-      el.focus();
-      el.select();
-      return;
-    }
-  }
-}
-
-function registerSlashTarget(el: HTMLInputElement) {
-  slashTargets.push(el);
-  if (!slashListenerAttached) {
-    document.addEventListener('keydown', handleSlashKey);
-    slashListenerAttached = true;
-  }
-  return () => {
-    const idx = slashTargets.indexOf(el);
-    if (idx >= 0) slashTargets.splice(idx, 1);
-    if (slashTargets.length === 0 && slashListenerAttached) {
-      document.removeEventListener('keydown', handleSlashKey);
-      slashListenerAttached = false;
-    }
-  };
-}
 
 export interface SearchInputProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange' | 'onKeyDown' | 'onFocus'> {
   value: string;

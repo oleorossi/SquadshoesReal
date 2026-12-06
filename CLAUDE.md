@@ -282,7 +282,7 @@ Rota autenticada precisa dos **dois** invólucros: `ProtectedRoute` (exige login
 `profiles.approved`) **e** `RouteGuard` (exige o módulo em `ROUTE_MODULE_MAP`,
 `src/hooks/useAccessControl.ts`). `ProtectedRoute` sozinho **não** checa papel nem permissão —
 rota que fica só com ele está aberta a qualquer usuário aprovado. Ao criar rota nova, copie o
-encadeamento de `/producao/kanban/gestao`: `ProtectedRoute → Suspense → RouteGuard`.
+encadeamento de `/producao/taloes/imprimir`: `ProtectedRoute → Suspense → RouteGuard`.
 
 - **PWA `/m/*` estava fora do `RouteGuard`.** As 4 rotas mobile ficavam só sob
   `ProtectedRoute`, e `MobileLayout` não checa nada → qualquer aprovado criava PV por

@@ -6,12 +6,11 @@ import {
   CalendarBlank,
   FlowArrow as Workflow,
   Info,
-  PaperPlaneTilt,
-  ShoppingBag,
 } from '@phosphor-icons/react';
 import { lazy, Suspense, useEffect, useMemo } from 'react';
 import { CircleNotch as Loader2 } from '@phosphor-icons/react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { legacyOrdensCompraRedirect } from '@/lib/ordensCompraTabs';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 
 const PurchaseProjectionWeeklyContent = lazy(
@@ -21,15 +20,6 @@ const CostAnalyticsPanel = lazy(() => import('@/components/financial/CostAnalyti
 const SaldoFinalTab = lazy(() => import('@/components/financial/SaldoFinalTab'));
 const ProductionScheduleTimeline = lazy(
   () => import('@/components/financial/ProductionScheduleTimeline'),
-);
-const PurchaseDispatchQueuePanel = lazy(
-  () => import('@/components/financial/PurchaseDispatchQueuePanel'),
-);
-const PurchaseGeneratePanel = lazy(
-  () => import('@/components/financial/PurchaseGeneratePanel').then((mod) => ({ default: mod.PurchaseGeneratePanel })),
-);
-const PurchaseMaterialCoverage = lazy(
-  () => import('@/components/financial/PurchaseMaterialCoverage').then((mod) => ({ default: mod.PurchaseMaterialCoverage })),
 );
 
 const TabLoader = () => (
@@ -44,8 +34,10 @@ const TabLoader = () => (
 //
 // URLs legadas (?tab=plano|projecoes|mrp|weekly|…) → projeção.
 
-type MainTab = 'fila-envio' | 'gerar-oc' | 'projecao' | 'cronograma' | 'saldo-analytics';
-const MAIN_TABS: MainTab[] = ['fila-envio', 'gerar-oc', 'projecao', 'cronograma', 'saldo-analytics'];
+// Fila de envio e Gerar OC foram para Ordens de compra (abas Envio e Faltas);
+// ?tab=fila-envio|gerar-oc redireciona para lá (legacyOrdensCompraRedirect).
+type MainTab = 'projecao' | 'cronograma' | 'saldo-analytics';
+const MAIN_TABS: MainTab[] = ['projecao', 'cronograma', 'saldo-analytics'];
 
 const LEGACY_TO_PROJECAO = new Set([
   'plano',
@@ -67,8 +59,6 @@ const LEGACY_TAB_MAP: Record<string, { tab: MainTab; view?: string }> = {
 };
 
 const DEFAULT_VIEW: Record<MainTab, string | undefined> = {
-  'fila-envio': undefined,
-  'gerar-oc': 'fornecedor',
   projecao: undefined,
   cronograma: undefined,
   'saldo-analytics': 'saldo',
@@ -120,7 +110,7 @@ export default function PurchasePlanning() {
       };
     }
     const resolvedTab = (
-      MAIN_TABS.includes(tabParam as MainTab) ? tabParam : 'fila-envio'
+      MAIN_TABS.includes(tabParam as MainTab) ? tabParam : 'projecao'
     ) as MainTab;
     return {
       activeTab: resolvedTab,
@@ -131,9 +121,10 @@ export default function PurchasePlanning() {
   // Reescreve URL legada / default na primeira carga
   useEffect(() => {
     const tabParam = searchParams.get('tab');
+    if (tabParam === 'fila-envio' || tabParam === 'gerar-oc') return;
     if (!tabParam) {
       const next = new URLSearchParams();
-      next.set('tab', 'fila-envio');
+      next.set('tab', 'projecao');
       setSearchParams(next, { replace: true });
       return;
     }
@@ -170,19 +161,20 @@ export default function PurchasePlanning() {
     setSearchParams(next, { replace: true });
   };
 
+  const ocRedirect = legacyOrdensCompraRedirect('/purchase-planning', `?${searchParams.toString()}`);
+  if (ocRedirect) return <Navigate to={ocRedirect} replace />;
+
   return (
     <div className="space-y-5 page-enter">
       <EditorialPageHeader
         sectionLabel="SUPRIMENTOS · PLANEJAMENTO"
         title="Planejamento de Compras"
-        description="Fila temporal de envio das OCs automáticas, projeção semanal, cronograma e saldo"
+        description="Projeção semanal, cronograma e saldo. A fila de envio das OCs fica em Ordens de compra › Envio"
       />
 
       <Tabs value={activeTab} onValueChange={handleTabChange}>
         <HubTabsList
           tabs={[
-            { value: 'fila-envio', label: 'Fila de envio', icon: PaperPlaneTilt },
-            { value: 'gerar-oc', label: 'Gerar OC', icon: ShoppingBag },
             { value: 'projecao', label: 'Projeção', icon: CalendarBlank },
             { value: 'cronograma', label: 'Cronograma', icon: Workflow },
             { value: 'saldo-analytics', label: 'Saldo & Custos', icon: Calculator },
@@ -193,37 +185,12 @@ export default function PurchasePlanning() {
           <CardContent className="py-2.5 px-4 flex items-start gap-2">
             <Info className="h-3.5 w-3.5 text-muted-foreground mt-0.5 shrink-0" />
             <p className="text-xs text-muted-foreground leading-relaxed">
-              <strong>Fila de envio</strong> = OCs pós-aprovação do PV com
-              comprar até (lead + setup), PVs/pedido cliente, adiantar/segurar/exportar
-              · <strong>Projeção</strong> = necessidade líquida por semana civil
+              <strong>Projeção</strong> = necessidade líquida por semana civil
               · <strong>Cronograma</strong> = quando iniciar produção ·{' '}
               <strong>Saldo & Custos</strong> = posição após OCs.
             </p>
           </CardContent>
         </Card>
-
-        <TabsContent value="gerar-oc">
-          <div className="space-y-4">
-            <SubToggle
-              value={activeView === 'pedido' ? 'pedido' : 'fornecedor'}
-              onChange={handleViewChange}
-              options={[
-                { value: 'fornecedor', label: 'Por fornecedor', hint: 'Necessidades de todos os pedidos, por fornecedor' },
-                { value: 'pedido', label: 'Por pedido', hint: 'Cada PV com os fornecedores dentro' },
-              ]}
-            />
-            <Suspense fallback={<TabLoader />}>
-              <PurchaseMaterialCoverage mode={activeView === 'pedido' ? 'pedido' : 'fornecedor'} />
-              <PurchaseGeneratePanel mode={activeView === 'pedido' ? 'pedido' : 'fornecedor'} />
-            </Suspense>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="fila-envio">
-          <Suspense fallback={<TabLoader />}>
-            <PurchaseDispatchQueuePanel />
-          </Suspense>
-        </TabsContent>
 
         <TabsContent value="projecao">
           <Suspense fallback={<TabLoader />}>

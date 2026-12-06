@@ -29,8 +29,8 @@ function crumbs(path: string) {
 
 describe('PageHeader — breadcrumb derivado da navegação', () => {
   it('não repete o grupo quando o primeiro segmento já é o próprio grupo', () => {
-    const trilha = crumbs('/producao/kanban');
-    expect(trilha).toEqual(['Produção', 'Central de Produção']);
+    const trilha = crumbs('/producao/analises');
+    expect(trilha).toEqual(['Produção', 'Análises']);
     // A regressão original: 'Produção' duas vezes seguidas.
     expect(trilha.filter((c) => c === 'Produção')).toHaveLength(1);
   });
@@ -38,6 +38,10 @@ describe('PageHeader — breadcrumb derivado da navegação', () => {
   it('nomeia o destino pelo rótulo do menu, não pelo slug da URL', () => {
     // O slug é "fichas-tecnicas"; o menu chama de "Fichas Técnicas".
     expect(crumbs('/fichas-tecnicas')).toContain('Fichas');
+  });
+
+  it('Ordens de compra: o prefixo /purchase-orders (só redirect) não vira degrau', () => {
+    expect(crumbs('/purchase-orders/per-pv')).toEqual(['Compras', 'Ordens de compra']);
   });
 
   it('alinha o breadcrumb aos novos nomes dos grupos', () => {

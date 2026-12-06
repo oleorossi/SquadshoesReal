@@ -1,5 +1,5 @@
 import React, { useState, useEffect, createContext, useContext } from 'react';
-import { SignOut as LogOut, List as Menu, X, SidebarSimple as PanelLeftClose, SidebarSimple as PanelLeftOpen, Gear as Settings, ArrowLeft, Plus, ShoppingCart, Package, Star, CaretDown } from '@phosphor-icons/react';
+import { SignOut as LogOut, List as Menu, X, SidebarSimple as PanelLeftClose, SidebarSimple as PanelLeftOpen, Gear as Settings, ArrowLeft, Plus, ShoppingCart, Package, Star, CaretDown, Stethoscope, Moon, Sun } from '@phosphor-icons/react';
 import {
   HUBS,
   systemItems,
@@ -21,18 +21,20 @@ import { useCurrentProfile, useCurrentUserRoles, ROLES } from '@/hooks/useUserMa
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import NotificationBell from './NotificationBell';
-import { GlobalSearch } from './GlobalSearch';
+import { GlobalSearch, GlobalSearchProvider } from './GlobalSearch';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ModeToggle } from './ModeToggle';
+import { useTheme } from '@/components/theme-provider';
 import PageHeader, { resolveMobileNavMeta } from './PageHeader';
 import { BottomNav } from './BottomNav';
 import { usePrefetchRoute } from '@/hooks/usePrefetchRoute';
 import { useNavOrder, reorderKeys } from '@/hooks/useNavOrder';
 import { NavigationAuditWatcher } from './NavigationAuditWatcher';
 import { DiagnosticsFab } from '@/components/DiagnosticsFab';
+import { useFabsVisiveis } from '@/hooks/useFabsVisiveis';
 import InboundAllocationHost from '@/components/inventory/InboundAllocationHost';
 import { AvisoVoltar } from '@/components/ui/aviso-voltar';
 import { useArtisanalStrapPurchaseOrderApprovalCount } from '@/hooks/useArtisanalStraps';
@@ -44,11 +46,13 @@ export function QuickActionsFAB() {
   const canCreateSales = canAccessRoute('/sales');
   const canManageOrders = canAccessRoute('/orders');
   const canManageStock = canAccessRoute('/estoque');
+  const fabsVisiveis = useFabsVisiveis();
 
   // Some no Ateliê para não cobrir a barra de abas. Os hooks acima precisam
   // rodar ANTES deste return: o FAB permanece montado no AppLayout ao navegar
   // de outra rota para /terceirizados, e o early-return condicional disparava
   // React error #300 (Rendered fewer hooks than expected).
+  if (!fabsVisiveis) return null;
   if (location.pathname === '/terceirizados' || location.pathname === '/atelie' || location.pathname.startsWith('/tiras-artesanais')) return null;
 
   // O FAB não pode oferecer um atalho que o RouteGuard bloquearia ao clicar.
@@ -113,6 +117,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
   const { isAdmin, canAccessRoute, operadorCorte } = useAccessControl();
   // Operador de corte: layout enxuto (sem busca global, avisos nem diagnóstico).
   const enxuto = !!operadorCorte;
+  const { theme, setTheme } = useTheme();
   const aFazerCount = useAFazerCount();
   const approvalCountQuery = useArtisanalStrapPurchaseOrderApprovalCount(isAdmin);
   const purchaseApprovalCount = approvalCountQuery.data || 0;
@@ -839,7 +844,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
   };
 
   // Mobile top bar — sistema agora via Settings icon (mantém acesso móvel)
-  const mobileSystemMenu = filteredSystemItems.length > 0 ? (
+  const mobileSystemMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="Menu do sistema" className="h-9 w-9 text-foreground/60 hover:text-foreground">
@@ -858,15 +863,28 @@ export default function AppLayout({ children, printMode = false }: { children: R
             )}
           </DropdownMenuItem>
         ))}
+        <DropdownMenuItem onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} className="gap-2 cursor-pointer" data-testid="menu-tema">
+          {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          <span>{theme === 'light' ? 'Tema escuro' : 'Tema claro'}</span>
+        </DropdownMenuItem>
+        {/* O botão flutuante do diagnóstico saiu do celular (cobria a aba "Mais"):
+            aqui fica o atalho equivalente. */}
+        {!enxuto && (
+          <DropdownMenuItem onClick={() => navigate('/system-diagnostics')} className="gap-2 cursor-pointer" data-testid="menu-diagnostico">
+            <Stethoscope className="h-4 w-4" />
+            <span>Diagnóstico do sistema</span>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
-  ) : null;
+  );
 
   // Slot desktop = painel + gutters (12px cada lado). 248+24 / 64+24.
   const desktopSidebarSlot = sidebarCollapsed ? 'w-[88px]' : 'w-[272px]';
 
   return (
     <AppLayoutContext.Provider value={true}>
+      <GlobalSearchProvider>
       <TooltipProvider delayDuration={300}>
         <NavigationAuditWatcher />
         {/* Skip-link — fica oculto até receber foco por Tab. Permite usuários
@@ -918,31 +936,30 @@ export default function AppLayout({ children, printMode = false }: { children: R
           <div className="flex-1 min-w-0 flex flex-col min-h-screen relative overflow-x-hidden">
             {/* Mobile top bar — tipografia alinhada à hierarquia da sidebar */}
             <header className={cn(
-              'md:hidden sticky top-0 z-30 border-b border-border/50 h-14 flex items-center px-4 gap-2 bg-background safe-top box-content',
+              'md:hidden sticky top-0 z-30 border-b border-border/50 h-12 flex items-center px-3 gap-1 bg-background safe-top box-content',
               printMode && 'print:hidden'
             )}>
-              <Button variant="ghost" size="icon" aria-label="Abrir menu lateral" className="h-11 w-11 shrink-0" onClick={() => setMobileOpen(true)}>
+              <Button variant="ghost" size="icon" aria-label="Abrir menu lateral" className="h-11 w-11 shrink-0 -ml-2" onClick={() => setMobileOpen(true)}>
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </Button>
               {!isDashboard && (
-                <Button variant="ghost" size="icon" aria-label="Voltar para a tela anterior" className="h-11 w-11 shrink-0 -ml-1" onClick={() => navigate(-1)}>
+                <Button variant="ghost" size="icon" aria-label="Voltar para a tela anterior" className="h-11 w-11 shrink-0 -ml-2" onClick={() => navigate(-1)}>
                   <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                 </Button>
               )}
-              <div className="h-8 w-8 rounded-md overflow-hidden ring-1 ring-border bg-card shrink-0">
-                <img src={logoImg} alt="Squad Shoes" className="h-full w-full object-contain" />
-              </div>
+              {/* Uma linha só: o logo fica no Painel; nas outras telas o título ganha o espaço. */}
+              {isDashboard && (
+                <div className="h-8 w-8 rounded-md overflow-hidden ring-1 ring-border bg-card shrink-0">
+                  <img src={logoImg} alt="Squad Shoes" className="h-full w-full object-contain" />
+                </div>
+              )}
               <div className="flex-1 min-w-0">
-                <p className="ed-display text-base uppercase tracking-tight text-foreground leading-none truncate">
+                <p className="ed-display text-lg uppercase tracking-tight text-foreground leading-none truncate" data-mobile-title>
                   {isDashboard ? 'Squad Shoes' : mobileNavMeta.label}
                 </p>
-                <p className="mt-1 text-[10px] font-medium tracking-[0.14em] uppercase text-muted-foreground truncate">
-                  {isDashboard ? 'Gestão Industrial' : (mobileNavMeta.group || 'Squad Shoes')}
-                </p>
               </div>
-              <div className="flex items-center gap-0.5">
+              <div className="flex items-center gap-0">
                 {!enxuto && <GlobalSearch compact />}
-                <ModeToggle />
                  {!enxuto && <NotificationBell key="header-mobile-notif" className="text-foreground/60 hover:text-foreground hover:bg-accent" />}
                  {mobileSystemMenu}
               </div>
@@ -967,9 +984,6 @@ export default function AppLayout({ children, printMode = false }: { children: R
               'flex-1 w-full px-4 md:px-4 lg:px-6 xl:px-8 2xl:px-10 py-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-4 overflow-auto',
               printMode && 'print:px-0 print:py-0 print:overflow-visible'
             )}>
-              <div className="md:hidden">
-                <PageHeader />
-              </div>
               {/* Transição de página: keyed por pathname (NÃO search — senão
                   troca de aba via ?tab=/?sub=/?modo= remontaria a página inteira)
                   pra re-disparar o keyframe `page-enter` a cada navegação. */}
@@ -987,6 +1001,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
           </div>
         </div>
       </TooltipProvider>
+      </GlobalSearchProvider>
     </AppLayoutContext.Provider>
   );
 }

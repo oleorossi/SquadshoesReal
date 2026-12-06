@@ -48,7 +48,7 @@ export function CasamentoMontagem({ ops, osList, aviso }: Props) {
             role="tab"
             aria-selected={filtro === f.id}
             onClick={() => setFiltro(f.id)}
-            className={`min-h-11 rounded-md border px-3 text-sm ${filtro === f.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background'}`}
+            className={`min-h-11 rounded-md border px-3 text-sm ${filtro === f.id ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'}`}
           >
             {f.label}
           </button>

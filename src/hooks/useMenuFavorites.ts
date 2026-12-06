@@ -58,6 +58,26 @@ const LEGACY_PATH_CANON: Record<string, string> = {
   '/producao/sequencia':     '/motor?tab=sequencia',
   '/producao/setores':       '/motor?tab=capacidade',
   '/producao/planejamento':  '/motor?tab=plano',
+  // Unificação Gestão + Chão de Fábrica: o Apontamento virou aba da Gestão.
+  '/producao/apontamento':   '/producao/gestao?aba=setores',
+  '/producao/kanban':        '/producao/gestao?aba=quadro',
+  '/producao/kanban/gestao': '/producao/gestao?aba=quadro',
+  // Menu único de Ordens de compra (05/12/2026): telas antigas viraram abas.
+  '/purchase-orders':              '/purchase-orders/per-pv?aba=todas',
+  '/purchase-orders/itens':        '/purchase-orders/per-pv?aba=itens',
+  '/compras/pendencias-material':  '/purchase-orders/per-pv?aba=faltas',
+  // Menu único de Estoque (05/12/2026): telas antigas viraram abas/vistas.
+  '/grupos':                 '/estoque?tab=saldo&vista=organizar',
+  '/reservas-estoque':       '/estoque?tab=saldo&vista=reservas',
+  '/ajuste-estoque':         '/estoque?tab=ajuste&vista=planilha',
+  '/estoque?tab=contagem&vista=planilha': '/estoque?tab=ajuste&vista=planilha',
+  '/estoque/qualidade':      '/estoque?tab=ajuste&vista=qualidade',
+  '/estoque/inventario':     '/estoque?tab=analises&vista=abc',
+  '/estoque/historico':      '/estoque?tab=historico',
+  '/unit-audit':             '/estoque?tab=analises&vista=unidades',
+  '/estoque?tab=conversion': '/estoque?tab=analises&vista=unidades',
+  '/estoque?tab=history':    '/estoque?tab=historico',
+  '/estoque?tab=alerts':     '/estoque?tab=saldo&vista=zerados',
 };
 
 // nome canônico por path (pra renomear o favorito reescrito → o nome do item de menu).
@@ -66,6 +86,11 @@ const CANON_NAME: Record<string, string> = {
   '/motor?tab=sequencia': 'Sequência',
   '/motor?tab=capacidade': 'Capacidade e equipe',
   '/motor?tab=plano': 'Plano e agenda',
+  '/producao/gestao?aba=setores': 'Gestão · Apontar por setor',
+  '/producao/gestao?aba=quadro': 'Gestão · Quadro',
+  '/purchase-orders/per-pv?aba=todas': 'Ordens de compra · Todas',
+  '/purchase-orders/per-pv?aba=itens': 'Ordens de compra · Itens',
+  '/purchase-orders/per-pv?aba=faltas': 'Ordens de compra · Faltas',
 };
 
 /**

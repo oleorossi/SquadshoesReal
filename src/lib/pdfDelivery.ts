@@ -107,6 +107,12 @@ export interface RenderPdfClientOptions {
   jobId?: string;
   onStage?: (stage: PdfDeliveryStage) => void;
   signal?: AbortSignal;
+  /**
+   * `true` (padrão, iOS) mantém HTML+PDF no Storage depois de servir, pra "Abrir no
+   * Safari". As partes de um PDF dividido passam `false`: nada a reabrir, e o
+   * servidor limpa o job ao entregar.
+   */
+  preserve?: boolean;
 }
 
 /**
@@ -146,7 +152,10 @@ export async function renderPdfBytesClient(opts: RenderPdfClientOptions): Promis
 
   const postJson = await post.json().catch(() => ({} as { error?: string; job?: string }));
   if (!post.ok) {
-    throw new Error(postJson.error || `Falha ao enfileirar o PDF (HTTP ${post.status}).`);
+    throw Object.assign(
+      new Error(postJson.error || `Falha ao enfileirar o PDF (HTTP ${post.status}).`),
+      { status: post.status },
+    );
   }
   const jobId = postJson.job;
   if (!jobId || typeof jobId !== 'string') {
@@ -202,7 +211,7 @@ export async function renderPdfBytesClient(opts: RenderPdfClientOptions): Promis
     headers: {
       Accept: 'application/pdf',
       Authorization: `Bearer ${opts.accessToken}`,
-      'X-Squad-Pdf-Client': '1',
+      ...(opts.preserve === false ? {} : { 'X-Squad-Pdf-Client': '1' }),
     },
     credentials: 'same-origin',
     signal: opts.signal,

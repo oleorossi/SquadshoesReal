@@ -29,6 +29,10 @@ import SoleSpecGapsPanel from '@/components/soles-hub/SoleSpecGapsPanel';
 import { useForceDeleteProductFlow } from '@/components/inventory/ForceDeleteProductDialog';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { useCan } from '@/hooks/useAccessControl';
+import { useSoleBalanceSummary } from '@/hooks/useSoleBalance';
+import { useMinWidth } from '@/hooks/useMinWidth';
+import SolesPedidosView from '@/components/soles-hub/SolesPedidosView';
+import type { SoleBalanceSummaryRow } from '@/lib/soleBalance';
 
 // ── Tipos ───────────────────────────────────────────────────────────────────
 import type { SoleProduct } from '@/components/soles-hub/types';
@@ -83,6 +87,8 @@ function useSoleProducts() {
 export default function SolesHub() {
   const qc = useQueryClient();
   const { data: soles = [], isLoading } = useSoleProducts();
+  // Saldo físico − empenho dos pedidos aprovados, por solado (lista lateral).
+  const { data: saldoPorSolado } = useSoleBalanceSummary();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const requestedSole = searchParams.get('sole');
@@ -94,6 +100,24 @@ export default function SolesHub() {
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const perm = useCan('/solados');
+  // Visão por pedido (PV × OP: solado + caixa) ou por solado (cadastro/estoque).
+  // No iPhone abre por pedido: é o que o setor usa para separar.
+  const wide = useMinWidth(768);
+  // Os cartões do cabeçalho são do cadastro (visão por solado) e espremiam o
+  // título no iPad retrato; ficam só na visão por solado com tela larga.
+  const roomy = useMinWidth(1024);
+  const visaoParam = searchParams.get('visao');
+  const [visaoSalva, setVisaoSalva] = usePersistedState<'pedidos' | 'solado'>('soles-hub-visao', 'pedidos');
+  const visao: 'pedidos' | 'solado' =
+    visaoParam === 'pedidos' || visaoParam === 'solado' ? visaoParam : (!wide ? 'pedidos' : visaoSalva);
+  const changeVisao = (next: 'pedidos' | 'solado') => {
+    setVisaoSalva(next);
+    setSearchParams((previous) => {
+      const params = new URLSearchParams(previous);
+      params.set('visao', next);
+      return params;
+    }, { replace: true });
+  };
 
   // Exclusão de solado — reaproveita o fluxo padrão de exclusão de produto
   // (solado É um row de `products`). Faz delete direto se não há vínculos;
@@ -250,8 +274,13 @@ export default function SolesHub() {
         <EditorialPageHeader
           sectionLabel="ENGENHARIA · SOLADOS"
           title="Gestão de Solados"
-          description="Tudo sobre solados num só lugar — cadastro, conjugação, estoque e consumos."
-          actions={
+          description="Solados e caixas por pedido, mais cadastro, conjugação, estoque e consumos de cada solado."
+          actions={(visao === 'pedidos' || !roomy) ? (perm.canCreate && visao === 'solado' ? (
+            <Button onClick={() => setCreateOpen(true)} className="gap-1.5">
+              <Plus className="h-4 w-4" />
+              Adicionar Solado
+            </Button>
+          ) : undefined) : (
             <div className="flex items-center gap-3 flex-wrap">
               <Card className="px-3 py-2">
                 <p className="text-xs uppercase tracking-wider text-muted-foreground">Solados</p>
@@ -276,7 +305,7 @@ export default function SolesHub() {
                 </Button>
               )}
             </div>
-          }
+          )}
         />
 
         <SoleCreateDialog
@@ -292,6 +321,35 @@ export default function SolesHub() {
         {/* Dialog de exclusão forçada (aparece quando o solado tem vínculos) */}
         {deleteFlow.dialog}
 
+        <div
+          role="tablist"
+          aria-label="Visão de solados"
+          className="inline-flex rounded-lg border border-border/60 bg-muted/40 p-1 gap-0.5"
+        >
+          {([
+            { value: 'pedidos', label: 'Por pedido' },
+            { value: 'solado', label: 'Por solado' },
+          ] as const).map((v) => (
+            <button
+              key={v.value}
+              type="button"
+              role="tab"
+              aria-selected={visao === v.value}
+              onClick={() => changeVisao(v.value)}
+              className={cn(
+                'min-h-8 rounded-md px-3 text-sm font-medium transition-colors',
+                visao === v.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+
+        {visao === 'pedidos' ? (
+          <SolesPedidosView />
+        ) : (
+        <>
         <SoleSpecGapsPanel
           compact
           onOpenSole={openSoleFromGaps}
@@ -388,6 +446,7 @@ export default function SolesHub() {
                             <SoleListItem
                               key={item.id}
                               sole={item}
+                              saldo={saldoPorSolado?.get(item.id)}
                               selected={selectedId === item.id}
                               onSelect={() => setSelectedId(item.id)}
                             />
@@ -500,16 +559,20 @@ export default function SolesHub() {
             )}
           </div>
         </div>
+        </>
+        )}
       </div>
     </AppLayout>
   );
 }
 
 // ── Item da lista lateral (1 linha = 1 cor) ───────────────────────────────
-function SoleListItem({ sole, selected, onSelect }: {
+function SoleListItem({ sole, selected, onSelect, saldo }: {
   sole: SoleProduct;
   selected: boolean;
   onSelect: () => void;
+  /** Físico − empenho dos PVs aprovados. Ausente se a migration não existe. */
+  saldo?: SoleBalanceSummaryRow;
 }) {
   const total = gradeTotal(sole.stock_grade);
   const isZero = total === 0;
@@ -528,7 +591,7 @@ function SoleListItem({ sole, selected, onSelect }: {
           <span className="h-2 w-2 rounded-full bg-foreground/40 shrink-0" aria-hidden="true" />
           <p className="text-sm font-medium truncate">{colorLabel}</p>
         </div>
-        <div className="flex items-center gap-1.5 mt-0.5 ml-3.5">
+        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 ml-3.5">
           {sole.sku && (
             <span className="font-mono text-xs text-muted-foreground/70 truncate max-w-[80px]">
               {sole.sku}
@@ -540,6 +603,16 @@ function SoleListItem({ sole, selected, onSelect }: {
           )}>
             {total} {total === 1 ? 'par' : 'pares'}
           </span>
+          {saldo && saldo.dar_entrada > 0 && (
+            <Badge
+              variant="outline"
+              data-dar-entrada
+              className="h-4 px-1 text-xs leading-none font-bold font-mono text-red-600 dark:text-red-400 border-red-500/40 bg-red-500/[0.06]"
+              title={`Saldo ${saldo.saldo.toLocaleString('pt-BR')} pares: os pedidos aprovados empenham ${saldo.empenhado.toLocaleString('pt-BR')} e há ${saldo.fisico.toLocaleString('pt-BR')} no físico. Dar entrada de ${saldo.dar_entrada.toLocaleString('pt-BR')} pares (soma por numeração).`}
+            >
+              entrada {saldo.dar_entrada.toLocaleString('pt-BR')}
+            </Badge>
+          )}
           {gaps.length > 0 && (
             <Badge
               variant="outline"

@@ -2,7 +2,8 @@
  * Regra CANÔNICA de "estoque crítico" (alerta escalar de material).
  *
  * Fonte ÚNICA do predicado usado por:
- *   - a tela /estoque?tab=alerts (`NotificationsTab`) — lista os itens;
+ *   - a vista Estoque › Saldo › Zerados (`ZeradosPanel`, consulta no servidor
+ *     com o mesmo critério) — lista os itens;
  *   - o card "Estoque Zerado" do Painel (`Dashboard.tsx`) — conta os itens.
  * Os dois PRECISAM bater, porque o card abre exatamente essa tela. Antes da
  * extração cada lado tinha o seu predicado: o card contava `quantity < 10`

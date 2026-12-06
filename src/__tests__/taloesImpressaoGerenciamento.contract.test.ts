@@ -31,7 +31,11 @@ describe('impressão, abas reais e gerenciamento', () => {
     const layout = APP.indexOf('<AppLayout>');
     expect(rota).toBeGreaterThan(-1);
     expect(rota).toBeLessThan(layout);
-    expect(LIB).toContain('size: A4 portrait');
+    // Ficha do talão em A4 paisagem (página nomeada); cartões e corte seguem em retrato.
+    expect(LIB).toContain('@page talao { size: A4 landscape');
+    expect(LIB).toContain('.folha-paisagem { page: talao; }');
+    expect(LIB).toContain("'portrait'");
+    expect(IMP).toContain("'landscape'");
     expect(LIB).toContain('.folha-talao + .folha-talao');
     expect(IMP).toContain('Baixar PDF');
     expect(IMP).toContain('FolhaTalaoA4');
@@ -48,7 +52,10 @@ describe('impressão, abas reais e gerenciamento', () => {
     expect(VIEW).toContain('Você quis dizer');
     expect(VIEW).toContain('aplicarFiltros');
     expect(VIEW).toContain('useFiltrosTaloesUrl');
-    expect(VIEW).toContain('Marcar os {codigosVisiveis.length} listados');
+    expect(VIEW).toContain('Selecionar os ${codigosVisiveis.length}');
+    expect(VIEW).toContain('data-marcar-listados');
+    expect(VIEW).toContain('data-acao="gerar-taloes"');
+    expect(VIEW).toContain('data-resumo-selecao');
     const BUSCA = read('src/lib/taloesBusca.ts');
     expect(BUSCA).toContain('distanciaEdicao');
     expect(BUSCA).toContain('f_cor');
@@ -69,7 +76,7 @@ describe('impressão, abas reais e gerenciamento', () => {
     expect(PAGE).toContain('/producao/gestao');
     expect(PAGE).toContain("abaRaw !== 'gerenciamento'");
     expect(read('src/pages/GestaoTaloes.tsx')).toContain('podeVerGerenciamentoTaloes');
-    expect(read('src/pages/GestaoTaloes.tsx')).toContain('GestaoLancamento');
+    expect(read('src/pages/GestaoTaloes.tsx')).toContain('ModoCorte');
     expect(read('src/App.tsx')).toContain('path: "producao/gestao"');
   });
 

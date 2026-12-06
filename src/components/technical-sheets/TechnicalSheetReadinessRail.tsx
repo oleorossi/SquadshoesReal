@@ -108,7 +108,7 @@ export function TechnicalSheetReadinessRail({ sheet, audit, auditLoaded, onSelec
             <Link to="/sales?view=pendencias">Pedidos</Link>
           </Button>
           <Button variant="link" size="sm" className="h-auto px-1 text-xs" asChild>
-            <Link to="/reservas-estoque">Reservas</Link>
+            <Link to="/estoque?tab=saldo&vista=reservas">Reservas</Link>
           </Button>
         </div>
       </div>

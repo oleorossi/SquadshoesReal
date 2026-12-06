@@ -73,7 +73,7 @@ export default function Dashboard() {
         // Estoque é estado atual — não filtra por período
         supabase.from('products').select('id', { count: 'exact', head: true }),
         // Estoque zerado: MESMA regra da tela que este card abre
-        // (/estoque?tab=alerts) — o predicado canônico mora em
+        // (/estoque?tab=saldo&vista=zerados) — o predicado canônico mora em
         // '@/lib/stockAlerts'. Antes era `.lt('quantity', 10)`: número mágico
         // que ignorava `active` e solado, e mostrava 142 no card contra 126 na
         // tela. Estoque mínimo foi removido (specs/remover-estoque-minimo.md),
@@ -326,7 +326,7 @@ export default function Dashboard() {
           hint="Materiais ativos sem saldo"
           tone="destructive"
           icon={AlertTriangle}
-          onClick={() => navigate('/estoque?tab=alerts')}
+          onClick={() => navigate('/estoque?tab=saldo&vista=zerados')}
         />
         <StatCard
           label="PVs Pendentes"

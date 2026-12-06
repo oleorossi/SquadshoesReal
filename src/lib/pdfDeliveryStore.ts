@@ -22,6 +22,8 @@ export interface PdfDeliveryState {
   /** Depois que Compartilhar falha, mostra "Tentar baixar de novo". */
   shareFailed: boolean;
   cancelled: boolean;
+  /** Texto de andamento de PDF dividido em partes (ex.: "Parte 2 de 3"). */
+  progress: string | null;
   /** Contador pra React re-renderizar. */
   rev: number;
 }
@@ -46,6 +48,7 @@ let state: PdfDeliveryState = {
   error: null,
   shareFailed: false,
   cancelled: false,
+  progress: null,
   rev: 0,
 };
 
@@ -87,6 +90,7 @@ export function beginPdfDelivery(opts: { title: string; filename: string }): voi
     error: null,
     shareFailed: false,
     cancelled: false,
+    progress: null,
     rev: state.rev + 1,
   };
   listeners.forEach((l) => l());
@@ -95,6 +99,12 @@ export function beginPdfDelivery(opts: { title: string; filename: string }): voi
 export function setPdfDeliveryStage(stage: PdfDeliveryStage): void {
   if (!state.open || state.cancelled) return;
   state = { ...state, stage, phase: 'generating', error: null };
+  emit();
+}
+
+export function setPdfDeliveryProgress(progress: string | null): void {
+  if (!state.open || state.cancelled) return;
+  state = { ...state, progress, phase: 'generating', error: null };
   emit();
 }
 

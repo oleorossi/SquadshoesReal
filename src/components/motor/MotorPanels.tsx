@@ -84,8 +84,8 @@ export function MotorPlanoPanel() {
       eyebrow="MOTOR · PLANO"
       title="Plano e agenda"
       subtitle={computedAt
-        ? `Ordem única do motor (complexo antes de simples na mesma semana). Calculado em ${new Date(computedAt).toLocaleString('pt-BR')}.`
-        : 'Ordem única do motor (complexo antes de simples na mesma semana).'}
+        ? `Ordem única do motor (cor a cor dentro da semana de faturamento). Calculado em ${new Date(computedAt).toLocaleString('pt-BR')}.`
+        : 'Ordem única do motor (cor a cor dentro da semana de faturamento).'}
       actions={<MotorRecalcularButton />}
       flush
     >
@@ -149,7 +149,7 @@ export function MotorPlanoPanel() {
 
 /** Compras do motor: OCs em rascunho/sugeridas na ordem de prioridade (comprar até). */
 export function MotorComprasPanel() {
-  const { data: orders = [], isLoading } = usePurchaseOrders();
+  const { data: orders = [], isLoading } = usePurchaseOrders({ scope: 'open' });
   const { data: priority } = usePurchaseOrderMotorPriority();
   const prioritized = useMemo(() => {
     if (!priority) return [];
@@ -163,7 +163,7 @@ export function MotorComprasPanel() {
       subtitle="Rascunhos ordenados por atrasada → urgente → normal e comprar-até. A OC de verdade continua pelo clique em “Gerar OC”."
       actions={(
         <Button variant="outline" className="h-9" asChild>
-          <Link to="/purchase-orders">Abrir Ordens de compra</Link>
+          <Link to="/purchase-orders/per-pv?aba=todas">Abrir Ordens de compra</Link>
         </Button>
       )}
       flush

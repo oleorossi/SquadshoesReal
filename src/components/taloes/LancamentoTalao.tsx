@@ -73,7 +73,7 @@ export function LancamentoTalao({ op, talao, stage, onStageChange, onLancar, onI
                 role="radio"
                 aria-checked={on}
                 onClick={() => onStageChange(s)}
-                className={`shrink-0 min-h-11 rounded-md border px-3 text-sm font-medium lg:min-h-9 lg:text-xs ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-foreground'}`}
+                className={`shrink-0 min-h-11 rounded-md border px-3 text-sm font-medium lg:min-h-9 lg:text-xs ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-background text-foreground'}`}
               >
                 {s}
               </button>

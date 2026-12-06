@@ -33,7 +33,7 @@ describe('Gestão do Ateliê — UX do módulo único', () => {
   });
 
   it('separa o fluxo operacional dos cadastros e relatórios, na ordem do dia a dia', () => {
-    expect(ATELIER_FLOW_TABS.map((t) => t.id)).toEqual(['quadro', 'planejar', 'corte', 'lancar', 'rua', 'receber', 'bipar']);
+    expect(ATELIER_FLOW_TABS.map((t) => t.id)).toEqual(['quadro', 'planejar', 'corte', 'lancar', 'rua', 'saldo', 'receber', 'bipar']);
     expect(ATELIER_SUPPORT_TABS.map((t) => t.id)).toEqual(['prestadores', 'fechamento', 'modelos', 'relatorio']);
     const chrome = read('src/components/atelier/AtelierHubChrome.tsx');
     expect(chrome).toContain('Fluxo do dia');

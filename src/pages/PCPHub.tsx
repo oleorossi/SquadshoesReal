@@ -22,7 +22,7 @@ export default function PCPHub() {
   let to = '/producao/planejamento';
 
   if (LEGACY_SECTOR_TABS.has(tab)) {
-    to = `/producao/apontamento?sub=${tab}`;
+    to = `/producao/gestao?aba=setores&sub=${tab}`;
   } else {
     switch (tab) {
       case 'ondas':
@@ -34,10 +34,10 @@ export default function PCPHub() {
         // 'cartoes' (Live) virou o Modo Gestão; matriz/timeline/lote são views legadas
         to = modo && modo !== 'cartoes'
           ? `/producao/analises?view=${modo}`
-          : '/producao/kanban/gestao';
+          : '/producao/gestao?aba=quadro';
         break;
       case 'setores':
-        to = sub ? `/producao/apontamento?sub=${sub}` : '/producao/apontamento';
+        to = sub ? `/producao/gestao?aba=setores&sub=${sub}` : '/producao/gestao?aba=setores';
         break;
       case 'gargalos':
       case 'gargalo-diario':

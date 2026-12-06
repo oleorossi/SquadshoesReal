@@ -19,17 +19,16 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
     const producao = HUBS.find((hub) => hub.path === '/producao');
     expect(producao?.children.map((child) => child.path)).toEqual([
       '/motor',
-      '/producao/kanban',
       '/producao/taloes',
       '/producao/gestao',
-      '/producao/apontamento',
       '/terceirizados',
       '/producao/corte-lookahead',
       '/producao/calculadora-grade',
       '/producao/analises',
       '/producao/estouro',
     ]);
-    expect(navigationCatalog.find((item) => item.path === '/producao/kanban')?.label).toBe('Central de Produção');
+    // Central de Produção virou a aba Quadro da Gestão (unificação de menus): sai do hub, segue concedível.
+    expect(navigationCatalog.find((item) => item.path === '/producao/kanban')?.surfaces).toEqual(['hidden']);
   });
 
   it('deixa Engenharia só com cadastro técnico, sem sequência, planejamentos ou grade', () => {
@@ -48,11 +47,14 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
 
   it('move o planejamento de compras para Compras e corrige rótulos vagos', () => {
     const compras = HUBS.find((hub) => hub.path === '/compras');
-    expect(compras?.children[0]?.path).toBe('/purchase-planning');
+    // Menu único de OCs (05/12/2026): Ordens de compra abre o hub, logo antes do planejamento.
+    expect(compras?.children[0]?.path).toBe('/purchase-orders/per-pv');
+    expect(compras?.children[1]?.path).toBe('/purchase-planning');
     expect(navigationCatalog.find((item) => item.path === '/purchase-planning')?.label).toBe('Planejamento de compras');
-    expect(navigationCatalog.find((item) => item.path === '/purchase-orders/per-pv')?.label).toBe('OCs por pedido');
-    // Fase 2 do Estoque (29/11/2026): o ajuste virou a aba Contagem de /estoque.
-    expect(navigationCatalog.find((item) => item.path === '/estoque?tab=contagem')?.label).toBe('Contagem / ajuste de estoque');
+    expect(navigationCatalog.find((item) => item.path === '/purchase-orders/per-pv')?.label).toBe('Ordens de compra');
+    // Menu único do Estoque (05/12/2026): Contagem e Ajuste são abas separadas.
+    expect(navigationCatalog.find((item) => item.path === '/estoque?tab=contagem')?.label).toBe('Contagem de estoque');
+    expect(navigationCatalog.find((item) => item.path === '/estoque?tab=ajuste')?.label).toBe('Ajuste e saída de estoque');
     expect(navigationCatalog.find((item) => item.path === '/etiquetagem-cliente')?.label).toBe('Etiquetas do cliente');
   });
 
@@ -71,8 +73,9 @@ describe('reorganização dos menus (aprovada 27/11)', () => {
     expect(app).toContain('LegacyRouteRedirect to="/motor?tab=capacidade"');
     expect(app).toContain('function PlanejamentoToMotorRedirect');
     expect(app).toContain("incoming.set('tab', 'plano')");
-    expect(app).toContain('LegacyRouteRedirect to="/producao/apontamento"');
+    expect(app).toContain('LegacyRouteRedirect to="/producao/gestao?aba=setores"');
     expect(app).toContain('path: "/producao/kanban/gestao"');
+    expect(app).toContain('LegacyRouteRedirect to="/producao/gestao?aba=quadro"');
   });
 
   it('absorve a fila diária em Plano e agenda e não liga o motor automático', () => {

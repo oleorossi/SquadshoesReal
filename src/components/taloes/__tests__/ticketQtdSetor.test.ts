@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { faixasDoTicket, paginarTickets, tipoTicketQtd } from '@/components/taloes/FichasTalaoPrintWork';
+import { faixasDoTicket, tipoTicketQtd } from '@/components/taloes/FichasTalaoPrintWork';
 import type { TalaoOp } from '@/lib/taloes';
 
 describe('quantidade no ticket por setor', () => {
@@ -16,11 +16,5 @@ describe('quantidade no ticket por setor', () => {
     const g = { '34': 10, '35': 10, '36': 20, '37': 30, '38': 20, '39': 20, '40': 10 };
     expect(faixasDoTicket(op, 'Aviamento', g).map((f) => [f.label, f.pares])).toEqual([['P', 20], ['M', 50], ['G', 50]]);
     expect(faixasDoTicket(op, 'Corte de Tiras', g)).toEqual([]);
-  });
-  it('tickets com quantidade podem seguir numa 2ª folha', () => {
-    const setores = ['Palmilha · Fibra', 'Corte de Tiras', 'Palmilha · Forração', 'Acabamento Palmilha', 'Aviamento', 'Silk', 'Colagem', 'Montagem', 'Solagem', 'Acabamento', 'Expedição'];
-    const p = paginarTickets(setores, 177, 267);
-    expect(p.flat().flat().map((t) => t.setor)).toEqual(setores);
-    expect(p.length).toBe(2);
   });
 });

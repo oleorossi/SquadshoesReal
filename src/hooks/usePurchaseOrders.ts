@@ -87,16 +87,94 @@ function assertPurchaseOrderItem(item: PurchaseOrderStockItemInput): void {
   }
 }
 
-export function usePurchaseOrders() {
+/**
+ * Colunas que as telas de lista usam (tipo `PurchaseOrder`). Antes era
+ * `select('*')` — ~85 colunas × 466 OCs (snapshots, PDF, alçada, tira…) a cada
+ * abertura de Ordens de compra, Motor e Custos. Detalhe da OC usa
+ * `usePurchaseOrder(id)` com a linha completa.
+ */
+export const PURCHASE_ORDER_LIST_COLUMNS = [
+  'id', 'order_number', 'status', 'supplier_id', 'supplier_name', 'total_value',
+  'freight_value', 'freight_type', 'payment_terms', 'quotation_award_snapshot_id',
+  'notes', 'auto_generated', 'promised_date', 'purchase_by_date', 'received_date',
+  'created_at', 'updated_at', 'linked_sale_order_ids', 'source_type', 'source_pv_ids',
+].join(',');
+
+/** OCs encerradas — fora do recorte `open`. */
+export const CLOSED_PURCHASE_ORDER_STATUSES = ['cancelled', 'canceled', 'received'] as const;
+
+export type PurchaseOrderListScope = 'all' | 'open' | 'per_pv';
+
+/** Filtros aplicados no servidor (lista "Todas"). Vazio = sem filtro. */
+export interface PurchaseOrderServerFilters {
+  statuses?: string[];
+  supplierName?: string | null;
+  origin?: 'all' | 'manual' | 'automatic' | 'per_pv' | string;
+  minValue?: number | null;
+  maxValue?: number | null;
+  createdFrom?: string | null;
+  createdTo?: string | null;
+}
+
+export interface UsePurchaseOrdersOptions {
+  scope?: PurchaseOrderListScope;
+  filters?: PurchaseOrderServerFilters;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function applyServerFilters(query: any, scope: PurchaseOrderListScope, f: PurchaseOrderServerFilters | undefined) {
+  let q = query;
+  if (scope === 'open') q = q.not('status', 'in', `(${CLOSED_PURCHASE_ORDER_STATUSES.join(',')})`);
+  if (scope === 'per_pv') q = q.eq('source_type', 'per_pv');
+  if (!f) return q;
+  if (f.statuses && f.statuses.length > 0) q = q.in('status', f.statuses);
+  if (f.supplierName) q = q.eq('supplier_name', f.supplierName);
+  if (f.origin === 'automatic') q = q.eq('auto_generated', true);
+  if (f.origin === 'per_pv') q = q.eq('source_type', 'per_pv');
+  if (f.origin === 'manual') q = q.eq('auto_generated', false).or('source_type.is.null,source_type.neq.per_pv');
+  if (f.minValue != null && Number.isFinite(f.minValue)) q = q.gte('total_value', f.minValue);
+  if (f.maxValue != null && Number.isFinite(f.maxValue)) q = q.lte('total_value', f.maxValue);
+  if (f.createdFrom) q = q.gte('created_at', `${f.createdFrom}T00:00:00`);
+  if (f.createdTo) q = q.lte('created_at', `${f.createdTo}T23:59:59.999`);
+  return q;
+}
+
+/**
+ * Lista de OCs com colunas enxutas e filtro no servidor.
+ * `scope`: 'all' (padrão), 'open' (sem canceladas/recebidas) ou 'per_pv'.
+ * A chave começa com 'purchase_orders' para as invalidações existentes
+ * (`invalidateQueries({ queryKey: ['purchase_orders'] })`) continuarem valendo.
+ */
+export function usePurchaseOrders(options: UsePurchaseOrdersOptions = {}) {
+  const scope = options.scope ?? 'all';
+  const filters = options.filters;
   return useQuery({
-    queryKey: ['purchase_orders'],
+    queryKey: ['purchase_orders', 'list', scope, filters ?? null],
+    queryFn: async () => {
+      const base = supabase
+        .from('purchase_orders')
+        .select(PURCHASE_ORDER_LIST_COLUMNS);
+      const { data, error } = await applyServerFilters(base, scope, filters)
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return (data || []) as unknown as PurchaseOrder[];
+    },
+  });
+}
+
+/** Uma OC com a linha completa (detalhe/edição). */
+export function usePurchaseOrder(orderId: string | null) {
+  return useQuery({
+    queryKey: ['purchase_orders', 'one', orderId],
+    enabled: !!orderId,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('purchase_orders')
         .select('*')
-        .order('created_at', { ascending: false });
+        .eq('id', orderId!)
+        .maybeSingle();
       if (error) throw error;
-      return (data || []) as unknown as PurchaseOrder[];
+      return (data ?? null) as unknown as PurchaseOrder | null;
     },
   });
 }
@@ -595,13 +673,15 @@ export function useSaleOrderNumbersByIds(ids: string[] | null | undefined) {
     queryKey: ['sale_order_numbers_by_ids', (ids || []).slice().sort().join(',')],
     enabled: !!ids && ids.length > 0,
     queryFn: async () => {
-      if (!ids || ids.length === 0) return [] as { id: string; order_number: string }[];
+      if (!ids || ids.length === 0) {
+        return [] as { id: string; order_number: string; status: string | null; deleted_at: string | null }[];
+      }
       const { data, error } = await supabase
         .from('sale_orders')
-        .select('id, order_number')
+        .select('id, order_number, status, deleted_at')
         .in('id', ids);
       if (error) throw error;
-      return (data || []) as { id: string; order_number: string }[];
+      return (data || []) as { id: string; order_number: string; status: string | null; deleted_at: string | null }[];
     },
     staleTime: 60_000,
   });
