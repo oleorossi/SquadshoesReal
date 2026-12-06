@@ -103,6 +103,8 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   const [porNumero, setPorNumero] = useState<Grade>({});
   const [porFaca, setPorFaca] = useState<Record<string, number>>({});
   const [resumo, setResumo] = useState<PlanoSetor[] | null>(null);
+  /** Motivo do banco/rede quando o lançamento não gravou: fica na tela até a pessoa agir. */
+  const [erroLancar, setErroLancar] = useState<string | null>(null);
   const isIpadOuDesktop = useMinWidth(768);
   const tecladoInset = useKeyboardInset();
   const ultimoChave = ultimo?.batchId ?? (ultimo ? `${ultimo.quando}|${ultimo.refLabel}` : '');
@@ -222,6 +224,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   const paresPorSetor = modoEfetivo === 'fichas' ? fichas * ppf : somar(qtdNumeros);
   const preparar = () => {
     if (!linha) return;
+    setErroLancar(null);
     setResumo(planejarLote({ ops, refKey: linha.key, setores: marcados, modo: modoEfetivo, fichas, porNumero: qtdNumeros }));
   };
   const confirmar = async () => {
@@ -229,7 +232,14 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
     const efetivos = resumo.filter((p) => !p.pulado && p.pares > 0);
     if (!efetivos.length) return;
     const origem: OrigemLancamento = modoEfetivo === 'fichas' ? 'fichas' : usaFaixas ? 'navalha' : 'numero';
-    await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem);
+    setErroLancar(null);
+    try {
+      await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem);
+    } catch (e) {
+      // O banco recusou (ou a rede caiu): nada foi gravado. Mostra o motivo aqui, sem sair do resumo.
+      setErroLancar(`Não lançou. ${(e as Error)?.message || 'Erro ao gravar.'}`);
+      return;
+    }
     limpar();
   };
 
@@ -483,8 +493,13 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
                 )}
             </div>
           ))}
+          {erroLancar && (
+            <div role="alert" data-erro-lancar className="mt-2 rounded-md border border-red-500/50 bg-red-500/10 p-2 text-[13px] font-medium text-red-600">
+              {erroLancar} Nada foi gravado.
+            </div>
+          )}
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <Button type="button" variant="outline" className="h-12" onClick={() => setResumo(null)} disabled={busy}>Voltar</Button>
+            <Button type="button" variant="outline" className="h-12" onClick={() => { setErroLancar(null); setResumo(null); }} disabled={busy}>Voltar</Button>
             <Button type="button" className="h-12 font-semibold" onClick={confirmar} disabled={busy || resumo.some((p) => p.erro) || !resumo.some((p) => !p.pulado && p.pares > 0)}>
               {busy ? 'Lançando…' : 'Confirmar e lançar'}
             </Button>

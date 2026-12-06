@@ -135,4 +135,15 @@ describe('Modo corte', () => {
     expect(rotuloQuantidadeLancamento(['Corte Cabedal', 'Costura Cabedal'])).toBe('Lancei');
   });
 
+  it('saldo da etapa menor que a soma dos talões (lançado antes dos talões): avisa antes, não deixa o banco recusar', () => {
+    const base = opsPrevia();
+    // 100 pares do setor foram lançados sem talão: a etapa tem 100 a menos que os talões somam.
+    const ops = base.map((op) => (op.ref === 'INL01' && op.color === 'ROSADO'
+      ? { ...op, stages: op.stages.map((st) => (st.name === 'Palmilha · Fibra' ? { ...st, processed: st.processed + 100 } : st)) }
+      : op));
+    const [fibra, forracao] = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 75, porNumero: {} });
+    expect(fibra.erro).toMatch(/o sistema só tem/);
+    expect(fibra.erro).toMatch(/100 pares deste setor foram lançados antes dos talões/);
+    expect(forracao.erro).toBeNull();
+  });
 });

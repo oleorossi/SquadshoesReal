@@ -230,6 +230,10 @@ export default function GestaoTaloes() {
       lotePendente.current = null;
       for (const pl of planos) for (const p of pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
       toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}`);
+    } catch (e) {
+      // Sem isto o toque em "Confirmar e lançar" falhava em silêncio (o erro só sumia no console).
+      toast.error(`Não lançou: ${(e as Error)?.message || 'erro ao gravar'}. Nada foi gravado.`, { duration: 15_000 });
+      throw e;
     } finally {
       emCurso.current = false;
       setLancando(false);

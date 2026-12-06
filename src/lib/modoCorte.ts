@@ -1,4 +1,4 @@
-import { canonicalStage, doneFor, sortSizes, type Grade, type TalaoOp } from '@/lib/taloes';
+import { canonicalStage, doneFor, faltaOp, faltaTotal, sortSizes, type Grade, type TalaoOp } from '@/lib/taloes';
 import {
   distribuirFichas, distribuirPorTaloes, fichasFaltando, opPassaPeloSetor, saldoPorRefCor,
   type ParteLancamento, type SaldoRefCor,
@@ -164,6 +164,31 @@ function chaveRefOp(op: TalaoOp): string {
 
 /** Planeja o mesmo lançamento em cada setor marcado, validando o saldo de cada um separadamente.
  *  Setor fora do roteiro desta ref/cor é pulado (aviso), sem bloquear os demais. */
+/**
+ * Trava igual à do banco (saldo da etapa da OP): se a soma dos talões passa do que a etapa ainda tem,
+ * o banco recusa o lote inteiro. Acontece quando parte do setor foi lançada antes dos talões, sem número.
+ * Devolve o aviso em português (ou null se cabe).
+ */
+export function saldoDoBancoExcedido(partes: ParteLancamento[], setor: string): string | null {
+  const porOp = new Map<string, { op: TalaoOp; pares: number }>();
+  for (const p of partes) {
+    const atual = porOp.get(p.op.order_id) ?? { op: p.op, pares: 0 };
+    atual.pares += Object.values(p.sizes).reduce((a, b) => a + b, 0);
+    porOp.set(p.op.order_id, atual);
+  }
+  for (const { op, pares } of porOp.values()) {
+    const saldoBanco = faltaOp(op, setor);
+    if (pares <= saldoBanco) continue;
+    const saldoTaloes = op.lots.reduce((s, l) => s + faltaTotal(l, setor), 0);
+    const antigos = Math.max(0, saldoTaloes - saldoBanco);
+    const motivo = antigos > 0
+      ? ` ${antigos} pares deste setor foram lançados antes dos talões, sem número, e já saíram do saldo.`
+      : '';
+    return `${op.op}: o sistema só tem ${saldoBanco} pares a lançar em ${setor} e este lançamento tem ${pares}.${motivo} Tire ${setor} deste lançamento (ou reduza) e peça o ajuste do saldo.`;
+  }
+  return null;
+}
+
 export function planejarLote(args: {
   ops: TalaoOp[];
   refKey: string;
@@ -190,7 +215,7 @@ export function planejarLote(args: {
         ? distribuirFichas(linha.itens, args.fichas)
         : distribuirPorTaloes(linha.itens, args.porNumero);
       const pares = partes.reduce((s, p) => s + Object.values(p.sizes).reduce((a, b) => a + b, 0), 0);
-      return { setor, linha, partes, pares, erro: pares ? null : 'Nada para lançar.' };
+      return { setor, linha, partes, pares, erro: pares ? saldoDoBancoExcedido(partes, setor) : 'Nada para lançar.' };
     } catch (e) {
       const extra = args.modo === 'fichas' ? ` (faltam ${fichasFaltando(linha)} fichas)` : '';
       return { setor, linha, partes: [], pares: 0, erro: `${(e as Error).message}${extra}` };

@@ -325,4 +325,20 @@ describe('ModoCorte', () => {
     expect(resumo.textContent).toMatch(/T0/);
   });
 
+  it('se o banco recusa, o motivo aparece no resumo (não falha em silêncio) e o resumo continua aberto', async () => {
+    const onLancarLote = vi.fn().mockRejectedValue(new Error('Este lançamento (120 pares) passa o saldo do setor (60).'));
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
+    fireEvent.change(screen.getByLabelText('Nº 34 · pares') as HTMLInputElement, { target: { value: '60' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lançar 60 pares/ }));
+    const resumo = screen.getByRole('region', { name: 'Resumo antes de gravar' });
+    fireEvent.click(within(resumo).getByRole('button', { name: 'Confirmar e lançar' }));
+    const alerta = await screen.findByRole('alert');
+    expect(alerta.textContent).toMatch(/Não lançou\. Este lançamento \(120 pares\) passa o saldo do setor \(60\)\./);
+    expect(alerta.textContent).toMatch(/Nada foi gravado/);
+    expect(screen.getByRole('region', { name: 'Resumo antes de gravar' })).toBeTruthy();
+  });
+
 });
