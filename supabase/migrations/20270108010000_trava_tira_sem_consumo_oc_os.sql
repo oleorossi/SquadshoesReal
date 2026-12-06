@@ -166,7 +166,7 @@ DECLARE
   v_color text := nullif(btrim(coalesce(p_line ->> 'color', '')), '');
   v_measure public.artisanal_strap_measures%ROWTYPE;
   v_measure_id uuid := public.try_parse_uuid(p_line ->> 'measure_id');
-  v_identity_group uuid := public.try_parse_uuid(p_line ->> 'identity_group_id');
+  v_identity_group uuid := coalesce(public.try_parse_uuid(p_line ->> 'identity_group_id'), public.try_parse_uuid(p_line ->> 'group_id'));
   v_color_id uuid := coalesce(public.try_parse_uuid(p_line ->> 'color_id'), public.try_parse_uuid(v_src ->> 'color_id'));
   v_base_group uuid;
   v_material_mode text := coalesce(nullif(p_line ->> 'material_mode', ''), 'follow_reference');
@@ -213,6 +213,16 @@ BEGIN
     v_base_set := ARRAY[p_sheet_base_group_id];
   END IF;
 
+  -- Linha legada sem medida do Hub: o grupo de estoque da tira identifica a
+  -- medida pela ponte strap_hub_measure_group_map (mesma ponte do motor e do
+  -- tg_validate_technical_strap_identity). Sem isso, I110/110750/101363/SP117/
+  -- I90I seriam travadas por engano.
+  IF v_measure_id IS NULL THEN
+    SELECT map.measure_id INTO v_measure_id
+      FROM public.strap_hub_measure_group_map map
+     WHERE map.strap_group_id = public.try_parse_uuid(p_line ->> 'group_id')
+     LIMIT 1;
+  END IF;
   IF v_measure_id IS NOT NULL THEN
     SELECT * INTO v_measure FROM public.artisanal_strap_measures WHERE id = v_measure_id;
   END IF;
@@ -726,3 +736,172 @@ DROP TRIGGER IF EXISTS trg_zzzz_block_inviable_sale_order_item_straps ON public.
 CREATE TRIGGER trg_zzzz_block_inviable_sale_order_item_straps
   BEFORE INSERT OR UPDATE OF strap_colors, strap_sourcing, color, material_variant_id ON public.sale_order_items
   FOR EACH ROW EXECUTE FUNCTION private.tg_block_inviable_sale_order_item_straps();
+
+-- ---------------------------------------------------------------------------
+-- 7) Fila de Correção (Hub de Tiras › Controle › Correção)
+-- ---------------------------------------------------------------------------
+-- Uma linha por (ficha|PV, item, tira) inviável, com a chave de correção
+-- (medida + material + cor + origem) para agrupar: um cadastro resolve vários.
+CREATE OR REPLACE FUNCTION public.list_strap_viability_issues()
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $fn$
+DECLARE
+  v_out jsonb;
+BEGIN
+  IF auth.role() <> 'service_role' AND NOT public.is_approved_user() THEN
+    RAISE EXCEPTION 'Permission denied';
+  END IF;
+  WITH f AS (
+    SELECT 'ficha'::text AS kind, ts.id AS sheet_id, coalesce(nullif(ts.code, ''), ts.name) AS ref,
+           ts.version, NULL::uuid AS sale_order_id, NULL::text AS order_number, NULL::text AS item_color,
+           l.value AS line,
+           public.strap_line_viability(l.value, 'ficha', NULL, ts.strap_base_group_id) AS v
+      FROM public.technical_sheets ts,
+           jsonb_array_elements(CASE WHEN jsonb_typeof(ts.strap_colors) = 'array' THEN ts.strap_colors ELSE '[]'::jsonb END) l(value)
+     WHERE ts.retired_at IS NULL AND jsonb_typeof(l.value) = 'object'
+  ), p AS (
+    SELECT 'pv'::text, ts.id, coalesce(nullif(ts.code, ''), ts.name), ts.version, so.id, so.order_number, i.color,
+           l.value,
+           public.strap_line_viability(
+             l.value, 'pv',
+             CASE WHEN jsonb_typeof(i.strap_sourcing) = 'object'
+               THEN i.strap_sourcing -> coalesce(nullif(l.value ->> 'technical_strap_line_id', ''), l.value ->> 'id') END,
+             NULL)
+      FROM public.sale_order_items i
+      JOIN public.sale_orders so ON so.id = i.sale_order_id
+      LEFT JOIN public.technical_sheets ts ON ts.id = i.reference_id,
+           jsonb_array_elements(CASE WHEN jsonb_typeof(i.strap_colors) = 'array' THEN i.strap_colors ELSE '[]'::jsonb END) l(value)
+     WHERE so.deleted_at IS NULL
+       AND so.status IN ('Rascunho', 'Aprovado', 'Em Produção')
+       AND i.production_excluded_at IS NULL
+       AND jsonb_typeof(l.value) = 'object'
+  ), c AS (
+    SELECT 'componente'::text, ts.id, coalesce(nullif(ts.code, ''), ts.name), ts.version,
+           NULL::uuid, NULL::text, NULL::text, c.value,
+           public.direct_component_viability(c.value)
+      FROM public.technical_sheets ts,
+           jsonb_array_elements(CASE WHEN jsonb_typeof(ts.direct_components) = 'array' THEN ts.direct_components ELSE '[]'::jsonb END) c(value)
+     WHERE ts.retired_at IS NULL AND jsonb_typeof(c.value) = 'object'
+  ), allrows AS (
+    SELECT * FROM f UNION ALL SELECT * FROM p UNION ALL SELECT * FROM c
+  )
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+           'kind', a.kind,
+           'sheet_id', a.sheet_id,
+           'ref', a.ref,
+           'version', a.version,
+           'sale_order_id', a.sale_order_id,
+           'order_number', a.order_number,
+           'item_color', a.item_color,
+           'label', coalesce(a.v ->> 'label', a.line ->> 'label'),
+           'group_name', coalesce(a.v ->> 'group_name', a.line ->> 'group_name'),
+           'color', a.v ->> 'color',
+           'origin', a.v ->> 'origin',
+           'measure_id', a.line ->> 'measure_id',
+           'base_group_id', coalesce(a.line ->> 'base_group_id', a.line ->> 'material_group_id'),
+           'base_group_name', a.line ->> 'base_group_name',
+           'color_id', a.line ->> 'color_id',
+           'reasons', a.v -> 'reasons',
+           'options', a.v -> 'options',
+           'fix_key', concat_ws('|', a.v ->> 'origin', a.line ->> 'measure_id',
+             coalesce(a.line ->> 'base_group_id', a.line ->> 'material_group_id'),
+             a.line ->> 'color_id', a.line ->> 'group_id', a.line ->> 'product_id')
+         ) ORDER BY a.kind, a.ref, a.order_number), '[]'::jsonb)
+    INTO v_out
+    FROM allrows a
+   WHERE NOT coalesce((a.v ->> 'viable')::boolean, true);
+  RETURN v_out;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.list_strap_viability_issues() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.list_strap_viability_issues() TO authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- 8) Cadastro do que falta: liberar "Comprar pronto" numa variante
+-- ---------------------------------------------------------------------------
+-- Preenche os dados de compra do produto acabado da variante exata
+-- (medida + material + cor) e liga purchase_enabled. Só roda quando alguém
+-- usa a tela; a migration em si não grava nada.
+CREATE OR REPLACE FUNCTION public.enable_strap_variant_buy_ready(
+  p_measure_id uuid,
+  p_base_group_id uuid,
+  p_color_id uuid,
+  p_supplier_id uuid,
+  p_purchase_price numeric,
+  p_min_order_quantity numeric DEFAULT 1,
+  p_purchase_multiple numeric DEFAULT 1,
+  p_preparation_days integer DEFAULT 0,
+  p_reason text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $fn$
+DECLARE
+  v_variant public.artisanal_strap_variants%ROWTYPE;
+  v_product public.products%ROWTYPE;
+  v_reason text := public.require_strap_change_reason(
+    coalesce(nullif(btrim(p_reason), ''), 'Liberar Comprar pronto (correção de tira sem OC)'),
+    'Cadastro de variante de tira');
+BEGIN
+  PERFORM public.assert_artisanal_strap_capability('manage_strap_catalog');
+  IF p_supplier_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.suppliers s WHERE s.id = p_supplier_id) THEN
+    RAISE EXCEPTION 'Escolha o fornecedor do item pronto' USING ERRCODE = '23514';
+  END IF;
+  IF coalesce(p_purchase_price, 0) <= 0 THEN
+    RAISE EXCEPTION 'Informe o preço de compra por metro' USING ERRCODE = '23514';
+  END IF;
+  IF coalesce(p_min_order_quantity, 0) <= 0 OR coalesce(p_purchase_multiple, 0) <= 0
+     OR coalesce(p_preparation_days, -1) < 0 THEN
+    RAISE EXCEPTION 'Lote mínimo e múltiplo devem ser maiores que zero; prazo não pode ser negativo'
+      USING ERRCODE = '23514';
+  END IF;
+
+  SELECT * INTO v_variant
+    FROM public.artisanal_strap_variants
+   WHERE measure_id = p_measure_id
+     AND base_group_id = p_base_group_id
+     AND color_id = p_color_id
+     AND identity_basis = 'reference_base'
+     AND status = 'active'
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Não existe variante ativa desta tira nesta cor e material. Cadastre a variante no Hub de Tiras (Configuração › Variantes) primeiro.'
+      USING ERRCODE = '23514';
+  END IF;
+  SELECT * INTO v_product FROM public.products WHERE id = v_variant.finished_product_id FOR UPDATE;
+  IF v_product.id IS NULL OR NOT v_product.active OR v_product.unit <> 'm' THEN
+    RAISE EXCEPTION 'O produto acabado da variante está inativo ou não está em metros' USING ERRCODE = '23514';
+  END IF;
+
+  UPDATE public.products
+     SET supplier_id = p_supplier_id,
+         purchase_price = p_purchase_price,
+         purchase_unit = coalesce(nullif(btrim(purchase_unit), ''), 'm'),
+         conversion_rate = CASE
+           WHEN coalesce(nullif(btrim(purchase_unit), ''), 'm') = unit THEN 1
+           ELSE coalesce(nullif(conversion_rate, 0), 1) END,
+         min_order_quantity = p_min_order_quantity,
+         purchase_multiple = p_purchase_multiple,
+         material_preparation_days = p_preparation_days
+   WHERE id = v_product.id;
+
+  UPDATE public.artisanal_strap_variants
+     SET purchase_enabled = true,
+         review_reason = left(v_reason, 500),
+         updated_at = now()
+   WHERE id = v_variant.id;
+
+  RETURN public.resolve_artisanal_strap_source_availability(v_variant.id)
+    || jsonb_build_object('variant_id', v_variant.id, 'finished_product_id', v_product.id);
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.enable_strap_variant_buy_ready(uuid, uuid, uuid, uuid, numeric, numeric, numeric, integer, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.enable_strap_variant_buy_ready(uuid, uuid, uuid, uuid, numeric, numeric, numeric, integer, text) TO authenticated, service_role;
