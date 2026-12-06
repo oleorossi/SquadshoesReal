@@ -41,6 +41,13 @@ export function SoleSafetyMinSection({ monthly, coverage, onMonthly, onCoverage,
     queryFn: () => fetchSafetyTargets({ monthlyPairs: monthlyN, coverageDays: coverageN }),
     staleTime: 30_000,
   });
+  // Base salva = cálculo sem parâmetros de simulação (o que está gravado na política).
+  const saved = useQuery({
+    queryKey: ['sole_safety_targets', null, null],
+    queryFn: () => fetchSafetyTargets({}),
+    staleTime: 30_000,
+    enabled: monthlyN != null || coverageN != null,
+  });
   const [editing, setEditing] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -56,8 +63,9 @@ export function SoleSafetyMinSection({ monthly, coverage, onMonthly, onCoverage,
       .sort((a, b) => b.total - a.total);
   }, [data]);
 
-  const p = data?.params;
+  const p = monthlyN != null || coverageN != null ? saved.data?.params : data?.params;
   const dirtyParams = p != null && ((monthlyN != null && monthlyN !== p.producao_mensal) || (coverageN != null && coverageN !== p.dias_cobertura));
+  const cur = data?.params;
 
   const refresh = () => {
     for (const key of ['sole_safety_targets', 'sole_injection_plan']) qc.invalidateQueries({ queryKey: [key] });
@@ -95,7 +103,7 @@ export function SoleSafetyMinSection({ monthly, coverage, onMonthly, onCoverage,
       eyebrow="ESTOQUE MÍNIMO"
       title="Estoque mínimo por numeração"
       subtitle="Produção mensal ÷ dias úteis × dias de cobertura, pelo mix de grade dos PVs (curva A). Manual prevalece."
-      actions={p?.ligada ? <Badge variant="success-soft">ligado</Badge> : <Badge variant="outline">desligado</Badge>}
+      actions={cur?.ligada ? <Badge variant="success-soft">ligado</Badge> : <Badge variant="outline">desligado</Badge>}
     >
       <div className="space-y-4" data-section="estoque-minimo">
         <div className="flex flex-wrap items-end gap-3">
@@ -121,11 +129,11 @@ export function SoleSafetyMinSection({ monthly, coverage, onMonthly, onCoverage,
               className="h-9 w-20 text-right font-mono text-sm text-foreground"
             />
           </label>
-          {p && (
+          {cur && (
             <div className="rounded-md border border-border bg-muted/30 px-3 py-1.5 text-sm">
-              <span className="font-mono">{fmt(p.producao_mensal)}</span>
-              <span className="text-muted-foreground"> ÷ {p.dias_uteis} dias úteis × {String(p.dias_cobertura).replace('.', ',')} = </span>
-              <span className="font-mono font-bold">{fmt(p.meta_total)} pares</span>
+              <span className="font-mono">{fmt(cur.producao_mensal)}</span>
+              <span className="text-muted-foreground"> ÷ {cur.dias_uteis} dias úteis × {String(cur.dias_cobertura).replace('.', ',')} = </span>
+              <span className="font-mono font-bold">{fmt(cur.meta_total)} pares</span>
             </div>
           )}
           {dirtyParams && (
