@@ -127,9 +127,27 @@ export function buildColorFollowRows({
       warning: dupIdx.has(idx)
         ? 'Repetido — debita de novo'
         : directComponentLooksLikeStrap(line)
-          ? 'Parece tira/elástico: não muda de cor'
+          ? 'Parece tira/elástico (cor fixa): mova para Tiras para escolher a cor no pedido'
           : null,
     });
   });
   return rows;
+}
+
+/**
+ * Consumo de um componente avulso (qtd por PAR) convertido para o consumo por
+ * PÉ em cm que a linha de tira usa (`consumption_per_size`; o sistema multiplica
+ * por 2). Só converte unidades de comprimento (m/cm); outra unidade → {} e o
+ * usuário preenche na tira.
+ */
+export function componentToStrapConsumptionPerSize(
+  line: Pick<DirectComponentLine, 'quantity' | 'unit'> | null | undefined,
+  sizes: readonly number[],
+): Record<string, number> {
+  const qty = Number(line?.quantity ?? 0);
+  const unit = norm(line?.unit).toLowerCase();
+  if (!(qty > 0) || (unit !== 'm' && unit !== 'cm')) return {};
+  const cmPerPair = unit === 'm' ? qty * 100 : qty;
+  const perFoot = Math.round((cmPerPair / 2) * 100) / 100;
+  return Object.fromEntries(sizes.map((s) => [String(s), perFoot]));
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildColorFollowRows,
+  componentToStrapConsumptionPerSize,
   directComponentLooksLikeStrap,
   findDuplicateDirectComponents,
   removeDuplicateDirectComponents,
@@ -62,5 +63,12 @@ describe('technicalSheetColorFollow', () => {
   it('sem tiras habilitadas não lista tiras órfãs', () => {
     const rows = buildColorFollowRows({ hasStraps: false, strapLines: [{ label: 'X' }], directComponents: [] });
     expect(rows).toEqual([]);
+  });
+
+  it('converte qtd por par (m/cm) em cm por pé; outras unidades não', () => {
+    expect(componentToStrapConsumptionPerSize({ quantity: 2, unit: 'm' }, [34, 35])).toEqual({ '34': 100, '35': 100 });
+    expect(componentToStrapConsumptionPerSize({ quantity: 50, unit: 'cm' }, [34])).toEqual({ '34': 25 });
+    expect(componentToStrapConsumptionPerSize({ quantity: 2, unit: 'un' }, [34])).toEqual({});
+    expect(componentToStrapConsumptionPerSize({ quantity: 0, unit: 'm' }, [34])).toEqual({});
   });
 });

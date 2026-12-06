@@ -878,6 +878,8 @@ type DirectComponentProductRow = {
   groupName: string;
 };
 
+import { ColorSwatch, useColorSwatches } from '@/components/technical-sheets/SearchPicker';
+
 export function DirectComponentSelect({
   label,
   value,
@@ -945,6 +947,7 @@ export function DirectComponentSelect({
     fallbackLabel,
   });
 
+  const swatchOf = useColorSwatches();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -1008,6 +1011,7 @@ export function DirectComponentSelect({
               unresolved && 'border-amber-500/60 text-amber-800 dark:text-amber-300',
             )}
           >
+            {selected?.color ? <ColorSwatch info={swatchOf(selected.color)} className="mr-2" /> : null}
             <span className="min-w-0 flex-1 text-left">
               <span className="block truncate">{itemTitle}</span>
               {groupSubtitle ? (
@@ -1060,7 +1064,8 @@ export function DirectComponentSelect({
                     }}
                   >
                     <Check className={cn('mr-2 h-4 w-4', value === p.id ? 'opacity-100' : 'opacity-0')} />
-                    <div className="flex min-w-0 flex-col">
+                    {p.color ? <ColorSwatch info={swatchOf(p.color)} className="mr-2" /> : null}
+                    <div className="flex min-w-0 flex-1 flex-col">
                       <span className="text-sm">
                         <HighlightMatch text={`${p.name}${p.color ? ` (${p.color})` : ''}`} term={search} />
                         {p.unit ? (

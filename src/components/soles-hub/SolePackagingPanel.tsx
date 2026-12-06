@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { NumberInput } from '@/components/ui/number-input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SearchPicker } from '@/components/technical-sheets/SearchPicker';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Cube as Box, Stack as Layers, LinkSimple as Link2, Package, Info,
@@ -297,15 +297,26 @@ export default function SolePackagingPanel({ soleGroupId, soleGroupName }: Props
           </div>
         ) : (
           <>
-            <Select value={slot.boxId} onValueChange={v => setSlot(kind, { boxId: v })}>
-              <SelectTrigger className="h-9"><SelectValue placeholder="Sem caixa" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_BOX}>Sem caixa</SelectItem>
-                {options.map(b => (
-                  <SelectItem key={b.id} value={b.id}>{b.nome}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchPicker
+              label={`Caixa ${SLOT_ROLE[kind].toLowerCase()}`}
+              hideLabel
+              value={slot.boxId === NO_BOX ? null : slot.boxId}
+              options={options.map(b => {
+                const usedElsewhere = (Object.keys(slots) as BoxKind[]).some(k => k !== kind && slots[k].boxId === b.id);
+                return {
+                  id: b.id,
+                  label: b.nome,
+                  subtitle: `${b.comprimento_cm} × ${b.largura_cm} × ${b.altura_cm} cm · ${Number(b.quantity || 0)} ${kind === 'fitilho' ? 'm' : 'un'} em estoque`,
+                  code: (b as { suppliers?: { name?: string | null } | null }).suppliers?.name || null,
+                  badge: usedElsewhere ? 'já neste solado' : null,
+                };
+              })}
+              noneLabel="Sem caixa"
+              placeholder="Sem caixa"
+              searchPlaceholder="Buscar caixa por nome, medida ou fornecedor…"
+              triggerClassName="mt-0"
+              onChange={(id) => setSlot(kind, { boxId: id ?? NO_BOX })}
+            />
 
             {box && (
               <div className="space-y-1.5">

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Warning as AlertTriangle, Cube as Box, Plus, Trash as Trash2 } from '@phosphor-icons/react';
+import { Warning as AlertTriangle, Cube as Box, Plus, Trash as Trash2, ArrowRight } from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -38,12 +38,15 @@ export function DirectComponentsEditor({
   products,
   groups,
   liveProducts,
+  onMoveToStrap,
 }: {
   lines: DirectComponentLine[];
   onChange: (next: DirectComponentLine[]) => void;
   products: readonly ProductLike[];
   groups: readonly GroupLike[];
   liveProducts: readonly LiveProductLabelLike[];
+  /** Converte a linha em tira (Range Aviamento) — cor escolhida no pedido. */
+  onMoveToStrap?: (idx: number) => void;
 }) {
   const duplicates = useMemo(() => findDuplicateDirectComponents(lines), [lines]);
   const repeatedIdx = useMemo(
@@ -110,7 +113,7 @@ export function DirectComponentsEditor({
             const live = liveProducts.find((p) => p.id === comp.product_id);
             const unit = directComponentDisplayUnit(comp as DirectComponentLabelLike, live);
             const repeated = repeatedIdx.has(idx);
-            const strapLike = !repeated && directComponentLooksLikeStrap(comp);
+            const strapLike = directComponentLooksLikeStrap(comp);
             return (
               <li
                 key={idx}
@@ -160,6 +163,20 @@ export function DirectComponentsEditor({
                     }}
                   />
                 </div>
+                {strapLike && onMoveToStrap && (
+                  <div
+                    className="col-span-3 flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between lg:col-span-4"
+                    data-testid="direct-component-move-to-strap"
+                  >
+                    <p className="min-w-0">
+                      <strong>Elástico/tira muda de cor com o pedido.</strong> Aqui o componente é um SKU de cor fixa.
+                      Como <em>tira</em>, a cor é escolhida no Pedido de Venda e o consumo, a compra e a reserva usam a cor do item.
+                    </p>
+                    <Button type="button" size="sm" className="shrink-0 gap-1.5" onClick={() => onMoveToStrap(idx)}>
+                      <ArrowRight className="h-3.5 w-3.5" /> Mover para Tiras
+                    </Button>
+                  </div>
+                )}
                 <div>
                   <Label className="text-xs text-muted-foreground">
                     Qtd/par{unit ? <span className="font-mono"> ({unit})</span> : null}

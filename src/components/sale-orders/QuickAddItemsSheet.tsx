@@ -1,3 +1,4 @@
+import { strapColorMode, type TechnicalStrapLineLike } from '@/lib/technicalStrapLines';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -265,6 +266,15 @@ export function QuickAddItemsSheet({
   const selectedOption = options.find((option) => (option.variantId ?? SHEET_OPTION) === materialKey);
   const hasStraps = !!selectedRef?.has_straps
     || (Array.isArray(selectedRef?.strap_colors) && selectedRef!.strap_colors!.length > 0);
+
+  // Tiras que pedem cor no pedido (política "Cor escolhida no pedido" da ficha).
+  const strapsAskingColor = useMemo(() => {
+    const lines = (Array.isArray(selectedRef?.strap_colors) ? selectedRef!.strap_colors! : []) as Array<TechnicalStrapLineLike & { label?: string | null; group_name?: string | null }>;
+    return lines
+      .filter((line) => strapColorMode(line) === 'select_on_order')
+      .map((line) => `${String(line.label || 'Tira').trim()}${line.group_name ? ` (${String(line.group_name).trim()})` : ''}`);
+  }, [selectedRef]);
+  const followingMainCount = (Array.isArray(selectedRef?.strap_colors) ? selectedRef!.strap_colors!.length : 0) - strapsAskingColor.length;
 
   // Cor travada na variação (sem tiras + produto de cabedal na variante) —
   // mesma regra do item: a cor vem da variação e não se escolhe.
@@ -639,7 +649,14 @@ export function QuickAddItemsSheet({
                       </>
                     )}
                     {hasStraps && (
-                      <p className="text-[11px] text-muted-foreground">Esta referência tem tiras: a cor das tiras você confere em cada item, depois de adicionar.</p>
+                      strapsAskingColor.length > 0 ? (
+                        <p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-[11px] text-foreground" data-testid="qa-strap-color-note">
+                          <strong>Cor escolhida no pedido:</strong> {strapsAskingColor.join(', ')}. Depois de adicionar, escolha a cor de cada uma no item
+                          {followingMainCount > 0 ? <>; as outras {followingMainCount} seguem a cor principal.</> : '.'}
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground">Esta referência tem tiras: todas seguem a cor principal.</p>
+                      )
                     )}
                   </section>
 
