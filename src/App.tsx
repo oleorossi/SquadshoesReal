@@ -23,6 +23,7 @@ import { isSchemaCacheTransientError } from "@/lib/postgrestErrors";
 
 // Eager-loaded (auth flow)
 import Auth from "./pages/Auth";
+import { legacyEstoqueRedirect } from "@/lib/estoqueTabs";
 
 // ⚠ PERF (2026-07-26): AppLayout é lazy DE PROPÓSITO. Como import estático ele
 // arrastava a casca inteira do ERP desktop (sidebar, GlobalSearch, NotificationBell
@@ -66,7 +67,6 @@ const SaleOrders = lazy(() => import("./pages/SaleOrders"));
 const Catalogo = lazy(() => import("./pages/Catalogo"));
 const SaleOrderForm = lazy(() => import("./pages/SaleOrderForm"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
-const Groups = lazy(() => import("./pages/Groups"));
 // SalesReport removido — funcionalidade unificada em /comercial (ComercialDashboard).
 const Settings = lazy(() => import("./pages/Settings"));
 const Suppliers = lazy(() => import("./pages/Suppliers"));
@@ -133,7 +133,6 @@ const ProdutividadeModelos = lazy(() => import("./pages/ProdutividadeModelos"));
 const ProntaEntrega = lazy(() => import("./pages/ProntaEntrega"));
 // /pcp/ondas é compatibilidade para a rota de Planejamento; ondas foram
 // substituídas pelo motor diário canônico.
-const StockReservations = lazy(() => import("./pages/StockReservations"));
 const NfePage = lazy(() => import("./pages/NfePage"));
 const SolesHub = lazy(() => import("./pages/SolesHub"));
 
@@ -558,6 +557,18 @@ function RootRedirect() {
   return <Navigate to={`${destination}${location.search}${location.hash}`} replace />;
 }
 
+/**
+ * Telas antigas de estoque (Grupos, Reservas, Inventário ABC, Qualidade,
+ * Ajuste) viraram abas de /estoque (menu único, 05/12/2026). O destino sai de
+ * legacyEstoqueRedirect, que mantém os filtros da URL e traduz a aba antiga
+ * (ex.: /estoque/inventario?tab=contagens → Contagem › Contagem cíclica).
+ */
+function LegacyInventoryRedirect() {
+  const location = useLocation();
+  const to = legacyEstoqueRedirect(location.pathname.replace(/\/+$/, ''), location.search) ?? '/estoque';
+  return <Navigate to={`${to}${location.hash}`} replace />;
+}
+
 function LegacyRouteRedirect({ to }: { to: string }) {
   const location = useLocation();
   const [pathname, targetQuery = ''] = to.split('?');
@@ -631,7 +642,7 @@ const LEGACY_ALIAS_ROUTES: {
     { path: 'component-sheets', element: <LegacyRouteRedirect to="/estoque" /> },
     { path: 'consumo-material', element: <LegacyRouteRedirect to="/estoque" /> },
     { path: 'inventory', element: <LegacyRouteRedirect to="/estoque" /> },
-    { path: 'estoque/historico', element: <LegacyRouteRedirect to="/estoque?tab=history" /> },
+    { path: 'estoque/historico', element: <LegacyInventoryRedirect /> },
 
     // Produção — /pcp permanece somente para bookmarks até vencer o prazo.
     { path: 'pcp', element: <PCPHub /> },
@@ -1023,14 +1034,14 @@ const router = createBrowserRouter([
          ],
        },
       {
-        // Gestão de grupos de produtos + itens dentro de cada grupo (página Grupos)
+        // Virou Estoque › Saldo › Organizar grupos (menu único, 05/12/2026).
         path: "grupos",
-        element: <Groups />,
+        element: <LegacyInventoryRedirect />,
       },
       {
-        // Virou a aba Contagem de /estoque (Fase 2, 29/11/2026).
+        // Virou Estoque › Contagem › Planilha (Fase 2 e menu único, 05/12/2026).
         path: "ajuste-estoque",
-        element: <LegacyRouteRedirect to="/estoque?tab=contagem" />,
+        element: <LegacyInventoryRedirect />,
       },
        {
          path: "fichas-tecnicas",
@@ -1092,8 +1103,9 @@ const router = createBrowserRouter([
         element: <LegacyRouteRedirect to="/solados?tab=consumos" />,
       },
       {
+        // Virou Estoque › Saldo › Reservas (menu único, 05/12/2026); filtros viajam.
         path: "reservas-estoque",
-        element: <StockReservations />,
+        element: <LegacyInventoryRedirect />,
       },
       {
         // Hub unificado de solados (Frente 3 — substitui telas dispersas)
@@ -1138,7 +1150,7 @@ const router = createBrowserRouter([
       {
         // Bookmark legado — a auditoria mora na aba do hub de Estoque.
         path: "unit-audit",
-        element: <LegacyRouteRedirect to="/estoque?tab=conversion" />,
+        element: <LegacyInventoryRedirect />,
       },
       {
         path: "label-system",
@@ -1325,9 +1337,9 @@ const router = createBrowserRouter([
         lazy: () => import("./pages/ApuracaoImpostos").then(m => ({ Component: m.default })),
       },
       {
-        // Qualidade de estoque — quarentena/bloqueio/descarte + recall de lote
+        // Qualidade virou Estoque › Ajuste › Quarentena e bloqueio / Recall (05/12/2026).
         path: "estoque/qualidade",
-        lazy: () => import("./pages/EstoqueQualidade").then(m => ({ Component: m.default })),
+        element: <LegacyInventoryRedirect />,
       },
       {
         // Alçadas de aprovação de compras (gate por valor)
@@ -1350,9 +1362,9 @@ const router = createBrowserRouter([
         element: <LegacyRouteRedirect to="/purchase-orders/per-pv?aba=faltas" />,
       },
       {
-        // Inventário cíclico + curva ABC
+        // Inventário virou Estoque › Análises › Curva ABC e Contagem › Contagem cíclica (05/12/2026).
         path: "estoque/inventario",
-        lazy: () => import("./pages/InventarioABC").then(m => ({ Component: m.default })),
+        element: <LegacyInventoryRedirect />,
       },
       {
         // Novidade A4 — relatório diário de produção (template do redesign)

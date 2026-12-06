@@ -4,10 +4,10 @@ import { CaretDown, CaretRight, ArrowsDownUp, CircleNotch } from '@phosphor-icon
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useProducts } from '@/hooks/useProducts';
+import { useStockBalanceProducts } from '@/hooks/useStockBalanceProducts';
 import { useProductSupplySummaryQuery } from '@/hooks/useProductSupplySummary';
 import { ManualStockOutDialog } from '@/components/inventory/ManualStockOutDialog';
-import { formatCurrency, cn } from '@/lib/utils';
+import { formatMoney, cn } from '@/lib/utils';
 import type { Product } from '@/types/inventory';
 import {
   buildFamilyBalances,
@@ -30,12 +30,17 @@ const FILTERS: { value: BalanceFilter; label: string }[] = [
 ];
 
 /**
- * Estoque › Saldos — família → cor com Físico / Reservado / Disponível /
+ * Estoque › Saldo — família → cor com Físico / Reservado / Disponível /
  * Em OC / Valor (spec `estoque-simplificacao.md`, Fase 2).
+ *
+ * Menu único (05/12/2026): busca enxuta no servidor (só ativos, sem solado,
+ * ~12 colunas) em vez de useProducts() com tudo; valores em reais com 2 casas
+ * (formatMoney — antes saía "R$ 19.353,4842"). No iPhone (`compact`) vira
+ * lista de cartões, sem coluna de valor nem indicadores de valorização.
  */
-export function StockBalancesByFamily() {
+export function StockBalancesByFamily({ compact = false }: { compact?: boolean }) {
   const navigate = useNavigate();
-  const { data: products = [], isLoading } = useProducts();
+  const { data: products = [], isLoading } = useStockBalanceProducts();
   const candidates = useMemo(
     () => (products as BalanceInput[]).filter(isBalanceCandidate),
     [products],
@@ -59,7 +64,7 @@ export function StockBalancesByFamily() {
 
   const visible = useMemo(() => filterFamilyBalances(families, { search, filter }), [families, search, filter]);
   const autoOpen = search.trim().length > 0 || filter !== 'all';
-  const byId = useMemo(() => new Map((products as Product[]).map((p) => [p.id, p])), [products]);
+  const byId = useMemo(() => new Map((products as unknown as Product[]).map((p) => [p.id, p])), [products]);
 
   const toggle = (set: Set<string>, key: string, update: (s: Set<string>) => void) => {
     const next = new Set(set);
@@ -68,12 +73,12 @@ export function StockBalancesByFamily() {
   };
 
   if (isLoading) {
-    return <div className="flex justify-center py-12"><CircleNotch className="h-6 w-6 animate-spin text-primary" /></div>;
+    return <div className="flex justify-center py-12"><CircleNotch className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
   }
 
   const kpiCards: { label: string; value: string; tone?: string }[] = [
-    { label: 'Valor em estoque', value: formatCurrency(kpis.valor) },
-    { label: 'Em OC aberta', value: `${kpis.comOc} itens`, tone: 'text-primary' },
+    { label: 'Valor em estoque', value: formatMoney(kpis.valor) },
+    { label: 'Em OC aberta', value: `${kpis.comOc} itens` },
     { label: 'Zerados', value: `${kpis.zerados} de ${kpis.ativos}` },
     { label: 'Sem preço', value: String(kpis.semPreco), tone: kpis.semPreco ? 'text-warning' : undefined },
     { label: 'Sem local', value: String(kpis.semLocal), tone: kpis.semLocal ? 'text-warning' : undefined },
@@ -84,22 +89,22 @@ export function StockBalancesByFamily() {
     <TableRow key={r.id} className="cursor-pointer" onClick={() => navigate(`/estoque/${r.id}`)}>
       <TableCell className="pl-9">
         <span className="font-medium">{r.label}</span>
-        {r.sku && <span className="ml-2 font-mono text-[11px] text-muted-foreground">{r.sku}</span>}
+        {r.sku && <span className="ml-2 text-xs text-muted-foreground">{r.sku}</span>}
       </TableCell>
-      <TableCell className="text-right font-mono">{fmt(r.fisico)}</TableCell>
-      <TableCell className="text-right font-mono text-warning">{fmt(r.reservado)}</TableCell>
-      <TableCell className={cn('text-right font-mono font-semibold', r.disponivel <= 0 ? 'text-destructive' : 'text-success')}>
+      <TableCell className="text-right tabular-nums">{fmt(r.fisico)}</TableCell>
+      <TableCell className="text-right tabular-nums">{fmt(r.reservado)}</TableCell>
+      <TableCell className={cn('text-right tabular-nums font-semibold', r.disponivel <= 0 && 'text-destructive')}>
         {r.disponivel.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}
       </TableCell>
-      <TableCell className="text-right font-mono font-semibold text-primary">{fmt(r.emOc)}</TableCell>
-      <TableCell className="text-right font-mono">{r.valor > 0 ? formatCurrency(r.valor) : '—'}</TableCell>
+      <TableCell className="text-right tabular-nums">{fmt(r.emOc)}</TableCell>
+      <TableCell className="text-right tabular-nums">{r.valor > 0 ? formatMoney(r.valor) : '—'}</TableCell>
       <TableCell className="text-sm text-muted-foreground">{r.location || '—'}</TableCell>
       <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
         <Button
           variant="outline"
           size="sm"
-          className="h-7 gap-1 text-xs"
-          aria-label="Movimentar estoque"
+          className="h-8 gap-1 text-xs"
+          aria-label={`Movimentar ${r.label}`}
           disabled={!byId.get(r.id)}
           onClick={() => setMoveProduct(byId.get(r.id) ?? null)}
         >
@@ -109,49 +114,135 @@ export function StockBalancesByFamily() {
     </TableRow>
   );
 
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {kpiCards.map((k) => (
-          <div key={k.label} className="border border-border bg-background px-3 py-2">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{k.label}</div>
-            <div className={cn('font-mono text-lg font-semibold', k.tone)}>{k.value}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchInput
-          className="w-72"
-          inputClassName="h-8 text-sm"
-          placeholder="Buscar família, cor ou SKU…"
-          value={search}
-          onChange={setSearch}
-          debounceMs={150}
-        />
-        {FILTERS.map((f) => (
+  const filterBar = (
+    <div className={cn('flex items-center gap-2', compact ? 'flex-col items-stretch' : 'flex-wrap')}>
+      <SearchInput
+        className="w-full sm:w-72"
+        inputClassName="h-10 text-base sm:h-8 sm:text-sm"
+        placeholder="Buscar família, cor ou SKU"
+        value={search}
+        onChange={setSearch}
+        debounceMs={150}
+      />
+      <div className={cn('flex gap-2', compact && '-mx-1 overflow-x-auto px-1 pb-1')}>
+        {FILTERS.filter((f) => !compact || f.value !== 'sem_local').map((f) => (
           <button
             key={f.value}
             type="button"
             onClick={() => setFilter(f.value)}
-            className={
+            aria-pressed={filter === f.value}
+            className={cn(
+              'shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm',
               filter === f.value
-                ? 'px-3 py-1.5 rounded-full text-xs font-semibold bg-foreground text-background'
-                : 'px-3 py-1.5 rounded-full text-xs font-medium border border-border bg-background text-muted-foreground hover:text-foreground'
-            }
+                ? 'bg-foreground font-medium text-background'
+                : 'border border-border bg-background text-muted-foreground hover:text-foreground',
+            )}
           >
             {f.label}
           </button>
         ))}
       </div>
+    </div>
+  );
 
-      <div className="border border-border">
+  if (compact) {
+    const card = (r: BalanceRow) => (
+      <li key={r.id} className="flex items-center gap-3 px-3 py-3">
+        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => navigate(`/estoque/${r.id}`)}>
+          <div className="truncate font-medium">{r.label}</div>
+          <div className="text-xs text-muted-foreground tabular-nums">
+            Físico {fmt(r.fisico)}{r.reservado ? `, reservado ${fmt(r.reservado)}` : ''}{r.emOc ? `, em OC ${fmt(r.emOc)}` : ''}
+            {r.location ? `, ${r.location}` : ''}
+          </div>
+        </button>
+        <div className={cn('text-right tabular-nums', r.disponivel <= 0 && 'text-destructive')}>
+          <div className="text-base font-semibold">{r.disponivel.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}</div>
+          <div className="text-[11px] text-muted-foreground">{r.unit || 'livre'}</div>
+        </div>
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-10 w-10 shrink-0"
+          aria-label={`Movimentar ${r.label}`}
+          disabled={!byId.get(r.id)}
+          onClick={() => setMoveProduct(byId.get(r.id) ?? null)}
+        >
+          <ArrowsDownUp className="h-4 w-4" />
+        </Button>
+      </li>
+    );
+    return (
+      <div className="space-y-3">
+        {filterBar}
+        <p className="text-xs text-muted-foreground">Número grande = disponível (físico menos reservado).</p>
+        {visible.length === 0 && <p className="py-10 text-center text-muted-foreground">Nada encontrado.</p>}
+        <div className="space-y-2">
+          {visible.map((f) => {
+            const isOpen = autoOpen || open.has(f.key);
+            const zeroOpen = showZero.has(f.key);
+            return (
+              <section key={f.key} className="rounded-md border border-border bg-card">
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 px-3 py-3 text-left"
+                  onClick={() => toggle(open, f.key, setOpen)}
+                  aria-expanded={isOpen}
+                >
+                  {isOpen ? <CaretDown className="h-4 w-4 shrink-0" /> : <CaretRight className="h-4 w-4 shrink-0" />}
+                  <span className="min-w-0 flex-1 truncate font-semibold">{f.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{f.comSaldo} de {f.total} com saldo</span>
+                </button>
+                {isOpen && (
+                  <ul className="divide-y divide-border border-t border-border">
+                    {f.rows.map(card)}
+                    {f.zeradas.length > 0 && (
+                      <li className="px-3 py-2">
+                        <button
+                          type="button"
+                          className="text-sm text-muted-foreground underline-offset-2 hover:underline"
+                          onClick={() => toggle(showZero, f.key, setShowZero)}
+                        >
+                          {zeroOpen ? 'Esconder' : 'Mostrar'} {f.zeradas.length} zerada{f.zeradas.length > 1 ? 's' : ''} sem OC
+                        </button>
+                      </li>
+                    )}
+                    {zeroOpen && f.zeradas.map(card)}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
+        <ManualStockOutDialog
+          open={!!moveProduct}
+          onOpenChange={(o) => { if (!o) setMoveProduct(null); }}
+          product={moveProduct}
+          initialKind="entrada"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <dl className="grid grid-cols-3 gap-x-6 gap-y-3 lg:grid-cols-6">
+        {kpiCards.map((k) => (
+          <div key={k.label}>
+            <dt className="text-xs text-muted-foreground">{k.label}</dt>
+            <dd className={cn('text-lg font-semibold tabular-nums', k.tone)}>{k.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {filterBar}
+
+      <div className="rounded-md border border-border bg-card">
         <Table>
           <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40 [&_th]:text-xs [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-wider">
-              <TableHead>Família / cor</TableHead>
+            <TableRow className="hover:bg-transparent [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
+              <TableHead>Família e cor</TableHead>
               <TableHead className="text-right">Físico</TableHead>
-              <TableHead className="text-right">Reservado OP</TableHead>
+              <TableHead className="text-right">Reservado</TableHead>
               <TableHead className="text-right">Disponível</TableHead>
               <TableHead className="text-right">Em OC</TableHead>
               <TableHead className="text-right">Valor</TableHead>
@@ -178,16 +269,16 @@ export function StockBalancesByFamily() {
                       <span className="inline-flex items-center gap-1.5">
                         {isOpen ? <CaretDown className="h-3.5 w-3.5" /> : <CaretRight className="h-3.5 w-3.5" />}
                         {f.name}
-                        <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-normal text-muted-foreground">
+                        <span className="text-xs font-normal text-muted-foreground">
                           {f.comSaldo} de {f.total} com saldo
                         </span>
                       </span>
                     </TableCell>
-                    <TableCell className="text-right font-mono">{f.unit ? `${fmt(f.fisico)}${u}` : 'misto'}</TableCell>
-                    <TableCell className="text-right font-mono text-warning">{f.unit ? fmt(f.reservado) : '—'}</TableCell>
-                    <TableCell className="text-right font-mono text-success">{f.unit ? fmt(f.disponivel) : '—'}</TableCell>
-                    <TableCell className="text-right font-mono text-primary">{f.unit ? fmt(f.emOc) : (f.emOc > 0 ? 'misto' : '—')}</TableCell>
-                    <TableCell className="text-right font-mono">{f.valor > 0 ? formatCurrency(f.valor) : '—'}</TableCell>
+                    <TableCell className="text-right tabular-nums">{f.unit ? `${fmt(f.fisico)}${u}` : 'misto'}</TableCell>
+                    <TableCell className="text-right tabular-nums">{f.unit ? fmt(f.reservado) : '—'}</TableCell>
+                    <TableCell className="text-right tabular-nums">{f.unit ? fmt(f.disponivel) : '—'}</TableCell>
+                    <TableCell className="text-right tabular-nums">{f.unit ? fmt(f.emOc) : (f.emOc > 0 ? 'misto' : '—')}</TableCell>
+                    <TableCell className="text-right tabular-nums">{f.valor > 0 ? formatMoney(f.valor) : '—'}</TableCell>
                     <TableCell className={cn('text-xs', f.semLocal ? 'text-warning' : 'text-muted-foreground')}>
                       {f.semLocal ? `${f.semLocal} sem local` : 'ok'}
                     </TableCell>

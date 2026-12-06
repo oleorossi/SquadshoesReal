@@ -11,7 +11,7 @@ import { useTableSelection } from '@/hooks/useTableSelection';
  import { Button } from '@/components/ui/button';
  import { Label } from '@/components/ui/label';
  import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
- import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
+ import { CompactPagination } from "@/components/inventory/CompactPagination";
  import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
  import { getStockGradeChanges } from '@/lib/stockQuantity';
  import { STOCK_MOVEMENT_CATEGORY_LABEL, type StockMovementCategory } from '@/lib/stockMovementCategory';
@@ -242,27 +242,15 @@ import { useTableSelection } from '@/hooks/useTableSelection';
       />
  
        {totalPages > 1 && (
-         <Pagination className="mt-4">
-           <PaginationContent>
-             <PaginationItem>
-               <PaginationPrevious 
-                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                 className={currentPage === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
-               />
-             </PaginationItem>
-             {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-               <PaginationItem key={page}>
-                 <PaginationLink onClick={() => setCurrentPage(page)} isActive={currentPage === page}>{page}</PaginationLink>
-               </PaginationItem>
-             ))}
-             <PaginationItem>
-               <PaginationNext 
-                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                 className={currentPage === totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
-               />
-             </PaginationItem>
-           </PaginationContent>
-         </Pagination>
+         <div className="mt-4">
+           <CompactPagination
+             page={currentPage}
+             totalPages={totalPages}
+             totalItems={pageData?.total ?? 0}
+             itemLabel="movimentos"
+             onChange={(p) => setCurrentPage(Math.min(totalPages, Math.max(1, p)))}
+           />
+         </div>
        )}
     </div>
   );

@@ -8,22 +8,18 @@
  * dado um lote, lista quem comprou (cliente/NF/pares).
  */
 import { useMemo, useState } from 'react';
-import { useUrlTabState } from '@/hooks/useUrlTabState';
 import { format, parseISO } from 'date-fns';
-import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { Panel } from '@/components/ui/panel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsContent } from '@/components/ui/tabs';
-import { HubTabsList } from '@/components/layout/HubTabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SearchInput } from '@/components/ui/search-input';
-import { ShieldWarning, ArrowRight, Trash, LockSimple, CheckCircle, Recycle, Package } from '@phosphor-icons/react';
+import { ArrowRight, Trash, LockSimple, CheckCircle, Recycle, Package } from '@phosphor-icons/react';
 import {
   useHeldStock, useProductSearch, useQuarantineHistory, useMoveStockStatus,
   useLotsForRecall, useRecallLot, type StockBucket, type ProductSearchRow, type RecallBuyer,
@@ -223,7 +219,7 @@ function HistoryTable() {
   );
 }
 
-function RecallTab() {
+export function RecallTab() {
   const { data: lots } = useLotsForRecall();
   const [lotId, setLotId] = useState('');
   const recall = useRecallLot();
@@ -289,37 +285,13 @@ function RecallTab() {
   );
 }
 
-export default function EstoqueQualidade() {
-  // A aba mora na URL (contrato do lote L6a): antes era <Tabs defaultValue>, então
-  // F5 e o botão Voltar devolviam o usuário à primeira aba.
-  const { value: abaAtiva, setValue: setAbaAtiva } = useUrlTabState({
-    values: ['quarentena', 'recall'] as const,
-    defaultValue: 'quarentena',
-  });
+/** Estoque › Ajuste › Quarentena e bloqueio (ex-/estoque/qualidade). */
+export function QualidadeRetencao() {
   return (
-    <div className="space-y-6 pb-12">
-      <EditorialPageHeader
-        sectionNumber="01"
-        sectionLabel="ESTOQUE · QUALIDADE"
-        title="Qualidade de Estoque"
-        description="Quarentena, bloqueio e descarte de estoque, e recall de lote (rastreabilidade de quem comprou)."
-      />
-      <Tabs value={abaAtiva} onValueChange={setAbaAtiva}>
-        <HubTabsList
-          tabs={[
-            { value: 'quarentena', label: 'Quarentena & Bloqueio', icon: ShieldWarning },
-            { value: 'recall', label: 'Recall de Lote', icon: Recycle },
-          ]}
-        />
-        <TabsContent value="quarentena" className="space-y-4 mt-4">
-          <MoveForm />
-          <Panel eyebrow="RETIDO" title="Em quarentena / bloqueado" flush><HeldTable /></Panel>
-          <HistoryTable />
-        </TabsContent>
-        <TabsContent value="recall" className="mt-4">
-          <RecallTab />
-        </TabsContent>
-      </Tabs>
+    <div className="space-y-4">
+      <MoveForm />
+      <Panel title="Em quarentena ou bloqueado" flush><HeldTable /></Panel>
+      <HistoryTable />
     </div>
   );
 }

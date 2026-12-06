@@ -110,7 +110,7 @@ export function useNotifications() {
 
       // Estoque mínimo foi removido (specs/remover-estoque-minimo.md): o sino
       // não alerta mais "abaixo do mínimo" nem "zerado" — compra é só sob
-      // demanda de PV. Saldo zero continua visível em /estoque?tab=alerts.
+      // demanda de PV. Saldo zero continua visível em /estoque?tab=saldo&vista=zerados.
 
       // --- OCs pendentes ---
       if (pendingPOs && pendingPOs.length > 0) {

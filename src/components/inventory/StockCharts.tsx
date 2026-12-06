@@ -74,7 +74,7 @@ export function StockCharts({ products }: StockChartsProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-semibold text-muted-foreground">
-            Valor por Categoria (R$)
+            Valor por categoria (R$)
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -93,7 +93,7 @@ export function StockCharts({ products }: StockChartsProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-semibold text-muted-foreground">
-            Status do Estoque
+            Com e sem saldo
           </CardTitle>
         </CardHeader>
         <CardContent className="flex items-center justify-center">
@@ -124,7 +124,7 @@ export function StockCharts({ products }: StockChartsProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-semibold text-muted-foreground">
-            Itens por Localização
+            Itens por local
           </CardTitle>
         </CardHeader>
         <CardContent>

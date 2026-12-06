@@ -4,22 +4,19 @@ import { join } from 'node:path';
 
 const read = (p: string) => readFileSync(join(__dirname, '../..', p), 'utf8');
 
-describe('Estoque Fase 2 — 5 abas e saldos por família', () => {
-  const index = read('src/pages/Index.tsx');
-  it('tem exatamente as 5 abas aprovadas', () => {
-    expect(index).toContain("const MAIN_TABS = ['saldos', 'movimentar', 'contagem', 'history', 'relatorios'] as const;");
-    for (const label of ['Saldos', 'Movimentar', 'Contagem', 'Histórico', 'Relatórios']) {
-      expect(index).toContain(`label: '${label}'`);
-    }
-  });
-  it('links antigos caem na aba certa', () => {
-    expect(index).toContain("ajuste: 'contagem'");
-    expect(index).toContain("organization: 'organizar'");
-    expect(read('src/App.tsx')).toContain('<LegacyRouteRedirect to="/estoque?tab=contagem" />');
+// Fase 2 (29/11/2026) virou o menu único de 05/12/2026 — abas em
+// src/lib/estoqueTabs.ts e contrato em estoqueMenuUnico.contract.test.ts.
+describe('Estoque Fase 2 — saldos por família', () => {
+  it('links da Fase 2 continuam caindo na aba certa', () => {
+    const tabs = read('src/lib/estoqueTabs.ts');
+    expect(tabs).toContain("saldos: { tab: 'saldo' }");
+    expect(tabs).toContain("movimentar: { tab: 'ajuste' }");
+    expect(tabs).toContain("organization: { tab: 'saldo', vista: 'organizar' }");
+    expect(read('src/App.tsx')).toMatch(/path: "ajuste-estoque",\s*element: <LegacyInventoryRedirect \/>/);
   });
   it('saldos mostra Físico, Reservado, Disponível, Em OC e Valor', () => {
     const c = read('src/components/inventory/StockBalancesByFamily.tsx');
-    for (const h of ['Físico', 'Reservado OP', 'Disponível', 'Em OC', 'Valor']) expect(c).toContain(`>${h}</TableHead>`);
+    for (const h of ['Físico', 'Reservado', 'Disponível', 'Em OC', 'Valor']) expect(c).toContain(`>${h}</TableHead>`);
     expect(c).toContain('useProductSupplySummaryQuery');
   });
   it('menu Estoque é uma tela só', () => {
