@@ -5,6 +5,7 @@ import {
   Gear,
   ShieldCheck,
   Warning as AlertTriangle,
+  ListChecks,
 } from '@phosphor-icons/react';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { HubTabsList } from '@/components/layout/HubTabs';
@@ -24,6 +25,8 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useSearchParams } from 'react-router-dom';
+import { useMinWidth } from '@/hooks/useMinWidth';
+import SolesPedidosView from '@/components/soles-hub/SolesPedidosView';
 
 /**
  * Gestão de Embalagens — piloto do sistema de telas (02/08/2026).
@@ -119,13 +122,16 @@ function RailStat({ label, value, alert }: { label: string; value: number | stri
 
 const PackagingManagementPage = ({ embedded = false }: { embedded?: boolean }) => {
   const { data: stats, isLoading } = usePackagingStats();
-  const [tab, setTab] = usePersistedState<string>('packaging-tab', 'stock');
+  const [savedTab, setTab] = usePersistedState<string>('packaging-tab', 'pedidos');
+  // iPhone: só o operacional (separar por pedido e saldo das caixas).
+  const wide = useMinWidth(768);
+  const tab = !wide && !['pedidos', 'stock'].includes(savedTab) ? 'pedidos' : savedTab;
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const requestedSoleGroupId = searchParams.get('soleGroupId');
 
   useEffect(() => {
-    if (requestedTab && ['stock', 'soles', 'audit', 'alerts', 'decision'].includes(requestedTab)) {
+    if (requestedTab && ['pedidos', 'stock', 'soles', 'audit', 'alerts', 'decision'].includes(requestedTab)) {
       setTab(requestedTab);
     }
   }, [requestedTab, setTab]);
@@ -166,7 +172,7 @@ const PackagingManagementPage = ({ embedded = false }: { embedded?: boolean }) =
           sectionLabel="LOGÍSTICA · EMBALAGENS"
           title="Embalagens"
           description="Um único local para cadastro, estoque, configuração por tipo de solado e conferência do débito por pedido."
-          actions={
+          actions={wide && (
             <div className="flex items-center gap-3 flex-wrap">
               {/* Pendência primeiro: o trilho responde "preciso agir?" antes de
                   "o que tem aqui?". Card de alerta só existe quando há o quê. */}
@@ -177,20 +183,27 @@ const PackagingManagementPage = ({ embedded = false }: { embedded?: boolean }) =
               <RailStat label="Caixas" value={stats?.total_boxes ?? 0} />
               <RailStat label="Em estoque" value={(stats?.total_units ?? 0).toLocaleString('pt-BR')} />
             </div>
-          }
+          )}
         />
       )}
 
       <Tabs value={tab} onValueChange={handleTabChange} className="w-full">
         <HubTabsList
           tabs={[
+            { value: 'pedidos', label: 'Por pedido', icon: ListChecks },
             { value: 'stock', label: 'Cadastro & Estoque', icon: Warehouse },
-            { value: 'soles', label: 'Configuração por Solado', icon: Gear, badge: modosIncompletos || undefined },
-            { value: 'audit', label: 'Conferência de Débitos', icon: ShieldCheck },
-            { value: 'alerts', label: 'Alertas', icon: AlertTriangle, badge: pendencias > 0 ? pendencias : undefined },
-            { value: 'decision', label: 'Sugestão por pedido', icon: Calculator },
+            ...(wide ? [
+              { value: 'soles', label: 'Configuração por Solado', icon: Gear, badge: modosIncompletos || undefined },
+              { value: 'audit', label: 'Conferência de Débitos', icon: ShieldCheck },
+              { value: 'alerts', label: 'Alertas', icon: AlertTriangle, badge: pendencias > 0 ? pendencias : undefined },
+              { value: 'decision', label: 'Sugestão por pedido', icon: Calculator },
+            ] : []),
           ]}
         />
+
+        <TabsContent value="pedidos" className="mt-4">
+          <SolesPedidosView />
+        </TabsContent>
 
         <TabsContent value="stock" className="mt-4">
           <PackagingStockPanel />
