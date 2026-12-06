@@ -868,6 +868,8 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
     queryKey: ['strap_line_viability', 'pv', JSON.stringify(viabilityLines), JSON.stringify(strapSourcingMap)],
     enabled: viabilityEnabled,
     staleTime: 30_000,
+    // Cadastro do que falta abre em outra aba: ao voltar, revalida esta linha.
+    refetchOnWindowFocus: true,
     queryFn: () => checkStrapLinesViability({ lines: viabilityLines, scope: 'pv', sourcing: strapSourcingMap }),
   });
   const viabilityByLine = useMemo(() => {
@@ -2896,6 +2898,7 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
           open={!!strapViabilityFix}
           onOpenChange={(open) => { if (!open) setStrapViabilityFix(null); }}
           onResolved={() => { void strapViabilityQuery.refetch(); }}
+          openInNewTab
           onSwitchToPrestador={strapViabilityFix?.issue.options?.prestador.ok
             ? () => {
               const target = ((item.strap_colors as SaleOrderItemStrap[]) || [])

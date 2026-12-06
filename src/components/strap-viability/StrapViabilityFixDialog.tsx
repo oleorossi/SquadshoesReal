@@ -32,10 +32,15 @@ interface Props {
   onResolved?: () => void;
   /** Aberto de dentro do pedido: troca a origem da linha ali mesmo. */
   onSwitchToPrestador?: () => void;
+  /**
+   * Aberto de uma ficha/pedido com edição não salva: o cadastro abre em outra
+   * aba para não perder o que foi digitado; ao voltar, a tela revalida.
+   */
+  openInNewTab?: boolean;
 }
 
 export default function StrapViabilityFixDialog({
-  issue, related = [], open, onOpenChange, onResolved, onSwitchToPrestador,
+  issue, related = [], open, onOpenChange, onResolved, onSwitchToPrestador, openInNewTab = false,
 }: Props) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -68,6 +73,11 @@ export default function StrapViabilityFixDialog({
   const go = (href: string | null) => {
     if (!href) return;
     onOpenChange(false);
+    if (openInNewTab) {
+      window.open(href, '_blank', 'noopener');
+      toast.info('Cadastro aberto em outra aba. Ao voltar, a trava é conferida de novo.');
+      return;
+    }
     navigate(href);
   };
 

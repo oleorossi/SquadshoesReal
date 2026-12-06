@@ -188,7 +188,7 @@ function issueTitle(issue: StrapViabilityIssue): string {
 }
 
 export function issueAffectedLabel(issue: StrapViabilityIssue): string {
-  if (issue.kind === 'pv') return issue.order_number || 'PV';
+  if (issue.kind === 'pv') return issue.order_number || 'este pedido';
   const ref = issue.ref || 'Ficha';
   return issue.version ? `${ref} v${issue.version}` : ref;
 }

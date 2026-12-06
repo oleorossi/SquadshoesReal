@@ -2508,6 +2508,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
         related={viabilityFix?.related}
         open={!!viabilityFix}
         onOpenChange={(open) => { if (!open) setViabilityFix(null); }}
+        openInNewTab
         onResolved={() => {
           setViability(null);
           toast.success('Cadastro feito. Salve a ficha de novo.');
