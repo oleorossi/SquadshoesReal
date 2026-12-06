@@ -10,6 +10,15 @@ import { Badge } from '@/components/ui/badge';
 import { ReferenceLink } from '@/components/ui/reference-link';
 import { cn } from '@/lib/utils';
 import { resolvePrice, type PriceLookup } from '@/lib/mobile/clientContext';
+import {
+  computeSaleOrderGradeSizes,
+  fetchSheetSpecsForColors,
+  fetchSoleSizeConjugations,
+  fetchSoleSizeRange,
+  sheetSpecsForColorsKey,
+  soleSizeConjugationsKey,
+  soleSizeRangeKey,
+} from '@/lib/saleOrderGradeSizes';
 import { resolveSaleOrderItemPrice, type SaleOrderPriceResolution } from '@/lib/saleOrderPricing';
 import {
   SaleOrderItemFormData,
@@ -228,19 +237,6 @@ interface Props {
   onToggleExpand?: (key: string) => void;
 }
 
-function parseSizeRange(sizes?: string | null, shoeCategory?: string | null): number[] {
-  if (shoeCategory === 'Infantil' && (!sizes || sizes === '33-41' || sizes === '34-40')) {
-    return Array.from({ length: 13 }, (_, i) => 21 + i);
-  }
-  if (sizes && sizes.includes('-')) {
-    const [start, end] = sizes.split('-').map(Number);
-    if (!isNaN(start) && !isNaN(end) && start <= end) {
-      return Array.from({ length: end - start + 1 }, (_, i) => start + i);
-    }
-  }
-  return [34, 35, 36, 37, 38, 39, 40];
-}
-
 const formatCurrency = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
@@ -423,22 +419,14 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
   const pdv = selectedRef?.sale_price || 0;
 
   const { data: sheetSpecs } = useQuery({
-    queryKey: ['sheet_specs_for_colors', item.reference_id],
+    // variant_drives_*: quais componentes seguem o MATERIAL PRINCIPAL da
+    // variante (mig 20261027120000). Sem eles a tela não consegue espelhar a
+    // cascata do motor e ofereceria as cores do grupo errado.
+    // upper_consumption + upper_consumption_per_size: preview de dublagem
+    // usa calculateGradeBasedDm2 (nunca só o escalar — ver noScalarOnlyConsumption).
+    queryKey: sheetSpecsForColorsKey(item.reference_id),
     enabled: !!item.reference_id,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from('technical_sheets')
-        // variant_drives_*: quais componentes seguem o MATERIAL PRINCIPAL da
-        // variante (mig 20261027120000). Sem eles a tela não consegue espelhar a
-        // cascata do motor e ofereceria as cores do grupo errado.
-        // upper_consumption + upper_consumption_per_size: preview de dublagem
-        // usa calculateGradeBasedDm2 (nunca só o escalar — ver noScalarOnlyConsumption).
-        .select('upper_material, upper_material_group_id, upper_material_product_id, upper_consumption, upper_consumption_per_size, dublagem_glue_id, lining_material, insole_material, lining_accessories, components_accessories, sole_group_id, sole_material, has_straps, variant_drives_upper, variant_drives_lining')
-        .eq('id', item.reference_id!)
-        .single();
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => fetchSheetSpecsForColors(item.reference_id!),
     staleTime: 60_000,
   });
 
@@ -457,76 +445,16 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
   }, [sheetSpecs, grade, fichas, totalPairs]);
 
   const { data: soleSizeRange } = useQuery({
-    queryKey: ['sole_size_range_specific', sheetSpecs?.sole_group_id, sheetSpecs?.sole_material],
+    queryKey: soleSizeRangeKey(sheetSpecs?.sole_group_id, sheetSpecs?.sole_material),
     enabled: !!sheetSpecs?.sole_group_id,
-    queryFn: async () => {
-      // Prioriza a VARIANTE específica configurada na ficha (sole_material).
-      // Também retorna a classificação (tipo) do solado matched pro form
-      // poder mostrar o badge contextual.
-      const { data } = await supabase
-        .from('products')
-        .select('name, stock_grade, sole_classification')
-        .eq('group_id', sheetSpecs!.sole_group_id!)
-        .eq('category', 'Solado')
-        .eq('active', true)
-        .not('stock_grade', 'is', null);
-      if (!data || data.length === 0) return null;
-
-      const aggregate = (rows: typeof data): { sizeFrom: number; sizeTo: number; classification?: string } | null => {
-        let minFrom: number | null = null;
-        let maxTo: number | null = null;
-        for (const row of rows) {
-          const g = (row as any).stock_grade as Record<string, any> | null;
-          if (!g) continue;
-          const sf = g._size_from != null ? Number(g._size_from) : null;
-          const st = g._size_to != null ? Number(g._size_to) : null;
-          if (sf != null) minFrom = minFrom == null ? sf : Math.min(minFrom, sf);
-          if (st != null) maxTo = maxTo == null ? st : Math.max(maxTo, st);
-        }
-        if (minFrom == null || maxTo == null || minFrom > maxTo) return null;
-        return { sizeFrom: minFrom, sizeTo: maxTo };
-      };
-
-      const soleMat = (sheetSpecs?.sole_material || '').trim().toLowerCase();
-      if (soleMat) {
-        const matched = (data as any[]).filter(p => {
-          const n = (p.name || '').toLowerCase().trim();
-          if (!n) return false;
-          if (n === soleMat) return true;
-          for (const sep of [' ', '-', '/', '_']) {
-            if (n.startsWith(soleMat + sep)) return true;
-            if (soleMat.startsWith(n + sep)) return true;
-          }
-          return false;
-        });
-        const specificRange = aggregate(matched as typeof data);
-        if (specificRange) {
-          // Pega a classificação da primeira variante matched
-          specificRange.classification = (matched[0] as any)?.sole_classification || 'tradicional';
-          return specificRange;
-        }
-      }
-
-      const fallback = aggregate(data);
-      if (fallback) {
-        fallback.classification = (data[0] as any)?.sole_classification || 'tradicional';
-      }
-      return fallback;
-    },
+    queryFn: () => fetchSoleSizeRange(sheetSpecs!.sole_group_id!, sheetSpecs?.sole_material),
     staleTime: 5 * 60_000,
   });
 
   const { data: soleConjugations = [] } = useQuery({
-    queryKey: ['sole_size_conjugations', sheetSpecs?.sole_group_id],
+    queryKey: soleSizeConjugationsKey(sheetSpecs?.sole_group_id),
     enabled: !!sheetSpecs?.sole_group_id,
-    queryFn: async () => {
-      const { data } = await (supabase as any)
-        .from('sole_size_conjugations')
-        .select('size_key, sizes, display_order')
-        .eq('sole_group_id', sheetSpecs!.sole_group_id!)
-        .order('display_order');
-      return (data || []) as Array<{ size_key: string; sizes: number[]; display_order: number }>;
-    },
+    queryFn: () => fetchSoleSizeConjugations(sheetSpecs!.sole_group_id!),
     staleTime: 5 * 60_000,
   });
 
@@ -538,69 +466,13 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
   //   1. soleSizeRange (stock_grade._size_from/_to)
   //   2. fallback: conjugações
   //   3. último fallback: ficha.sizes (caso solado não tenha range cadastrado)
-  const SIZES = useMemo((): string[] => {
-    let sf: number | null = soleSizeRange?.sizeFrom ?? null;
-    let st: number | null = soleSizeRange?.sizeTo ?? null;
-
-    if ((sf == null || st == null) && soleConjugations.length > 0) {
-      const allSizes = soleConjugations.flatMap(c => c.sizes);
-      if (allSizes.length > 0) {
-        sf = sf ?? Math.min(...allSizes);
-        st = st ?? Math.max(...allSizes);
-      }
-    }
-
-    let baseSizes: string[];
-    if (sf != null && st != null && sf <= st) {
-      if (soleConjugations.length > 0) {
-        const result: string[] = [];
-        const added = new Set<string>();
-        for (let s = sf; s <= st; s++) {
-          const conj = soleConjugations.find(c => c.sizes.includes(s));
-          if (conj) {
-            if (!added.has(conj.size_key)) { result.push(conj.size_key); added.add(conj.size_key); }
-          } else {
-            result.push(String(s));
-          }
-        }
-        baseSizes = result;
-      } else {
-        baseSizes = Array.from({ length: st - sf + 1 }, (_, i) => String(sf! + i));
-      }
-    } else {
-      baseSizes = parseSizeRange(selectedRef?.sizes, selectedRef?.shoe_category).map(String);
-    }
-
-    // Audit visual #15 (CRÍTICO): preservar tamanhos do grade original que
-    // estão FORA do range atual do solado. Antes esses pares ficavam invisíveis
-    // no editor — ao salvar com matriz "vazia", o usuário sobrescrevia e perdia
-    // a distribuição original. Agora mesclamos: range atual primeiro, depois
-    // tamanhos órfãos (do grade salvo) ordenados numericamente.
-    const gradeKeys = Object.keys(grade || {}).filter(
-      k => Number(grade[k]) > 0 && !baseSizes.includes(k),
-    );
-    if (gradeKeys.length === 0) return baseSizes;
-
-    // Tamanhos órfãos: ordena pelo número inicial (suporta "33/34")
-    const orphanSorted = gradeKeys.sort((a, b) => {
-      const na = Number(a.split('/')[0]) || 0;
-      const nb = Number(b.split('/')[0]) || 0;
-      return na - nb;
-    });
-
-    // Merge inteligente: insere os órfãos na ordem numérica correta entre baseSizes
-    const merged: string[] = [];
-    const allKeys = [...baseSizes, ...orphanSorted];
-    const seen = new Set<string>();
-    for (const k of allKeys.sort((a, b) => {
-      const na = Number(a.split('/')[0]) || 0;
-      const nb = Number(b.split('/')[0]) || 0;
-      return na - nb;
-    })) {
-      if (!seen.has(k)) { merged.push(k); seen.add(k); }
-    }
-    return merged;
-  }, [soleSizeRange, soleConjugations, selectedRef?.sizes, selectedRef?.shoe_category, grade]);
+  const SIZES = useMemo((): string[] => computeSaleOrderGradeSizes({
+    soleSizeRange,
+    soleConjugations,
+    sheetSizes: selectedRef?.sizes,
+    shoeCategory: selectedRef?.shoe_category,
+    grade,
+  }), [soleSizeRange, soleConjugations, selectedRef?.sizes, selectedRef?.shoe_category, grade]);
 
   // Set de keys que vêm do grade salvo mas NÃO fazem parte do range atual do
   // SOLADO. Pode acontecer se o solado teve seu range alterado depois do PV
@@ -1979,7 +1851,7 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                     className="font-mono font-bold text-sm"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {selectedRef?.code || '—'}
+                    {selectedRef?.code || selectedRef?.name || '—'}
                   </span>
                 </ReferenceLink>
                 {productionExcluded && (

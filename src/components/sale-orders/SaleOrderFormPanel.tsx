@@ -84,6 +84,8 @@ import { SearchLocatorStrip } from '@/components/ui/searchable-select';
 import { SEARCH_RENDER_CAP, capSearchResults, searchMatchesAllTerms, searchRefineHint, rankBySearchScore } from '@/lib/searchUtils';
 import { HighlightMatch } from '@/components/ui/highlight-match';
 import { cn } from '@/lib/utils';
+import { QuickAddItemsSheet } from '@/components/sale-orders/QuickAddItemsSheet';
+import { isBlankSaleOrderDraftItem } from '@/lib/saleOrderQuickAdd';
 import { toast } from 'sonner';
 import {
   AlertDialog,
@@ -1280,7 +1282,33 @@ export default function SaleOrderFormPanel({
   });
 
   const lastItemRef = useRef<HTMLDivElement>(null);
+  // "Adicionar referência": escolhe a referência uma vez, marca várias cores e a
+  // grade já vem preenchida. Cada cor vira uma linha IGUAL à do "Novo item" —
+  // mesmo formato, mesmo salvamento; o item faz o resto (preço, tiras).
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [manualBlankVisible, setManualBlankVisible] = useState(false);
+  const addItemsFromQuickAdd = useCallback((newItems: SaleOrderItemFormData[]) => {
+    if (newItems.length === 0) return;
+    setItems(prev => [...prev.filter(item => !isBlankSaleOrderDraftItem(item)), ...newItems]);
+    onUserEdit?.();
+    const ref = references.find((r: { id?: string }) => r?.id === newItems[0].reference_id) as { name?: string; code?: string } | undefined;
+    const pairs = newItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+    toast.success(
+      `${newItems.length} ${newItems.length === 1 ? 'item adicionado' : 'itens adicionados'} · ${ref?.name || ref?.code || 'referência'}`,
+      { description: `${pairs.toLocaleString('pt-BR')} pares. Confira preço e tiras em cada item.`, duration: 3500 },
+    );
+    setTimeout(() => {
+      lastItemRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 150);
+  }, [setItems, onUserEdit, references]);
+  const onlyBlankItems = items.length > 0 && items.every(item => isBlankSaleOrderDraftItem(item));
+  const showItemsEmptyState = onlyBlankItems && !manualBlankVisible;
   const addItem = () => {
+    if (showItemsEmptyState) {
+      // A linha vazia do PV novo já existe — só mostra, não duplica.
+      setManualBlankVisible(true);
+      return;
+    }
     setItems(prev => {
       const last = prev[prev.length - 1];
       const grade = last ? { ...last.grade } : {};
@@ -2744,9 +2772,25 @@ export default function SaleOrderFormPanel({
                   : `Selecionar todos${selectedItemIndices.size > 0 ? ` (${selectedItemIndices.size}/${editableItemCount})` : ''}`}
               </label>
             )}
-            <Badge variant="outline" className="font-mono">{items.length} Referência(s)</Badge>
+            <Badge variant="outline" className="font-mono">{onlyBlankItems ? 0 : items.length} {(onlyBlankItems ? 0 : items.length) === 1 ? 'item' : 'itens'}</Badge>
           </div>
         </div>
+        {showItemsEmptyState ? (
+          <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-border bg-card/60 px-4 py-8 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Plus className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div className="max-w-sm space-y-1">
+              <p className="text-sm font-semibold">Nenhuma referência no pedido ainda</p>
+              <p className="text-xs text-muted-foreground">
+                Busque pela foto ou pelo código, marque várias cores de uma vez e a grade já vem preenchida.
+              </p>
+            </div>
+            <Button type="button" onClick={() => setQuickAddOpen(true)} className="h-11 gap-2 px-5 font-bold" data-testid="pv-quick-add-empty">
+              <Plus className="h-4 w-4" aria-hidden="true" /> Adicionar referência
+            </Button>
+          </div>
+        ) : (
         <SaleOrderItemsList
           items={items}
           sortedIndices={sortedIndices}
@@ -2784,9 +2828,28 @@ export default function SaleOrderFormPanel({
           sharedReferenceTerceirizacoesFailed={terceirizacoesFailed}
           onRetrySharedReferenceTerceirizacoes={() => { void refetchTerceirizacoes(); }}
         />
-        <Button type="button" variant="outline" size="sm" onClick={addItem} className="gap-1.5 w-full">
-          <Plus className="h-3.5 w-3.5" /> Novo Item
-        </Button>
+        )}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {!showItemsEmptyState && (
+            <Button type="button" onClick={() => setQuickAddOpen(true)} className="h-11 flex-1 gap-2 font-bold" data-testid="pv-quick-add">
+              <Plus className="h-4 w-4" aria-hidden="true" /> Adicionar referência
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={addItem} className={cn('h-11 gap-1.5', showItemsEmptyState ? 'w-full' : 'sm:w-auto sm:px-5')}>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Item manual
+          </Button>
+        </div>
+        <QuickAddItemsSheet
+          open={quickAddOpen}
+          onOpenChange={setQuickAddOpen}
+          references={references}
+          variantsByRef={allVariantsByRef}
+          products={sharedProducts}
+          groups={sharedProductGroups as { id: string; name: string }[]}
+          priceLookup={clientPricing?.lookup}
+          existingItems={items}
+          onAdd={addItemsFromQuickAdd}
+        />
       </div>
 
       {/* ── Barra de edição em lote ──
@@ -3087,19 +3150,19 @@ export default function SaleOrderFormPanel({
 
         return (
           <div className="fixed bottom-0 left-0 right-0 z-30 border-t bg-background shadow-[0_-4px_12px_rgba(0,0,0,0.05)] dark:shadow-[0_-4px_12px_rgba(0,0,0,0.3)]">
-            <div className="max-w-[var(--main-max,1600px)] mx-auto px-3 sm:px-6 py-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
-              {/* Resumo de totais — grid em mobile pra evitar squeeze, inline em sm+ */}
-              <div className="grid grid-cols-3 sm:flex sm:items-center sm:gap-6 sm:flex-1 sm:min-w-0">
+            <div className="max-w-[var(--main-max,1600px)] mx-auto px-3 sm:px-6 py-2 flex flex-col items-stretch gap-2 sm:grid sm:grid-cols-[1fr_auto] sm:items-center lg:flex lg:flex-row lg:items-center lg:gap-3">
+              {/* Resumo de totais — grid em mobile pra evitar squeeze, inline em lg+ (iPad retrato fica empilhado: a barra lateral deixa a coluna estreita) */}
+              <div className="grid grid-cols-3 lg:flex lg:items-center lg:gap-6 lg:flex-1 lg:min-w-0">
                 <div className="flex flex-col">
                   <span className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Itens</span>
                   <span className="font-mono font-bold text-base sm:text-lg tracking-tight leading-none tabular-nums">{validItemsCount}</span>
                 </div>
-                <div className="hidden sm:block h-8 w-px bg-border" />
+                <div className="hidden lg:block h-8 w-px bg-border" />
                 <div className="flex flex-col">
                   <span className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Pares</span>
                   <span className="font-mono font-bold text-base sm:text-lg tracking-tight leading-none tabular-nums">{totalPairs.toLocaleString('pt-BR')}</span>
                 </div>
-                <div className="hidden sm:block h-8 w-px bg-border" />
+                <div className="hidden lg:block h-8 w-px bg-border" />
                 <div className="flex flex-col">
                   <span className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Valor Total</span>
                   <span className="font-mono font-bold text-base sm:text-xl text-primary tracking-tight leading-none tabular-nums">
@@ -3114,7 +3177,7 @@ export default function SaleOrderFormPanel({
               </div>
 
               {/* Indicador de validação — meio */}
-              <div className="flex items-center gap-2 justify-end sm:justify-start">
+              <div className="flex items-center gap-2 justify-end lg:justify-start">
                 {/* "Pronto" só quando REALMENTE não há pendência. Antes ele
                     aparecia no form vazio, porque `issues` só populava depois do
                     1º submit. Com pendência e o form ainda intocado, o slot fica
@@ -3183,24 +3246,24 @@ export default function SaleOrderFormPanel({
               </div>
 
               {/* Botões — direita; em mobile, full-width pra toque confortável */}
-              <div className="flex items-center gap-2 sm:gap-2">
+              <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
                 {/* Motivo VISÍVEL do bloqueio. O `title` continua para leitor de
                     tela, mas sozinho ele era inútil: `disabled:pointer-events-none`
                     (ui/button.tsx) impede o hover, então a tooltip nunca abria e o
                     usuário ficava com um Salvar morto e nenhuma explicação. */}
                 {disabledReason && !isPending && (
-                  <span className="hidden sm:inline text-xs text-muted-foreground max-w-[240px] text-right leading-tight">
+                  <span className="hidden xl:inline text-xs text-muted-foreground max-w-[240px] text-right leading-tight">
                     {disabledReason}
                   </span>
                 )}
-                <Button type="button" variant="outline" onClick={onCancel} className="flex-1 sm:flex-none">
+                <Button type="button" variant="outline" onClick={onCancel} className="flex-1 lg:flex-none">
                   Cancelar
                 </Button>
                 <Button
                   type="submit"
                   disabled={submitDisabled}
                   title={disabledReason}
-                  className="flex-[2] sm:flex-none sm:min-w-[160px]"
+                  className="flex-[2] lg:flex-none lg:min-w-[160px]"
                 >
                   {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                   {submitLabel}
@@ -3208,7 +3271,7 @@ export default function SaleOrderFormPanel({
               </div>
               {/* Em telas estreitas o motivo vai abaixo, onde há largura. */}
               {disabledReason && !isPending && (
-                <span className="sm:hidden text-xs text-muted-foreground leading-tight">
+                <span className="xl:hidden sm:col-span-2 text-xs text-muted-foreground leading-tight">
                   {disabledReason}
                 </span>
               )}

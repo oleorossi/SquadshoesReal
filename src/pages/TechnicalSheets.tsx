@@ -32,7 +32,7 @@ import { SignedImage } from '@/components/ui/signed-image';
 import { ZoomableImage } from '@/components/ui/image-lightbox';
 import { useDisplaySizeKeys } from '@/lib/soleGradeKeys';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { FileText, Plus, Trash as Trash2, PencilSimple as Pencil, CircleNotch as Loader2, Package, Copy, Stack as Layers, Scissors, Drop as Droplets, Shield, Cube as Box, Footprints, FloppyDisk as Save, Wrench, Tag, ImageSquare as ImagePlus, Warning as AlertTriangle, ClockCounterClockwise as History, Factory, MagicWand as Wand2, ArrowsClockwise as RefreshCw, Gauge, ArrowLeft, ClipboardText as ClipboardCopy, Lock, Palette, CurrencyDollar as DollarSign, GridFour, ListBullets } from '@phosphor-icons/react';
+import { FileText, Plus, Trash as Trash2, PencilSimple as Pencil, CircleNotch as Loader2, Package, Copy, Stack as Layers, Scissors, Drop as Droplets, Shield, Footprints, FloppyDisk as Save, Wrench, Tag, ImageSquare as ImagePlus, Warning as AlertTriangle, ClockCounterClockwise as History, Factory, MagicWand as Wand2, ArrowsClockwise as RefreshCw, Gauge, ArrowLeft, ClipboardText as ClipboardCopy, Lock, Palette, CurrencyDollar as DollarSign, GridFour, ListBullets } from '@phosphor-icons/react';
 import DeleteConfirmButton from '@/components/ui/delete-confirm-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -152,7 +152,6 @@ import TechnicalStrapSourceEditor from '@/components/technical-sheets/TechnicalS
 import { referenceStrapBaseGroups } from '@/lib/referenceStrapBaseGroups';
 import { CONSUMPTION_SECTORS, normalizeDirectComponentSectors } from '@/lib/consumptionSector';
 import {
-  directComponentDisplayUnit,
   refreshDirectComponentLabels,
   type DirectComponentLabelLike,
   type LiveProductLabelLike,
@@ -170,8 +169,14 @@ import { getTechnicalSheetAuditGaps, type TechnicalSheetAuditRow } from '@/lib/t
 import { needsCabedalParConfirmation, CABEDAL_PAR_CONFIRM_MESSAGE } from '@/lib/cabedalParPeGuard';
 import { Link as Link2, Info } from '@phosphor-icons/react';
 import { SoleSizeConjugationsEditor } from '@/components/inventory/SoleSizeConjugationsEditor';
-import { ComponentGroupSelect, GroupMaterialSelect, SoleClassificationBadge, SoleProductSelect, DirectComponentSelect, NcmInlineEditor } from '@/components/technical-sheets/sheetSelectors';
-import { emptyDirectComponentLine, validateDirectComponentsForSave } from '@/lib/directComponentGroup';
+import { SearchPicker, productPickerOptions, colorPickerOptions } from '@/components/technical-sheets/SearchPicker';
+import { parseSaleOrderSizeRange } from '@/lib/saleOrderGradeSizes';
+import { componentToStrapConsumptionPerSize } from '@/lib/technicalSheetColorFollow';
+import { DirectComponentsEditor } from '@/components/technical-sheets/DirectComponentsEditor';
+import { ColorFollowSummary } from '@/components/technical-sheets/ColorFollowSummary';
+import type { DirectComponentLine } from '@/lib/directComponentGroup';
+import { ComponentGroupSelect, GroupMaterialSelect, SoleClassificationBadge, SoleProductSelect, NcmInlineEditor } from '@/components/technical-sheets/sheetSelectors';
+import { validateDirectComponentsForSave } from '@/lib/directComponentGroup';
 import {
   UNICOLOR_SOLE_CLASSIFICATION,
   UNICOLOR_SOLE_COLOR,
@@ -628,23 +633,16 @@ export default function TechnicalSheets({
             <div className="space-y-4 py-2">
               <div className="space-y-2">
                 <Label>Solado a aplicar</Label>
-                <Select value={bulkSoleSelected} onValueChange={setBulkSoleSelected}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione um solado" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {soleOptions.map(s => (
-                      <SelectItem key={s.name} value={s.name} disabled={s.refs === 0}>
-                        <span className="flex items-center justify-between gap-3 w-full">
-                          <span>{s.name}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {s.refs > 0 ? `${s.refs} ref. disponível` : 'sem referência'}
-                          </span>
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchPicker
+                  label="Solado a aplicar"
+                  hideLabel
+                  value={bulkSoleSelected || null}
+                  options={soleOptions.map(s => ({ id: s.name, label: s.name, subtitle: s.refs > 0 ? `${s.refs} ref. disponível` : 'sem referência', disabled: s.refs === 0, badge: s.refs === 0 ? 'sem referência' : null }))}
+                  placeholder="Selecione um solado"
+                  searchPlaceholder="Buscar solado…"
+                  triggerClassName="mt-0"
+                  onChange={(id) => setBulkSoleSelected(id || '')}
+                />
                 <p className="text-xs text-muted-foreground">
                   Apenas solados com pelo menos uma ficha de referência (com consumo, processo ou grupo definidos) podem ser aplicados.
                 </p>
@@ -706,18 +704,18 @@ export default function TechnicalSheets({
                   {f.label}
                 </Button>
               ))}
-              <Select value={soleFilter} onValueChange={setSoleFilter}>
-                <SelectTrigger className="h-8 w-[180px] shrink-0 text-xs">
-                  <Footprints className="mr-1 h-3.5 w-3.5 opacity-70" />
-                  <SelectValue placeholder="Filtrar por solado" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos os solados</SelectItem>
-                  {soleOptions.map(s => (
-                    <SelectItem key={s.name} value={s.name}>{s.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchPicker
+                label="Filtrar por solado"
+                hideLabel
+                className="w-[200px] shrink-0"
+                triggerClassName="mt-0 h-8 min-h-8 text-xs"
+                value={soleFilter === 'all' ? null : soleFilter}
+                options={soleOptions.map(s => ({ id: s.name, label: s.name }))}
+                noneLabel="Todos os solados"
+                placeholder="Todos os solados"
+                searchPlaceholder="Buscar solado…"
+                onChange={(id) => setSoleFilter(id || 'all')}
+              />
               <Badge variant="secondary" className="ml-1 shrink-0 font-mono text-xs" aria-live="polite">
                 {filteredSheets.length} {filteredSheets.length === 1 ? 'ficha' : 'fichas'}
               </Badge>
@@ -1202,12 +1200,16 @@ function QuickCreateForm({ onCreated, onCancel }: { onCreated: (id: string) => v
 
           <div>
             <Label htmlFor="qc-category" className="text-xs">Categoria <RequiredMark /></Label>
-            <Select value={form.shoe_category} onValueChange={v => setForm(f => ({ ...f, shoe_category: v, sizes: v === 'Infantil' ? '21-33' : '34-40' }))}>
-              <SelectTrigger id="qc-category" className={cn("mt-1 h-9", categoryMissing && "border-destructive")}>
-                <SelectValue placeholder="Selecione…" />
-              </SelectTrigger>
-              <SelectContent>{shoeCategoryOptions.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-            </Select>
+            <SearchPicker
+              label="Categoria"
+              hideLabel
+              value={form.shoe_category || null}
+              options={shoeCategoryOptions.map(c => ({ id: c, label: c }))}
+              placeholder="Selecione…"
+              searchPlaceholder="Buscar categoria…"
+              triggerClassName={cn('mt-1 h-9', categoryMissing && 'border-destructive')}
+              onChange={(v) => v && setForm(f => ({ ...f, shoe_category: v, sizes: v === 'Infantil' ? '21-33' : '34-40' }))}
+            />
           </div>
 
           <div>
@@ -1792,6 +1794,11 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
   }, [sheet.id, sheet.updated_at]);
 
   // Catálogo vivo pra COMPONENTES: nome, unidade e grupo — o JSONB é snapshot.
+  const groupNameById = useMemo(
+    () => new Map((groups || []).map((g) => [g.id as string, String(g.name || '')])),
+    [groups],
+  );
+
   const directComponentLiveProducts = useMemo((): LiveProductLabelLike[] => {
     return (products || []).map((p) => {
       const embedName = (p as { product_groups?: { name?: string | null } | null })
@@ -2449,6 +2456,9 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
         </div>
       </div>
 
+      {/* iPhone: o resumo compacto de prontidão (chips no topo) já basta —
+          a grade de 5 etapas repetia a mesma informação e empurrava as abas. */}
+      <div className="hidden sm:block">
       <TechnicalSheetReadinessRail
         sheet={{
           ...sheet,
@@ -2460,6 +2470,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
         auditLoaded={sheetAuditLoaded}
         onSelectTab={setAbaAtiva}
       />
+      </div>
 
       <Tabs
         value={abaAtiva}
@@ -3444,25 +3455,16 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                             <Label className="text-xs text-muted-foreground">
                               Item específico <span className="text-muted-foreground/60">(opcional — débito exato)</span>
                             </Label>
-                            <Select
-                              value={pinId}
-                              onValueChange={(v) => updateField('upper_material_product_id' as any, v === '__none__' ? null : v)}
-                            >
-                              <SelectTrigger className="h-8 text-xs mt-1"><SelectValue placeholder="Resolver pela cor (padrão)" /></SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="__none__" className="text-xs">Resolver pela cor (padrão)</SelectItem>
-                                {activeItems.map((p: any) => (
-                                  <SelectItem key={p.id} value={p.id} className="text-xs">
-                                    {p.name}{p.color ? ` (${p.color})` : ''} [{p.unit || 'un'}]
-                                  </SelectItem>
-                                ))}
-                                {pinOrphanInactive && (
-                                  <SelectItem value={pinId} className="text-xs">
-                                    {(itemsOfGroup.find((p: any) => p.id === pinId)?.name) || 'Produto'} (inativo)
-                                  </SelectItem>
-                                )}
-                              </SelectContent>
-                            </Select>
+                            <SearchPicker
+                              label="Item específico do cabedal"
+                              hideLabel
+                              value={pinId === '__none__' ? null : pinId}
+                              options={productPickerOptions(pinOrphanInactive ? itemsOfGroup.filter((p: { id: string; active?: boolean | null }) => p.active || p.id === pinId) : activeItems)}
+                              noneLabel="Resolver pela cor (padrão)"
+                              placeholder="Resolver pela cor (padrão)"
+                              triggerClassName="mt-1"
+                              onChange={(id) => updateField('upper_material_product_id' as Parameters<typeof updateField>[0], id)}
+                            />
                             {(form as any).upper_material_product_id ? (
                               <p className="text-xs text-success mt-1">Débito fixo neste item (ignora a cor do PV).</p>
                             ) : activeItems.length === 1 ? (
@@ -3776,33 +3778,25 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                                         ? <span className="text-destructive">(obrigatório na sobra do mesmo grupo)</span>
                                         : <span className="text-muted-foreground/60">(opcional — débito exato)</span>}
                                     </Label>
-                                    <Select
-                                      value={extra.product_id || '__none__'}
-                                      onValueChange={(v) => {
+                                    <SearchPicker
+                                      label="Item específico da sobra"
+                                      hideLabel
+                                      value={extra.product_id || null}
+                                      options={productPickerOptions(itemsOfGroup)}
+                                      noneLabel={needsPin ? undefined : 'Resolver pela cor (padrão)'}
+                                      placeholder={needsPin ? 'Escolher o SKU da sobra' : 'Resolver pela cor (padrão)'}
+                                      triggerClassName="mt-1"
+                                      onChange={(id) => {
                                         const arr = [...(form.components_accessories || [])];
-                                        if (v === '__none__') {
+                                        if (!id) {
                                           arr[rawIdx] = { ...arr[rawIdx], product_id: null, product_name: null };
                                         } else {
-                                          const prod = itemsOfGroup.find((p: any) => p.id === v);
-                                          arr[rawIdx] = { ...arr[rawIdx], product_id: v, product_name: prod?.name || '' };
+                                          const prod = itemsOfGroup.find((p: { id: string }) => p.id === id);
+                                          arr[rawIdx] = { ...arr[rawIdx], product_id: id, product_name: prod?.name || '' };
                                         }
                                         updateField('components_accessories', arr);
                                       }}
-                                    >
-                                      <SelectTrigger className="h-8 text-xs mt-1">
-                                        <SelectValue placeholder={needsPin ? 'Escolher o SKU da sobra' : 'Resolver pela cor (padrão)'} />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {!needsPin && (
-                                          <SelectItem value="__none__" className="text-xs">Resolver pela cor (padrão)</SelectItem>
-                                        )}
-                                        {itemsOfGroup.map((p: any) => (
-                                          <SelectItem key={p.id} value={p.id} className="text-xs">
-                                            {p.name}{p.color ? ` (${p.color})` : ''} [{p.unit || 'un'}]
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
+                                    />
                                     {extra.product_id && (
                                       <p className="text-xs text-success mt-1">
                                         Débito fixo neste item (ignora a cor do PV).
@@ -3929,25 +3923,16 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                             <Label className="text-xs text-muted-foreground">
                               Item específico <span className="text-muted-foreground/60">(opcional — débito exato)</span>
                             </Label>
-                            <Select
-                              value={pinId}
-                              onValueChange={(v) => updateField('lining_material_product_id' as any, v === '__none__' ? null : v)}
-                            >
-                              <SelectTrigger className="h-8 text-xs mt-1"><SelectValue placeholder="Resolver pela cor (padrão)" /></SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="__none__" className="text-xs">Resolver pela cor (padrão)</SelectItem>
-                                {activeItems.map((p: any) => (
-                                  <SelectItem key={p.id} value={p.id} className="text-xs">
-                                    {p.name}{p.color ? ` (${p.color})` : ''} [{p.unit || 'un'}]
-                                  </SelectItem>
-                                ))}
-                                {pinOrphanInactive && (
-                                  <SelectItem value={pinId} className="text-xs">
-                                    {(itemsOfGroup.find((p: any) => p.id === pinId)?.name) || 'Produto'} (inativo)
-                                  </SelectItem>
-                                )}
-                              </SelectContent>
-                            </Select>
+                            <SearchPicker
+                              label="Item específico da forração"
+                              hideLabel
+                              value={pinId === '__none__' ? null : pinId}
+                              options={productPickerOptions(pinOrphanInactive ? itemsOfGroup.filter((p: { id: string; active?: boolean | null }) => p.active || p.id === pinId) : activeItems)}
+                              noneLabel="Resolver pela cor (padrão)"
+                              placeholder="Resolver pela cor (padrão)"
+                              triggerClassName="mt-1"
+                              onChange={(id) => updateField('lining_material_product_id' as Parameters<typeof updateField>[0], id)}
+                            />
                             {(form as any).lining_material_product_id ? (
                               <p className="text-xs text-success mt-1">Débito fixo neste item (ignora a cor do PV).</p>
                             ) : activeItems.length === 1 ? (
@@ -4100,93 +4085,36 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
 
             <Separator />
 
-            {/* Componentes Diretos — SKU obrigatório (débito exato). */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Box className="h-3.5 w-3.5 text-green-600" />
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Componentes</span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Componentes avulsos (ABS, fivelas, ilhós…). Escolha o{' '}
-                <strong className="text-foreground">item (SKU)</strong> — o débito usa exatamente esse produto.
-                A unidade da quantidade vem do cadastro do item.
-              </p>
-
-              {(form.direct_components || []).map((comp: any, idx: number) => {
-                const live = directComponentLiveProducts.find((p) => p.id === comp.product_id);
-                const unit = directComponentDisplayUnit(comp, live);
-                return (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end border-l-2 border-green-400/30 pl-3">
-                  <DirectComponentSelect
-                    label={`Componente ${idx + 1}`}
-                    value={comp.product_id || ''}
-                    fallbackLabel={comp.product_name || ''}
-                    fallbackGroupLabel={comp.group_name || ''}
-                    onChange={(pid, pname, price, pUnit) => {
-                      const prod = (products || []).find((p: any) => p.id === pid);
-                      const gid = prod?.group_id || null;
-                      const gname = (groups || []).find((g: any) => g.id === gid)?.name
-                        || prod?.product_groups?.name
-                        || prod?.groupName
-                        || null;
-                      const liveUnit = (pUnit || prod?.unit || '').toString().trim() || null;
-                      const arr = [...(form.direct_components || [])];
-                      arr[idx] = {
-                        ...arr[idx],
-                        product_id: pid,
-                        product_name: pname,
-                        unit_price: price,
-                        unit: liveUnit,
-                        group_id: gid,
-                        group_name: gname,
-                      };
-                      updateField('direct_components', arr);
-                    }}
-                  />
-                  <div>
-                    <Label className="text-xs text-muted-foreground">
-                      Qtd por par
-                      {unit ? <span className="font-mono"> ({unit})</span> : null}
-                    </Label>
-                    <NumberInput value={comp.quantity || 0} onChange={v => {
-                      const arr = [...(form.direct_components || [])];
-                      arr[idx] = { ...arr[idx], quantity: v };
-                      updateField('direct_components', arr);
-                    }} className="mt-1 h-9 text-sm" placeholder="0" step={!unit || unit === 'un' ? '1' : '0.01'} />
-                  </div>
-                  <div>
-                    <Label className="text-xs text-muted-foreground">Setor de consumo</Label>
-                    <Select
-                      value={comp.consumption_sector || 'Aviamento'}
-                      onValueChange={(sector) => {
-                        const arr = [...(form.direct_components || [])];
-                        arr[idx] = { ...arr[idx], consumption_sector: sector };
-                        updateField('direct_components', arr);
-                      }}
-                    >
-                      <SelectTrigger className="mt-1 h-9 text-sm"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {CONSUMPTION_SECTORS.map(sector => <SelectItem key={sector} value={sector}>{sector}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex items-end gap-2">
-                    <Button variant="ghost" size="icon" aria-label="Remover componente" className="h-9 w-9 text-destructive hover:text-destructive" onClick={() => {
-                      const arr = [...(form.direct_components || [])];
-                      arr.splice(idx, 1);
-                      updateField('direct_components', arr);
-                    }}>
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              );})}
-              <Button variant="outline" size="sm" className="gap-1.5" onClick={() => {
-                      updateField('direct_components', [...(form.direct_components || []), emptyDirectComponentLine()]);
-              }}>
-                <Plus className="h-3.5 w-3.5" /> Adicionar Componente
-              </Button>
-            </div>
+            {/* Componentes Diretos — SKU obrigatório (débito exato), sem repetição. */}
+            <DirectComponentsEditor
+              lines={(form.direct_components || []) as DirectComponentLine[]}
+              onChange={(next) => updateField('direct_components', next)}
+              products={products || []}
+              groups={groups || []}
+              liveProducts={directComponentLiveProducts}
+              onMoveToStrap={(idx) => {
+                const lines = (form.direct_components || []) as DirectComponentLine[];
+                const comp = lines[idx];
+                if (!comp) return;
+                const sizes = parseSaleOrderSizeRange(form.sizes, form.shoe_category);
+                const existing = form.strap_colors || [];
+                const base = newTechnicalStrapLineFromConsumptionTemplate(
+                  { consumption_per_size: componentToStrapConsumptionPerSize(comp, sizes) },
+                  `TIRA ${existing.length + 1}`,
+                );
+                const group = (groups || []).find((g) => g.id === comp.group_id) as Parameters<typeof isStrapInventorySelectableGroup>[0] | undefined;
+                const withGroup = group && isStrapInventorySelectableGroup(group, new Set())
+                  ? applyStockStrapGroupToLine(base, group, String(group.name || ''), strapCatalog, null)
+                  : { ...base, group_id: comp.group_id || null, group_name: comp.group_name || comp.product_name || '' };
+                // Cor escolhida no pedido: o PV pergunta a cor desta posição.
+                const strapLine = applyTechnicalStrapColorMode(withGroup, 'select_on_order');
+                updateField('has_straps', true);
+                updateField('strap_colors', ensureTechnicalStrapLineIds([...existing, strapLine]));
+                updateField('direct_components', lines.filter((_, i) => i !== idx));
+                setAbaAtiva('range-aviamento');
+                toast.success(`“${comp.product_name || 'Componente'}” virou ${strapLine.label} em Range Aviamento. Escolha o tipo/medida e salve a ficha.`);
+              }}
+            />
           </div>
 
           </div>
@@ -4199,6 +4127,14 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
               A grade inline acima fixa o Cabedal principal em dm²/par e
               suporta "Puxar Grade do Solado" +
               "Replicar 1º". Fonte única. */}
+
+          <ColorFollowSummary
+            hasStraps={!!form.has_straps}
+            strapLines={form.strap_colors || []}
+            directComponents={(form.direct_components || []) as DirectComponentLine[]}
+            groupNameById={groupNameById}
+            upperLabel={form.upper_material || null}
+          />
 
           {/* ═══ SECTION 2: Tiras ═══ */}
           <div className="rounded-lg border bg-card p-4 space-y-4">
@@ -4349,6 +4285,13 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
 
         {/* TAB: Range Aviamento — faixas P/M/G próprias do setor de Aviamento */}
         <TabsContent value="range-aviamento" className="mt-4 space-y-4">
+          <ColorFollowSummary
+            hasStraps={!!form.has_straps}
+            strapLines={form.strap_colors || []}
+            directComponents={(form.direct_components || []) as DirectComponentLine[]}
+            groupNameById={groupNameById}
+            upperLabel={form.upper_material || null}
+          />
           <div className="rounded-lg border bg-muted/20 px-4 py-2.5 flex items-center gap-3">
             <Paperclip className="h-4 w-4 text-primary shrink-0" />
             <div>
@@ -4481,23 +4424,21 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                             ? [...STRAP_LABEL_OPTIONS]
                             : [currentLabel, ...STRAP_LABEL_OPTIONS];
                           return (
-                            <Select
+                            <SearchPicker
+                              label="Posição da tira"
+                              hideLabel
+                              className="w-auto min-w-[132px]"
+                              triggerClassName="mt-0 h-7 min-h-7 text-xs font-semibold"
                               value={currentLabel}
-                              onValueChange={(val) => {
+                              options={options.map(opt => ({ id: opt, label: opt }))}
+                              searchPlaceholder="Buscar posição…"
+                              onChange={(val) => {
+                                if (!val) return;
                                 const updated = [...(form.strap_colors || [])];
                                 updated[idx] = { ...updated[idx], label: val };
                                 updateField('strap_colors', updated);
                               }}
-                            >
-                              <SelectTrigger className="h-7 w-auto min-w-[112px] text-xs font-semibold">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {options.map(opt => (
-                                  <SelectItem key={opt} value={opt} className="text-xs">{opt}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                            />
                           );
                         })()}
                         <span className="text-xs text-muted-foreground ml-auto">
@@ -5223,17 +5164,17 @@ function SoleColorMappingPanel({ sheetId, corPredominanteId, groups, products, s
             <div key={color} className="flex items-center gap-3 rounded-md border bg-background p-2">
               <Badge variant="secondary" className="shrink-0 min-w-[80px] justify-center">{color}</Badge>
               <span className="text-xs text-muted-foreground shrink-0">→</span>
-              <Select value={currentModel?.key || 'none'} onValueChange={v => handleChange(color, v === 'none' ? null : v)}>
-                <SelectTrigger className="h-8 text-xs flex-1"><SelectValue placeholder="Selecionar modelo de solado..." /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">— Nenhum —</SelectItem>
-                  {soleModels.map((m) => (
-                    <SelectItem key={m.key} value={m.key} className="text-xs">
-                      {m.displayName} ({m.ids.length} cor{m.ids.length !== 1 ? 'es' : ''} • {m.totalStock.toLocaleString('pt-BR')} un)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchPicker
+                label={`Modelo de solado para ${color}`}
+                hideLabel
+                className="min-w-0 flex-1"
+                value={currentModel?.key || null}
+                options={soleModels.map((m) => ({ id: m.key, label: m.displayName, subtitle: `${m.ids.length} cor${m.ids.length !== 1 ? 'es' : ''} · ${m.totalStock.toLocaleString('pt-BR')} un em estoque` }))}
+                noneLabel="— Nenhum —"
+                placeholder="Selecionar modelo de solado…"
+                searchPlaceholder="Buscar modelo de solado…"
+                onChange={(id) => handleChange(color, id)}
+              />
             </div>
           );
         })}
@@ -5369,17 +5310,14 @@ function InsolePlateProductSelect({ label, value, onChange }: { label: string; v
                     </div>
                     <span className="text-muted-foreground text-xs">→</span>
                     <div className="flex-1 min-w-0">
-                      <Select
-                        value={currentLining}
-                        onValueChange={v => upsertLining.mutate({ sheetId, cabedelColor: colorName, liningColor: v })}
-                      >
-                        <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Cor forração..." /></SelectTrigger>
-                        <SelectContent>
-                          {liningColors.map(lc => (
-                            <SelectItem key={lc} value={lc} className="text-xs">{lc}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <SearchPicker
+                        label={`Cor da forração para ${colorName}`}
+                        hideLabel
+                        value={currentLining || null}
+                        options={colorPickerOptions(liningColors)}
+                        placeholder="Cor forração…"
+                        onChange={(id) => id && upsertLining.mutate({ sheetId, cabedelColor: colorName, liningColor: id })}
+                      />
                     </div>
                   </div>
                 </div>
@@ -5490,15 +5428,16 @@ function InsolePlateProductSelect({ label, value, onChange }: { label: string; v
        {palmilhaModels.length > 0 && (
          <div className="flex flex-col gap-2 max-w-sm">
            <label className="text-xs font-medium uppercase text-muted-foreground">Modelo de Palmilha (Opcional p/ Unidades)</label>
-           <Select value={selectedModelKey || 'none'} onValueChange={v => setSelectedModelKey(v === 'none' ? null : v)}>
-             <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Selecione o modelo..." /></SelectTrigger>
-             <SelectContent>
-               <SelectItem value="none">Apenas cores (Material)</SelectItem>
-               {palmilhaModels.map(m => (
-                 <SelectItem key={m.key} value={m.key} className="text-xs">{m.displayName}</SelectItem>
-               ))}
-             </SelectContent>
-           </Select>
+           <SearchPicker
+             label="Modelo de palmilha"
+             hideLabel
+             value={selectedModelKey || null}
+             options={palmilhaModels.map(m => ({ id: m.key, label: m.displayName }))}
+             noneLabel="Apenas cores (Material)"
+             placeholder="Apenas cores (Material)"
+             searchPlaceholder="Buscar modelo de palmilha…"
+             onChange={(id) => setSelectedModelKey(id)}
+           />
          </div>
        )}
 
@@ -5521,10 +5460,14 @@ function InsolePlateProductSelect({ label, value, onChange }: { label: string; v
                 <span className="text-muted-foreground text-xs">→</span>
                 <div className="flex-1 min-w-0">
                   {model ? (
-                    <Select
-                      value={currentProductId || 'none'}
-                      onValueChange={v => {
-                        const pid = v === 'none' ? null : v;
+                    <SearchPicker
+                      label={`Palmilha para ${colorName}`}
+                      hideLabel
+                      value={currentProductId || null}
+                      options={products.filter(p => p.group_id === model.groupId && normalizeBasePalmilha(p.name, p.color) === model.key).map(p => ({ id: p.id, label: p.color || p.name, colorName: p.color || null, code: p.sku || null }))}
+                      noneLabel="Nenhuma"
+                      placeholder="Selecione palmilha…"
+                      onChange={(pid) => {
                         const p = products.find(prod => prod.id === pid);
                         upsertPalmilha.mutate({
                           sheetId,
@@ -5535,35 +5478,22 @@ function InsolePlateProductSelect({ label, value, onChange }: { label: string; v
                           palmilhaGroupId: model.groupId
                         });
                       }}
-                    >
-                      <SelectTrigger className="h-8 text-xs truncate">
-                        <SelectValue placeholder="Selecione palmilha..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none" className="text-xs text-muted-foreground">Nenhuma</SelectItem>
-                        {products.filter(p => p.group_id === model.groupId && normalizeBasePalmilha(p.name, p.color) === model.key).map(p => (
-                          <SelectItem key={p.id} value={p.id} className="text-xs">{p.color || p.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    />
                   ) : (
                     availablePalmilhaColors.length > 0 ? (
-                      <Select
-                        value={currentPalmilhaColor}
-                        onValueChange={v => upsertPalmilha.mutate({
+                      <SearchPicker
+                        label={`Cor da palmilha para ${colorName}`}
+                        hideLabel
+                        value={currentPalmilhaColor || null}
+                        options={colorPickerOptions(availablePalmilhaColors)}
+                        placeholder="Cor palmilha…"
+                        onChange={(id) => id && upsertPalmilha.mutate({
                           sheetId,
                           cabedelColor: sourceType === 'cabedal' ? colorName : '',
                           soleColor: sourceType === 'solado' ? colorName : '',
-                          palmilhaColor: v
+                          palmilhaColor: id
                         })}
-                      >
-                        <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Cor palmilha..." /></SelectTrigger>
-                        <SelectContent>
-                          {availablePalmilhaColors.map(pc => (
-                            <SelectItem key={pc} value={pc} className="text-xs">{pc}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      />
                     ) : (
                       <p className="text-xs text-warning">Sem cores no grupo</p>
                     )
@@ -5678,21 +5608,14 @@ function InsoleColorMappingPanel({ sheetId, soleGroupId, insoleGroupName, insole
                 </div>
                 <span className="text-muted-foreground text-xs">→</span>
                 <div className="flex-1 min-w-0">
-                  <Select
-                    value={currentSole}
-                    onValueChange={v => {
-                      upsertInsoleColor.mutate({ sheetId, insoleColor, soleColor: v });
-                    }}
-                  >
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue placeholder="Cor solado..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {soleColors.map(sc => (
-                        <SelectItem key={sc} value={sc} className="text-xs">{sc}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <SearchPicker
+                    label={`Cor do solado para palmilha ${insoleColor}`}
+                    hideLabel
+                    value={currentSole || null}
+                    options={colorPickerOptions(soleColors)}
+                    placeholder="Cor solado…"
+                    onChange={(id) => { if (id) upsertInsoleColor.mutate({ sheetId, insoleColor, soleColor: id }); }}
+                  />
                 </div>
               </div>
               {!isPreto && (

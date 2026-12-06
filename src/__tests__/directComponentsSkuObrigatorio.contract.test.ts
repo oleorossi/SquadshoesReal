@@ -10,7 +10,10 @@ const mig = readFileSync(
   'supabase/migrations/20270101044800_direct-components-sku-obrigatorio.sql',
   'utf8',
 );
-const sheets = readFileSync('src/pages/TechnicalSheets.tsx', 'utf8');
+// O editor de COMPONENTES saiu do TechnicalSheets para DirectComponentsEditor
+// (redesign da ficha, dez/2026) — o contrato vale para o conjunto.
+const sheets = readFileSync('src/pages/TechnicalSheets.tsx', 'utf8')
+  + readFileSync('src/components/technical-sheets/DirectComponentsEditor.tsx', 'utf8');
 const order = readFileSync('src/lib/orderConsumption.ts', 'utf8');
 const bom = readFileSync('src/lib/bomConsumption.ts', 'utf8');
 const helpers = readFileSync('src/lib/directComponentGroup.ts', 'utf8');
