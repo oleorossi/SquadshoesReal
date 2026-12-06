@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20270104070000_apontar_talao_lote_fechar_ja_lancado.sql'), 'utf8');
+const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20270104080000_apontar_talao_lote_fechar_ja_lancado.sql'), 'utf8');
 
 describe('migration: apontar_talao_lote fecha talões já lançados antes dos talões', () => {
   it('fecha com apontamento quantity 0 (não soma pares nem mexe em estoque) e origem legado', () => {
