@@ -6,7 +6,11 @@ import {
   billingLabel,
   groupByOrder,
   groupBySole,
+  groupOcLines,
   mapInjectionRow,
+  sortOcsForOrder,
+  splitReceipt,
+  toInjector,
   mapShortageRow,
   summarizeShortage,
 } from '@/lib/soleInjectionPlan';
@@ -67,5 +71,36 @@ describe('soleInjectionPlan', () => {
     expect(s[0].falta).toBe(540);
     expect(s[0].sizes).toEqual([expect.objectContaining({ size_key: '37', falta: 540 })]);
     expect(s[0].ops).toEqual(['OP-1', 'OP-2']);
+  });
+
+  it('mapInjectionRow separa do pedido, livre e injetor', () => {
+    const r = row({ necessario: 100, coberto_estoque: 70, do_pedido: 50, coberto_livre: 20, em_oc: 30, injetor: 'INJ' });
+    expect(r.do_pedido).toBe(50);
+    expect(r.coberto_livre).toBe(20);
+    expect(r.injetor).toBe('INJ');
+    expect(toInjector(r)).toBe(30);
+  });
+
+  it('splitReceipt: até o saldo da OC vai pela OC, o resto vira livre', () => {
+    const cells = splitReceipt(
+      [{ size_key: '34', size_ord: 34, necessario: 490, do_pedido: 0 }, { size_key: '35', size_ord: 35, necessario: 980, do_pedido: 0 }],
+      { 34: 500, 35: 980 },
+      { 34: 490, 35: 980 },
+    );
+    expect(cells[0]).toMatchObject({ size_key: '34', pela_oc: 490, a_mais: 10, do_pedido: 490, livre: 10 });
+    expect(cells[1]).toMatchObject({ size_key: '35', pela_oc: 980, a_mais: 0, do_pedido: 980, livre: 0 });
+  });
+
+  it('groupOcLines agrupa e sortOcsForOrder põe a OC do PV primeiro', () => {
+    const base = { po_status: 'sent', supplier_name: 'INJ', product_id: 'sol-1' };
+    const ocs = groupOcLines([
+      { ...base, purchase_order_id: 'a', po_number: 'OC-01342', source_pv_ids: ['x', 'y'], item_id: '1', size_key: '39', restante: 40 },
+      { ...base, purchase_order_id: 'b', po_number: 'OC-01400', source_pv_ids: ['pv-a'], item_id: '2', size_key: '34', restante: 490 },
+      { ...base, purchase_order_id: 'b', po_number: 'OC-01400', source_pv_ids: ['pv-a'], item_id: '3', size_key: '35', restante: 980 },
+      { ...base, purchase_order_id: 'c', po_number: 'OC-01001', source_pv_ids: [], item_id: '4', size_key: '35', restante: 0 },
+    ]);
+    expect(ocs.map((o) => o.po_number)).toEqual(['OC-01342', 'OC-01400']);
+    expect(ocs[1].total).toBe(1470);
+    expect(sortOcsForOrder(ocs, 'pv-a')[0].po_number).toBe('OC-01400');
   });
 });

@@ -30,3 +30,11 @@ Origem: Page "Solado injetado: contagem, baixa e gestão".
 ## Fora do escopo
 
 Baixa física (continua na Solagem), alteração de OCs reais, `auto_motor_enabled` e `urgent_release_without_material` (continuam false).
+
+## v2 — PDF, entrada pedido a pedido e estoque mínimo (06/12/2026, t435u–t440u)
+
+- **Pedido ao injetor** = necessário do PV − estoque (primeiro o já vinculado ao PV, depois o livre pela fila) − OC aberta; mais a **reposição do estoque mínimo**, sempre numa linha separada ("Estoque de segurança"), nunca misturada ao PV.
+- **Estoque mínimo** (ligado no seed): `produção mensal planejada` (10.000) ÷ dias úteis do mês (`is_business_day`) × `dias de cobertura` (3). Distribuído pelo mix real de grade dos PVs (reservas `sole_grade` abertas + últimos 90 dias), só na curva A (~80% do volume). Função `sole_safety_targets`.
+- **Mínimo manual** por solado/numeração em `sole_safety_min_override`: prevalece sobre o calculado, aparece como "manual" e volta para automático ao apagar. Editável em Engenharia › Solados › Injeção › Estoque mínimo (iPad/desktop, admin).
+- **PDF** (jsPDF + autotable, `src/lib/soleInjectionPdf.ts`): uma página por PV (cabeçalho Squad Shoes, PV, cliente, prazo de faturamento, OC vinculada, injetor, grade por numeração e total); "PDF dos pedidos" num arquivo só ou "Por injetor". A segurança sai numa página própria.
+- **Entrada pedido a pedido** (`sole_receive_for_order`, também no iPhone, aba Entrada): escolhe o PV e a OC e lança o recebido por numeração. Até o saldo da OC vai pelo `execute_purchase_order_command('receive')` (parcial ok); o que passar entra pelo `execute_stock_command('adjust_products')` como estoque livre. O rateio vincula primeiro ao PV escolhido e o livre cobre os próximos PVs pela fila de faturamento (`apply_inbound_allocation_edit`). Cada par entra por um caminho só: sem entrada dupla.

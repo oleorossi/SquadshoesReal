@@ -36,11 +36,19 @@ export interface InjectionPlanRow {
   quebra: number;
   a_injetar: number;
   fisico: number;
+  /** Já vinculado a este PV pelo rateio da entrada (é "do pedido"). */
+  do_pedido: number;
+  /** Coberto pelo estoque LIVRE, pela fila de faturamento. */
+  coberto_livre: number;
+  /** Injetor do solado (fornecedor preferido). */
+  injetor: string | null;
 }
 
 export interface InjectionTotals {
   necessario: number;
   coberto_estoque: number;
+  do_pedido: number;
+  coberto_livre: number;
   em_oc: number;
   quebra: number;
   a_injetar: number;
@@ -57,6 +65,7 @@ export interface SoleInjection {
   sku: string | null;
   sole_name: string;
   color: string | null;
+  injetor: string | null;
   sizes: SizeCell[];
   totals: InjectionTotals;
   pedidos: number;
@@ -67,6 +76,7 @@ export interface OrderInjectionSole {
   sku: string | null;
   sole_name: string;
   color: string | null;
+  injetor: string | null;
   origem: InjectionOrigin;
   sizes: SizeCell[];
   totals: InjectionTotals;
@@ -91,11 +101,15 @@ export interface InjectionPlanOptions {
   productIds?: string[] | null;
   /** Simulação de quebra %; null = política salva (padrão 0). */
   breakagePct?: number | null;
-  /** Simulação da segurança no giro alto; null = política salva (padrão desligada). */
+  /** Simulação: liga/desliga o estoque mínimo; null = política salva. */
   applySafety?: boolean | null;
+  /** Simulação: produção mensal planejada (pares/mês); null = política salva. */
+  monthlyPairs?: number | null;
+  /** Simulação: dias úteis de cobertura; null = política salva. */
+  coverageDays?: number | null;
 }
 
-const ZERO: InjectionTotals = { necessario: 0, coberto_estoque: 0, em_oc: 0, quebra: 0, a_injetar: 0 };
+const ZERO: InjectionTotals = { necessario: 0, coberto_estoque: 0, do_pedido: 0, coberto_livre: 0, em_oc: 0, quebra: 0, a_injetar: 0 };
 
 export function mapInjectionRow(r: Record<string, unknown>): InjectionPlanRow {
   return {
@@ -119,6 +133,9 @@ export function mapInjectionRow(r: Record<string, unknown>): InjectionPlanRow {
     quebra: num(r.quebra),
     a_injetar: num(r.a_injetar),
     fisico: num(r.fisico),
+    do_pedido: num(r.do_pedido),
+    coberto_livre: r.coberto_livre == null ? Math.max(num(r.coberto_estoque) - num(r.do_pedido), 0) : num(r.coberto_livre),
+    injetor: (r.injetor as string | null) ?? null,
   };
 }
 
@@ -126,6 +143,8 @@ function add(t: InjectionTotals, r: InjectionTotals): InjectionTotals {
   return {
     necessario: t.necessario + r.necessario,
     coberto_estoque: t.coberto_estoque + r.coberto_estoque,
+    do_pedido: t.do_pedido + r.do_pedido,
+    coberto_livre: t.coberto_livre + r.coberto_livre,
     em_oc: t.em_oc + r.em_oc,
     quebra: t.quebra + r.quebra,
     a_injetar: t.a_injetar + r.a_injetar,
@@ -164,6 +183,7 @@ export function groupBySole(rows: InjectionPlanRow[]): SoleInjection[] {
         sku: base.sku,
         sole_name: base.sole_name,
         color: base.color,
+        injetor: base.injetor,
         sizes,
         totals: sumTotals(sizes),
         pedidos: pvs.size,
@@ -202,6 +222,7 @@ export function groupByOrder(rows: InjectionPlanRow[]): OrderInjection[] {
         sku: base.sku,
         sole_name: base.sole_name,
         color: base.color,
+        injetor: base.injetor,
         origem: base.origem,
         sizes,
         totals: sumTotals(sizes),
@@ -253,6 +274,8 @@ export async function fetchInjectionPlan(opts: InjectionPlanOptions = {}): Promi
     p_product_ids: opts.productIds && opts.productIds.length > 0 ? opts.productIds : null,
     p_breakage_pct: opts.breakagePct ?? null,
     p_apply_safety: opts.applySafety ?? null,
+    p_monthly_pairs: opts.monthlyPairs ?? null,
+    p_coverage_days: opts.coverageDays ?? null,
   } as never);
   if (error) {
     if (isMissingRpc(error)) return { rows: [], missing: true };
@@ -340,4 +363,250 @@ export async function fetchSoleShortage(orderIds: string[]): Promise<{ rows: Sol
     throw error;
   }
   return { rows: ((data ?? []) as Record<string, unknown>[]).map(mapShortageRow), missing: false };
+}
+
+// ── Livre que sobra / injetar para o injetor ──────────────────────────────
+
+/** Físico que sobra LIVRE depois de cobrir todos os PVs e a segurança (por numeração). */
+export function freeLeftBySize(sizes: SizeCell[]): Array<{ size_key: string; livre: number }> {
+  return sizes.map((s) => ({ size_key: s.size_key, livre: Math.max(s.fisico - s.coberto_estoque, 0) }));
+}
+
+/** O que o injetor produz para a linha: o que já está em OC + o novo a injetar. */
+export function toInjector(t: InjectionTotals): number {
+  return t.em_oc + t.a_injetar;
+}
+
+// ── Entrada pedido a pedido (sole_open_oc_lines / sole_receive_for_order) ──
+
+export interface SoleOcLine {
+  purchase_order_id: string;
+  po_number: string;
+  po_status: string;
+  supplier_name: string | null;
+  source_pv_ids: string[];
+  item_id: string;
+  product_id: string;
+  size_key: string;
+  restante: number;
+}
+
+export interface SoleOc {
+  purchase_order_id: string;
+  po_number: string;
+  po_status: string;
+  supplier_name: string | null;
+  source_pv_ids: string[];
+  restante: Record<string, number>;
+  total: number;
+}
+
+export function groupOcLines(lines: SoleOcLine[]): SoleOc[] {
+  const map = new Map<string, SoleOc>();
+  for (const l of lines) {
+    const o = map.get(l.purchase_order_id) ?? {
+      purchase_order_id: l.purchase_order_id, po_number: l.po_number, po_status: l.po_status,
+      supplier_name: l.supplier_name, source_pv_ids: l.source_pv_ids, restante: {}, total: 0,
+    };
+    o.restante[l.size_key] = (o.restante[l.size_key] ?? 0) + l.restante;
+    o.total += l.restante;
+    map.set(l.purchase_order_id, o);
+  }
+  return [...map.values()].filter((o) => o.total > 0).sort((a, b) => a.po_number.localeCompare(b.po_number));
+}
+
+/** OC do próprio PV primeiro, depois as que atendem vários PVs / nenhum. */
+export function sortOcsForOrder(ocs: SoleOc[], saleOrderId: string | null): SoleOc[] {
+  const own = (o: SoleOc) => (saleOrderId && o.source_pv_ids.length === 1 && o.source_pv_ids[0] === saleOrderId ? 0 : 1);
+  return [...ocs].sort((a, b) => own(a) - own(b) || a.po_number.localeCompare(b.po_number));
+}
+
+export async function fetchSoleOcLines(productIds: string[]): Promise<{ rows: SoleOcLine[]; missing: boolean }> {
+  if (productIds.length === 0) return { rows: [], missing: false };
+  const { data, error } = await supabase.rpc('sole_open_oc_lines' as never, { p_product_ids: productIds } as never);
+  if (error) {
+    if (isMissingRpc(error)) return { rows: [], missing: true };
+    throw error;
+  }
+  return {
+    rows: ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+      purchase_order_id: String(r.purchase_order_id),
+      po_number: String(r.po_number ?? ''),
+      po_status: String(r.po_status ?? ''),
+      supplier_name: (r.supplier_name as string | null) ?? null,
+      source_pv_ids: (r.source_pv_ids as string[] | null) ?? [],
+      item_id: String(r.item_id),
+      product_id: String(r.product_id),
+      size_key: String(r.size_key),
+      restante: num(r.restante),
+    })),
+    missing: false,
+  };
+}
+
+export interface ReceiptSplitCell {
+  size_key: string;
+  recebido: number;
+  /** Falta do PV ainda não vinculada (necessário − do pedido). */
+  falta_pv: number;
+  saldo_oc: number;
+  pela_oc: number;
+  /** Acima do saldo da OC: entra pelo Ajuste como estoque livre. */
+  a_mais: number;
+  do_pedido: number;
+  /** Tudo que não fica para este PV: vira estoque livre e cobre a fila. */
+  livre: number;
+}
+
+/** Prévia da entrada (o servidor refaz a mesma conta em sole_receive_for_order). */
+export function splitReceipt(
+  sizes: Array<{ size_key: string; size_ord: number | null; necessario: number; do_pedido: number }>,
+  received: Record<string, number>,
+  ocRest: Record<string, number>,
+): ReceiptSplitCell[] {
+  const keys = new Map<string, number | null>();
+  for (const s of sizes) keys.set(s.size_key, s.size_ord);
+  for (const k of [...Object.keys(received), ...Object.keys(ocRest)]) if (!keys.has(k)) keys.set(k, Number.parseInt(k, 10) || null);
+  const bySize = new Map(sizes.map((s) => [s.size_key, s]));
+  return [...keys.entries()]
+    .sort((a, b) => (a[1] ?? 999) - (b[1] ?? 999) || a[0].localeCompare(b[0]))
+    .map(([k]) => {
+      const s = bySize.get(k);
+      const recebido = Math.max(Math.round(received[k] ?? 0), 0);
+      const falta_pv = Math.max((s?.necessario ?? 0) - (s?.do_pedido ?? 0), 0);
+      const saldo_oc = Math.max(ocRest[k] ?? 0, 0);
+      const pela_oc = Math.min(recebido, saldo_oc);
+      const do_pedido = Math.min(recebido, falta_pv);
+      return { size_key: k, recebido, falta_pv, saldo_oc, pela_oc, a_mais: recebido - pela_oc, do_pedido, livre: recebido - do_pedido };
+    });
+}
+
+export interface SoleReceiptInput {
+  saleOrderId: string;
+  productId: string;
+  purchaseOrderId: string | null;
+  received: Record<string, number>;
+  excessToFree: boolean;
+}
+
+export interface SoleReceiptResult {
+  ok: boolean;
+  sale_order: string;
+  purchase_order: string | null;
+  pela_oc_total: number;
+  a_mais_total: number;
+  do_pedido: Record<string, number>;
+  livre: Record<string, number>;
+  livre_cobriu_fila: Record<string, number>;
+}
+
+function requestId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  throw new Error('O navegador não oferece UUID seguro para a entrada.');
+}
+
+export async function receiveSoleForOrder(input: SoleReceiptInput): Promise<SoleReceiptResult> {
+  const received = Object.fromEntries(Object.entries(input.received).filter(([, v]) => v > 0).map(([k, v]) => [k, Math.round(v)]));
+  const { data, error } = await supabase.rpc('sole_receive_for_order' as never, {
+    p_sale_order_id: input.saleOrderId,
+    p_product_id: input.productId,
+    p_purchase_order_id: input.purchaseOrderId,
+    p_received: received,
+    p_request_id: requestId(),
+    p_excess_to_free: input.excessToFree,
+  } as never);
+  if (error) throw error;
+  return data as unknown as SoleReceiptResult;
+}
+
+// ── Estoque mínimo por numeração (sole_safety_targets) ─────────────────────
+
+export interface SafetyTarget {
+  product_id: string;
+  size_key: string;
+  size_ord: number | null;
+  pares_mix: number;
+  participacao: number;
+  curva_a: boolean;
+  meta_auto: number;
+  meta_manual: number | null;
+  meta: number;
+  origem: 'auto' | 'manual';
+}
+
+export interface SafetyParams {
+  producao_mensal: number;
+  dias_uteis: number;
+  dias_cobertura: number;
+  meta_total: number;
+  ligada: boolean;
+}
+
+export async function fetchSafetyTargets(opts: { monthlyPairs?: number | null; coverageDays?: number | null } = {}): Promise<{
+  rows: SafetyTarget[]; params: SafetyParams | null; missing: boolean;
+}> {
+  const { data, error } = await supabase.rpc('sole_safety_targets' as never, {
+    p_product_ids: null,
+    p_monthly_pairs: opts.monthlyPairs ?? null,
+    p_coverage_days: opts.coverageDays ?? null,
+  } as never);
+  if (error) {
+    if (isMissingRpc(error)) return { rows: [], params: null, missing: true };
+    throw error;
+  }
+  const raw = (data ?? []) as Record<string, unknown>[];
+  const first = raw[0];
+  return {
+    rows: raw.map((r) => ({
+      product_id: String(r.product_id),
+      size_key: String(r.size_key),
+      size_ord: r.size_ord == null ? null : num(r.size_ord),
+      pares_mix: num(r.pares_mix),
+      participacao: num(r.participacao),
+      curva_a: Boolean(r.curva_a),
+      meta_auto: num(r.meta_auto),
+      meta_manual: r.meta_manual == null ? null : num(r.meta_manual),
+      meta: num(r.meta),
+      origem: r.origem === 'manual' ? 'manual' : 'auto',
+    })),
+    params: first ? {
+      producao_mensal: num(first.producao_mensal),
+      dias_uteis: num(first.dias_uteis),
+      dias_cobertura: num(first.dias_cobertura),
+      meta_total: num(first.meta_total),
+      ligada: Boolean(first.seguranca_ligada),
+    } : null,
+    missing: false,
+  };
+}
+
+/** Salva produção mensal e dias de cobertura na política global (admin). */
+export async function saveSafetyParams(monthlyPairs: number, coverageDays: number): Promise<void> {
+  // Tabelas novas (migration 20270105010000) ainda fora dos tipos gerados.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const db = supabase as unknown as { from: (t: string) => any };
+  const { data: existing, error: readError } = await db.from('sole_supply_policy').select('id').is('product_id', null).maybeSingle();
+  if (readError) throw readError;
+  const patch = { monthly_production_pairs: Math.round(monthlyPairs), coverage_days: Math.round(coverageDays), safety_enabled: true, updated_at: new Date().toISOString() };
+  const { error } = existing?.id
+    ? await db.from('sole_supply_policy').update(patch).eq('id', existing.id)
+    : await db.from('sole_supply_policy').insert({ product_id: null, ...patch });
+  if (error) throw error;
+}
+
+/** Mínimo manual de uma numeração (null = volta ao automático). */
+export async function saveManualMin(productId: string, sizeKey: string, minPairs: number | null): Promise<void> {
+  // Tabelas novas (migration 20270105010000) ainda fora dos tipos gerados.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const db = supabase as unknown as { from: (t: string) => any };
+  if (minPairs == null) {
+    const { error } = await db.from('sole_safety_min_override').delete().eq('product_id', productId).eq('size_key', sizeKey);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await db.from('sole_safety_min_override').upsert(
+    { product_id: productId, size_key: sizeKey, min_pairs: Math.round(minPairs), updated_at: new Date().toISOString() },
+    { onConflict: 'product_id,size_key' },
+  );
+  if (error) throw error;
 }

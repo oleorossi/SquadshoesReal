@@ -32,9 +32,10 @@ import { useCan } from '@/hooks/useAccessControl';
 import { useSoleBalanceSummary } from '@/hooks/useSoleBalance';
 import { useMinWidth } from '@/hooks/useMinWidth';
 import SolesPedidosView from '@/components/soles-hub/SolesPedidosView';
+import SoleReceiptView from '@/components/soles-hub/SoleReceiptView';
 import SoleInjectionView from '@/components/soles-hub/SoleInjectionView';
 
-type SolesVisao = 'pedidos' | 'solado' | 'injecao';
+type SolesVisao = 'pedidos' | 'solado' | 'injecao' | 'entrada';
 import type { SoleBalanceSummaryRow } from '@/lib/soleBalance';
 
 // ── Tipos ───────────────────────────────────────────────────────────────────
@@ -114,7 +115,7 @@ export default function SolesHub() {
   // iPad/computador. No iPhone qualquer visão cai em "Por pedido".
   const [visaoSalva, setVisaoSalva] = usePersistedState<SolesVisao>('soles-hub-visao', 'pedidos');
   const visaoPedida: SolesVisao =
-    visaoParam === 'pedidos' || visaoParam === 'solado' || visaoParam === 'injecao'
+    visaoParam === 'pedidos' || visaoParam === 'solado' || visaoParam === 'injecao' || visaoParam === 'entrada'
       ? visaoParam
       : (!wide ? 'pedidos' : visaoSalva);
   const visao: SolesVisao = !wide && visaoPedida === 'injecao' ? 'pedidos' : visaoPedida;
@@ -338,6 +339,7 @@ export default function SolesHub() {
             { value: 'pedidos', label: 'Por pedido' },
             { value: 'solado', label: 'Por solado' },
             { value: 'injecao', label: 'Injeção' },
+            { value: 'entrada', label: 'Entrada' },
           ] as const).filter((v) => wide || v.value !== 'injecao').map((v) => (
             <button
               key={v.value}
@@ -359,6 +361,8 @@ export default function SolesHub() {
           <SolesPedidosView />
         ) : visao === 'injecao' ? (
           <SoleInjectionView />
+        ) : visao === 'entrada' ? (
+          <SoleReceiptView />
         ) : (
         <>
         <SoleSpecGapsPanel
