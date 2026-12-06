@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowsLeftRight, Storefront, Factory, Warning } from '@phosphor-icons/react';
+import { ArrowRight, ArrowsLeftRight, LockKey, Storefront, Factory, Warning } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -14,13 +14,18 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useSuppliers } from '@/hooks/useSuppliers';
 import { currentLocationPath } from '@/lib/avisoHref';
 import {
+  describeStrapSwitchEffects,
   hubEditorHref,
   issueAffectedLabel,
   strapFixHref,
   suggestStrapFix,
   type StrapViabilityIssue,
 } from '@/lib/strapViability';
-import { useEnableStrapVariantBuyReady } from '@/hooks/useStrapViability';
+import {
+  useEnableStrapVariantBuyReady,
+  useStrapSwitchPreview,
+  useSwitchStrapLineToPrestador,
+} from '@/hooks/useStrapViability';
 
 interface Props {
   issue: StrapViabilityIssue | null;
@@ -49,6 +54,14 @@ export default function StrapViabilityFixDialog({
   const needsSuppliers = open && fix?.type === 'liberar_comprar_pronto';
   const suppliersQuery = useSuppliers(needsSuppliers);
   const enable = useEnableStrapVariantBuyReady();
+  const switchMutation = useSwitchStrapLineToPrestador();
+  // Pedido aprovado: a troca é administrativa (RPC com motivo). O preview diz se é o caso.
+  const wantsSwitchPreview = open && fix?.type === 'trocar_prestador' && issue?.kind === 'pv'
+    && !!issue.sale_order_item_id && !!issue.line_id;
+  const previewQuery = useStrapSwitchPreview(issue?.sale_order_item_id, issue?.line_id, wantsSwitchPreview);
+  const preview = previewQuery.data ?? null;
+  const adminSwitch = preview?.mode === 'override_admin' ? preview : null;
+  const [switchReason, setSwitchReason] = useState('');
 
   const [supplierId, setSupplierId] = useState('');
   const [price, setPrice] = useState(0);
@@ -60,7 +73,14 @@ export default function StrapViabilityFixDialog({
   useEffect(() => {
     if (!open) return;
     setSupplierId(''); setPrice(0); setMinQty('1'); setMultiple('1'); setPrepDays('0'); setReason('');
+    setSwitchReason('');
   }, [open, issue?.fix_key]);
+
+  // Motivo pré-preenchido com a sugestão do preview (o admin pode editar).
+  const suggestedReason = adminSwitch?.suggested_reason ?? '';
+  useEffect(() => {
+    if (suggestedReason) setSwitchReason((cur) => (cur ? cur : suggestedReason));
+  }, [suggestedReason]);
 
   if (!issue || !fix) return null;
 
@@ -96,6 +116,27 @@ export default function StrapViabilityFixDialog({
         reason: reason.trim() || undefined,
       });
       toast.success('Item pronto liberado para compra. A linha já gera OC.');
+      onOpenChange(false);
+      onResolved?.();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err), { duration: 9000 });
+    }
+  };
+
+  const submitAdminSwitch = async () => {
+    if (!adminSwitch || !issue.sale_order_item_id || !issue.line_id) return;
+    try {
+      const result = await switchMutation.mutateAsync({
+        saleOrderItemId: issue.sale_order_item_id,
+        lineId: issue.line_id,
+        reason: switchReason.trim(),
+        expectedRevision: adminSwitch.revision,
+      });
+      const suspended = (result.new_demands ?? []).find((d) => d.status === 'suspended' && d.suspension_reason);
+      toast.success('Tira trocada para Prestador. A pendência foi fechada.');
+      if (suspended) {
+        toast.warning(`A demanda nova ficou suspensa: ${suspended.suspension_reason}. A OS sai quando isso for cadastrado.`, { duration: 12000 });
+      }
       onOpenChange(false);
       onResolved?.();
     } catch (err) {
@@ -172,9 +213,61 @@ export default function StrapViabilityFixDialog({
           )
         )}
 
+        {fix.type === 'trocar_prestador' && wantsSwitchPreview && previewQuery.isLoading && (
+          <p className="text-xs text-muted-foreground">Conferindo o que a troca muda…</p>
+        )}
+        {adminSwitch && (
+          <div className="space-y-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-xs" data-testid="strap-admin-switch">
+            <p className="flex items-center gap-1.5 font-semibold text-primary">
+              <LockKey className="h-4 w-4" weight="duotone" />
+              {adminSwitch.order_number ?? 'O pedido'} já está {adminSwitch.order_status?.toLowerCase() ?? 'aprovado'}: troca administrativa
+            </p>
+            <div className="space-y-1">
+              <p className="font-semibold">O que vai mudar</p>
+              <ul className="list-disc space-y-0.5 pl-4 text-foreground/90">
+                {describeStrapSwitchEffects(adminSwitch).map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            </div>
+            {!adminSwitch.can_apply ? (
+              <p
+                className="rounded-md border border-warning/40 bg-warning/10 p-2.5 font-medium"
+                data-testid="strap-admin-switch-blocked"
+              >
+                {adminSwitch.block_message ?? 'A troca não pode ser feita agora.'}
+              </p>
+            ) : (
+              <div className="space-y-1">
+                <Label className="text-xs" htmlFor="svf-switch-reason">Motivo da troca (obrigatório, fica no histórico)</Label>
+                <Textarea
+                  id="svf-switch-reason"
+                  rows={3}
+                  value={switchReason}
+                  onChange={(e) => setSwitchReason(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+        )}
+        {fix.type === 'trocar_prestador' && wantsSwitchPreview && previewQuery.isError && (
+          <p className="rounded-md border border-warning/40 bg-warning/10 p-2.5 text-xs">
+            Não foi possível conferir a troca agora: {previewQuery.error instanceof Error ? previewQuery.error.message : 'erro ao consultar'}.
+          </p>
+        )}
+
         <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="ghost" className="h-10" onClick={() => onOpenChange(false)}>Agora não</Button>
-          {fix.type === 'trocar_prestador' && (
+          {fix.type === 'trocar_prestador' && adminSwitch && adminSwitch.can_apply && (
+            <Button
+              type="button"
+              className="h-10 gap-2"
+              disabled={!switchReason.trim() || switchMutation.isPending}
+              onClick={submitAdminSwitch}
+            >
+              <ArrowsLeftRight className="h-4 w-4" />
+              {switchMutation.isPending ? 'Trocando…' : 'Confirmar troca para Prestador'}
+            </Button>
+          )}
+          {fix.type === 'trocar_prestador' && !adminSwitch && !(wantsSwitchPreview && previewQuery.isLoading) && (
             onSwitchToPrestador ? (
               <Button type="button" className="h-10 gap-2" onClick={() => { onSwitchToPrestador(); onOpenChange(false); onResolved?.(); }}>
                 <ArrowsLeftRight className="h-4 w-4" /> Trocar esta tira para Prestador

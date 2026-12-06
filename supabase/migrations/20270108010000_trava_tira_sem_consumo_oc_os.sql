@@ -1112,3 +1112,345 @@ BEGIN
   END LOOP;
 END
 $seed$;
+
+-- ---------------------------------------------------------------------------
+-- 10) Troca administrativa Comprar pronto → Prestador (PV já aprovado)
+-- ---------------------------------------------------------------------------
+-- Usa o RPC existente public.override_sale_order_item_strap_sourcing (só admin,
+-- exige motivo, neutraliza promessas, bloqueia com saldo físico/documental).
+--   * preview_strap_line_origin_switch: o que vai mudar (demanda, OC, OS,
+--     bloqueios, receita/rendimento atuais) — só leitura.
+--   * switch_strap_line_to_prestador: monta o sourcing interno da linha com a
+--     variante/receita ATUAIS (nunca herda snapshot), chama o override, alinha
+--     pv_origem, roda o motor e fecha a pendência.
+-- Não grava nada na migration; só quando um admin confirma na tela.
+-- Defeito do RPC existente: override_sale_order_item_strap_sourcing grava a
+-- auditoria com action = 'override_source', mas o CHECK da tabela não aceita
+-- esse valor — a troca administrativa sempre aborta no último passo. Idempotente.
+DO $audit$
+DECLARE
+  v_def text;
+BEGIN
+  SELECT pg_get_constraintdef(c.oid) INTO v_def
+    FROM pg_constraint c
+   WHERE c.conname = 'artisanal_strap_operational_audit_action_ck'
+     AND c.conrelid = 'public.artisanal_strap_operational_audit_log'::regclass;
+  IF v_def IS NULL THEN
+    RAISE NOTICE 'CHECK de action da auditoria não encontrado; nada a fazer';
+  ELSIF position('override_source' IN v_def) = 0 THEN
+    ALTER TABLE public.artisanal_strap_operational_audit_log
+      DROP CONSTRAINT artisanal_strap_operational_audit_action_ck;
+    ALTER TABLE public.artisanal_strap_operational_audit_log
+      ADD CONSTRAINT artisanal_strap_operational_audit_action_ck
+      CHECK (action = ANY (ARRAY['insert','update','suspend','resume','cancel','receive','send','approve',
+        'reject','close_cycle','reconcile','retry','dead_letter','override_source']));
+  END IF;
+END
+$audit$;
+
+-- Defeito 2 do RPC existente: o override considera "trocada" toda demanda cuja
+-- variante/modo difere da ENTRADA de sourcing, mesmo quando a entrada não mudou
+-- (tiras Comprar pronto por SKU acabado: entrada sem variante, demanda com a
+-- variante do SKU). Resultado: uma troca em uma linha neutraliza as promessas
+-- das outras e, se o motor não refizer a demanda (já estava atualizada), a
+-- pós-condição aborta com "promessa antiga sem neutralizar". Passa a considerar
+-- trocada só a demanda cuja entrada realmente mudou em relação à persistida.
+DO $patch$
+DECLARE
+  v_fn regprocedure := to_regprocedure('public.override_sale_order_item_strap_sourcing_pre_05500(uuid,integer,jsonb,text,uuid)');
+  v_def text;
+  v_old text := E'AND d.is_current\n     AND (nullif(p_lines->d.technical_strap_line_id::text->>''strap_variant_id'','''')::uuid';
+  v_new text := E'AND d.is_current\n     AND (p_lines->d.technical_strap_line_id::text)\n          IS DISTINCT FROM (v_item.strap_sourcing->d.technical_strap_line_id::text) -- override_so_entrada_trocada_20270108010000\n     AND (nullif(p_lines->d.technical_strap_line_id::text->>''strap_variant_id'','''')::uuid';
+  v_hits integer;
+BEGIN
+  IF v_fn IS NULL THEN
+    RAISE NOTICE 'override_sale_order_item_strap_sourcing_pre_05500 não existe; nada a fazer';
+    RETURN;
+  END IF;
+  v_def := pg_get_functiondef(v_fn);
+  IF position('override_so_entrada_trocada_20270108010000' IN v_def) > 0 THEN
+    RAISE NOTICE 'override já considera só entradas trocadas';
+    RETURN;
+  END IF;
+  v_hits := (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old);
+  IF v_hits IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'override_pre_05500 divergiu: trecho de demandas trocadas achado % vez(es), esperado 1', v_hits;
+  END IF;
+  EXECUTE replace(v_def, v_old, v_new);
+END
+$patch$;
+
+CREATE OR REPLACE FUNCTION public.preview_strap_line_origin_switch(
+  p_sale_order_item_id uuid,
+  p_line_id text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $fn$
+DECLARE
+  v_item public.sale_order_items%ROWTYPE;
+  v_so public.sale_orders%ROWTYPE;
+  v_line jsonb;
+  v_src jsonb;
+  v_via jsonb;
+  v_measure uuid;
+  v_base uuid;
+  v_color uuid;
+  v_variant public.artisanal_strap_variants%ROWTYPE;
+  v_avail jsonb;
+  v_recipe public.artisanal_strap_recipes%ROWTYPE;
+  v_is_admin boolean := public.user_has_any_role(ARRAY['admin']);
+  v_draft boolean;
+  v_demand_ids uuid[];
+  v_demands jsonb;
+  v_ocs jsonb;
+  v_os jsonb;
+  v_blockers jsonb := '[]'::jsonb;
+  v_code text;
+  v_msg text;
+BEGIN
+  IF auth.role() <> 'service_role' AND NOT public.is_approved_user() THEN
+    RAISE EXCEPTION 'Permission denied';
+  END IF;
+  SELECT * INTO v_item FROM public.sale_order_items WHERE id = p_sale_order_item_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Item do PV não encontrado'; END IF;
+  SELECT * INTO v_so FROM public.sale_orders WHERE id = v_item.sale_order_id;
+  v_draft := v_so.status = 'Rascunho';
+
+  SELECT l.value INTO v_line
+    FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v_item.strap_colors) = 'array' THEN v_item.strap_colors ELSE '[]'::jsonb END) l(value)
+   WHERE coalesce(nullif(l.value ->> 'technical_strap_line_id', ''), l.value ->> 'id') = p_line_id
+   LIMIT 1;
+  IF v_line IS NULL THEN RAISE EXCEPTION 'Linha de tira não encontrada neste item'; END IF;
+  v_src := CASE WHEN jsonb_typeof(v_item.strap_sourcing) = 'object' THEN v_item.strap_sourcing -> p_line_id END;
+  v_via := public.strap_line_viability(v_line, 'pv', v_src, NULL);
+  v_measure := public.try_parse_uuid(v_via ->> 'measure_id');
+  v_base := public.try_parse_uuid(v_via ->> 'base_group_id');
+  v_color := public.try_parse_uuid(v_via ->> 'color_id');
+
+  SELECT coalesce(array_agg(d.id ORDER BY d.id), ARRAY[]::uuid[]),
+         coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'status', d.status, 'source_mode', d.source_mode,
+           'gross_required_m', d.gross_required_m, 'yield', d.confirmed_yield_snapshot) ORDER BY d.id), '[]'::jsonb)
+    INTO v_demand_ids, v_demands
+    FROM public.sale_order_strap_demands d
+   WHERE d.sale_order_item_id = v_item.id AND d.technical_strap_line_id::text = p_line_id AND d.is_current;
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object('oc', po.order_number, 'oc_status', po.status,
+           'contribution_status', c.status, 'committed_m', c.committed_quantity_stock_unit)), '[]'::jsonb)
+    INTO v_ocs
+    FROM public.purchase_demand_contributions c
+    LEFT JOIN public.purchase_orders po ON po.id = c.purchase_order_id
+   WHERE c.sale_order_strap_demand_id = ANY(v_demand_ids);
+  SELECT coalesce(jsonb_agg(jsonb_build_object('os', so2.order_number, 'line_status', soi.line_status,
+           'sent_at', soi.sent_at, 'meters', soi.meters)), '[]'::jsonb)
+    INTO v_os
+    FROM public.service_order_items soi
+    LEFT JOIN public.service_orders so2 ON so2.id = soi.service_order_id
+   WHERE soi.sale_order_strap_demand_id = ANY(v_demand_ids);
+  IF cardinality(v_demand_ids) > 0 THEN
+    v_blockers := coalesce(public.inspect_strap_source_override_state(v_demand_ids) -> 'immutable_blockers', '[]'::jsonb);
+  END IF;
+
+  IF v_measure IS NOT NULL AND v_base IS NOT NULL AND v_color IS NOT NULL THEN
+    SELECT * INTO v_variant FROM public.artisanal_strap_variants v
+     WHERE v.measure_id = v_measure AND v.base_group_id = v_base AND v.color_id = v_color
+       AND v.identity_basis = 'reference_base' AND v.status = 'active'
+     LIMIT 1;
+  END IF;
+  IF v_variant.id IS NOT NULL THEN
+    v_avail := public.resolve_artisanal_strap_source_availability(v_variant.id);
+    IF (v_avail ->> 'recipe_id') IS NOT NULL THEN
+      SELECT * INTO v_recipe FROM public.artisanal_strap_recipes WHERE id = (v_avail ->> 'recipe_id')::uuid;
+    END IF;
+  END IF;
+
+  IF coalesce(v_line ->> 'identity_basis', 'reference_base') = 'finished_product_group' THEN
+    v_code := 'tira_pronta'; v_msg := 'Tira comprada pronta por identidade (ex.: Strass) não vai para prestador.';
+  ELSIF v_variant.id IS NULL THEN
+    v_code := 'sem_variante';
+    v_msg := 'Ainda não existe variante de produção para esta medida, material e cor. '
+      || CASE WHEN v_draft THEN 'Como o pedido está em Rascunho, troque a origem no próprio pedido (o pedido cria a variante).'
+           ELSE 'Cadastre a variante no Hub de Tiras (Configuração › Variantes).' END;
+  ELSIF NOT coalesce((v_avail ->> 'internal_production_allowed')::boolean, false) THEN
+    v_code := coalesce(v_avail ->> 'internal_block_reason', 'prestador_inviavel');
+    v_msg := 'O Prestador não gera OS: ' || private.strap_viability_reason_text(v_code);
+  ELSIF jsonb_array_length(v_blockers) > 0 THEN
+    v_code := 'saldo_aberto';
+    v_msg := 'Há saldo físico/documental aberto nesta tira (OC aprovada/enviada, OS enviada ou custódia). Concilie antes de trocar.';
+  ELSIF NOT v_is_admin THEN
+    v_code := 'somente_admin';
+    v_msg := 'Peça ao administrador: a troca de origem de um pedido aprovado só pode ser feita por ele.';
+  END IF;
+
+  RETURN jsonb_build_object(
+    'sale_order_item_id', v_item.id,
+    'sale_order_id', v_so.id,
+    'order_number', v_so.order_number,
+    'order_status', v_so.status,
+    'mode', CASE WHEN v_draft THEN 'editar_pedido' ELSE 'override_admin' END,
+    'is_admin', v_is_admin,
+    'line_id', p_line_id,
+    'label', v_via ->> 'label',
+    'group_name', v_via ->> 'group_name',
+    'color', v_via ->> 'color',
+    'current_origin', v_via ->> 'origin',
+    'target_origin', 'prestador',
+    'revision', v_item.strap_sourcing_revision,
+    'can_apply', v_code IS NULL,
+    'block_code', v_code,
+    'block_message', v_msg,
+    'target', CASE WHEN v_variant.id IS NULL THEN NULL ELSE jsonb_build_object(
+      'strap_variant_id', v_variant.id,
+      'recipe_id', v_recipe.id,
+      'recipe_version', v_recipe.version,
+      'confirmed_yield_m_per_m', v_recipe.confirmed_yield_m_per_m,
+      'executor_type', v_recipe.executor_type,
+      'default_contractor_id', v_recipe.default_contractor_id,
+      'transformation_cost_per_m', v_recipe.transformation_cost_per_m,
+      'base_product_id', v_avail ->> 'base_product_id') END,
+    'current_demands', v_demands,
+    'purchase_orders', v_ocs,
+    'service_orders', v_os,
+    'blockers', v_blockers,
+    'suggested_reason', 'Trocar ' || coalesce(v_via ->> 'label', 'tira') || ' ('
+      || coalesce(v_via ->> 'group_name', '') || coalesce(' · ' || (v_via ->> 'color'), '')
+      || ') de Comprar pronto para Prestador: Comprar pronto não gera OC (sem item pronto liberado); o Prestador gera OS.'
+  );
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.switch_strap_line_to_prestador(
+  p_sale_order_item_id uuid,
+  p_line_id text,
+  p_reason text,
+  p_expected_revision integer DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $fn$
+DECLARE
+  v_prev jsonb;
+  v_item public.sale_order_items%ROWTYPE;
+  v_entry jsonb;
+  v_lines jsonb;
+  v_override jsonb;
+  v_corr uuid := gen_random_uuid();
+  v_job uuid;
+  v_job_status text;
+  v_worker text;
+  v_engine jsonb;
+  v_new_demands jsonb;
+  v_open integer;
+BEGIN
+  IF NOT public.user_has_any_role(ARRAY['admin']) THEN
+    RAISE EXCEPTION 'Peça ao administrador: somente ele troca a origem de um pedido aprovado' USING ERRCODE = '42501';
+  END IF;
+  IF nullif(btrim(p_reason), '') IS NULL THEN
+    RAISE EXCEPTION 'Informe o motivo da troca' USING ERRCODE = '23514';
+  END IF;
+  v_prev := public.preview_strap_line_origin_switch(p_sale_order_item_id, p_line_id);
+  IF v_prev ->> 'mode' <> 'override_admin' THEN
+    RAISE EXCEPTION 'Pedido em Rascunho: troque a origem no próprio pedido' USING ERRCODE = '23514';
+  END IF;
+  IF NOT (v_prev ->> 'can_apply')::boolean THEN
+    RAISE EXCEPTION '%', v_prev ->> 'block_message' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT * INTO v_item FROM public.sale_order_items WHERE id = p_sale_order_item_id FOR UPDATE;
+  IF p_expected_revision IS NOT NULL AND v_item.strap_sourcing_revision <> p_expected_revision THEN
+    RAISE EXCEPTION 'Edição concorrente: revisão atual %, esperada %', v_item.strap_sourcing_revision, p_expected_revision
+      USING ERRCODE = '40001';
+  END IF;
+
+  -- Entrada interna com a variante/receita ATUAIS; nada herdado da entrada antiga
+  -- (a antiga era buy_ready sem variante). gross_required_m e prazos são
+  -- recalculados pelo motor a partir da entrada do item.
+  v_entry := (v_item.strap_sourcing -> p_line_id)
+    - 'finished_product_id' - 'strap_variant_id' - 'recipe_id' - 'base_product_id' - 'source_mode'
+    || jsonb_build_object(
+         'source_mode', 'internal',
+         'strap_variant_id', v_prev -> 'target' ->> 'strap_variant_id',
+         'recipe_id', v_prev -> 'target' ->> 'recipe_id',
+         'base_product_id', v_prev -> 'target' ->> 'base_product_id');
+  v_lines := v_item.strap_sourcing || jsonb_build_object(p_line_id, v_entry);
+
+  -- pv_origem da linha PRIMEIRO: a trava de viabilidade lê pv_origem antes do
+  -- sourcing; com 'fabrica' a linha já é avaliada como Prestador (viável) quando
+  -- o override grava o sourcing interno.
+  -- (marcador oficial do guard de DML direto: edição só de strap_colors da referência)
+  PERFORM set_config('app.strap_source_rpc', '1', true);
+  PERFORM set_config('app.sale_order_item_strap_context_reference_id', v_item.reference_id::text, true);
+  UPDATE public.sale_order_items i
+     SET strap_colors = (
+       SELECT jsonb_agg(CASE WHEN coalesce(nullif(l.value ->> 'technical_strap_line_id', ''), l.value ->> 'id') = p_line_id
+                          THEN l.value || jsonb_build_object('pv_origem', 'fabrica') ELSE l.value END ORDER BY l.ord)
+         FROM jsonb_array_elements(i.strap_colors) WITH ORDINALITY l(value, ord))
+   WHERE i.id = p_sale_order_item_id;
+  PERFORM set_config('app.sale_order_item_strap_context_reference_id', '', true);
+
+  v_override := public.override_sale_order_item_strap_sourcing(
+    p_sale_order_item_id, v_item.strap_sourcing_revision, v_lines, p_reason, v_corr);
+
+  -- Roda o motor. Se o override não precisou (a linha não tinha demanda — caso do
+  -- descarte silencioso), os jobs enfileirados pelas edições da transação ainda
+  -- estão pendentes: processa todos; se não houver nenhum, enfileira um novo.
+  SET CONSTRAINTS
+    trg_enqueue_strap_demands_on_item_change,
+    trg_enqueue_strap_demands_on_item_change_on_update
+    IMMEDIATE;
+  SET CONSTRAINTS
+    trg_enqueue_strap_demands_on_item_change,
+    trg_enqueue_strap_demands_on_item_change_on_update
+    DEFERRED;
+  v_worker := 'admin-switch:' || v_corr::text;
+  IF NOT EXISTS (SELECT 1 FROM public.strap_demand_jobs j
+                  WHERE j.source_id = v_item.sale_order_id AND j.status IN ('queued', 'retry')) THEN
+    PERFORM public.enqueue_sale_order_strap_demands(v_item.sale_order_id, 'item_updated', gen_random_uuid());
+  END IF;
+  FOR v_job IN
+    SELECT j.id FROM public.strap_demand_jobs j
+     WHERE j.source_id = v_item.sale_order_id AND j.status IN ('queued', 'retry')
+     ORDER BY j.created_at, j.id
+  LOOP
+    UPDATE public.strap_demand_jobs SET status = 'processing', attempts = attempts + 1,
+           locked_at = now(), locked_by = v_worker, last_error = NULL
+     WHERE id = v_job AND status IN ('queued', 'retry');
+    SELECT status INTO v_job_status FROM public.strap_demand_jobs WHERE id = v_job;
+    IF v_job_status = 'processing' THEN
+      PERFORM public.process_strap_demand_job(v_job, v_worker);
+      SELECT status, result INTO v_job_status, v_engine FROM public.strap_demand_jobs WHERE id = v_job;
+      IF v_job_status <> 'completed' OR coalesce(v_engine ? 'error', false)
+         OR coalesce((v_engine ->> 'blocked')::integer, 0) > 0 THEN
+        RAISE EXCEPTION 'O motor não conseguiu reprocessar o pedido (job %): %', v_job_status, v_engine
+          USING ERRCODE = '55000';
+      END IF;
+    END IF;
+  END LOOP;
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'status', d.status, 'source_mode', d.source_mode,
+           'strap_variant_id', d.strap_variant_id, 'recipe_id', d.recipe_id, 'recipe_version', d.recipe_version_snapshot,
+           'gross_required_m', d.gross_required_m, 'yield', d.confirmed_yield_snapshot, 'is_current', d.is_current,
+           'suspension_reason', d.suspension_reason)), '[]'::jsonb)
+    INTO v_new_demands
+    FROM public.sale_order_strap_demands d
+   WHERE d.sale_order_item_id = p_sale_order_item_id AND d.technical_strap_line_id::text = p_line_id AND d.is_current;
+
+  v_open := private.record_strap_viability_pendencies(v_item.sale_order_id);
+  RETURN jsonb_build_object(
+    'code', 'strap_line_switched_to_prestador',
+    'sale_order_item_id', p_sale_order_item_id, 'line_id', p_line_id,
+    'correlation_id', v_corr, 'job_id', v_job, 'engine', v_engine,
+    'override', v_override, 'new_demands', v_new_demands,
+    'open_pendencies_of_order', v_open);
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.preview_strap_line_origin_switch(uuid, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.switch_strap_line_to_prestador(uuid, text, text, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.preview_strap_line_origin_switch(uuid, text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.switch_strap_line_to_prestador(uuid, text, text, integer) TO authenticated, service_role;

@@ -4,6 +4,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: vi.fn() } })
 
 import {
   changedStrapLineIds,
+  describeStrapSwitchEffects,
   correctionQueueHref,
   filterStrapViabilityIssues,
   groupStrapViabilityIssues,
@@ -12,6 +13,7 @@ import {
   strapFixHref,
   suggestStrapFix,
   technicalSheetVerdict,
+  type StrapSwitchPreview,
   type StrapViabilityIssue,
 } from '@/lib/strapViability';
 
@@ -128,5 +130,42 @@ describe('changedStrapLineIds / technicalSheetVerdict', () => {
     expect(isMissingRpcError({ code: 'PGRST202', message: '' })).toBe(true);
     expect(isMissingRpcError({ message: 'Could not find the function public.check_strap_lines_viability' })).toBe(true);
     expect(isMissingRpcError({ message: 'Permission denied' })).toBe(false);
+  });
+});
+
+describe('troca administrativa para Prestador', () => {
+  const preview = (over: Partial<StrapSwitchPreview> = {}): StrapSwitchPreview => ({
+    sale_order_item_id: 'i1', sale_order_id: 'pv1', order_number: 'PV-00268', order_status: 'Aprovado',
+    mode: 'override_admin', is_admin: true, line_id: 'l1', label: 'TIRA 2', group_name: 'Meia Cana 10mm', color: 'OFF WHITE',
+    current_origin: 'comprar_pronto', target_origin: 'prestador', revision: 2, can_apply: true, block_code: null, block_message: null,
+    target: {
+      strap_variant_id: 'v1', recipe_id: 'r1', recipe_version: 1, confirmed_yield_m_per_m: 55, executor_type: 'contractor',
+      default_contractor_id: 'c1', transformation_cost_per_m: 0.9, base_product_id: 'p1',
+    },
+    current_demands: [], purchase_orders: [], service_orders: [], blockers: [], suggested_reason: 'x',
+    ...over,
+  });
+
+  it('mostra receita vigente, rendimento e que nenhuma OC/OS existente muda', () => {
+    const text = describeStrapSwitchEffects(preview()).join('\n');
+    expect(text).toContain('Comprar pronto para Prestador');
+    expect(text).toContain('receita aprovada vigente (v1)');
+    expect(text).toContain('55 m de tira por m de napa');
+    expect(text).toContain('Nenhuma OC existente é afetada');
+    expect(text).toContain('Nenhuma OS existente é afetada');
+    expect(text).toContain('A pendência desta tira fecha');
+  });
+
+  it('lista as OC e OS afetadas sem repetir número', () => {
+    const text = describeStrapSwitchEffects(preview({
+      purchase_orders: [
+        { oc: 'OC-10', oc_status: 'draft', contribution_status: 'awaiting_approval', committed_m: 10 },
+        { oc: 'OC-10', oc_status: 'draft', contribution_status: 'awaiting_approval', committed_m: 5 },
+      ],
+      service_orders: [{ os: 'OS-7', line_status: 'draft', sent_at: null, meters: 3 }],
+    })).join('\n');
+    expect(text.match(/OC-10/g)).toHaveLength(1);
+    expect(text).toContain('OC afetada: OC-10');
+    expect(text).toContain('OS afetada: OS-7');
   });
 });

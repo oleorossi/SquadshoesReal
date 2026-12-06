@@ -426,3 +426,111 @@ export function technicalSheetVerdict(args: {
   });
   return verdict;
 }
+
+// ---------------------------------------------------------------------------
+// Troca administrativa Comprar pronto → Prestador (PV já aprovado)
+// ---------------------------------------------------------------------------
+
+export interface StrapSwitchPreview {
+  sale_order_item_id: string;
+  sale_order_id: string;
+  order_number: string | null;
+  order_status: string | null;
+  /** editar_pedido = Rascunho (troca no próprio pedido); override_admin = pedido aprovado. */
+  mode: 'editar_pedido' | 'override_admin';
+  is_admin: boolean;
+  line_id: string;
+  label: string | null;
+  group_name: string | null;
+  color: string | null;
+  current_origin: StrapViabilityOrigin | null;
+  target_origin: 'prestador';
+  revision: number;
+  can_apply: boolean;
+  block_code: string | null;
+  block_message: string | null;
+  target: {
+    strap_variant_id: string;
+    recipe_id: string | null;
+    recipe_version: number | null;
+    confirmed_yield_m_per_m: number | null;
+    executor_type: string | null;
+    default_contractor_id: string | null;
+    transformation_cost_per_m: number | null;
+    base_product_id: string | null;
+  } | null;
+  current_demands: Array<{ id: string; status: string; source_mode: string; gross_required_m: number | null }>;
+  purchase_orders: Array<{ oc: string | null; oc_status: string | null; contribution_status: string | null; committed_m: number | null }>;
+  service_orders: Array<{ os: string | null; line_status: string | null; sent_at: string | null; meters: number | null }>;
+  blockers: unknown[];
+  suggested_reason: string;
+}
+
+export interface StrapSwitchResult {
+  code: string;
+  new_demands: Array<{
+    id: string;
+    status: string;
+    recipe_version: number | null;
+    yield: number | null;
+    gross_required_m: number | null;
+    suspension_reason: string | null;
+  }>;
+  open_pendencies_of_order: number | null;
+}
+
+export async function fetchStrapSwitchPreview(
+  saleOrderItemId: string,
+  lineId: string,
+): Promise<StrapSwitchPreview | null> {
+  const { data, error } = await db.rpc('preview_strap_line_origin_switch', {
+    p_sale_order_item_id: saleOrderItemId,
+    p_line_id: lineId,
+  });
+  if (isMissingRpcError(error)) return null;
+  if (error) throw new Error(error.message);
+  return (data ?? null) as StrapSwitchPreview | null;
+}
+
+export async function switchStrapLineToPrestador(input: {
+  saleOrderItemId: string;
+  lineId: string;
+  reason: string;
+  expectedRevision?: number | null;
+}): Promise<StrapSwitchResult> {
+  const { data, error } = await db.rpc('switch_strap_line_to_prestador', {
+    p_sale_order_item_id: input.saleOrderItemId,
+    p_line_id: input.lineId,
+    p_reason: input.reason,
+    p_expected_revision: input.expectedRevision ?? null,
+  });
+  if (error) throw new Error(error.message);
+  return data as StrapSwitchResult;
+}
+
+/** Texto do que a troca faz, para mostrar ANTES de confirmar. */
+export function describeStrapSwitchEffects(preview: StrapSwitchPreview): string[] {
+  const lines: string[] = [];
+  const { target } = preview;
+  lines.push(
+    `A origem da tira passa de ${preview.current_origin === 'comprar_pronto' ? 'Comprar pronto' : 'a atual'} para Prestador.`,
+  );
+  if (target) {
+    const yieldTxt = target.confirmed_yield_m_per_m != null
+      ? `${String(target.confirmed_yield_m_per_m).replace('.', ',')} m de tira por m de napa` : null;
+    lines.push(
+      `Entra a receita aprovada vigente${target.recipe_version ? ` (v${target.recipe_version})` : ''}`
+      + `${yieldTxt ? ` com rendimento de ${yieldTxt}` : ''}; o motor recalcula o consumo e gera a OS.`,
+    );
+  }
+  const ocs = Array.from(new Set(preview.purchase_orders.map((p) => p.oc).filter(Boolean)));
+  lines.push(ocs.length
+    ? `OC afetada${ocs.length > 1 ? 's' : ''}: ${ocs.join(', ')} (compromisso desta tira é cancelado; só se ainda não aprovada/enviada).`
+    : 'Nenhuma OC existente é afetada: Comprar pronto sem item liberado não chegou a gerar compra.');
+  const oss = Array.from(new Set(preview.service_orders.map((o) => o.os).filter(Boolean)));
+  lines.push(oss.length
+    ? `OS afetada${oss.length > 1 ? 's' : ''}: ${oss.join(', ')}.`
+    : 'Nenhuma OS existente é afetada; a OS nova nasce quando o motor liberar a demanda.');
+  lines.push('A pendência desta tira fecha e o aviso some do "A fazer".');
+  return lines;
+}
