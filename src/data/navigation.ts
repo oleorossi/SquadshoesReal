@@ -112,8 +112,9 @@ export const navigationCatalog: NavigationResource[] = [
   // Menu único de Estoque (05/12/2026): as telas antigas viraram abas/vistas de
   // /estoque. Cmd+K e permissões apontam direto pro destino final (não pro redirect).
   { path: '/estoque?tab=entrada', label: 'Entrada no estoque', group: 'Materiais', icon: FileArrowUp, surfaces: ['command'], preload: () => import('@/pages/Index') },
-  { path: '/estoque?tab=contagem', label: 'Contagem de estoque', group: 'Materiais', icon: Boxes, surfaces: ['command'], preload: () => import('@/pages/StockAdjustmentPage') },
+  { path: '/estoque?tab=contagem', label: 'Contagem de estoque', group: 'Materiais', icon: Boxes, surfaces: ['command'], preload: () => import('@/pages/Index') },
   { path: '/estoque?tab=ajuste', label: 'Ajuste e saída de estoque', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/pages/Index') },
+  { path: '/estoque?tab=ajuste&vista=planilha', label: 'Planilha de contagem', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/pages/StockAdjustmentPage') },
   { path: '/estoque?tab=saldo&vista=reservas', label: 'Reservas e em produção', group: 'Materiais', icon: Package, surfaces: ['command'], preload: () => import('@/components/inventory/ReservasEstoquePanel') },
   { path: '/estoque?tab=saldo&vista=zerados', label: 'Materiais zerados', group: 'Materiais', icon: AlertTriangle, surfaces: ['command'], preload: () => import('@/components/inventory/ZeradosPanel') },
   { path: '/estoque?tab=saldo&vista=organizar', label: 'Grupos de material', group: 'Materiais', icon: FolderOpen, surfaces: ['command'], preload: () => import('@/components/groups/GroupOrganizationPanel') },

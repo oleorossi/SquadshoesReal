@@ -69,7 +69,8 @@ const LEGACY_PATH_CANON: Record<string, string> = {
   // Menu único de Estoque (05/12/2026): telas antigas viraram abas/vistas.
   '/grupos':                 '/estoque?tab=saldo&vista=organizar',
   '/reservas-estoque':       '/estoque?tab=saldo&vista=reservas',
-  '/ajuste-estoque':         '/estoque?tab=contagem',
+  '/ajuste-estoque':         '/estoque?tab=ajuste&vista=planilha',
+  '/estoque?tab=contagem&vista=planilha': '/estoque?tab=ajuste&vista=planilha',
   '/estoque/qualidade':      '/estoque?tab=ajuste&vista=qualidade',
   '/estoque/inventario':     '/estoque?tab=analises&vista=abc',
   '/estoque/historico':      '/estoque?tab=historico',

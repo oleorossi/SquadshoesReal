@@ -34,9 +34,15 @@ describe('Estoque — menu único (05/12/2026)', () => {
     expect(analises.vistas.every((v) => !v.phone)).toBe(true);
     expect(resolveEstoque('analises', 'abc', PHONE).blockedOnPhone).toBe(true);
     expect(resolveEstoque('historico', null, PHONE).blockedOnPhone).toBe(true);
-    // No iPhone a Contagem abre em "contar um material", não na planilha.
+    // A planilha mora em Ajuste (iPad/computador). No iPhone a aba Ajuste
+    // abre o lançamento rápido; Contagem abre "contar um material".
     expect(resolveEstoque('contagem', null, PHONE).vista).toBe('material');
-    expect(resolveEstoque('contagem', null, DESK).vista).toBe('planilha');
+    expect(resolveEstoque('contagem', null, DESK).vista).toBe('material');
+    expect(resolveEstoque('ajuste', 'planilha', PHONE).vista).toBe('material');
+    expect(resolveEstoque('ajuste', 'planilha', DESK).vista).toBe('planilha');
+    expect(resolveEstoque('ajuste', null, DESK).vista).toBe('planilha');
+    expect(resolveEstoque('ajuste', null, PHONE).vista).toBe('material');
+    expect(resolveEstoque('contagem', 'planilha', DESK)).toMatchObject({ tab: 'ajuste', vista: 'planilha', canonical: false });
     expect(visibleVistas('saldo', PHONE).map((v) => v.value)).toEqual(['familia', 'zerados']);
     expect(INDEX).toContain('useMinWidth(768)');
   });
@@ -63,7 +69,7 @@ describe('Estoque — menu único (05/12/2026)', () => {
     expect(legacyEstoqueRedirect('/reservas-estoque', '?filter=reserved&search=napa'))
       .toBe('/estoque?tab=saldo&vista=reservas&filter=reserved&search=napa');
     expect(legacyEstoqueRedirect('/grupos', '?q=cabedal')).toBe('/estoque?tab=saldo&vista=organizar&q=cabedal');
-    expect(legacyEstoqueRedirect('/ajuste-estoque', '')).toBe('/estoque?tab=contagem&vista=planilha');
+    expect(legacyEstoqueRedirect('/ajuste-estoque', '')).toBe('/estoque?tab=ajuste&vista=planilha');
     expect(legacyEstoqueRedirect('/estoque/inventario', '')).toBe('/estoque?tab=analises&vista=abc');
     expect(legacyEstoqueRedirect('/estoque/inventario', '?tab=contagens')).toBe('/estoque?tab=contagem&vista=ciclica');
     expect(legacyEstoqueRedirect('/estoque/qualidade', '')).toBe('/estoque?tab=ajuste&vista=qualidade');

@@ -64,10 +64,9 @@ export const ESTOQUE_TAB_DEFS: readonly EstoqueTabDef[] = [
   {
     value: 'contagem',
     label: 'Contagem',
-    hint: 'Contar e acertar o saldo',
+    hint: 'Contar um material ou fazer a contagem cíclica',
     phone: true,
     vistas: [
-      { value: 'planilha', label: 'Planilha de contagem', phone: false },
       { value: 'material', label: 'Contar um material', phone: true },
       { value: 'ciclica', label: 'Contagem cíclica', phone: false },
     ],
@@ -75,10 +74,11 @@ export const ESTOQUE_TAB_DEFS: readonly EstoqueTabDef[] = [
   {
     value: 'ajuste',
     label: 'Ajuste',
-    hint: 'Saída, perda, amostra, bloqueio',
+    hint: 'Planilha, saída, perda e bloqueio',
     phone: true,
     vistas: [
-      { value: 'material', label: 'Saída ou ajuste', phone: true },
+      { value: 'planilha', label: 'Planilha de contagem', phone: false },
+      { value: 'material', label: 'Ajuste rápido', phone: true },
       { value: 'qualidade', label: 'Quarentena e bloqueio', phone: true },
       { value: 'recall', label: 'Recall de lote', phone: false },
     ],
@@ -124,7 +124,7 @@ export const ESTOQUE_TAB_ALIASES: Record<string, { tab: EstoqueTab; vista?: stri
   organizacao: { tab: 'saldo', vista: 'organizar' },
   grupos: { tab: 'saldo', vista: 'organizar' },
   reservas: { tab: 'saldo', vista: 'reservas' },
-  movimentar: { tab: 'ajuste' },
+  movimentar: { tab: 'ajuste', vista: 'material' },
   history: { tab: 'historico' },
   inventario: { tab: 'contagem', vista: 'ciclica' },
   relatorios: { tab: 'analises' },
@@ -179,6 +179,14 @@ export function resolveEstoque(rawTab: string | null, rawVista: string | null, c
   } else if (rawTab) {
     canonical = false;
   }
+  // 06/12/2026: a planilha saiu de Contagem e foi para Ajuste.
+  // Links antigos (?tab=contagem&vista=planilha) acompanham.
+  if (tab === 'contagem' && vista === 'planilha') {
+    tab = 'ajuste';
+    vista = 'planilha';
+    canonical = false;
+  }
+
   const def = estoqueTabDef(tab);
   const blockedOnPhone = ctx.phone && !def.phone;
   const vistas = blockedOnPhone ? def.vistas : visibleVistas(tab, ctx);
@@ -215,7 +223,7 @@ export function legacyEstoqueRedirect(pathname: string, search: string): string 
     case '/reservas-estoque':
       return take('saldo', 'reservas');
     case '/ajuste-estoque':
-      return take('contagem', 'planilha');
+      return take('ajuste', 'planilha');
     case '/estoque/inventario': {
       const aba = params.get('tab');
       return aba === 'contagens' ? take('contagem', 'ciclica', ['tab']) : take('analises', 'abc', ['tab']);
