@@ -32,6 +32,9 @@ import { useCan } from '@/hooks/useAccessControl';
 import { useSoleBalanceSummary } from '@/hooks/useSoleBalance';
 import { useMinWidth } from '@/hooks/useMinWidth';
 import SolesPedidosView from '@/components/soles-hub/SolesPedidosView';
+import SoleInjectionView from '@/components/soles-hub/SoleInjectionView';
+
+type SolesVisao = 'pedidos' | 'solado' | 'injecao';
 import type { SoleBalanceSummaryRow } from '@/lib/soleBalance';
 
 // ── Tipos ───────────────────────────────────────────────────────────────────
@@ -107,10 +110,15 @@ export default function SolesHub() {
   // título no iPad retrato; ficam só na visão por solado com tela larga.
   const roomy = useMinWidth(1024);
   const visaoParam = searchParams.get('visao');
-  const [visaoSalva, setVisaoSalva] = usePersistedState<'pedidos' | 'solado'>('soles-hub-visao', 'pedidos');
-  const visao: 'pedidos' | 'solado' =
-    visaoParam === 'pedidos' || visaoParam === 'solado' ? visaoParam : (!wide ? 'pedidos' : visaoSalva);
-  const changeVisao = (next: 'pedidos' | 'solado') => {
+  // "Injeção" (solicitação de injeção integrada ao estoque) é análise: só
+  // iPad/computador. No iPhone qualquer visão cai em "Por pedido".
+  const [visaoSalva, setVisaoSalva] = usePersistedState<SolesVisao>('soles-hub-visao', 'pedidos');
+  const visaoPedida: SolesVisao =
+    visaoParam === 'pedidos' || visaoParam === 'solado' || visaoParam === 'injecao'
+      ? visaoParam
+      : (!wide ? 'pedidos' : visaoSalva);
+  const visao: SolesVisao = !wide && visaoPedida === 'injecao' ? 'pedidos' : visaoPedida;
+  const changeVisao = (next: SolesVisao) => {
     setVisaoSalva(next);
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous);
@@ -329,7 +337,8 @@ export default function SolesHub() {
           {([
             { value: 'pedidos', label: 'Por pedido' },
             { value: 'solado', label: 'Por solado' },
-          ] as const).map((v) => (
+            { value: 'injecao', label: 'Injeção' },
+          ] as const).filter((v) => wide || v.value !== 'injecao').map((v) => (
             <button
               key={v.value}
               type="button"
@@ -348,6 +357,8 @@ export default function SolesHub() {
 
         {visao === 'pedidos' ? (
           <SolesPedidosView />
+        ) : visao === 'injecao' ? (
+          <SoleInjectionView />
         ) : (
         <>
         <SoleSpecGapsPanel
