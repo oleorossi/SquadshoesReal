@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { CampoQuantidade } from '@/components/taloes/CampoQuantidade';
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
+import { LinhaRazaoSocial } from '@/components/taloes/LinhaRazaoSocial';
 import { GradePedido } from '@/components/taloes/GradePedido';
 import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
 import { chaveRefCor, feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta } from '@/lib/gestaoProgresso';
@@ -262,8 +263,8 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
         inputClassName="h-12 text-base md:h-12 lg:h-11"
         value={busca}
         onChange={setBusca}
-        placeholder="Buscar ref, cor, OP ou pedido"
-        aria-label="Buscar ref, cor, OP ou pedido"
+        placeholder="Buscar ref, cor, OP, pedido ou cliente"
+        aria-label="Buscar ref, cor, OP, pedido ou cliente"
         hideHint
       />
       {filtradas.length === 0 && (
@@ -286,6 +287,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
             <div className="min-w-0 flex-1">
               <div className="font-bold leading-tight">{l.ref} · {l.color}</div>
               <div className="truncate text-xs text-muted-foreground">{l.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} (${o.pv})`).join(' · ')}</div>
+              <LinhaRazaoSocial ops={l.ops} />
             </div>
             <div className="w-36 shrink-0">
               <FeitoFalta prog={progressoRefCor(ops, base, l.key).fichas} />
@@ -306,6 +308,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           <div className="text-xs text-muted-foreground">
             {linha.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} · ${o.pv}`).join(' · ')} · faltam {comUnidade(linha.total, 'pares')} em {curto(base)}
           </div>
+          <LinhaRazaoSocial ops={linha.ops} detalhe />
         </div>
         <div className="flex shrink-0 items-start gap-2">
           <FeitoFalta prog={progressoRefCor(ops, base, linha.key).fichas} size="lg" titulo={acrescimoGrade ? 'agora' : undefined} className="w-44" />

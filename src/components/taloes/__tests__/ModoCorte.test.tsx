@@ -388,3 +388,15 @@ describe('ModoCorte', () => {
   });
 
 });
+
+  it('mostra a razão social no cartão e inclui o cliente na busca', () => {
+    render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
+    const card = document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement;
+    const linha = card.querySelector('[data-razao-social]') as HTMLElement;
+    expect(linha).toBeTruthy();
+    expect(linha.textContent).toBe('LNG 10 CONFECCOES LTDA');
+    expect(linha.className).toContain('truncate');
+    fireEvent.change(screen.getByLabelText('Buscar ref, cor, OP, pedido ou cliente'), { target: { value: 'DAKOTOON' } });
+    expect(document.querySelector('[data-refcor="I90|OFF WHITE"]')).toBeTruthy();
+    expect(document.querySelector('[data-refcor="INL01|ROSADO"]')).toBeNull();
+  });

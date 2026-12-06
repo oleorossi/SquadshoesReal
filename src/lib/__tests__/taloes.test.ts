@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   codigoTalao, codigoTicket, distribuirLancamento, faltaTalao, filtrarPendentesBusca,
   fotosFaltando, parseCodigoTalao, pedidoCliente,
-  qrTicket, resolveTalaoPhoto, resumoPorSetor, rotuloOpPvPedido, setorLancaPorNumeracao, setoresPermitemNumeroANumero,
+  qrTicket, resolveTalaoPhoto, resumoPorSetor, rotuloOpPvPedido, rotuloRazaoSocial, tituloRazaoSocial, nomesRazaoSocial, setorLancaPorNumeracao, setoresPermitemNumeroANumero,
   simularTaloes, splitGradeIntoTaloes, taloesPendentesDoSetor, validarLancamento,
   type Talao, type TalaoOp,
 } from '@/lib/taloes';
@@ -203,5 +203,33 @@ describe('setor de lançamento e pendentes', () => {
     expect(filtrarPendentesBusca(fibra, '250').map((x) => x.op.pv)).toEqual(['PV-00250']);
     expect(filtrarPendentesBusca(fibra, '06227-T01')).toHaveLength(1);
     expect(filtrarPendentesBusca(fibra, 'SP143')).toHaveLength(0);
+  });
+});
+
+
+describe('rotuloRazaoSocial', () => {
+  it('omite quando não há cliente', () => {
+    expect(rotuloRazaoSocial([])).toBeNull();
+    expect(rotuloRazaoSocial([{ client: '  ' }, { client: null }])).toBeNull();
+    expect(tituloRazaoSocial([{ client: '' }])).toBeUndefined();
+  });
+
+  it('mostra a razão social de um cliente, aparando espaço', () => {
+    expect(rotuloRazaoSocial([{ client: 'LNG 10 CONFECCOES LTDA' }, { client: ' LNG 10 CONFECCOES LTDA ' }]))
+      .toBe('LNG 10 CONFECCOES LTDA');
+  });
+
+  it('junta dois clientes diferentes e resume três ou mais', () => {
+    const dois = [
+      { client: 'LNG 10 CONFECCOES LTDA' },
+      { client: 'DAKOTOON CD ' },
+    ];
+    expect(rotuloRazaoSocial(dois)).toBe('2 clientes');
+    expect(rotuloRazaoSocial(dois, { resumir: false })).toBe('LNG 10 CONFECCOES LTDA · DAKOTOON CD');
+    expect(tituloRazaoSocial(dois)).toBe('LNG 10 CONFECCOES LTDA · DAKOTOON CD');
+    const tres = [...dois, { client: 'LOJAS NALIN' }];
+    expect(rotuloRazaoSocial(tres)).toBe('3 clientes');
+    expect(tituloRazaoSocial(tres)).toBe('LNG 10 CONFECCOES LTDA · DAKOTOON CD · LOJAS NALIN');
+    expect(nomesRazaoSocial(tres)).toHaveLength(3);
   });
 });

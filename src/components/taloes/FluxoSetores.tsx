@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CaretRight, Check } from '@phosphor-icons/react';
 import { SearchInput } from '@/components/ui/search-input';
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
+import { LinhaRazaoSocial } from '@/components/taloes/LinhaRazaoSocial';
 import { GradePedido } from '@/components/taloes/GradePedido';
 import { useMinWidth } from '@/hooks/useMinWidth';
 import { useOrderPointings } from '@/hooks/useOrderPointings';
@@ -88,6 +89,7 @@ function CartaoOp({ op, ativa, onEscolher }: { op: TalaoOp; ativa: boolean; onEs
       <div className="min-w-0 flex-1">
         <div className="font-mono text-sm font-bold leading-tight">{opCurta(op.op)} · {op.pv}</div>
         <div className="truncate text-sm font-semibold">{op.ref} · {op.color}</div>
+        <LinhaRazaoSocial ops={[op]} />
         <div className="truncate text-xs text-muted-foreground">
           {atual ? `agora em ${atual}` : 'todos os setores concluídos'}{atraso > 0 ? ` · atrasada ${atraso} d` : ''}
         </div>
