@@ -309,8 +309,9 @@ export default function Index() {
                 {vista === 'material' && (
                   <StockMovePanel
                     kinds={['saida', 'ajuste']}
-                    title="Saída ou ajuste"
-                    hint="Perda, amostra, consumo fora da OP ou acerto de saldo. Sempre com motivo."
+                    title="Movimentar estoque"
+                    hint="Busque o material, informe a quantidade e grave. Pode juntar vários no mesmo lançamento."
+                    planilhaHref="/estoque?tab=contagem&vista=planilha"
                   />
                 )}
                 {vista === 'qualidade' && <QualidadeRetencao />}
