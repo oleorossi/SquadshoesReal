@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Warning as AlertTriangle } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
+import { useMinWidth } from '@/hooks/useMinWidth';
 import { fetchSoleShortage, summarizeShortage } from '@/lib/soleInjectionPlan';
 
 /**
@@ -17,6 +18,8 @@ export function SoleShortageAlert({ orderIds, className, compact = false }: {
   className?: string;
   compact?: boolean;
 }) {
+  // A análise de injeção é só iPad/desktop: no iPhone o aviso não leva até lá.
+  const wide = useMinWidth(768);
   const ids = useMemo(() => [...new Set(orderIds.filter(Boolean))].sort(), [orderIds]);
   const { data } = useQuery({
     queryKey: ['sole_shortage_for_orders', ids],
@@ -65,7 +68,7 @@ export function SoleShortageAlert({ orderIds, className, compact = false }: {
               </li>
             ))}
           </ul>
-          {!compact && (
+          {!compact && wide && (
             <Link to="/solados?visao=injecao" className="inline-block text-xs underline underline-offset-2 text-muted-foreground hover:text-foreground">
               Ver solicitação de injeção
             </Link>
