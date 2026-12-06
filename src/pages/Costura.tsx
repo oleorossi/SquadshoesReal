@@ -509,8 +509,9 @@ export default function Costura() {
                         return (
                           <Card key={order.id} data-marquee-item data-marquee-id={order.id} className={`border ${stageStatus === 'concluido' ? 'opacity-60 bg-muted/20' : ''}${sel.isSelected(order.id) ? ' ring-2 ring-success' : ''}`}>
                             <CardContent className="p-3">
-                              <div className="flex items-center gap-3">
+                              <div className="flex flex-wrap items-center gap-3 lg:flex-nowrap" data-op-card-cabecalho>
                                 <Checkbox
+                                  className="h-6 w-6 lg:h-4 lg:w-4"
                                   checked={sel.isSelected(order.id)}
                                   onCheckedChange={() => sel.toggle(order.id)}
                                 />
@@ -528,7 +529,7 @@ export default function Costura() {
                                     {ref?.name || ''} — {totalPairs} pares
                                   </div>
                                 </div>
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex w-full flex-wrap items-center gap-1.5 lg:w-auto" data-op-card-acoes>
                                   <SectorStageActions stage={stage} orderNumber={order.order_number} />
                                   <Badge
                                     variant={stageStatus === 'concluido' ? 'default' : stageStatus === 'em_andamento' ? 'secondary' : 'outline'}
@@ -536,7 +537,7 @@ export default function Costura() {
                                   >
                                     {stageStatus === 'concluido' ? <><CheckCircle2 className="h-3.5 w-3.5" /> Concluído</> : stageStatus === 'em_andamento' ? <><ArrowsClockwise className="h-3.5 w-3.5" /> Em andamento</> : <><Clock className="h-3.5 w-3.5" /> Pendente</>}
                                   </Badge>
-                                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handlePrintOrder(order)} aria-label={`Imprimir OP ${order.order_number}`}>
+                                  <Button variant="ghost" size="icon" className="h-11 w-11 lg:h-7 lg:w-7" onClick={() => handlePrintOrder(order)} aria-label={`Imprimir OP ${order.order_number}`}>
                                     <Printer className="h-3.5 w-3.5" />
                                   </Button>
                                 </div>

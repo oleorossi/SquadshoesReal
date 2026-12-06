@@ -31,6 +31,9 @@ interface Props {
  *   (quantidade via RPC canônica + finalizar com operário obrigatório + DAG do
  *   banco). Só monta o diálogo quando aberto, pra não disparar 1 query por card.
  * - **Concluído** → nada (o card já fica verde).
+ *
+ * iPhone e iPad (< lg): botões de 44px que dividem a largura do card (alvo de toque grande);
+ * computador volta ao botão compacto.
  */
 export function SectorStageActions({ stage, orderNumber, className }: Props) {
   const update = useUpdateOrderStage();
@@ -44,12 +47,12 @@ export function SectorStageActions({ stage, orderNumber, className }: Props) {
   };
 
   return (
-    <div className={`flex items-center gap-1.5 ${className ?? ''}`} onClick={(e) => e.stopPropagation()}>
+    <div className={`flex min-w-0 flex-1 items-center gap-1.5 lg:flex-none ${className ?? ''}`} onClick={(e) => e.stopPropagation()}>
       {stage.status === 'pendente' && (
         <Button
           size="sm"
           variant="outline"
-          className="h-7 gap-1.5 text-xs"
+          className="h-11 flex-1 gap-1.5 text-sm lg:h-7 lg:flex-none lg:text-xs"
           onClick={start}
           disabled={update.isPending}
           title="Marcar início desta etapa (registra a hora de início para gargalo e lead time real)"
@@ -62,7 +65,7 @@ export function SectorStageActions({ stage, orderNumber, className }: Props) {
       <Button
         size="sm"
         variant="outline"
-        className="h-7 gap-1.5 text-xs"
+        className="h-11 flex-1 gap-1.5 text-sm lg:h-7 lg:flex-none lg:text-xs"
         onClick={(e) => { e.stopPropagation(); setOpen(true); }}
         title="Apontar quantidade produzida / finalizar esta etapa"
       >

@@ -782,9 +782,10 @@ export default function Silk() {
                       className={`border rounded-lg p-3 space-y-2 border-l-4 ${stageColor} ${sel.isSelected(order.id) ? 'ring-2 ring-success' : ''}`}
                     >
                       <div className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between" data-op-card-cabecalho>
                           <div className="flex items-center gap-2 flex-wrap">
                             <Checkbox
+                              className="h-6 w-6 lg:h-4 lg:w-4"
                               checked={sel.isSelected(order.id)}
                               onCheckedChange={() => sel.toggle(order.id)}
                             />
@@ -818,7 +819,7 @@ export default function Silk() {
                               ) : null;
                             })()}
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0" data-op-card-acoes>
                             <SectorStageActions stage={silkStage} orderNumber={order.order_number} />
                             <span className="text-xs font-bold">{totalPairs} pares</span>
                           </div>
