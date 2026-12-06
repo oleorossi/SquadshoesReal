@@ -53,4 +53,13 @@ describe('Gestão: Fluxo entre setores + feito/falta nos lançamentos', () => {
     expect(lanc).toContain('data-ajuste-numero');
     expect(lanc).not.toMatch(/role="tablist"[^>]*aria-label="Como lançar"/);
   });
+  it('erro ao gravar nunca é silencioso: aviso na tela (toast) e no resumo, e o saldo do banco limita o lançamento antes', () => {
+    const gestao = read('src/pages/GestaoTaloes.tsx');
+    expect(gestao).toContain('Não lançou:');
+    const corte = read('src/components/taloes/ModoCorte.tsx');
+    expect(corte).toContain('data-erro-lancar');
+    expect(corte).toContain('data-resumo-limitado');
+    expect(read('supabase/migrations/20270104040000_apontar_talao_lote_limitar_saldo.sql')).toContain('p_limitar_ao_saldo');
+    expect(read('src/lib/modoCorte.ts')).toContain('ajustarAoSaldoDoBanco(partes, setor)');
+  });
 });
