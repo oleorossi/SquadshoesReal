@@ -905,3 +905,167 @@ $fn$;
 
 REVOKE ALL ON FUNCTION public.enable_strap_variant_buy_ready(uuid, uuid, uuid, uuid, numeric, numeric, numeric, integer, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.enable_strap_variant_buy_ready(uuid, uuid, uuid, uuid, numeric, numeric, numeric, integer, text) TO authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- 9) O motor não descarta mais em silêncio: pendência + aviso clicável
+-- ---------------------------------------------------------------------------
+-- Toda vez que o motor processa as tiras de um PV, as linhas inviáveis viram
+-- pendência aberta (e as que voltaram a ser viáveis são encerradas). O painel
+-- "A fazer" mostra um aviso por PV que abre Hub de Tiras › Correção.
+CREATE TABLE IF NOT EXISTS public.strap_viability_pendencies (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  sale_order_id uuid NOT NULL REFERENCES public.sale_orders(id) ON DELETE CASCADE,
+  sale_order_item_id uuid NOT NULL REFERENCES public.sale_order_items(id) ON DELETE CASCADE,
+  technical_strap_line_id text NOT NULL,
+  label text,
+  group_name text,
+  color text,
+  origin text,
+  reasons jsonb NOT NULL DEFAULT '[]'::jsonb,
+  fix_key text,
+  detected_by text NOT NULL DEFAULT 'motor_tiras',
+  first_detected_at timestamptz NOT NULL DEFAULT now(),
+  last_detected_at timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS strap_viability_pendencies_open_uq
+  ON public.strap_viability_pendencies (sale_order_item_id, technical_strap_line_id)
+  WHERE resolved_at IS NULL;
+CREATE INDEX IF NOT EXISTS strap_viability_pendencies_order_open_idx
+  ON public.strap_viability_pendencies (sale_order_id)
+  WHERE resolved_at IS NULL;
+
+ALTER TABLE public.strap_viability_pendencies ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.strap_viability_pendencies FROM PUBLIC, anon, authenticated;
+DROP POLICY IF EXISTS strap_viability_pendencies_select ON public.strap_viability_pendencies;
+CREATE POLICY strap_viability_pendencies_select ON public.strap_viability_pendencies
+  FOR SELECT TO authenticated USING (public.is_approved_user());
+GRANT SELECT ON public.strap_viability_pendencies TO authenticated;
+
+-- Regra da casa: toda tabela nova passa pelo bloqueio do operador de corte.
+SELECT public.aplicar_bloqueio_operador_corte();
+
+CREATE OR REPLACE FUNCTION private.record_strap_viability_pendencies(p_sale_order_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $fn$
+DECLARE
+  v_open integer := 0;
+  v_row record;
+  v_seen text[] := ARRAY[]::text[];
+BEGIN
+  IF p_sale_order_id IS NULL THEN RETURN 0; END IF;
+  FOR v_row IN
+    SELECT i.id AS item_id,
+           coalesce(nullif(l.value ->> 'technical_strap_line_id', ''), l.value ->> 'id') AS line_id,
+           l.value AS line,
+           public.strap_line_viability(
+             l.value, 'pv',
+             CASE WHEN jsonb_typeof(i.strap_sourcing) = 'object'
+               THEN i.strap_sourcing -> coalesce(nullif(l.value ->> 'technical_strap_line_id', ''), l.value ->> 'id') END,
+             NULL) AS v
+      FROM public.sale_order_items i,
+           jsonb_array_elements(CASE WHEN jsonb_typeof(i.strap_colors) = 'array' THEN i.strap_colors ELSE '[]'::jsonb END) l(value)
+     WHERE i.sale_order_id = p_sale_order_id
+       AND i.production_excluded_at IS NULL
+       AND jsonb_typeof(l.value) = 'object'
+  LOOP
+    CONTINUE WHEN v_row.line_id IS NULL;
+    IF NOT coalesce((v_row.v ->> 'viable')::boolean, true) THEN
+      v_seen := v_seen || (v_row.item_id::text || '|' || v_row.line_id);
+      INSERT INTO public.strap_viability_pendencies AS p (
+        sale_order_id, sale_order_item_id, technical_strap_line_id, label, group_name,
+        color, origin, reasons, fix_key
+      ) VALUES (
+        p_sale_order_id, v_row.item_id, v_row.line_id, v_row.v ->> 'label', v_row.v ->> 'group_name',
+        v_row.v ->> 'color', v_row.v ->> 'origin', coalesce(v_row.v -> 'reasons', '[]'::jsonb),
+        concat_ws('|', v_row.v ->> 'origin', v_row.line ->> 'measure_id', v_row.line ->> 'base_group_id', v_row.line ->> 'color_id')
+      )
+      ON CONFLICT (sale_order_item_id, technical_strap_line_id) WHERE resolved_at IS NULL
+      DO UPDATE SET reasons = EXCLUDED.reasons,
+                    origin = EXCLUDED.origin,
+                    color = EXCLUDED.color,
+                    fix_key = EXCLUDED.fix_key,
+                    last_detected_at = now();
+      v_open := v_open + 1;
+    END IF;
+  END LOOP;
+
+  UPDATE public.strap_viability_pendencies p
+     SET resolved_at = now()
+   WHERE p.sale_order_id = p_sale_order_id
+     AND p.resolved_at IS NULL
+     AND NOT ((p.sale_order_item_id::text || '|' || p.technical_strap_line_id) = ANY(v_seen));
+  RETURN v_open;
+END;
+$fn$;
+
+-- O motor registra a pendência ANTES de filtrar as linhas (texto 1:1, marcador
+-- próprio). Falha no registro nunca derruba o processamento do PV.
+DO $patch$
+DECLARE
+  v_fn regprocedure := 'public.enqueue_sale_order_strap_demands(uuid,text,uuid)'::regprocedure;
+  v_def text;
+  v_old text := E'  IF p_correlation_id IS NULL THEN\n    RAISE EXCEPTION ''correlation_id obrigatorio para evento de tiras do PV'';\n  END IF;';
+  v_new text := v_old || E'\n  -- trava_tira_pendencia_20270108010000: linha inviável vira pendência + aviso.\n'
+    || E'  BEGIN\n    PERFORM private.record_strap_viability_pendencies(p_sale_order_id);\n'
+    || E'  EXCEPTION WHEN OTHERS THEN\n    RAISE WARNING ''pendencias de tira do PV % nao registradas: %'', p_sale_order_id, SQLERRM;\n  END;';
+  v_hits integer;
+BEGIN
+  v_def := pg_get_functiondef(v_fn);
+  IF position('trava_tira_pendencia_20270108010000' IN v_def) > 0 THEN
+    RAISE NOTICE 'enqueue_sale_order_strap_demands já registra pendências';
+    RETURN;
+  END IF;
+  v_hits := (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old);
+  IF v_hits IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'enqueue_sale_order_strap_demands divergiu: guarda de correlation_id achada % vez(es), esperado 1', v_hits;
+  END IF;
+  EXECUTE replace(v_def, v_old, v_new);
+END
+$patch$;
+
+-- Aviso clicável no "A fazer" (um por PV), que abre a Correção já filtrada.
+DO $patch$
+DECLARE
+  v_fn regprocedure := 'private.build_a_fazer_item_rows()'::regprocedure;
+  v_def text;
+  v_old text := E')\nSELECT item_key, prioridade, categoria, descricao, ref_label, link, porque, sort_w, payload\nFROM items';
+  v_new text := E'\n  UNION ALL\n\n'
+    || E'  -- trava_tira_aviso_20270108010000: tira que não gera consumo, OC nem OS\n'
+    || E'  SELECT\n'
+    || E'    ''tira-inviavel:'' || so.order_number,\n'
+    || E'    ''Hoje'',\n'
+    || E'    ''Tiras'',\n'
+    || E'    ''O '' || so.order_number || '' de '' || btrim(so.client_name) || '' tem ''\n'
+    || E'      || count(*)::text || CASE WHEN count(*) = 1 THEN '' tira que não gera'' ELSE '' tiras que não geram'' END\n'
+    || E'      || '' consumo, compra nem OS. Abra a correção para cadastrar o que falta.'',\n'
+    || E'    so.order_number,\n'
+    || E'    ''/tiras-artesanais?tab=correcao&pv='' || so.id::text,\n'
+    || E'    string_agg(DISTINCT coalesce(pd.label, ''Tira'') || '' ('' || coalesce(pd.group_name, ''tira'')\n'
+    || E'      || coalesce('' · '' || pd.color, '''') || ''): ''\n'
+    || E'      || coalesce(pd.reasons -> 0 ->> ''message'', ''cadastro incompleto''), '' | ''),\n'
+    || E'    20,\n'
+    || E'    jsonb_build_object(''sale_order_id'', so.id, ''count'', count(*))\n'
+    || E'  FROM strap_viability_pendencies pd\n'
+    || E'  JOIN open_pv so ON so.id = pd.sale_order_id\n'
+    || E'  WHERE pd.resolved_at IS NULL\n'
+    || E'  GROUP BY so.id, so.order_number, so.client_name\n'
+    || v_old;
+  v_hits integer;
+BEGIN
+  v_def := pg_get_functiondef(v_fn);
+  IF position('trava_tira_aviso_20270108010000' IN v_def) > 0 THEN
+    RAISE NOTICE 'build_a_fazer_item_rows já tem o aviso de tira inviável';
+    RETURN;
+  END IF;
+  v_hits := (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old);
+  IF v_hits IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'build_a_fazer_item_rows divergiu: fechamento do CTE achado % vez(es), esperado 1', v_hits;
+  END IF;
+  EXECUTE replace(v_def, v_old, v_new);
+END
+$patch$;
