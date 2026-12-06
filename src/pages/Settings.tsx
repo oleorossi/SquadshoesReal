@@ -37,7 +37,8 @@ import CreateUserDialog from '@/components/settings/CreateUserDialog';
 import FinanceConfigPanel from '@/components/settings/FinanceConfigPanel';
 import { CurrencyDollar as DollarSign, Buildings } from '@phosphor-icons/react';
 import CompanySettingsTab from '@/components/settings/CompanySettingsTab';
-import PermissionMatrixPanel from '@/components/settings/PermissionMatrixPanel';
+import AccessPeoplePanel from '@/components/settings/AccessPeoplePanel';
+import { isPermissoesV2 } from '@/lib/permissionModel';
 import { cn } from '@/lib/utils';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { StatCard, StatGrid } from '@/components/ui/stat-card';
@@ -638,10 +639,12 @@ export default function SettingsPage() {
                 <Badge variant="destructive" className="h-4 min-w-4 px-1 text-xs ml-1">{pendingCount}</Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="permissoes" className="gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Permissões
-            </TabsTrigger>
+            {isPermissoesV2() && (
+              <TabsTrigger value="permissoes" className="gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Pessoas e acesso
+              </TabsTrigger>
+            )}
             <TabsTrigger value="representatives" className="gap-1.5">
               <Briefcase className="h-3.5 w-3.5" />
               Representantes
@@ -704,9 +707,11 @@ export default function SettingsPage() {
             </div>
           </TabsContent>
 
-          <TabsContent value="permissoes" className="mt-4">
-            <PermissionMatrixPanel />
-          </TabsContent>
+          {isPermissoesV2() && (
+            <TabsContent value="permissoes" className="mt-4">
+              <AccessPeoplePanel />
+            </TabsContent>
+          )}
 
           <TabsContent value="representatives" className="mt-4">
             <Panel
