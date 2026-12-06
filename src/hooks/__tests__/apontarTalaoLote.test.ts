@@ -49,4 +49,19 @@ describe('apontarTalaoLote', () => {
     rpcMock.mockResolvedValue({ data: null, error: { message: 'Could not find the function public.apontar_talao_lote(p_batch_id, p_items, p_limitar_ao_saldo, p_origin) in the schema cache' } });
     await expect(apontarTalaoLote({ batchId: 'b1', origem: 'fichas', itens, limitarAoSaldo: true })).rejects.toThrow(/ainda não foi atualizado/);
   });
+
+  it('p_fechar_ja_lancado só vai quando pedido (e junto com o limite ao saldo)', async () => {
+    rpcMock.mockResolvedValue({ data: { success: true, itens: 2, pares_fechados: 0 }, error: null });
+    await apontarTalaoLote({ batchId: 'b1', origem: 'fichas', itens });
+    expect('p_fechar_ja_lancado' in rpcMock.mock.calls[0][1]).toBe(false);
+    await apontarTalaoLote({ batchId: 'b2', origem: 'fichas', itens, limitarAoSaldo: true, fecharJaLancado: true });
+    expect(rpcMock.mock.calls[1][1]).toMatchObject({ p_limitar_ao_saldo: true, p_fechar_ja_lancado: true });
+    await apontarTalaoLote({ batchId: 'b3', origem: 'fichas', itens, fecharJaLancado: true });
+    expect(rpcMock.mock.calls[2][1]).toMatchObject({ p_limitar_ao_saldo: true, p_fechar_ja_lancado: true });
+  });
+
+  it('fechando talões, banco sem a nova versão dá erro claro e NÃO cai no modo um a um', async () => {
+    rpcMock.mockResolvedValue({ data: null, error: { message: 'Could not find the function public.apontar_talao_lote(p_batch_id, p_fechar_ja_lancado) in the schema cache' } });
+    await expect(apontarTalaoLote({ batchId: 'b1', origem: 'fichas', itens, limitarAoSaldo: true, fecharJaLancado: true })).rejects.toThrow(/fechar talões já lançados.*Nada foi gravado/);
+  });
 });

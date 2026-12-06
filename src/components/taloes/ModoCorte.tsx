@@ -26,7 +26,7 @@ export interface ModoCorteProps {
   /** Navalhas da ficha, por ref e por setor (Cabedal herda o padrão; Tiras só com cadastro próprio). */
   facasPorRef?: Record<string, FacasDaRef | undefined>;
   facaPadrao?: FacaBoundary[] | null;
-  onLancarLote: (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento, opcoes?: { limitarAoSaldo?: boolean }) => Promise<void> | void;
+  onLancarLote: (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento, opcoes?: { limitarAoSaldo?: boolean; fecharJaLancado?: boolean }) => Promise<void> | void;
   ultimo?: RegistroLancamento | null;
   onDesfazer?: () => Promise<void> | void;
   busy?: boolean;
@@ -225,7 +225,17 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
   const preparar = () => {
     if (!linha) return;
     setErroLancar(null);
-    setResumo(planejarLote({ ops, refKey: linha.key, setores: marcados, modo: modoEfetivo, fichas, porNumero: qtdNumeros }));
+    setResumo(planejarLote({ ops, refKey: linha.key, setores: marcados, modo: modoEfetivo, fichas, porNumero: qtdNumeros, paresPorFicha: ppf }));
+  };
+  /** Linha do talão no resumo; quando o setor fecha talões, mostra o que lança e o que só fecha. */
+  const linhaTalao = (p: PlanoSetor, x: PlanoSetor['partes'][number]) => {
+    const cod = <span className="font-mono font-bold">{codigoTalao(x.op.op, x.talao.n)}</span>;
+    if (!p.limitado) {
+      return <>{cod} · {comUnidade(somar(x.sizes), 'pares')} ({Object.entries(x.sizes).map(([k, v]) => `${k}: ${comUnidade(v, 'pares')}`).join(' · ')})</>;
+    }
+    const lanca = somar(p.limitado.partesLanca.find((y) => y.talao.id === x.talao.id)?.sizes ?? {});
+    const fecha = somar(p.limitado.partesFecha.find((y) => y.talao.id === x.talao.id)?.sizes ?? {});
+    return <>{cod} · {lanca > 0 ? `lança ${comUnidade(lanca, 'pares')}` : 'não soma no setor'}{fecha > 0 ? ` · fecha ${comUnidade(fecha, 'pares')}` : ''}</>;
   };
   const confirmar = async () => {
     if (!resumo || !linha || resumo.some((p) => p.erro)) return;
@@ -234,7 +244,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
     const origem: OrigemLancamento = modoEfetivo === 'fichas' ? 'fichas' : usaFaixas ? 'navalha' : 'numero';
     setErroLancar(null);
     try {
-      await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem, efetivos.some((p) => p.limitado) ? { limitarAoSaldo: true } : undefined);
+      await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem, efetivos.some((p) => p.limitado) ? { limitarAoSaldo: true, fecharJaLancado: true } : undefined);
     } catch (e) {
       // O banco recusou (ou a rede caiu): nada foi gravado. Mostra o motivo aqui, sem sair do resumo.
       setErroLancar(`Não lançou. ${(e as Error)?.message || 'Erro ao gravar.'}`);
@@ -470,7 +480,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           <div className="font-semibold">Confira antes de gravar</div>
           {resumo.map((p) => (
             <div key={p.setor} className="mt-1.5 border-t border-border pt-1.5" data-resumo-setor={p.setor} data-resumo-pulado={p.pulado ? '1' : undefined}>
-              <div className="font-semibold">{p.setor}{p.pulado ? '' : ` · ${comUnidade(p.pares, 'pares')}`}</div>
+              <div className="font-semibold">{p.setor}{p.pulado ? '' : p.limitado ? (p.limitado.lanca > 0 ? ` · ${comUnidade(p.limitado.lanca, 'pares')}` : ' · só fecha talões') : ` · ${comUnidade(p.pares, 'pares')}`}</div>
               {p.erro
                 ? <div className="text-red-600">{p.erro}</div>
                 : p.pulado
@@ -484,7 +494,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
                   {isIpadOuDesktop ? (
                   <ul className="text-[13px]">
                     {p.partes.map((x) => (
-                      <li key={x.talao.id}><span className="font-mono font-bold">{codigoTalao(x.op.op, x.talao.n)}</span> · {comUnidade(somar(x.sizes), 'pares')} ({Object.entries(x.sizes).map(([k, v]) => `${k}: ${comUnidade(v, 'pares')}`).join(' · ')})</li>
+                      <li key={x.talao.id}>{linhaTalao(p, x)}</li>
                     ))}
                   </ul>
                 ) : (
@@ -492,7 +502,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
                     <summary className="cursor-pointer select-none py-1 text-muted-foreground">Ver talões ({p.partes.length})</summary>
                     <ul className="mt-1">
                       {p.partes.map((x) => (
-                        <li key={x.talao.id}><span className="font-mono font-bold">{codigoTalao(x.op.op, x.talao.n)}</span> · {comUnidade(somar(x.sizes), 'pares')} ({Object.entries(x.sizes).map(([k, v]) => `${k}: ${comUnidade(v, 'pares')}`).join(' · ')})</li>
+                        <li key={x.talao.id}>{linhaTalao(p, x)}</li>
                       ))}
                     </ul>
                   </details>

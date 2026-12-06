@@ -21,7 +21,7 @@ import { montarRelatorioSemanal } from '@/lib/taloesRelatorio';
 import { weekStartISO } from '@/lib/purchaseProjectionWeekly';
 import { useMinWidth } from '@/hooks/useMinWidth';
 import { useTaloesRelatorio } from '@/hooks/useTaloesRelatorio';
-import { aplicarLancamentoLocal, previaCompleta, PREVIA_AVISO } from '@/lib/taloesPrevia';
+import { aplicarLancamentoLocal, fecharLancamentoLocal, previaCompleta, PREVIA_AVISO } from '@/lib/taloesPrevia';
 import type { TalaoOp } from '@/lib/taloes';
 import type { OsTaloes } from '@/lib/taloesOs';
 import { CircleNotch as Loader2 } from '@phosphor-icons/react';
@@ -168,17 +168,17 @@ export default function GestaoTaloes() {
    * Grava os itens numa transação só (apontar_talao_lote). Se o banco ainda não tem a RPC, cai no lançamento um a um.
    * Devolve quantos itens entraram (todos ou nenhum no caminho em lote).
    */
-  const gravarLote = async (itens: LoteItem[], origem: OrigemLancamento, batchId: string, rotulo: string, limitarAoSaldo = false): Promise<{ feitos: number; res: LoteResult | null }> => {
+  const gravarLote = async (itens: LoteItem[], origem: OrigemLancamento, batchId: string, rotulo: string, opcoes: { limitarAoSaldo?: boolean; fecharJaLancado?: boolean } = {}): Promise<{ feitos: number; res: LoteResult | null }> => {
     const aviso = toast.loading(`Gravando ${itens.length} lançamentos de ${rotulo}…`);
     const lento = setTimeout(() => {
       toast.loading('Ainda gravando. Não toque de novo: o sistema está atualizando a agenda de produção.', { id: aviso });
     }, 12_000);
     try {
-      let r = await apontarTalaoLote({ batchId, origem, itens, limitarAoSaldo });
+      let r = await apontarTalaoLote({ batchId, origem, itens, ...opcoes });
       if (r?.needs_confirmation) {
         const msg = (r.warnings ?? []).map((w) => w.message).join('\n');
         if (!window.confirm(`${msg}\n\nLançar mesmo assim?`)) throw new Error('Lançamento cancelado. Nada foi gravado.');
-        r = await apontarTalaoLote({ batchId, origem, itens, limitarAoSaldo, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
+        r = await apontarTalaoLote({ batchId, origem, itens, ...opcoes, confirmedWarnings: (r.warnings ?? []).map((w) => w.code) });
       }
       if (r) {
         qc.invalidateQueries({ queryKey: TALOES_QUERY_KEY });
@@ -210,12 +210,16 @@ export default function GestaoTaloes() {
     return lotePendente.current.batchId;
   };
   const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const lancarLote = async (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento = 'numero', opcoes?: { limitarAoSaldo?: boolean }) => {
+  const lancarLote = async (planos: PlanoSetor[], refLabel: string, origem: OrigemLancamento = 'numero', opcoes?: { limitarAoSaldo?: boolean; fecharJaLancado?: boolean }) => {
     const itens: RegistroLancamento['itens'] = [];
     const batchId = crypto.randomUUID();
     if (previa) {
-      setSimOps((curr) => planos.reduce((acc, pl) => pl.partes.reduce((a, p) => aplicarLancamentoLocal(a, p.talao.id, pl.setor, p.sizes), acc), curr));
-      for (const pl of planos) for (const p of pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
+      setSimOps((curr) => planos.reduce((acc, pl) => {
+        const lanca = pl.limitado ? pl.limitado.partesLanca : pl.partes;
+        const comLanc = lanca.reduce((a, p) => aplicarLancamentoLocal(a, p.talao.id, pl.setor, p.sizes), acc);
+        return (pl.limitado?.partesFecha ?? []).reduce((a, p) => fecharLancamentoLocal(a, p.talao.id, pl.setor, p.sizes), comLanc);
+      }, curr));
+      for (const pl of planos) for (const p of pl.limitado ? pl.limitado.partesLanca : pl.partes) itens.push({ lotId: p.talao.id, codigo: codigoTalao(p.op.op, p.talao.n), setor: pl.setor, sizes: p.sizes });
       setUltimo({ batchId, quando: hora(), refLabel, itens });
       toast.success(`Lançado na prévia: ${refLabel} em ${planos.length} setor(es) (nada gravado)`);
       return;
@@ -226,7 +230,7 @@ export default function GestaoTaloes() {
     const itensLote: LoteItem[] = planos.flatMap((pl) => pl.partes.map((p) => ({ lotId: p.talao.id, stageName: pl.setor, sizes: p.sizes })));
     const batchLote = batchParaItens(itensLote);
     try {
-      const { res } = await gravarLote(itensLote, origem, batchLote, refLabel, !!opcoes?.limitarAoSaldo);
+      const { res } = await gravarLote(itensLote, origem, batchLote, refLabel, { limitarAoSaldo: !!opcoes?.limitarAoSaldo, fecharJaLancado: !!opcoes?.fecharJaLancado });
       lotePendente.current = null;
       // O banco devolve o que entrou em cada item (pode ter limitado ao saldo na hora): o Desfazer usa isso.
       const gravado = res?.results;
@@ -241,7 +245,12 @@ export default function GestaoTaloes() {
       }
       const limitados = planos.filter((pl) => pl.limitado);
       const parcial = limitados.length
-        ? ` Só o saldo restante: ${limitados.map((pl) => `${pl.setor} ${pl.limitado!.lanca} de ${pl.limitado!.pedido}`).join('; ')}.`
+        ? ` ${limitados.map((pl) => {
+          const l = pl.limitado!;
+          return l.lanca > 0
+            ? `${pl.setor}: lançou ${l.lanca} e fechou ${l.fecha} pares já lançados antes dos talões.`
+            : `${pl.setor}: ${l.fecha} pares fechados (já lançados antes dos talões), nenhum par somado.`;
+        }).join(' ')}`
         : '';
       toast.success(`Lançado: ${refLabel} em ${planos.map((p) => p.setor).join(' + ')}.${parcial}`, limitados.length ? { duration: 12_000 } : undefined);
     } catch (e) {
