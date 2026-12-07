@@ -5259,6 +5259,7 @@ export type Database = {
           state: string | null
           strap_freight_amount: number | null
           strap_freight_per_meters: number | null
+          strap_supplies_material: boolean
           trade_name: string | null
           updated_at: string
         }
@@ -5281,6 +5282,7 @@ export type Database = {
           state?: string | null
           strap_freight_amount?: number | null
           strap_freight_per_meters?: number | null
+          strap_supplies_material?: boolean
           trade_name?: string | null
           updated_at?: string
         }
@@ -5303,6 +5305,7 @@ export type Database = {
           state?: string | null
           strap_freight_amount?: number | null
           strap_freight_per_meters?: number | null
+          strap_supplies_material?: boolean
           trade_name?: string | null
           updated_at?: string
         }
@@ -24470,6 +24473,7 @@ export type Database = {
           finished_product_id: string | null
           id: string
           line_status: string
+          line_kind: string
           material_name: string
           meters: number | null
           order_id: string | null
@@ -24507,6 +24511,7 @@ export type Database = {
           finished_product_id?: string | null
           id?: string
           line_status?: string
+          line_kind?: string
           material_name?: string
           meters?: number | null
           order_id?: string | null
@@ -24544,6 +24549,7 @@ export type Database = {
           finished_product_id?: string | null
           id?: string
           line_status?: string
+          line_kind?: string
           material_name?: string
           meters?: number | null
           order_id?: string | null
@@ -25293,6 +25299,7 @@ export type Database = {
           source_sale_order_item_id: string | null
           source_terceirizacao_id: string | null
           status: string
+          strap_material_supply_mode: string | null
           strap_migration_cutover_id: string | null
           strap_migration_previous_status: string | null
           strap_migration_reason: string | null
@@ -25361,6 +25368,7 @@ export type Database = {
           source_sale_order_item_id?: string | null
           source_terceirizacao_id?: string | null
           status?: string
+          strap_material_supply_mode?: string | null
           strap_migration_cutover_id?: string | null
           strap_migration_previous_status?: string | null
           strap_migration_reason?: string | null
@@ -25429,6 +25437,7 @@ export type Database = {
           source_sale_order_item_id?: string | null
           source_terceirizacao_id?: string | null
           status?: string
+          strap_material_supply_mode?: string | null
           strap_migration_cutover_id?: string | null
           strap_migration_previous_status?: string | null
           strap_migration_reason?: string | null
@@ -36590,6 +36599,7 @@ export type Database = {
           source_sale_order_item_id?: string | null
           source_terceirizacao_id?: string | null
           status?: string | null
+          strap_material_supply_mode?: string | null
           strap_migration_cutover_id?: string | null
           strap_migration_previous_status?: string | null
           strap_migration_reason?: string | null
@@ -36658,6 +36668,7 @@ export type Database = {
           source_sale_order_item_id?: string | null
           source_terceirizacao_id?: string | null
           status?: string | null
+          strap_material_supply_mode?: string | null
           strap_migration_cutover_id?: string | null
           strap_migration_previous_status?: string | null
           strap_migration_reason?: string | null
@@ -40684,8 +40695,12 @@ export type Database = {
           delivered_m: number | null
           finished_product_id: string | null
           finished_product_name: string | null
+          line_kind: string | null
           line_status: string | null
           loss_receipt_candidates: Json | null
+          material_price_provisional: boolean | null
+          material_total_snapshot: number | null
+          material_unit_price_snapshot: number | null
           needed_at: string | null
           planned_base_m: number | null
           planned_m: number | null
@@ -40696,8 +40711,11 @@ export type Database = {
           service_order_item_id: string | null
           service_order_number: string | null
           service_order_status: string | null
+          snapshot_planned_base_m: number | null
+          strap_material_supply_mode: string | null
           strap_variant_id: string | null
           transformation_cost_per_m_snapshot: number | null
+          unit_price: number | null
         }
         Relationships: [
           {
@@ -41054,6 +41072,7 @@ export type Database = {
           source_sale_order_item_id?: string | null
           source_terceirizacao_id?: string | null
           status?: string | null
+          strap_material_supply_mode?: string | null
           strap_migration_cutover_id?: string | null
           strap_migration_previous_status?: string | null
           strap_migration_reason?: string | null
@@ -41122,6 +41141,7 @@ export type Database = {
           source_sale_order_item_id?: string | null
           source_terceirizacao_id?: string | null
           status?: string | null
+          strap_material_supply_mode?: string | null
           strap_migration_cutover_id?: string | null
           strap_migration_previous_status?: string | null
           strap_migration_reason?: string | null

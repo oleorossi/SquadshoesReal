@@ -502,6 +502,11 @@ export interface StrapServiceOrderItemOperational {
   service_order_status: string;
   contractor_id: string;
   contractor_name: string;
+  strap_material_supply_mode?: 'company' | 'contractor' | null;
+  unit_price?: number | null;
+  material_unit_price_snapshot?: number | null;
+  material_total_snapshot?: number | null;
+  material_price_provisional?: boolean | null;
   batch_item_id: string;
   batch_id: string;
   strap_variant_id: string;
