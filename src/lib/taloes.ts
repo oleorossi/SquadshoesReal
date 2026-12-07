@@ -427,6 +427,45 @@ export function pedidoCliente(op: { pedido_cliente?: string | null }): string | 
 }
 
 /** OP · PV · Ped. cliente (omite a OC se o PV não tiver). */
+/** Nomes de razão social únicos, já aparados (ignora vazio). */
+export function nomesRazaoSocial(ops: { client?: string | null }[]): string[] {
+  const vistos = new Set<string>();
+  const out: string[] = [];
+  for (const o of ops) {
+    const n = (o.client ?? '').trim();
+    if (!n) continue;
+    const k = n.toLocaleLowerCase('pt-BR');
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    out.push(n);
+  }
+  return out;
+}
+
+/**
+ * Texto da razão social no cartão de Gestão.
+ * Um cliente: o nome. Dois ou mais (PVs de clientes diferentes): "N clientes"
+ * no cartão compacto, para o segundo nome não sumir nas reticências do iPhone.
+ * No painel aberto, passe resumir=false para listar todos os nomes.
+ * Use tituloRazaoSocial no title (sempre a lista completa).
+ */
+export function rotuloRazaoSocial(
+  ops: { client?: string | null }[],
+  opcoes: { resumir?: boolean } = {},
+): string | null {
+  const nomes = nomesRazaoSocial(ops);
+  if (nomes.length === 0) return null;
+  const resumir = opcoes.resumir !== false;
+  if (resumir && nomes.length >= 2) return `${nomes.length} clientes`;
+  return nomes.join(' · ');
+}
+
+/** Texto completo para o title/tooltip (todos os nomes, mesmo quando o cartão mostra "N clientes"). */
+export function tituloRazaoSocial(ops: { client?: string | null }[]): string | undefined {
+  const nomes = nomesRazaoSocial(ops);
+  return nomes.length ? nomes.join(' · ') : undefined;
+}
+
 export function rotuloOpPvPedido(op: { op: string; pv: string; pedido_cliente?: string | null }): string {
   const oc = pedidoCliente(op);
   return oc ? `${op.op} · ${op.pv} · Ped. cliente ${oc}` : `${op.op} · ${op.pv}`;

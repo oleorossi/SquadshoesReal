@@ -231,7 +231,9 @@ function AbaHistorico({ previa }: { previa: boolean }) {
                   <div className="truncate text-xs text-muted-foreground">{g.ops.map((o) => codigoOpTalao(o, null)).join(', ')} · {g.pvs.join(', ')}</div>
                 </div>
                 <div className={`shrink-0 text-right font-mono text-lg font-bold ${g.estorno ? 'text-red-600' : ''}`}>
-                  {g.pares > 0 ? '+' : ''}{g.pares.toLocaleString('pt-BR')} p
+                  {g.pares === 0 && g.fechados > 0
+                    ? <span className="text-sm font-semibold text-muted-foreground" title="Talão fechado: os pares já estavam no setor, nada somou">fechou {g.fechados.toLocaleString('pt-BR')} p</span>
+                    : <>{g.pares > 0 ? '+' : ''}{g.pares.toLocaleString('pt-BR')} p</>}
                 </div>
               </button>
               {aberto && (

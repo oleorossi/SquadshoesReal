@@ -3,6 +3,7 @@ import { CaretDown, CaretRight, Minus, Plus } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
+import { LinhaRazaoSocial } from '@/components/taloes/LinhaRazaoSocial';
 import { GradePedido } from '@/components/taloes/GradePedido';
 import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
 import { ehSetorCorte, setorPorFaca } from '@/lib/modoCorte';
@@ -182,7 +183,7 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
             inputClassName="h-12 text-base md:h-12 lg:h-11 lg:text-sm"
             value={busca}
             onChange={setBusca}
-            placeholder="Buscar ref, cor, OP ou pedido"
+            placeholder="Buscar ref, cor, OP, pedido ou cliente"
             aria-label="Buscar ref ou cor"
             hideHint
           />
@@ -253,6 +254,7 @@ function CartaoRefCor({ linha, prog, aberta, lado, onToggle, children }: CartaoP
           <div className="truncate text-xs text-muted-foreground">
             {linha.ops.map((o) => `${opCurta(o.op)} (${o.pv})`).join(' · ')}
           </div>
+          <LinhaRazaoSocial ops={linha.ops} />
           {atraso > 0 && <div className="mt-0.5 text-[11px] font-semibold text-destructive">atrasado {atraso} d</div>}
         </div>
         <div className="w-32 shrink-0 text-right">
