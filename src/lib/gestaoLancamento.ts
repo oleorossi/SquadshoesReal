@@ -2,11 +2,103 @@ import { canonicalStage, faltaTalao, sortSizes, type Grade, type Talao, type Tal
 import { roteiroDasOps } from '@/lib/taloesComponentes';
 
 /**
- * Gestão: lançamento por setor → ref/cor → número → quantidade.
- * Ex.: "cortei 60 pares da fibra nº 34 do Rosado" → setor Palmilha · Fibra, INL01 ROSADO, nº 34, 60.
- * A quantidade é repartida entre os talões pendentes daquela ref+cor+número,
+ * Gestão: lançamento por setor → pedido → ref/cor → número → quantidade.
+ * Ex.: "cortei 60 pares da fibra nº 34 do Rosado do PV-00252".
+ * O cartão junta só OPs do MESMO pedido de venda e da mesma ref/cor.
+ * Pedido diferente é cliente diferente: outro cartão, e o lançamento não vaza.
+ * A quantidade é repartida entre os talões pendentes daquele cartão,
  * OP mais antiga/atrasada primeiro, e cada parte vira um apontar_talao.
  */
+
+/** Ref do cartão, sem inventar caixa alta. */
+export function refDoLancamento(ref: string | null | undefined): string {
+  return (ref ?? '—').trim() || '—';
+}
+
+/** Cor do cartão, na mesma grafia que o saldo já usava (caixa alta). */
+export function corDoLancamento(color: string | null | undefined): string {
+  return (color ?? '—').trim().toUpperCase() || '—';
+}
+
+/**
+ * Pedido que separa o cartão. Sem número de PV, cada OP fica sozinha:
+ * juntar "sem pedido" misturaria clientes de novo.
+ */
+export function pedidoDoLancamento(op: { pv?: string | null; order_id?: string | null }): string {
+  const pv = (op.pv ?? '').trim();
+  if (pv) return pv;
+  const id = (op.order_id ?? '').trim();
+  return id ? `sem-pv:${id}` : 'sem-pv';
+}
+
+/** Chave do cartão e do lançamento: ref + cor + pedido de venda. */
+export function chaveLancamento(op: {
+  ref?: string | null;
+  color?: string | null;
+  pv?: string | null;
+  order_id?: string | null;
+}): string {
+  return `${refDoLancamento(op.ref)}|${corDoLancamento(op.color)}|${pedidoDoLancamento(op)}`;
+}
+
+/** "PV-00268 · OP 06290 · 06291" — o que o chão lê para saber de qual pedido é o cartão. */
+export function rotuloPedidoOps(ops: readonly { op: string; pv?: string | null }[]): string {
+  const pvs: string[] = [];
+  const vistos = new Set<string>();
+  for (const o of ops) {
+    const pv = (o.pv ?? '').trim();
+    if (!pv || vistos.has(pv)) continue;
+    vistos.add(pv);
+    pvs.push(pv);
+  }
+  const nums = ops.map((o) => o.op.replace(/^OP-\d{4}-/, '')).filter(Boolean);
+  const op = nums.length ? `OP ${nums.join(' · ')}` : '';
+  return [pvs.join(' · '), op].filter(Boolean).join(' · ');
+}
+
+/** Toast e confirmação: modelo, pedido e cliente deste cartão. */
+export function rotuloLancamento(linha: {
+  ref: string;
+  color: string;
+  ops: readonly { pv?: string | null; client?: string | null }[];
+}): string {
+  const clientes: string[] = [];
+  const vistos = new Set<string>();
+  for (const o of linha.ops) {
+    const nome = (o.client ?? '').trim();
+    const k = nome.toLocaleLowerCase('pt-BR');
+    if (!nome || vistos.has(k)) continue;
+    vistos.add(k);
+    clientes.push(nome);
+  }
+  const pvs = [...new Set(linha.ops.map((o) => (o.pv ?? '').trim()).filter(Boolean))].join(' · ');
+  return [`${linha.ref} · ${linha.color}`, pvs, clientes.join(' · ')].filter(Boolean).join(' · ');
+}
+
+/**
+ * Chave do "ver por setor" depois de lançar. Prefere os talões gravados.
+ * Sem o talão na lista, só resolve se sobrar um único pedido daquela ref/cor
+ * (rótulo antigo sem PV). Dois clientes nunca viram um progresso só.
+ */
+export function chaveDoUltimoLancamento(
+  ops: readonly { ref?: string | null; color?: string | null; pv?: string | null; order_id?: string | null; lots: readonly { id: string }[] }[],
+  ultimo: { refLabel: string; itens: readonly { lotId: string }[] },
+): string | null {
+  const ids = new Set(ultimo.itens.map((i) => i.lotId));
+  const porLote = ops.find((o) => o.lots.some((l) => ids.has(l.id)));
+  if (porLote) return chaveLancamento(porLote);
+  const partes = ultimo.refLabel.split(' · ').map((s) => s.trim()).filter(Boolean);
+  if (partes.length < 2) return null;
+  const ref = partes[0];
+  const color = partes[1].toUpperCase();
+  const pv = partes.find((p) => /^PV-/i.test(p));
+  const chaves = [...new Set(
+    ops
+      .filter((o) => refDoLancamento(o.ref) === ref && corDoLancamento(o.color) === color && (!pv || (o.pv ?? '').trim() === pv))
+      .map((o) => chaveLancamento(o)),
+  )];
+  return chaves.length === 1 ? chaves[0] : null;
+}
 
 export interface ItemSaldo {
   op: TalaoOp;
@@ -61,7 +153,7 @@ function somar(g: Grade): number {
   return Object.values(g).reduce((s, v) => s + (v > 0 ? v : 0), 0);
 }
 
-/** Saldo que falta no setor, agrupado por ref + cor e por número. */
+/** Saldo que falta no setor, agrupado por ref + cor + pedido de venda e por número. */
 export function saldoPorRefCor(ops: TalaoOp[], setor: string): SaldoRefCor[] {
   const map = new Map<string, SaldoRefCor>();
   for (const op of ops) {
@@ -70,9 +162,9 @@ export function saldoPorRefCor(ops: TalaoOp[], setor: string): SaldoRefCor[] {
       if (talao.status === 'cancelled') continue;
       const falta = faltaTalao(talao, setor);
       if (somar(falta) === 0) continue;
-      const ref = (op.ref ?? '—').trim() || '—';
-      const color = (op.color ?? '—').trim().toUpperCase() || '—';
-      const key = `${ref}|${color}`;
+      const ref = refDoLancamento(op.ref);
+      const color = corDoLancamento(op.color);
+      const key = chaveLancamento(op);
       let row = map.get(key);
       if (!row) {
         row = { key, ref, color, ops: [], falta: {}, total: 0, prazo: null, itens: [] };

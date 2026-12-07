@@ -48,7 +48,7 @@ describe('ModoCorte — lote sempre limitado ao saldo + avisos do banco', () => 
     const onLancarLote = vi.fn();
     render(<ModoCorte ops={opsPrevia()} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
     fireEvent.change(screen.getByLabelText('Nº 34 · pares'), { target: { value: '6' } });
     fireEvent.click(screen.getByRole('button', { name: /^Lançar 6 pares/ }));
