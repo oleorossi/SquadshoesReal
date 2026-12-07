@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ArtisanalStrapNeedLine } from '@/lib/artisanalStrapNeeds';
+import { formatMeters } from '@/lib/artisanalStrapNeeds';
 import {
   groupOpenStrapShortages,
+  strapMeterBreakdown,
+  strapQuickFilterOptions,
+  strapTypeMeasureLabel,
   summarizeStrapOperate,
+  type StrapQuickFilter,
 } from '@/lib/strapOperateView';
 
 function line(overrides: Partial<ArtisanalStrapNeedLine> = {}): ArtisanalStrapNeedLine {
@@ -120,5 +125,65 @@ describe('lista de tiras em falta', () => {
     ]);
     expect(group.action).toBe('abrir-os');
     expect(group.href).toBe('/terceirizados?tab=orders&q=OS-88');
+  });
+});
+
+const none: StrapQuickFilter = { color: null, typeMeasure: null, napa: null, order: null };
+
+describe('filtro rápido e metragem por tipo', () => {
+  const rows = [
+    line({ key: 'a', neededM: 42.5, missingM: 42.5, saleOrderId: 'so-1', orderNumber: 'PV-1' }),
+    line({ key: 'b', neededM: 30, missingM: 30, saleOrderId: 'so-2', orderNumber: 'PV-2' }),
+    line({
+      key: 'c',
+      neededM: 11,
+      missingM: 11,
+      measureName: '8 mm',
+      strapName: 'TIRA CHATA 8MM',
+      saleOrderId: 'so-3',
+      orderNumber: 'PV-3',
+    }),
+    line({
+      key: 'd',
+      neededM: 9.2,
+      missingM: 9.2,
+      strapTypeName: 'TIRA STRASS',
+      measureName: '6 mm',
+      baseColor: 'CRISTAL',
+      itemColor: 'CRISTAL',
+      baseMaterialName: 'NAPA SOFT',
+      saleOrderId: 'so-4',
+      orderNumber: 'PV-4',
+    }),
+  ];
+
+  it('sem cor soma o total geral e separa tipo + medida', () => {
+    const view = strapQuickFilterOptions(rows, none);
+    const breakdown = strapMeterBreakdown(view.lines);
+    expect(breakdown.totalM).toBe(92.7);
+    expect(breakdown.rows.map((row) => [row.label, row.meters])).toEqual([
+      ['Tira chata 20 mm', 72.5],
+      ['Tira chata 8 mm', 11],
+      ['Tira strass 6 mm', 9.2],
+    ]);
+    expect(formatMeters(breakdown.rows[0].meters)).toBe('72,5');
+  });
+
+  it('cor selecionada restringe o total, o subtotal e as opções seguintes', () => {
+    const view = strapQuickFilterOptions(rows, { ...none, color: 'CHAMPAGNE' });
+    const breakdown = strapMeterBreakdown(view.lines);
+    expect(view.active.color).toBe('CHAMPAGNE');
+    expect(breakdown.totalM).toBe(83.5);
+    expect(breakdown.rows.map((row) => row.label)).toEqual(['Tira chata 20 mm', 'Tira chata 8 mm']);
+    expect(view.napas).toEqual(['GLOW METALIC']);
+    expect(view.orders).toEqual(['PV-1', 'PV-2', 'PV-3']);
+    expect(strapTypeMeasureLabel('TIRA CHATA|20 mm')).toBe('Tira chata 20 mm');
+  });
+
+  it('tipo que não existe na cor escolhida volta para todas', () => {
+    const view = strapQuickFilterOptions(rows, { ...none, color: 'CRISTAL', typeMeasure: 'TIRA CHATA|20 mm' });
+    expect(view.active.typeMeasure).toBeNull();
+    expect(view.lines).toHaveLength(1);
+    expect(view.lines[0].baseColor).toBe('CRISTAL');
   });
 });

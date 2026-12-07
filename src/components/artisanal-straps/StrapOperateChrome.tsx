@@ -12,6 +12,7 @@ import { formatMeters, type ArtisanalStrapNeedLine } from '@/lib/artisanalStrapN
 import {
   groupOpenStrapShortages,
   strapShortageActionLabel,
+  type StrapMeterBreakdown,
   type StrapOperateKind,
 } from '@/lib/strapOperateView';
 import { cn } from '@/lib/utils';
@@ -279,6 +280,101 @@ export function StrapPhoneOperate({
         })}
       </div>
     </div>
+  );
+}
+
+function FilterChip({
+  selected,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={selected}
+      onClick={onClick}
+      className={cn(
+        'min-h-11 shrink-0 rounded-md px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        selected ? 'bg-foreground text-background' : 'border border-border bg-card text-foreground',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function StrapChipRow({
+  label,
+  value,
+  options,
+  onChange,
+  formatOption,
+}: {
+  label: string;
+  value: string | null;
+  options: string[];
+  onChange: (value: string | null) => void;
+  formatOption?: (value: string) => string;
+}) {
+  if (options.length === 0) return null;
+  const labelOf = formatOption ?? ((option: string) => option);
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-11 shrink-0 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
+      <div
+        className="flex min-w-0 flex-1 gap-1 overflow-x-auto overscroll-x-contain"
+        role="listbox"
+        aria-label={`Filtrar por ${label}`}
+      >
+        <FilterChip selected={value == null} onClick={() => onChange(null)}>Todas</FilterChip>
+        {options.map((option) => (
+          <FilterChip
+            key={option}
+            selected={value === option}
+            onClick={() => onChange(value === option ? null : option)}
+          >
+            {labelOf(option)}
+          </FilterChip>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function StrapMeterBreakdownView({
+  scopeLabel,
+  breakdown,
+}: {
+  scopeLabel: string;
+  breakdown: StrapMeterBreakdown;
+}) {
+  return (
+    <section className="overflow-hidden rounded-lg border border-border bg-card" aria-label="Metragem de tira">
+      <div className="border-l-4 border-primary px-3 py-3">
+        <p className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          {scopeLabel === 'Todas' ? 'Tira necessária · todas' : `Tira necessária · ${scopeLabel}`}
+        </p>
+        <p className="font-display text-3xl leading-none tabular-nums text-foreground">
+          {formatMeters(breakdown.totalM)}
+          <span className="ml-1 text-lg">m</span>
+        </p>
+      </div>
+      {breakdown.rows.length > 0 && (
+        <ul className="divide-y divide-border border-t border-border">
+          {breakdown.rows.map((row) => (
+            <li key={row.key} className="flex min-h-11 items-center justify-between gap-3 px-3">
+              <span className="min-w-0 truncate text-sm text-foreground">{row.label}</span>
+              <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-foreground">{formatMeters(row.meters)} m</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

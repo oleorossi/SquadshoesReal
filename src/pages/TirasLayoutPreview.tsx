@@ -73,7 +73,21 @@ function line(overrides: Partial<ArtisanalStrapNeedLine>): ArtisanalStrapNeedLin
 
 const LINES: ArtisanalStrapNeedLine[] = [
   line({ key: 'a', saleOrderId: 'so-1', saleOrderItemId: 'i1', orderNumber: 'PV-00240', clientName: 'AGITO NITEROI', missingM: 42.5, neededM: 42.5, baseNeededM: 10.63 }),
-  line({ key: 'b', saleOrderId: 'so-2', saleOrderItemId: 'i2', orderNumber: 'PV-00241', clientName: 'PONTO MIX', missingM: 18, neededM: 18, baseNeededM: 4.5, pairs: 24 }),
+  line({ key: 'b', saleOrderId: 'so-2', saleOrderItemId: 'i2', orderNumber: 'PV-00241', clientName: 'PONTO MIX', missingM: 30, neededM: 30, baseNeededM: 7.5, pairs: 24 }),
+  line({
+    key: 'f',
+    saleOrderId: 'so-6',
+    saleOrderItemId: 'i6',
+    orderNumber: 'PV-00242',
+    clientName: 'LOJA SUL',
+    strapName: 'TIRA CHATA 8MM',
+    strapCode: 'TC8',
+    measureName: '8 mm',
+    neededM: 11,
+    missingM: 11,
+    baseNeededM: 2.75,
+    pairs: 12,
+  }),
   line({
     key: 'c',
     saleOrderId: 'so-3',
@@ -148,6 +162,22 @@ const FIXTURE: NeedsData = {
       onTheStreetM: 0,
       returnedM: 0,
       missingM: 60.5,
+      productStockM: 0,
+      coverageStatus: 'falta',
+    }),
+    total({
+      key: 'TIRA CHATA 8MM|8 mm|TC8',
+      strapName: 'TIRA CHATA 8MM',
+      strapCode: 'TC8',
+      measureName: '8 mm',
+      orderCount: 1,
+      pairs: 12,
+      neededM: 11,
+      stockOrProducedM: 0,
+      sentM: 0,
+      onTheStreetM: 0,
+      returnedM: 0,
+      missingM: 11,
       productStockM: 0,
       coverageStatus: 'falta',
     }),
@@ -297,7 +327,7 @@ export default function TirasLayoutPreview() {
             />
 
             {tab === 'necessidade' ? (
-              <ArtisanalStrapNeedsBoard embedded fixture={FIXTURE} />
+              <ArtisanalStrapNeedsBoard embedded fixture={FIXTURE} initialQuickFilter={{ color: 'CHAMPAGNE' }} />
             ) : (
               <p className="rounded-lg border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
                 A prévia mostra a necessidade, que é a tela de operar. No app, esta aba abre a função correspondente com os dados reais.
