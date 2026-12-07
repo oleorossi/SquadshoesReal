@@ -37,6 +37,8 @@ import {
   type FiltrosTaloes,
 } from '@/lib/taloesBusca';
 import { alvoDeImpressao, indiceTaloes, resumoSelecao, termoEfetivoBusca } from '@/lib/taloesSelecao';
+import { PreviaImpressaoDialog } from '@/components/taloes/PreviaImpressaoDialog';
+import type { FormatoA4, OrdemImpressao } from '@/lib/taloesResumo';
 
 export interface TaloesViewProps {
   ops: TalaoOp[];
@@ -48,6 +50,8 @@ export interface TaloesViewProps {
   onImprimirCorte?: () => void;
   /** Imprime os talões marcados (checkbox) ou um conjunto (pedido/OP/talões). */
   onImprimirSelecao?: (sel: SelecaoImpressao) => void;
+  /** Abre a prévia da impressão do que está listado assim que a lista carrega (link "Fichas dos talões" do pedido). */
+  abrirPreviaAoCarregar?: boolean;
   aviso?: string | null;
   atualizado?: string | null;
 }
@@ -74,6 +78,7 @@ export function TaloesView({
   onFichaAcompanhamento,
   onImprimirCorte,
   onImprimirSelecao,
+  abrirPreviaAoCarregar,
   aviso,
   atualizado,
 }: TaloesViewProps) {
@@ -83,6 +88,10 @@ export function TaloesView({
   const [sheetFiltros, setSheetFiltros] = useState(false);
   const [painelFiltros, setPainelFiltros] = useState(false);
   const [setoresAbertos, setSetoresAbertos] = useState(false);
+  /** Prévia antes de abrir a janela de impressão (formato, ordem e o que entra). */
+  const [previaAberta, setPreviaAberta] = useState(false);
+  /** Códigos que a prévia mostra (vêm de quem abriu: marcados, listados, este talão/OP/pedido). */
+  const [previaCodigos, setPreviaCodigos] = useState<string[]>([]);
   const [limite, setLimite] = useState(OPS_POR_LOTE);
   const { busca, filtros, setEstado, limpar } = useFiltrosTaloesUrl();
   const [autoFoco] = useState(ehDesktopComTeclado);
@@ -222,10 +231,38 @@ export function TaloesView({
   const alvo = useMemo(() => alvoDeImpressao(marcados, codigosVisiveis, filtrando), [marcados, codigosVisiveis, filtrando]);
   const alvoResumo = useMemo(() => resumoSelecao(alvo, indice), [alvo, indice]);
 
-  const gerar = () => {
-    if (!onImprimirSelecao || !alvo.length) return;
-    onImprimirSelecao(compactarSelecao(opsTodas, new Set(alvo)));
+  /** Gerar abre a prévia; de lá sai a impressão (Enter no campo → prévia → Enter imprime). */
+  const abrirPrevia = (codigos: string[]) => {
+    if (!onImprimirSelecao || !codigos.length) return;
+    setPreviaCodigos(codigos);
+    setPreviaAberta(true);
   };
+  const gerar = () => abrirPrevia(alvo);
+  const confirmarImpressao = (codigos: string[], formato: FormatoA4, ordem: OrdemImpressao) => {
+    if (!onImprimirSelecao || !codigos.length) return;
+    setPreviaAberta(false);
+    onImprimirSelecao({ ...compactarSelecao(opsTodas, new Set(codigos)), formato, ordem });
+  };
+  /** Tirar da prévia = tira do papel e, se estava marcado, desmarca. */
+  const tirarDaImpressao = (codigos: string[]) => {
+    const tirar = new Set(codigos);
+    const restam = previaCodigos.filter((c) => !tirar.has(c));
+    setPreviaCodigos(restam);
+    if (marcados.size) {
+      const base = new Set(marcados);
+      codigos.forEach((c) => base.delete(c));
+      setMarcados(base);
+    }
+    if (!restam.length) setPreviaAberta(false);
+  };
+  // Link do pedido (?imprimir=pedido): a prévia abre sozinha quando a lista chega.
+  const previaAutoFeita = useRef(false);
+  useEffect(() => {
+    if (!abrirPreviaAoCarregar || previaAutoFeita.current || !codigosVisiveis.length) return;
+    previaAutoFeita.current = true;
+    abrirPrevia(codigosVisiveis);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirPreviaAoCarregar, codigosVisiveis]);
   const aoTeclar = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       if (texto) {
@@ -244,7 +281,7 @@ export function TaloesView({
     gerar();
   };
   const marcarResultados = () => alternar(codigosVisiveis, !todosVisiveisMarcados);
-  const imprimirMarcados = () => onImprimirSelecao?.(compactarSelecao(opsTodas, marcados));
+  const imprimirMarcados = () => abrirPrevia([...marcados]);
 
   // Cada cartão de OP só redesenha quando as suas próprias marcações mudam.
   const marcadosPorOp = useMemo(() => {
@@ -323,6 +360,14 @@ export function TaloesView({
 
   return (
     <div className="flex flex-col gap-3">
+      <PreviaImpressaoDialog
+        open={previaAberta}
+        onOpenChange={setPreviaAberta}
+        ops={opsTodas}
+        codigos={previaCodigos}
+        onRemover={tirarDaImpressao}
+        onConfirmar={confirmarImpressao}
+      />
       <div
         className="sticky top-0 z-20 rounded-lg border-2 border-primary bg-card p-2 shadow-sm"
         role="search"
@@ -428,7 +473,7 @@ export function TaloesView({
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!codigosVisiveis.length || !onImprimirSelecao}
-                onSelect={() => onImprimirSelecao?.(compactarSelecao(opsTodas, new Set(codigosVisiveis)))}
+                onSelect={() => abrirPrevia(codigosVisiveis)}
               >
                 Todos os listados ({codigosVisiveis.length} talões)
                 {filtrando ? ' · com filtro' : ''}
@@ -436,7 +481,9 @@ export function TaloesView({
               <DropdownMenuItem
                 disabled={!selOp || !selTalao || !onImprimirTalao}
                 onSelect={() => {
-                  if (selOp && selTalao && onImprimirTalao) onImprimirTalao(selOp, selTalao.n);
+                  if (!selOp || !selTalao) return;
+                  if (onImprimirSelecao) abrirPrevia([codigoTalao(selOp.op, selTalao.n)]);
+                  else onImprimirTalao?.(selOp, selTalao.n);
                 }}
               >
                 Este talão
@@ -447,7 +494,9 @@ export function TaloesView({
               <DropdownMenuItem
                 disabled={!selOp || !onImprimirOp}
                 onSelect={() => {
-                  if (selOp && onImprimirOp) onImprimirOp(selOp);
+                  if (!selOp) return;
+                  if (onImprimirSelecao) abrirPrevia(selOp.lots.map((l) => codigoTalao(selOp.op, l.n)));
+                  else onImprimirOp?.(selOp);
                 }}
               >
                 Esta OP{selOp ? ` (${selOp.op})` : ' — abra um talão'}
@@ -455,7 +504,9 @@ export function TaloesView({
               <DropdownMenuItem
                 disabled={!selOp || !onImprimirPedido}
                 onSelect={() => {
-                  if (selOp && onImprimirPedido) onImprimirPedido(selOp.pv);
+                  if (!selOp) return;
+                  if (onImprimirSelecao) abrirPrevia(opsTodas.filter((o) => o.pv === selOp.pv).flatMap((o) => o.lots.map((l) => codigoTalao(o.op, l.n))));
+                  else onImprimirPedido?.(selOp.pv);
                 }}
               >
                 Este pedido{selOp ? ` (${selOp.pv})` : ' — abra um talão'}
@@ -482,11 +533,16 @@ export function TaloesView({
                   {selOp ? ` (${selOp.pv})` : ' — abra um talão'}
                 </DropdownMenuItem>
               )}
+              {onImprimirCorte && (
+                <DropdownMenuItem className="lg:hidden" onSelect={onImprimirCorte}>
+                  Ficha de corte da semana
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
         {onImprimirCorte && (
-          <Button variant="outline" className="h-11 lg:h-9" onClick={onImprimirCorte}>
+          <Button variant="outline" className="hidden h-11 lg:inline-flex lg:h-9" onClick={onImprimirCorte}>
             <Scissors className="mr-1 h-4 w-4" aria-hidden /> Ficha de corte da semana
           </Button>
         )}
@@ -540,22 +596,24 @@ export function TaloesView({
       )}
       {aviso && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-600">{aviso}</div>}
       {semFoto.length > 0 && (
-        <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-600">
-          {semFoto.some((f) => f.motivo === 'sem_foto')
-            ? 'Falta foto da sandália em: '
-            : 'Cor sem foto específica (a ficha usa a foto da ref): '}
-          {semFoto.map((f) => `${f.ref} ${f.color}`).join(' · ')}
-        </div>
+        <details role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-600" data-aviso-fotos>
+          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1">
+            {semFoto.some((f) => f.motivo === 'sem_foto')
+              ? `Falta foto da sandália em ${semFoto.length} ${semFoto.length === 1 ? 'ref/cor' : 'refs/cores'}`
+              : `${semFoto.length} ${semFoto.length === 1 ? 'cor sem foto específica' : 'cores sem foto específica'} (a ficha usa a foto da ref)`}
+            <span className="ml-auto text-xs underline">ver</span>
+          </summary>
+          <div className="pb-1">{semFoto.map((f) => `${f.ref} ${f.color}`).join(' · ')}</div>
+        </details>
       )}
 
-      <div className="rounded-md border border-border bg-card p-3 text-sm text-muted-foreground">
-        Talões é a parte física: a ficha que acompanha os itens. Toque no talão (ou bipe o QR) para marcar e imprimir. Para lançar produção,
-        use{' '}
+      <p className="hidden text-xs text-muted-foreground lg:block">
+        Toque no talão (ou bipe o QR) para marcar e imprimir. Para lançar produção, use{' '}
         <Link to="/producao/gestao" className="font-medium text-foreground underline">
           Gestão
         </Link>
         .
-      </div>
+      </p>
 
       <div className="grid grid-cols-1 gap-3">
         <div className="flex flex-col gap-3">

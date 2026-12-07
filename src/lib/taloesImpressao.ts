@@ -43,6 +43,10 @@ export interface SelecaoImpressao {
   ops?: string[];
   /** Pedidos inteiros: PV-00250 */
   pvs?: string[];
+  /** Folha de cada talão (padrão), resumo do lote ou os dois. */
+  formato?: 'folhas' | 'resumo' | 'ambos';
+  /** Ordem no papel: fila do motor (padrão), referência e cor, setor atual. */
+  ordem?: 'fila' | 'ref' | 'setor';
 }
 
 export interface TalaoParaImprimir {
@@ -84,6 +88,8 @@ export function urlImpressao(sel: SelecaoImpressao, extra: Record<string, string
   if (sel.pvs?.length) p.set('pv', sel.pvs.join(','));
   if (sel.ops?.length) p.set('op', sel.ops.join(','));
   if (sel.taloes?.length) p.set('talao', sel.taloes.join(','));
+  if (sel.formato && sel.formato !== 'folhas') p.set('formato', sel.formato);
+  if (sel.ordem && sel.ordem !== 'fila') p.set('ordem', sel.ordem);
   for (const [k, v] of Object.entries(extra)) p.set(k, v);
   return `${ROTA_IMPRIMIR_TALOES}?${p.toString()}`;
 }
@@ -126,12 +132,27 @@ export function abrirJanelaImpressao(url: string): void {
  * também vira paisagem (navegadores sem páginas nomeadas, como o Safari, usam o padrão).
  * A quebra é ANTES da 2ª folha em diante (nunca depois da última → sem página em branco).
  */
-export function cssImpressaoTaloes(soPaisagem = false): string {
+export type OrientacaoImpressao = 'paisagem' | 'retrato' | 'misto-paisagem';
+
+/**
+ * Páginas nomeadas: o Chrome abre uma página NOVA quando o nome da página muda. Se a
+ * 1ª folha usa uma página nomeada e o documento começa na página padrão, sai uma folha
+ * em branco na frente (era o caso de toda impressão só de talões: 1 talão → 2 folhas).
+ * Por isso a página padrão tem sempre a orientação da 1ª folha e só a orientação
+ * contrária usa página nomeada:
+ *   - 'paisagem': só fichas de talão / resumo → padrão paisagem, sem página nomeada;
+ *   - 'misto-paisagem': começa em paisagem (pacote) → cartões em retrato via `retrato`;
+ *   - 'retrato': começa em retrato (corte, cartões, OS) → fichas de talão via `talao`.
+ */
+export function cssImpressaoTaloes(orientacao: OrientacaoImpressao | boolean = 'retrato'): string {
+  const modo: OrientacaoImpressao = orientacao === true ? 'paisagem' : orientacao === false ? 'retrato' : orientacao;
+  const paginas = modo === 'paisagem'
+    ? '@page { size: A4 landscape; margin: 7mm; }\n'
+    : modo === 'misto-paisagem'
+      ? '@page { size: A4 landscape; margin: 7mm; }\n@page retrato { size: A4 portrait; margin: 7mm; }\n.folha-talao:not(.folha-paisagem), .folha-impressao:not(.folha-paisagem) { page: retrato; }\n'
+      : '@page { size: A4 portrait; margin: 7mm; }\n@page talao { size: A4 landscape; margin: 7mm; }\n.folha-paisagem { page: talao; }\n';
   return `
-@page { size: A4 ${soPaisagem ? 'landscape' : 'portrait'}; margin: 7mm; }
-@page talao { size: A4 landscape; margin: 7mm; }
-.folha-paisagem { page: talao; }
-@media screen {
+${paginas}@media screen {
   .impressao-folhas { zoom: var(--escala-folha, 1); }
   .impressao-folhas { background: #d4d4d4; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px 8px 48px; overflow-x: auto; }
   .impressao-folhas .folha-talao, .impressao-folhas .folha-impressao {

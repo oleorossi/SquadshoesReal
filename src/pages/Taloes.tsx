@@ -123,16 +123,17 @@ export default function Taloes() {
     abrirJanelaImpressao(urlImpressao(sel, extra));
   };
 
-  // Link "Fichas dos talões" do pedido (?pv=…&imprimir=pedido): vai direto para a impressão do pedido.
+  // Link "Fichas dos talões" do pedido (?imprimir=pedido): abre a prévia da impressão do pedido
+  // (a prévia aparece sempre, mesmo com 1 talão) assim que a lista carrega.
+  const previaDoPedido = !previa && params.get('imprimir') === 'pedido' && !!pvFiltro;
   useEffect(() => {
-    if (autoPrintFeito || previa) return;
-    if (params.get('imprimir') !== 'pedido' || !pvFiltro) return;
+    if (autoPrintFeito || !previaDoPedido) return;
     setAutoPrintFeito(true);
     const n = new URLSearchParams(params);
     n.delete('imprimir');
     setParams(n, { replace: true });
-    window.location.assign(urlImpressao({ pvs: [pvFiltro] }));
-  }, [autoPrintFeito, previa, params, pvFiltro, setParams]);
+  }, [autoPrintFeito, previaDoPedido, params, setParams]);
+  const abrirPreviaAoCarregar = previaDoPedido || autoPrintFeito;
 
   if (osImp) return <ImpressaoOsPrint os={osImp} onVoltar={() => setOsImp(null)} />;
 
@@ -150,8 +151,8 @@ export default function Taloes() {
         title="Talões"
         description="Parte física e fixa: imprimir talões, bipar o QR e acompanhar a remessa. Lançar e apontar a produção fica em Gestão."
       />
-      <div className="mb-3 flex flex-wrap items-center gap-1.5">
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Visões de talões">
+      <div className="mb-3 flex items-center gap-1.5">
+      <div className="-mx-3 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:px-0" role="tablist" aria-label="Visões de talões">
         {abas.map(({ id, label }) => (
           <button
             key={id}
@@ -159,7 +160,7 @@ export default function Taloes() {
             role="tab"
             aria-selected={aba === id}
             onClick={() => setAba(id)}
-            className={`min-h-11 rounded-md border px-3 text-sm font-medium ${aba === id ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'}`}
+            className={`min-h-11 shrink-0 whitespace-nowrap rounded-md border px-3 text-sm font-medium ${aba === id ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'}`}
           >
             {label}
           </button>
@@ -169,11 +170,13 @@ export default function Taloes() {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 gap-1.5 sm:ml-auto"
+            className="min-h-11 shrink-0 gap-1.5 px-3 sm:ml-auto"
             onClick={() => setRelatorioAberto(true)}
             data-acao="relatorio-encarregado"
+            aria-label="Relatório do encarregado"
           >
-            <ClipboardText className="h-4 w-4" aria-hidden /> Relatório do encarregado
+            <ClipboardText className="h-4 w-4" aria-hidden />
+            <span className="hidden sm:inline">Relatório do encarregado</span>
           </Button>
         )}
       </div>
@@ -206,6 +209,7 @@ export default function Taloes() {
               onFichaAcompanhamento={previa ? undefined : (pv, modo) => abrirJanelaImpressao(urlFichaAcompanhamento(pv, modo === 'pdf' ? { baixar: '1' } : {}))}
               onImprimirCorte={() => setImp({ tipo: 'corte' })}
               onImprimirSelecao={(sel) => setImp({ tipo: 'selecao', sel })}
+              abrirPreviaAoCarregar={abrirPreviaAoCarregar}
             />
           )}
         </>
