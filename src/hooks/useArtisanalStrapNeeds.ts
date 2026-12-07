@@ -43,11 +43,17 @@ function chunk<T>(items: T[], size = 200): T[][] {
   return out;
 }
 
-async function fetchIn<T>(table: string, columns: string, column: string, ids: string[]): Promise<T[]> {
+async function fetchIn<T>(
+  table: string,
+  columns: string,
+  column: string,
+  ids: string[],
+  narrow: (query: QueryBuilder) => QueryBuilder = (query) => query,
+): Promise<T[]> {
   if (ids.length === 0) return [];
   const rows: T[] = [];
   for (const part of chunk(ids)) {
-    const { data, error } = await db.from(table).select(columns).in(column, part);
+    const { data, error } = await narrow(db.from(table).select(columns).in(column, part));
     if (error) throw error;
     rows.push(...asArray<T>(data));
   }
@@ -82,9 +88,12 @@ export function useArtisanalStrapNeeds(enabled = true) {
 
       const demands = await fetchIn<StrapNeedDemand>(
         'sale_order_strap_demands',
-        'id, sale_order_id, sale_order_item_id, technical_strap_line_id, strap_variant_id, finished_product_id, source_mode, status, gross_required_m, fulfilled_m, finished_stock_reserved_m, committed_finished_inbound_m, identity_snapshot, is_current, base_required_m, confirmed_yield_snapshot, base_product_id, recipe_id',
+        'id, sale_order_id, sale_order_item_id, technical_strap_line_id, strap_variant_id, finished_product_id, source_mode, status, gross_required_m, fulfilled_m, cancelled_m, finished_stock_reserved_m, committed_finished_inbound_m, identity_snapshot, is_current, base_required_m, confirmed_yield_snapshot, base_product_id, recipe_id',
         'sale_order_id',
         orderIds,
+        // Só a revisão atual: o histórico (PV-00250 já tem 186 linhas, há PV com 3.121)
+        // passaria do limite de linhas da API e cortaria demandas atuais.
+        (query) => query.eq('is_current', true),
       ).then((rows) => rows.filter((row) => (row as StrapNeedDemand & { is_current?: boolean }).is_current !== false));
 
       const [{ data: osBySale, error: osSaleError }, { data: osBySource, error: osSourceError }] = await Promise.all([
