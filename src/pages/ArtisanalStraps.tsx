@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -19,9 +19,7 @@ import {
   Scissors,
   TreeStructure,
   Warning,
-  Wrench,
 } from '@phosphor-icons/react';
-import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { ArtisanalStrapEditor, type ArtisanalStrapEditorMode, type ArtisanalStrapEditorOrigin } from '@/components/artisanal-straps/ArtisanalStrapEditor';
 import { ArtisanalStrapConversionEditor } from '@/components/artisanal-straps/ArtisanalStrapConversionEditor';
 import { MeasureGeometryFillSheet } from '@/components/artisanal-straps/MeasureGeometryFillSheet';
@@ -54,7 +52,13 @@ import {
 } from '@/lib/strapNapaGeometry';
 import { StrapStatusBadge } from '@/components/artisanal-straps/StrapStatusBadge';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
-import { HubTabsList } from '@/components/layout/HubTabs';
+import {
+  StrapDeskKpis,
+  StrapDeskNav,
+  StrapFocusLine,
+  StrapPhoneOperate,
+  type StrapDeskDestination,
+} from '@/components/artisanal-straps/StrapOperateChrome';
 import { TableSkeleton } from '@/components/layout/PageSkeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -112,6 +116,8 @@ import {
 import { printArtisanalStrapBatch } from '@/lib/printArtisanalStrapBatch';
 import { useUpdateGroup } from '@/hooks/useGroups';
 import { ArtisanalStrapNeedsBoard } from '@/components/artisanal-straps/ArtisanalStrapNeedsBoard';
+import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
+import { summarizeStrapOperate } from '@/lib/strapOperateView';
 import StrapCalculator from './StrapCalculator';
 import StrapCorrectionQueue from '@/components/strap-viability/StrapCorrectionQueue';
 import { useStrapViabilityIssues } from '@/hooks/useStrapViability';
@@ -156,62 +162,12 @@ const PRIMARY_TAB_BY_HUB_TAB: Record<HubTab, PrimaryTab> = {
   correcao: 'controle',
 };
 
-interface WorkspaceNavItem<T extends string> {
-  value: T;
-  label: string;
-  description: string;
-  icon: PhosphorIcon;
-  badge?: number;
-}
-
-function WorkspaceSectionNav<T extends string>({
-  eyebrow,
-  title,
-  value,
-  items,
-  onChange,
-}: {
-  eyebrow: string;
-  title: string;
-  value: T;
-  items: WorkspaceNavItem<T>[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <section className="overflow-hidden rounded-lg border border-border bg-card" aria-label={title}>
-      <div className="border-b border-border px-4 py-3">
-        <p className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{eyebrow}</p>
-        <h2 className="mt-0.5 text-sm font-semibold text-foreground">{title}</h2>
-      </div>
-      <div className={cn('grid gap-px bg-border', items.length === 2 ? 'sm:grid-cols-2' : items.length >= 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'lg:grid-cols-3')} role="tablist">
-        {items.map((item) => {
-          const selected = item.value === value;
-          return (
-            <button
-              key={item.value}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => onChange(item.value)}
-              className={cn(
-                'flex min-h-16 items-start gap-3 bg-card px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50',
-              )}
-            >
-              <item.icon className={cn('mt-0.5 h-4 w-4 shrink-0', selected ? 'text-primary' : 'text-muted-foreground')} weight={selected ? 'bold' : 'regular'} />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2 text-xs font-semibold">
-                  {item.label}
-                  {item.badge ? <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{item.badge}</Badge> : null}
-                </span>
-                <span className="mt-0.5 block text-[11px] leading-4 text-muted-foreground">{item.description}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
+function visibleHubTab(tab: HubTab): string {
+  if (tab === 'operacao') return 'necessidade';
+  if (tab === 'configuracao') return 'cadastro';
+  if (tab === 'controle') return 'desempenho';
+  if (tab === 'calculadora') return 'receitas';
+  return tab;
 }
 
 const EMPTY_CATALOG: ArtisanalStrapCatalog = {
@@ -687,6 +643,7 @@ export default function ArtisanalStraps() {
   const catalogQuery = useArtisanalStrapCatalog(true, { includeLegacyHistory: true });
   const catalog = catalogQuery.data || EMPTY_CATALOG;
   const demandsQuery = useArtisanalStrapDemands(true);
+  const needsQuery = useArtisanalStrapNeeds(true);
   const productionQuery = useArtisanalStrapProduction(operationView === 'producao' || controlView === 'diagnostico');
   const externalOperationsQuery = useArtisanalStrapExternalOperations(
     operationView === 'producao' && activeArea === 'operacao',
@@ -768,15 +725,46 @@ export default function ArtisanalStraps() {
     || catalog.variants.find((item) => item.status === 'active')
     || catalog.variants[0];
   const focusIdentity = focusVariant ? identityForVariant(catalog, focusVariant) : null;
-  const focusProduct = focusVariant
-    ? catalog.products.find((item) => item.id === focusVariant.finished_product_id)
-    : null;
-
-  const tabs: WorkspaceNavItem<PrimaryTab>[] = [
-    { value: 'operacao', label: 'Operação', description: 'Demandas e produção', icon: Factory, badge: openDemands || undefined },
-    { value: 'configuracao', label: 'Configuração', description: 'Rendimento, origem e estoque', icon: TreeStructure, badge: reviewCount || pendingRecipes || undefined },
-    { value: 'controle', label: 'Controle', description: 'Desempenho e integridade', icon: Wrench },
+  const focusLine = (focusDemand || focusVariant) && focusIdentity
+    ? [focusIdentity.typeName, focusIdentity.measureName, focusIdentity.baseName, focusIdentity.colorName].filter(Boolean).join(' · ')
+    : '';
+  const operate = summarizeStrapOperate(needsQuery.data?.lines ?? []);
+  const issueCount = strapIssuesQuery.data?.length ?? 0;
+  const deskDestinations: StrapDeskDestination[] = [
+    { value: 'necessidade', label: 'Necessidade', badge: operate.orderCount || undefined },
+    { value: 'producao', label: 'Produzir' },
+    { value: 'variantes', label: 'Estoque', badge: reviewCount || undefined },
+    { value: 'demandas', label: 'Reposição', badge: openDemands || undefined },
+    { value: 'cadastro', label: 'Cadastro' },
+    { value: 'receitas', label: 'Histórico e simulação', badge: pendingRecipes || undefined },
+    { value: 'desempenho', label: 'Desempenho' },
+    ...(isAdmin ? [{ value: 'historico-estoque', label: 'Histórico' }] : []),
+    { value: 'diagnostico', label: 'Diagnóstico' },
+    { value: 'correcao', label: 'Correção', badge: issueCount || undefined },
   ];
+  const deskKpis: Array<[string, number | string]> = [
+    ['Demandas abertas', openDemands ?? '—'],
+    ['Variantes ativas', activeVariants],
+  ];
+  if (reviewCount > 0) deskKpis.push(['Aguardando revisão', reviewCount]);
+  if (pendingRecipes > 0) deskKpis.push(['Receitas pendentes', pendingRecipes]);
+
+  const refreshHub = () => {
+    catalogQuery.refetch();
+    demandsQuery.refetch();
+    needsQuery.refetch();
+    if (operationView === 'producao' || controlView === 'diagnostico') productionQuery.refetch();
+    if (activeArea === 'controle') strapIssuesQuery.refetch();
+    if (activeArea === 'controle' && controlView === 'desempenho') {
+      realYieldQuery.refetch();
+      costVarianceQuery.refetch();
+    }
+  };
+  const openConfigure = () => openEditor({
+    purpose: activeArea === 'configuracao' && configurationView === 'variantes'
+      ? 'stock_variant'
+      : 'conversion',
+  });
 
   if (catalogQuery.isLoading && operationView !== 'necessidade') {
     return (
@@ -812,38 +800,26 @@ export default function ArtisanalStraps() {
         title="Tiras"
         description="Da necessidade do pedido à tira pronta: rendimento, estoque, produção e terceirização no mesmo fluxo."
         meta={(
-          <>
+          <span className="hidden md:inline">
             <strong>{activeVariants}</strong> variantes ativas · <strong>{catalog.recipes.length}</strong> conversões canônicas
             {legacyRecipeCount > 0 && <> · <strong>{legacyRecipeCount}</strong> no histórico</>}
-          </>
+          </span>
         )}
         actions={
           <>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                catalogQuery.refetch();
-                demandsQuery.refetch();
-                if (operationView === 'producao' || controlView === 'diagnostico') productionQuery.refetch();
-                if (activeArea === 'controle' && controlView === 'desempenho') {
-                  realYieldQuery.refetch();
-                  costVarianceQuery.refetch();
-                }
-              }}
-              className="gap-2"
+              onClick={refreshHub}
+              className="hidden gap-2 md:inline-flex"
             >
               <RefreshCw className="h-4 w-4" /> Atualizar
             </Button>
             {catalog.capabilities.manage_strap_catalog && (
               <Button
                 size="sm"
-                onClick={() => openEditor({
-                  purpose: activeArea === 'configuracao' && configurationView === 'variantes'
-                    ? 'stock_variant'
-                    : 'conversion',
-                })}
-                className="gap-2"
+                onClick={openConfigure}
+                className="hidden gap-2 md:inline-flex"
               >
                 <Plus className="h-4 w-4" />
                 {activeArea === 'configuracao' && configurationView === 'variantes'
@@ -855,54 +831,44 @@ export default function ArtisanalStraps() {
             )}
           </>
         }
-        kpis={
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
-            {[
-              ['Demandas abertas', openDemands ?? '—'],
-              ['Variantes ativas', activeVariants],
-              ['Aguardando revisão', reviewCount],
-              ['Receitas pendentes', pendingRecipes],
-            ].map(([label, value]) => (
-              <div key={label} className="bg-card px-3 py-3">
-                <p className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{label}</p>
-                <p className="font-mono text-xl font-bold tabular-nums text-foreground">{value}</p>
-              </div>
-            ))}
-          </div>
-        }
+        kpis={<StrapDeskKpis items={deskKpis} />}
       />
 
-      {focusIdentity && (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
-          <div className="flex flex-col gap-3 border-l-4 border-primary px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                Tira em foco · {focusDemand ? 'primeira demanda aberta' : 'variante ativa'}
-              </p>
-              <StrapIdentityTrail {...focusIdentity} compact className="mt-2" />
-            </div>
-            <div className="shrink-0 text-left sm:text-right">
-              <p className="max-w-64 truncate text-xs font-semibold text-foreground">{focusProduct?.name || 'Produto acabado'}</p>
-              <p className="font-mono text-[10px] text-muted-foreground">{focusProduct?.sku || focusVariant?.id}</p>
-            </div>
-          </div>
-        </div>
-      )}
+      <StrapPhoneOperate
+        missingM={operate.missingM}
+        orderCount={operate.orderCount}
+        loading={needsQuery.isLoading}
+        failed={needsQuery.isError}
+        kind={operate.kind}
+        focusLine={focusLine}
+        reviewCount={reviewCount}
+        pendingRecipes={pendingRecipes}
+        onProduce={() => setActiveTab('producao')}
+        onReview={() => setActiveTab('variantes')}
+        onRecipes={() => setActiveTab('receitas')}
+        canConfigure={catalog.capabilities.manage_strap_catalog}
+        onConfigure={openConfigure}
+        onCadastro={() => setActiveTab('cadastro')}
+        onSimulacao={() => setActiveTab('receitas')}
+        onCorrecao={() => setActiveTab('correcao')}
+        onRefresh={refreshHub}
+        segment={visibleHubTab(activeTab)}
+        onSegment={(value) => setActiveTab(value as HubTab)}
+      />
+      <div className="hidden items-center justify-between gap-3 md:flex">
+        <StrapFocusLine text={focusLine} />
+        <Button asChild variant="outline" size="sm" className="shrink-0">
+          <Link to="/terceirizados?tab=tiras">Reserva de napa e OC</Link>
+        </Button>
+      </div>
+      <StrapDeskNav
+        value={visibleHubTab(activeTab)}
+        items={deskDestinations}
+        onChange={(value) => setActiveTab(value as HubTab)}
+      />
 
       <Tabs value={activeArea} onValueChange={(value) => setActiveTab(value as PrimaryTab)} className="space-y-4">
-        <HubTabsList tabs={tabs} ariaLabel="Áreas de Tiras" />
-
         <TabsContent value="operacao" className="mt-0 space-y-4">
-          <WorkspaceSectionNav<OperationView>
-            eyebrow="ROTINA"
-            title="Da necessidade ao lote pronto"
-            value={operationView}
-            onChange={(value) => setActiveTab(value)}
-            items={[
-              { value: 'necessidade', label: 'Necessidade', description: 'Tiras artesanais dos pedidos ativos', icon: ListChecks },
-              { value: 'producao', label: 'Produção e planejamento', description: 'Lotes, capacidade e terceirização', icon: Factory },
-            ]}
-          />
           {operationView === 'necessidade'
             ? <ArtisanalStrapNeedsBoard embedded />
             : operationView === 'demandas'
@@ -923,24 +889,16 @@ export default function ArtisanalStraps() {
         </TabsContent>
 
         <TabsContent value="configuracao" className="mt-0 space-y-4">
-          <ConfigurationRail
-            canManage={catalog.capabilities.manage_strap_catalog}
-            onConfigureYield={() => openEditor({ purpose: 'conversion', mode: 'create' })}
-            onConfigureStock={() => openEditor({ purpose: 'stock_variant', mode: 'create' })}
-          />
-          <WorkspaceSectionNav<ConfigurationView>
-            eyebrow="CENTRAL DE CONFIGURAÇÃO"
-            title="Tudo que define uma tira"
-            value={configurationView}
-            onChange={(value) => setActiveTab(value === 'ferramentas' ? 'receitas' : value)}
-            items={[
-              { value: 'cadastro', label: 'Tipos e rendimento', description: 'Material-base e conversão sem cor', icon: TreeStructure },
-              { value: 'variantes', label: 'Origem e estoque', description: 'Prestador ou comprar pronto', icon: Package, badge: reviewCount || undefined },
-              { value: 'ferramentas', label: 'Histórico e simulação', description: 'Versões técnicas e calculadora', icon: Calculator, badge: pendingRecipes || undefined },
-            ]}
-          />
-
-          {configurationView === 'cadastro' && <CatalogTab catalog={catalog} openEditor={openEditor} />}
+          {configurationView === 'cadastro' && (
+            <>
+              <ConfigurationRail
+                canManage={catalog.capabilities.manage_strap_catalog}
+                onConfigureYield={() => openEditor({ purpose: 'conversion', mode: 'create' })}
+                onConfigureStock={() => openEditor({ purpose: 'stock_variant', mode: 'create' })}
+              />
+              <CatalogTab catalog={catalog} openEditor={openEditor} />
+            </>
+          )}
 
           {configurationView === 'variantes' && (
             <VariantsTab
@@ -981,32 +939,21 @@ export default function ArtisanalStraps() {
         </TabsContent>
 
         <TabsContent value="controle" className="mt-0 space-y-4">
-          <WorkspaceSectionNav<ControlView>
-            eyebrow="CONTROLE"
-            title="Resultado e integridade do fluxo"
-            value={controlView}
-            onChange={(value) => setActiveTab(value)}
-            items={[
-              { value: 'desempenho', label: 'Desempenho', description: 'Rendimento real e variação de custo', icon: ClockCounterClockwise },
-              ...(isAdmin ? [{
-                value: 'historico-estoque' as const,
-                label: 'Histórico de estoque',
-                description: 'Entradas, saídas e estornos',
-                icon: Package,
-              }] : []),
-              { value: 'diagnostico', label: 'Diagnóstico', description: 'Pendências de cadastro e migração', icon: Warning },
-              {
-                value: 'correcao',
-                label: 'Correção',
-                description: 'Tira sem consumo, OC ou OS',
-                icon: Wrench,
-                badge: strapIssuesQuery.data?.length || undefined,
-              },
-            ]}
-          />
           {controlView === 'correcao' ? (
             <StrapCorrectionQueue />
-          ) : controlView === 'desempenho' ? (
+          ) : (
+            <>
+              <div className="rounded-lg border border-border bg-card px-4 py-4 md:hidden">
+                <p className="text-sm font-semibold text-foreground">Abra no iPad ou no computador</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Desempenho, histórico e diagnóstico ficam no iPad ou no computador. No celular, a fila de correção continua no menu.
+                </p>
+                <Button type="button" size="sm" variant="outline" className="mt-3 min-h-11" onClick={() => setActiveTab('correcao')}>
+                  Abrir correção
+                </Button>
+              </div>
+              <div className="hidden space-y-4 md:block">
+          {controlView === 'desempenho' ? (
             <PerformanceTab
               catalog={catalog}
               realYieldQuery={realYieldQuery}
@@ -1035,6 +982,9 @@ export default function ArtisanalStraps() {
               onResolveLegacyProduct={setLegacyProductDiagnostic}
               onApplyIncrementalResolution={setIncrementalApplyDiagnostic}
             />
+          )}
+              </div>
+            </>
           )}
         </TabsContent>
       </Tabs>
