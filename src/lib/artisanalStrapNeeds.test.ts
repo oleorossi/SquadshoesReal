@@ -4,6 +4,7 @@ import {
   buildArtisanalStrapNeeds,
   demandStatusLabel,
   filterArtisanalStrapNeeds,
+  lineLacksDefaultContractor,
   resolveStrapType,
   isArtisanalSourcingEntry,
   isArtisanalStrapServiceOrder,
@@ -477,5 +478,40 @@ describe('filtros e material base da necessidade', () => {
     const both = filterArtisanalStrapNeeds(board, { color: ['OFF WHITE'], type: ['TIRA OVERLOCK'] });
     expect(both.lines).toHaveLength(1);
     expect(both.lines[0].neededM).toBe(646.8);
+  });
+});
+
+describe('falta de prestador padrão', () => {
+  const pendencias = [{
+    kind: 'sem_prestador_padrao',
+    sheet_label: 'TIRA CHATA',
+    line_label: '8 mm',
+  }];
+
+  it('mostra a pendência quando a medida não tem OS', () => {
+    expect(lineLacksDefaultContractor({
+      strapTypeName: 'TIRA CHATA',
+      measureName: '8 mm',
+      strapName: 'TIRA CHATA 8MM',
+      serviceOrders: [],
+    }, pendencias)).toBe(true);
+  });
+
+  it('não avisa quando a OS já existe', () => {
+    expect(lineLacksDefaultContractor({
+      strapTypeName: 'TIRA CHATA',
+      measureName: '8 mm',
+      strapName: 'TIRA CHATA 8MM',
+      serviceOrders: [{ osNumber: 'OS-1' }],
+    }, pendencias)).toBe(false);
+  });
+
+  it('não casa outra medida', () => {
+    expect(lineLacksDefaultContractor({
+      strapTypeName: 'TIRA CHATA',
+      measureName: '25 mm',
+      strapName: 'TIRA CHATA 25MM',
+      serviceOrders: [],
+    }, pendencias)).toBe(false);
   });
 });

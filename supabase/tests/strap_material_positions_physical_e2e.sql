@@ -81,8 +81,8 @@ INSERT INTO public.products (id, name, sku, category, group_id, color, unit, pur
   ('20000000-0000-4000-8000-000000000005', 'FIXTURE NAPA B BRANCO', 'FIXTURE-NAPA-B-BRANCO', 'Cabedal', '10000000-0000-4000-8000-000000000002', 'FIXTURE BRANCO', 'm', 'm', 1, 1200, 'mm', 1000);
 INSERT INTO public.artisanal_strap_types (id, name) VALUES
   ('40000000-0000-4000-8000-000000000001', 'FIXTURE OVERLOCK');
-INSERT INTO public.artisanal_strap_measures (id, strap_type_id, display_name, finished_width_mm) VALUES
-  ('50000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '5 MM', 5);
+INSERT INTO public.artisanal_strap_measures (id, strap_type_id, display_name, finished_width_mm, origem_padrao) VALUES
+  ('50000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '5 MM', 5, 'sempre_fabrica');
 INSERT INTO public.base_material_width_profiles (id, base_group_id, version, usable_width_mm, status, valid_from, approved_by, approved_at) VALUES
   ('60000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 1, 1000, 'approved', now() - interval '1 day', auth.uid(), now()),
   ('60000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 1, 1200, 'approved', now() - interval '1 day', auth.uid(), now()),

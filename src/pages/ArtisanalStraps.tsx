@@ -2426,52 +2426,59 @@ function ProductionBatchCard({
     }
   };
 
+  const executorLabel = batch.executor_type === 'factory' ? 'Fábrica' : 'Terceirizado';
+  const weekLabel = batch.target_week || 'a definir';
+
   return (
     <Panel
-      eyebrow={`LOTE · SEMANA ${batch.target_week || 'A DEFINIR'}`}
-      title={batch.executor_type === 'factory' ? 'Fábrica' : 'Terceirizado'}
-      subtitle={`Início ${formatDate(batch.production_start_date)} · Prazo ${formatDate(batch.deadline)} · Revisão ${batch.schedule_revision}`}
-      actions={
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handlePrint} className="gap-2">
-            <Printer className="h-4 w-4" /> Imprimir lote
-          </Button>
-          {catalog.capabilities.administer_strap_operations && (batch.status === 'suspended'
-            ? (
-              <Button variant="outline" size="sm" disabled={resumeOperation.isPending} onClick={() => resumeOperation.mutate({ entityType: 'batch', entityId: batch.batch_id })}>
-                Retomar
-              </Button>
-            ) : !['completed', 'cancelled'].includes(batch.status) ? (
-              <Button variant="outline" size="sm" onClick={() => setSuspendTarget({ entityType: 'batch', entityId: batch.batch_id, title: `Lote ${batch.batch_number}` })}>
-                Pausar
-              </Button>
-            ) : null)}
-          {catalog.capabilities.execute_strap_batch && ['planned', 'scheduled'].includes(batch.status) && (
-            <Button size="sm" disabled={startBatch.isPending} onClick={() => setOperationReasonDialog({
-              title: 'Iniciar lote de produção',
-              description: 'O início compromete capacidade e libera os fatos físicos do lote. Registre o motivo operacional.',
-              confirmLabel: 'Iniciar lote',
-              onConfirm: (reason) => startBatch.mutateAsync({ batchId: batch.batch_id, reason }),
-            })}>Iniciar</Button>
-          )}
-          {catalog.capabilities.execute_strap_batch && !['completed', 'cancelled', 'suspended'].includes(batch.status) && (
-            <Button variant="outline" size="sm" disabled={replanBatch.isPending} onClick={() => setOperationReasonDialog({
-              title: 'Replanejar lote inteiro',
-              description: 'A capacidade e o calendário vigentes serão reaplicados; o motivo fica na trilha operacional.',
-              confirmLabel: 'Replanejar lote',
-              onConfirm: (reason) => replanBatch.mutateAsync({ batchId: batch.batch_id, reason }),
-            })}>Replanejar lote</Button>
-          )}
-          {catalog.capabilities.administer_strap_operations && ['planned', 'scheduled'].includes(batch.status) && (
-            <Button variant="destructive" size="sm" onClick={() => setCancelTarget({ entityType: 'batch', entityId: batch.batch_id, title: `Lote ${batch.batch_number}` })}>Cancelar</Button>
-          )}
-          <Badge variant={String(criticality).toLowerCase() === 'normal' ? 'secondary' : 'outline'} className={String(criticality).toLowerCase() === 'normal' ? undefined : 'border-warning/50 bg-warning/10 text-warning-foreground'}>
+      title={(
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate">
+            {batch.batch_number || 'Lote'}
+            <span className="font-medium text-muted-foreground">{` · semana ${weekLabel} · ${executorLabel}`}</span>
+          </span>
+          <Badge variant={String(criticality).toLowerCase() === 'normal' ? 'secondary' : 'outline'} className={`shrink-0 ${String(criticality).toLowerCase() === 'normal' ? '' : 'border-warning/50 bg-warning/10 text-warning-foreground'}`}>
             {criticality}
           </Badge>
-          <StrapStatusBadge status={batch.status} />
-        </div>
-      }
+          <StrapStatusBadge status={batch.status} className="shrink-0" />
+        </span>
+      )}
+      subtitle={<span className="block truncate">{`Início ${formatDate(batch.production_start_date)} · Prazo ${formatDate(batch.deadline)} · Revisão ${batch.schedule_revision}`}</span>}
     >
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {catalog.capabilities.administer_strap_operations && (batch.status === 'suspended'
+          ? (
+            <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9" disabled={resumeOperation.isPending} onClick={() => resumeOperation.mutate({ entityType: 'batch', entityId: batch.batch_id })}>
+              Retomar
+            </Button>
+          ) : !['completed', 'cancelled'].includes(batch.status) ? (
+            <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9" onClick={() => setSuspendTarget({ entityType: 'batch', entityId: batch.batch_id, title: `Lote ${batch.batch_number}` })}>
+              Pausar
+            </Button>
+          ) : null)}
+        {catalog.capabilities.execute_strap_batch && ['planned', 'scheduled'].includes(batch.status) && (
+          <Button size="sm" className="min-h-11 sm:min-h-9" disabled={startBatch.isPending} onClick={() => setOperationReasonDialog({
+            title: 'Iniciar lote de produção',
+            description: 'O início compromete capacidade e libera os fatos físicos do lote. Registre o motivo operacional.',
+            confirmLabel: 'Iniciar lote',
+            onConfirm: (reason) => startBatch.mutateAsync({ batchId: batch.batch_id, reason }),
+          })}>Iniciar</Button>
+        )}
+        <Button variant="outline" size="sm" onClick={handlePrint} className="hidden gap-2 sm:inline-flex">
+          <Printer className="h-4 w-4" /> Imprimir lote
+        </Button>
+        {catalog.capabilities.execute_strap_batch && !['completed', 'cancelled', 'suspended'].includes(batch.status) && (
+          <Button variant="outline" size="sm" className="hidden sm:inline-flex" disabled={replanBatch.isPending} onClick={() => setOperationReasonDialog({
+            title: 'Replanejar lote inteiro',
+            description: 'A capacidade e o calendário vigentes serão reaplicados; o motivo fica na trilha operacional.',
+            confirmLabel: 'Replanejar lote',
+            onConfirm: (reason) => replanBatch.mutateAsync({ batchId: batch.batch_id, reason }),
+          })}>Replanejar lote</Button>
+        )}
+        {catalog.capabilities.administer_strap_operations && ['planned', 'scheduled'].includes(batch.status) && (
+          <Button variant="destructive" size="sm" className="hidden sm:inline-flex" onClick={() => setCancelTarget({ entityType: 'batch', entityId: batch.batch_id, title: `Lote ${batch.batch_number}` })}>Cancelar</Button>
+        )}
+      </div>
       <div className="grid grid-cols-3 gap-2">
         {[
           ['Planejado', planned],

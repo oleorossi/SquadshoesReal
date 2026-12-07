@@ -10,9 +10,10 @@ describe('Ateliê › Tiras (prestador): base comprada pelo motor, botão só ge
   const sql = read(MIG);
   const code = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
 
-  it('a tela não oferece mais "Gerar OC" da base; oferece "Gerar OS"', () => {
+  it('a tela não oferece mais "Gerar OC" da base nem "Gerar OS" manual', () => {
     expect(view).not.toContain('Gerar OC');
-    expect(view).toContain('Gerar OS');
+    expect(view).not.toContain('Gerar OS');
+    expect(view).toContain('OS automática');
     expect(view).toContain('useGenerateAtelierStrapService');
     expect(view).not.toContain('useGenerateAtelierStrapPurchaseAndService');
   });

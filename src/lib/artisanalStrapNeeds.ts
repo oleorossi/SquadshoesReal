@@ -969,6 +969,42 @@ export function formatDeadline(value: string | null): string {
   return value;
 }
 
+function looseStrapToken(value: string | null | undefined): string {
+  return normalizeFilterToken(value).replace(/\s+/g, '');
+}
+
+/** Medida sem prestador ativo e preço, quando a linha ainda não tem OS. */
+export function lineLacksDefaultContractor(
+  line: {
+    strapTypeName?: string | null;
+    measureName?: string | null;
+    strapName?: string | null;
+    serviceOrders: readonly unknown[];
+  },
+  pendencias: readonly {
+    kind?: string | null;
+    sheet_label?: string | null;
+    line_label?: string | null;
+  }[],
+): boolean {
+  if (line.serviceOrders.length > 0) return false;
+  const type = looseStrapToken(line.strapTypeName);
+  const measure = looseStrapToken(line.measureName);
+  const name = looseStrapToken(line.strapName);
+  return pendencias.some((row) => {
+    if (row.kind !== 'sem_prestador_padrao') return false;
+    const pendenciaType = looseStrapToken(row.sheet_label);
+    const pendenciaMeasure = looseStrapToken(row.line_label);
+    if (!pendenciaType) return false;
+    const typeHit = type === pendenciaType || (name.includes(pendenciaType) && pendenciaType.length > 3);
+    if (!typeHit) return false;
+    if (!measure || !pendenciaMeasure) return true;
+    return measure === pendenciaMeasure
+      || measure.includes(pendenciaMeasure)
+      || pendenciaMeasure.includes(measure);
+  });
+}
+
 export function coverageStatusLabel(status: StrapNeedCoverageStatus): string {
   if (status === 'completo') return 'Completo';
   if (status === 'na_rua') return 'Na rua';

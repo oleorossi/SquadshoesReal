@@ -4,7 +4,6 @@ import {
   ArrowClockwise as RefreshCw,
   CaretDown,
   MagnifyingGlass,
-  Plus,
   Warning,
   X,
 } from '@phosphor-icons/react';
@@ -18,7 +17,7 @@ import { Panel } from '@/components/ui/panel';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StrapChipRow, StrapMeterBreakdownView, StrapShortageList } from '@/components/artisanal-straps/StrapOperateChrome';
-import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
+import { useArtisanalStrapNeeds, useStrapSetupPendencias } from '@/hooks/useArtisanalStrapNeeds';
 import {
   coverageStatusLabel,
   demandStatusLabel,
@@ -26,6 +25,7 @@ import {
   formatDeadline,
   formatMeters,
   formatPairs,
+  lineLacksDefaultContractor,
   type ArtisanalStrapNeedsBoard as ArtisanalStrapNeedsData,
   type StrapNeedCoverageStatus,
 } from '@/lib/artisanalStrapNeeds';
@@ -135,6 +135,8 @@ export function ArtisanalStrapNeedsBoard({
   initialQuickFilter?: Partial<StrapQuickFilter> | null;
 }) {
   const query = useArtisanalStrapNeeds(fixture == null);
+  const pendenciasQ = useStrapSetupPendencias(fixture == null);
+  const pendencias = pendenciasQ.data ?? [];
   const [quick, setQuick] = useState<StrapQuickFilter>({
     color: initialQuickFilter?.color ?? null,
     typeMeasure: initialQuickFilter?.typeMeasure ?? null,
@@ -564,21 +566,21 @@ export function ArtisanalStrapNeedsBoard({
                   </p>
 
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                    {line.serviceOrders.map((os) => (
-                      <Button key={os.osId} asChild variant="outline" size="sm" className="min-h-11 justify-center">
-                        <Link to={`/terceirizados?tab=orders&q=${encodeURIComponent(os.osNumber)}`}>
-                          Abrir {os.osNumber}
-                          {os.contractorName ? ` · ${os.contractorName}` : ''}
-                        </Link>
-                      </Button>
-                    ))}
-                    {line.coverageStatus !== 'completo' && (
-                      <Button asChild size="sm" className="min-h-11 justify-center gap-1">
-                        <Link to={`/terceirizados?tab=tiras`}>
-                          <Plus className="h-4 w-4" /> Gerar OS
-                        </Link>
-                      </Button>
-                    )}
+                    {line.serviceOrders.length > 0 ? (
+                      line.serviceOrders.map((os) => (
+                        <Button key={os.osId} asChild variant="outline" size="sm" className="min-h-11 justify-center">
+                          <Link
+                            to={`/terceirizados?tab=orders&q=${encodeURIComponent(os.osNumber)}`}
+                            aria-label={`Abrir OS ${os.osNumber}`}
+                          >
+                            Abrir OS
+                            {line.serviceOrders.length > 1 ? ` · ${os.osNumber}` : ''}
+                          </Link>
+                        </Button>
+                      ))
+                    ) : lineLacksDefaultContractor(line, pendencias) ? (
+                      <p className="text-sm font-medium text-amber-800 dark:text-amber-300">Falta prestador padrão</p>
+                    ) : null}
                   </div>
                 </article>
               ))}

@@ -10,20 +10,11 @@ import {
   Factory,
   Package,
   Scissors,
-  Truck,
 } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Panel } from '@/components/ui/panel';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { useContractors } from '@/hooks/useContractors';
 import {
   useAtelierSetStrapYield,
   useAtelierStrapJobs,
@@ -53,19 +44,24 @@ function napaNeeded(strapM: number, yieldM: number | null | undefined) {
   return napaNeededForStrap(strapM, yieldM);
 }
 
-function ShortageCard({
-  row,
-  contractors,
-}: {
-  row: AtelierStrapShortage;
-  contractors: { id: string; name: string }[];
-}) {
+function motorOsNumbers(row: AtelierStrapShortage): string[] {
+  const seen = new Set<string>();
+  const numbers: string[] = [];
+  for (const detail of row.details ?? []) {
+    const number = detail.service_order_number?.trim();
+    if (!number || seen.has(number)) continue;
+    seen.add(number);
+    numbers.push(number);
+  }
+  return numbers;
+}
+
+function ShortageCard({ row }: { row: AtelierStrapShortage }) {
   const generate = useGenerateAtelierStrapService();
   const produceInternal = useRegisterAtelierInternalStrapProduced();
   const produceLegacy = useRegisterAtelierStrapProduced();
   const setYield = useAtelierSetStrapYield();
 
-  const [contractorId, setContractorId] = useState(row.default_contractor_id ?? '');
   const [yieldDraft, setYieldDraft] = useState(
     row.yield_m_per_m != null ? String(row.yield_m_per_m) : '',
   );
@@ -80,6 +76,7 @@ function ShortageCard({
   const canReserve = inStockM > 0;
   const canProduceOrBuy = row.to_produce_m > 0 && !missingYield;
   const busy = generate.isPending || produceInternal.isPending || produceLegacy.isPending || setYield.isPending;
+  const osNumbers = row.origin === 'prestador' ? motorOsNumbers(row) : [];
 
   const saveYield = () => {
     if (!row.napa_group_id) return;
@@ -166,7 +163,38 @@ function ShortageCard({
         </p>
       )}
 
-      {(row.to_produce_m > 0 || inStockM > 0) && (
+      {row.origin === 'prestador' && (osNumbers.length > 0 || canReserve) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {osNumbers.map((number) => (
+            <Button key={number} asChild type="button" size="sm" variant="outline" className="h-8">
+              <Link to={`/terceirizados?tab=orders&q=${encodeURIComponent(number)}`}>
+                OS automática: {number}
+              </Link>
+            </Button>
+          ))}
+          {canReserve && (
+            <Button
+              type="button"
+              size="sm"
+              className="h-8"
+              disabled={busy}
+              onClick={() => generate.mutate({
+                saleOrderId: row.sale_order_id,
+                productId: row.product_id,
+                strapM: 0,
+                napaProductId: row.napa_product_id,
+                contractorId: row.default_contractor_id,
+                laborCostPerM: row.labor_cost_per_m,
+              })}
+            >
+              {generate.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              Reservar estoque
+            </Button>
+          )}
+        </div>
+      )}
+
+      {row.origin !== 'prestador' && (row.to_produce_m > 0 || inStockM > 0) && (
         <div className="flex flex-wrap items-end gap-2">
           {row.to_produce_m > 0 && (
           <div>
@@ -179,22 +207,6 @@ function ShortageCard({
               disabled={busy}
             />
           </div>
-          )}
-
-          {row.origin === 'prestador' && row.to_produce_m > 0 && (
-            <div className="min-w-[10rem] flex-1">
-              <label className="text-[10px] uppercase text-muted-foreground">Prestador</label>
-              <Select value={contractorId || undefined} onValueChange={setContractorId}>
-                <SelectTrigger className="mt-0.5 h-8">
-                  <SelectValue placeholder="Escolher" />
-                </SelectTrigger>
-                <SelectContent>
-                  {contractors.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
           )}
 
           {row.origin === 'fabrica' && row.to_produce_m > 0 && (
@@ -212,30 +224,7 @@ function ShortageCard({
             </div>
           )}
 
-          {row.origin === 'prestador' ? (
-            <Button
-              type="button"
-              size="sm"
-              className="h-8"
-              disabled={
-                busy
-                || (row.to_produce_m > 0 && (!canProduceOrBuy || !contractorId))
-                || (row.to_produce_m <= 0 && !canReserve)
-              }
-              onClick={() => generate.mutate({
-                saleOrderId: row.sale_order_id,
-                productId: row.product_id,
-                strapM: row.to_produce_m > 0 ? strapNum : 0,
-                napaProductId: row.napa_product_id,
-                contractorId: contractorId || null,
-                laborCostPerM: row.labor_cost_per_m,
-              })}
-            >
-              {generate.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Truck className="h-3.5 w-3.5" />}
-              {row.to_produce_m > 0 ? 'Gerar OS' : 'Reservar estoque'}
-            </Button>
-          ) : (
-            <Button
+          <Button
               type="button"
               size="sm"
               className="h-8"
@@ -277,7 +266,6 @@ function ShortageCard({
               {produceInternal.isPending || produceLegacy.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Factory className="h-3.5 w-3.5" />}
               {row.to_produce_m > 0 ? 'Produzido' : 'Reservar estoque'}
             </Button>
-          )}
         </div>
       )}
     </div>
@@ -334,17 +322,12 @@ function JobReceiveRow({ job }: { job: AtelierStrapJob }) {
 export function AtelierStrapsView() {
   const shortagesQ = useAtelierStrapShortages(true);
   const jobsQ = useAtelierStrapJobs(false, true);
-  const { data: contractors = [] } = useContractors();
-
   const shortages = shortagesQ.data ?? [];
   const jobs = jobsQ.data ?? [];
 
   const colorGroups = useMemo(() => groupInternalShortagesByColor(shortages), [shortages]);
 
   const openJobs = jobs.filter((j) => j.origin === 'prestador');
-  const contractorOpts = (contractors as Array<{ id: string; name: string; active?: boolean }>)
-    .filter((c) => c.active !== false)
-    .map((c) => ({ id: c.id, name: c.name }));
 
   if (shortagesQ.isLoading || jobsQ.isLoading) {
     return (
@@ -379,10 +362,11 @@ export function AtelierStrapsView() {
       <p className="text-sm text-muted-foreground">
         Produção interna de tiras dos PVs aprovados, agrupada por família e cor. O material
         base (napa) é o mesmo para todos os tipos da mesma cor — a tela mostra a quantidade
-        de cada tipo e o <strong>subtotal de napa por cor</strong>. Fábrica:{' '}
+        de cada tipo e o <strong>subtotal de napa por cor</strong>. Overlock:{' '}
         <strong>Produzido</strong> consome a napa resolvida, dá entrada no SKU canônico e
         atende as demandas, sem gerar OC. Prestador: a napa é comprada automaticamente
-        (OC «Pedido de tiras»); <strong>Gerar OS</strong> cria só a mão de obra. Ao voltar, <strong>Recebido</strong> entra a tira.
+        (OC «Pedido de tiras») e a OS de mão de obra nasce no motor. O card abre essa OS.
+        Ao voltar, <strong>Recebido</strong> entra a tira.
       </p>
 
       {empty ? (
@@ -432,7 +416,6 @@ export function AtelierStrapsView() {
                   <ShortageCard
                     key={`${row.group_id}:${row.color_id || row.color}:${row.origin}`}
                     row={row}
-                    contractors={contractorOpts}
                   />
                 ))}
               </div>

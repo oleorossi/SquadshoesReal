@@ -71,8 +71,8 @@ INSERT INTO public.component_sheets (product_id, group_id, dimensions_width, dim
   ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 1000, 2000, 1.2, 'mm', '{"36":9}', '{"fixture":8}', 'Engenharia original: nao alterar');
 INSERT INTO public.artisanal_strap_types (id, name) VALUES
   ('40000000-0000-4000-8000-000000000001', 'FIXTURE OVERLOCK');
-INSERT INTO public.artisanal_strap_measures (id, strap_type_id, display_name, finished_width_mm) VALUES
-  ('50000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '5 MM', 5);
+INSERT INTO public.artisanal_strap_measures (id, strap_type_id, display_name, finished_width_mm, origem_padrao) VALUES
+  ('50000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '5 MM', 5, 'sempre_fabrica');
 INSERT INTO public.base_material_width_profiles (id, base_group_id, version, usable_width_mm, status, valid_from, approved_by, approved_at) VALUES
   ('60000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 1, 1000, 'approved', now() - interval '1 day', auth.uid(), now());
 INSERT INTO public.artisanal_strap_recipes (id, measure_id, base_group_id, base_width_profile_id, version, usable_base_width_mm_snapshot, cut_band_width_mm, confirmed_yield_m_per_m, executor_type, transformation_cost_per_m, status, valid_from, approved_by, approved_at) VALUES

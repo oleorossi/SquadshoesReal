@@ -30,7 +30,17 @@ interface QueryResult {
 
 const db = supabase as unknown as {
   from: (name: string) => QueryBuilder;
+  rpc: (name: string) => PromiseLike<{ data: unknown; error: unknown }>;
 };
+
+export interface StrapSetupPendencia {
+  kind: string;
+  sheet_id: string | null;
+  sheet_label: string | null;
+  line_label: string | null;
+  group_id: string | null;
+  message: string | null;
+}
 
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? value as T[] : [];
@@ -52,6 +62,19 @@ async function fetchIn<T>(table: string, columns: string, column: string, ids: s
     rows.push(...asArray<T>(data));
   }
   return rows;
+}
+
+export function useStrapSetupPendencias(enabled = true) {
+  return useQuery({
+    queryKey: ['strap-setup-pendencias'],
+    enabled,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await db.rpc('list_strap_setup_pendencias');
+      if (error) throw error;
+      return asArray<StrapSetupPendencia>(data);
+    },
+  });
 }
 
 export function useArtisanalStrapNeeds(enabled = true) {
