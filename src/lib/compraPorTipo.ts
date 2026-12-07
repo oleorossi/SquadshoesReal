@@ -14,7 +14,8 @@ import {
   fatiasDoProduto,
   juntarFatias,
   somarFatias,
-  usoDaOc,
+  partesDaOc,
+  ratearCobertura,
   type CompraUso,
   type CompraUsoFatia,
 } from '@/lib/compraUso';
@@ -86,7 +87,7 @@ export interface CompraPvLinha {
   neededQty: number;
   shortageQty: number;
   unit: string | null;
-  origem: 'material' | 'tira_pronta' | 'tira_interna';
+  origem: 'material' | 'tira_pronta' | 'tira_interna' | 'tira_base';
   uso: CompraUso;
   usoDetalhe: string;
   baseProductName: string | null;
@@ -141,6 +142,8 @@ export interface CompraGrupo {
   /** A napa desta tira já entra no grupo do material. O número não é uma OC a mais. */
   compraInclusa: boolean;
   baseLabel: string | null;
+  /** Metro de napa das tiras internas incluído neste material. */
+  tirasQty: number;
   urgency: string;
   usos: CompraUsoFatia[];
   colors: CompraCor[];
@@ -148,7 +151,7 @@ export interface CompraGrupo {
 }
 
 interface Need {
-  origem: 'material' | 'tira_pronta' | 'tira_interna';
+  origem: 'material' | 'tira_pronta' | 'tira_interna' | 'tira_base';
   groupKey: string;
   groupName: string;
   productId: string;
@@ -446,6 +449,41 @@ function withStrapCover(needs: readonly Need[], ocs: readonly Oc[]): Need[] {
   return needs.map((need, index) => ({ ...need, strapCoverQty: assigned.get(index) ?? 0 }));
 }
 
+/** A napa da tira interna também aparece no material base, como uso Tiras. */
+function espelharTiraNoMaterial(needs: readonly Need[], ocs: readonly Oc[]): Need[] {
+  const ancora = new Map<string, Need | Oc>();
+  for (const need of needs) {
+    if (need.origem !== 'tira_interna' && !ancora.has(need.productId)) ancora.set(need.productId, need);
+  }
+  for (const oc of ocs) {
+    if (!ancora.has(oc.productId)) ancora.set(oc.productId, oc);
+  }
+  const extras: Need[] = [];
+  for (const need of needs) {
+    if (need.origem !== 'tira_interna' || !need.baseProductId || need.baseShortageQty <= EPS) continue;
+    const base = ancora.get(need.baseProductId);
+    const deOc = base && 'purchaseOrderId' in base ? base : null;
+    const deNeed = base && 'saleOrderId' in base ? base : null;
+    extras.push({
+      ...need,
+      origem: 'tira_base',
+      groupKey: deNeed?.groupKey ?? deOc?.groupKey ?? `produto:${need.baseProductId}`,
+      groupName: need.baseGroupName || deNeed?.groupName || deOc?.groupName || 'Material',
+      productId: need.baseProductId,
+      productName: need.baseProductName || deNeed?.productName || deOc?.productName || 'Material',
+      color: deNeed?.color ?? deOc?.color ?? null,
+      unit: need.baseUnit || deNeed?.unit || deOc?.unit || need.unit,
+      stockOnHand: 0,
+      neededQty: need.baseShortageQty,
+      shortageQty: need.baseShortageQty,
+      uso: 'Tiras',
+      usoDetalhe: 'Tira interna',
+      strapCoverQty: need.strapCoverQty,
+    });
+  }
+  return [...needs, ...extras];
+}
+
 function buildGroup(
   needs: Need[],
   ocs: Oc[],
@@ -465,23 +503,41 @@ function buildGroup(
   const seenOc = new Set<string>();
   let linhasAtuais: Need[] = [];
   const pushOc = (oc: Oc) => {
-    const key = `${oc.purchaseOrderId}:${oc.productId}`;
-    if (seenOc.has(key)) return;
-    seenOc.add(key);
-    listedOcs.push({
-      purchaseOrderId: oc.purchaseOrderId,
-      poNumber: oc.poNumber,
-      status: oc.status,
-      openQty: oc.openQty,
-      unit: oc.unit,
-      needDate: oc.needDate,
-      countsAsCover: oc.countsAsCover,
-      supplierName: oc.supplierName,
-      productId: oc.productId,
-      productName: oc.productName,
-      color: oc.color,
-      uso: usoDaOc(oc.sourceType, linhasAtuais.map((line) => line.uso)),
-    });
+    const partes = partesDaOc(
+      oc.sourceType,
+      oc.openQty,
+      oc.pvIds,
+      linhasAtuais
+        .filter((line) => line.origem !== 'tira_base')
+        .map((line) => ({
+          uso: line.uso,
+          detalhe: line.usoDetalhe,
+          saleOrderId: line.saleOrderId,
+          shortageQty: Math.max(0, line.shortageQty),
+        })),
+    );
+    const fatias = oc.sourceType === 'strap_demand'
+      ? [{ uso: 'Tiras' as const, detalhe: 'Tira interna', qty: oc.openQty }]
+      : partes;
+    for (const parte of fatias) {
+      const key = `${oc.purchaseOrderId}:${oc.productId}:${parte.uso}:${parte.detalhe}`;
+      if (seenOc.has(key)) continue;
+      seenOc.add(key);
+      listedOcs.push({
+        purchaseOrderId: oc.purchaseOrderId,
+        poNumber: oc.poNumber,
+        status: oc.status,
+        openQty: parte.qty,
+        unit: oc.unit,
+        needDate: oc.needDate,
+        countsAsCover: oc.countsAsCover,
+        supplierName: oc.supplierName,
+        productId: oc.productId,
+        productName: oc.productName,
+        color: oc.color,
+        uso: parte.uso,
+      });
+    }
   };
 
   let neededQty = 0;
@@ -550,7 +606,7 @@ function buildGroup(
       const strapCover = lines.reduce((s, l) => s + l.strapCoverQty, 0);
       neededQty += needed;
       stockCoverQty += stockCover;
-      stockOnHand += head.stockOnHand;
+      stockOnHand += Math.max(0, ...lines.map((line) => line.stockOnHand));
       emOcQty += strapCover;
       aComprarQty += buy;
       colors.push({
@@ -573,26 +629,61 @@ function buildGroup(
         pvs,
       });
     } else {
+      const tiraBase = lines.filter((line) => line.origem === 'tira_base');
       const includeStrap = lines.every((line) => line.origem === 'tira_pronta');
-      const part = coverFor(ocs, productId, includeStrap);
+      const antes = listedOcs.length;
       for (const oc of ocs) {
         if (oc.productId !== productId) continue;
-        if (!includeStrap && isStrapDemand(oc)) continue;
+        if (isStrapDemand(oc) && !includeStrap && tiraBase.length === 0) continue;
         pushOc(oc);
       }
-      const aComprar = Math.max(0, shortage - part.cover);
-      const usos = fatiasDoProduto(lines.map((line) => ({
+      const vistas = listedOcs.slice(antes);
+      const emOcPorUso = new Map<string, number>();
+      for (const vista of vistas) {
+        if (!vista.countsAsCover) continue;
+        const key = `${vista.uso}|`;
+        emOcPorUso.set(key, (emOcPorUso.get(key) ?? 0) + vista.openQty);
+      }
+      const usosBase = fatiasDoProduto(lines.map((line) => ({
         uso: line.uso,
         detalhe: line.usoDetalhe,
         neededQty: line.neededQty,
         shortageQty: Math.max(0, line.shortageQty),
-      })), part.cover);
+      })), 0);
+      const porUso = new Map<CompraUso, CompraUsoFatia[]>();
+      for (const fatia of usosBase) {
+        const lista = porUso.get(fatia.uso) ?? [];
+        lista.push(fatia);
+        porUso.set(fatia.uso, lista);
+      }
+      const usos: CompraUsoFatia[] = [];
+      for (const [usoFatia, fatias] of porUso) {
+        const covers = ratearCobertura(
+          fatias.map((fatia) => fatia.aComprarQty),
+          emOcPorUso.get(`${usoFatia}|`) ?? 0,
+        );
+        fatias.forEach((fatia, index) => {
+          const emOc = covers[index] ?? 0;
+          usos.push({
+            ...fatia,
+            emOcQty: emOc,
+            aComprarQty: Math.max(0, fatia.aComprarQty - emOc),
+          });
+        });
+        emOcPorUso.delete(`${usoFatia}|`);
+      }
+      for (const [key, emOc] of emOcPorUso) {
+        const usoFatia = key.slice(0, -1) as CompraUso;
+        usos.push({ uso: usoFatia, detalhe: '', neededQty: 0, emOcQty: emOc, aComprarQty: 0 });
+      }
+      const soma = somarFatias(usos);
+      const estoque = Math.max(0, ...lines.map((line) => line.stockOnHand));
       neededQty += needed;
       stockCoverQty += stockCover;
-      stockOnHand += head.stockOnHand;
-      emOcQty += part.cover;
-      emOcRascunhoQty += part.draft;
-      aComprarQty += aComprar;
+      stockOnHand += estoque;
+      emOcQty += soma.emOcQty;
+      emOcRascunhoQty += vistas.filter((vista) => !vista.countsAsCover).reduce((sum, vista) => sum + vista.openQty, 0);
+      aComprarQty += soma.aComprarQty;
       colors.push({
         productId,
         productName: head.productName,
@@ -600,9 +691,9 @@ function buildGroup(
         unit: head.unit,
         neededQty: needed,
         stockCoverQty: stockCover,
-        stockOnHand: head.stockOnHand,
-        emOcQty: part.cover,
-        aComprarQty: aComprar,
+        stockOnHand: estoque,
+        emOcQty: soma.emOcQty,
+        aComprarQty: soma.aComprarQty,
         usos,
         pvs,
       });
@@ -637,6 +728,7 @@ function buildGroup(
     aComprarQty,
     compraInclusa,
     baseLabel,
+    tirasQty: needs.filter((need) => need.origem === 'tira_base').reduce((sum, need) => sum + need.neededQty, 0),
     urgency,
     usos: juntarFatias(colors.flatMap((color) => color.usos)),
     colors,
@@ -654,7 +746,7 @@ export function buildCompraPorTipo(
   pesos: readonly CompraComponentePeso[] = [],
 ): CompraGrupo[] {
   const ocs = parseOcs(rows);
-  const needs = expandirPorUso(withStrapCover(parseNeeds(rows), ocs), pesos);
+  const needs = espelharTiraNoMaterial(expandirPorUso(withStrapCover(parseNeeds(rows), ocs), pesos), ocs);
   const materialProductIds = new Set(
     needs.filter((n) => n.origem !== 'tira_interna').map((n) => n.productId),
   );

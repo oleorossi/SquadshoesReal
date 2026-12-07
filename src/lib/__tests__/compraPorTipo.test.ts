@@ -286,8 +286,10 @@ describe('agrupamento por tipo', () => {
     const ros = napa?.colors.find((c) => c.color === 'ROSADO');
     expect(off?.aComprarQty).toBeCloseTo(12.3);
     expect(ros?.aComprarQty).toBeCloseTo(3.1);
-    expect(napa?.ocs.map((o) => o.poNumber)).toEqual(['OC-01397', 'OC-01397']);
-    expect(napa?.ocs.every((o) => o.poNumber !== 'OC-01510' && o.poNumber !== 'OC-01528' && o.poNumber !== 'OC-01534')).toBe(true);
+    expect(napa?.usos.find((fatia) => fatia.uso === 'Tiras')?.aComprarQty).toBeCloseTo(0);
+    expect(napa?.ocs.filter((item) => item.uso === 'Tiras').map((item) => item.poNumber).sort())
+      .toEqual(['OC-01510', 'OC-01528', 'OC-01534']);
+    expect(napa?.ocs.filter((item) => item.poNumber === 'OC-01397').every((item) => item.uso !== 'Tiras')).toBe(true);
     expect(napa?.urgency).toBe('2026-11-23');
 
     const meia = groups.find((g) => g.groupName === 'Meia Cana 10mm');
@@ -321,7 +323,8 @@ describe('agrupamento por tipo', () => {
     expect(meia?.compraInclusa).toBe(true);
     expect(meia?.baseLabel).toBe('GLOW METALIC');
     expect(meia?.buyUnit).toBe('m');
-    expect(glow?.aComprarQty).toBe(163);
+    expect(glow?.usos.find((fatia) => fatia.uso === 'Tiras')?.neededQty).toBeCloseTo(18.56);
+    expect(glow?.aComprarQty).toBeCloseTo(181.56);
     expect(glow?.modo).toBe('compra');
   });
 

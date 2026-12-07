@@ -2,10 +2,10 @@
  * Uso do material na ficha. O nome do componente vem de
  * calculate_order_consumption_by_grade. O mapa é só o vocabulário dessa
  * função. Nome desconhecido fica em "Sem classificação" — não se deduz pelo
- * texto (Forração Palmilha não é Forração).
+ * texto. Forração Palmilha é a forração da palmilha e conta como Forração.
  */
 
-export const COMPRA_USOS = ['Cabedal', 'Forração', 'Tiras', 'Outros', 'Sem classificação'] as const;
+export const COMPRA_USOS = ['Cabedal', 'Forração', 'Tiras', 'Outros', 'Sobra', 'Sem classificação'] as const;
 export type CompraUso = (typeof COMPRA_USOS)[number];
 export type CompraUsoFiltro = CompraUso | 'Todos';
 
@@ -16,7 +16,7 @@ const USO_POR_COMPONENTE: Record<string, CompraUso> = {
   'Forração (alternativa)': 'Forração',
   Forro: 'Forração',
   'Forro (alternativa)': 'Forração',
-  'Forração Palmilha': 'Outros',
+  'Forração Palmilha': 'Forração',
   Palmilha: 'Outros',
   Solado: 'Outros',
   Fachete: 'Outros',
@@ -48,17 +48,22 @@ export interface CompraUsoFatia {
 
 const EPS = 0.0000001;
 
-/** Reparte uma cobertura na proporção dos pesos. A soma fecha com a cobertura. */
+/**
+ * Reparte a cobertura inteira, inclusive o que passa da necessidade.
+ * A soma das fatias é a cobertura. O que excede o peso fica no uso e o
+ * saldo a comprar daquele uso zera.
+ */
 export function ratearCobertura(pesos: readonly number[], cobertura: number): number[] {
   if (pesos.length === 0) return [];
   const positivos = pesos.map((peso) => Math.max(0, peso));
   const total = positivos.reduce((sum, peso) => sum + peso, 0);
-  const cap = Math.min(Math.max(0, cobertura), total);
-  if (cap <= EPS || total <= EPS) return pesos.map(() => 0);
+  const valor = Math.max(0, cobertura);
+  if (valor <= EPS) return pesos.map(() => 0);
+  if (total <= EPS) return pesos.map(() => 0);
   let assigned = 0;
   return positivos.map((peso, index) => {
-    if (index === positivos.length - 1) return Math.max(0, cap - assigned);
-    const share = (peso / total) * cap;
+    if (index === positivos.length - 1) return Math.max(0, valor - assigned);
+    const share = (peso / total) * valor;
     assigned += share;
     return share;
   });
@@ -118,13 +123,44 @@ export function fatiasDoProduto(
   }));
 }
 
-/** OC de tira é Tiras. As outras herdam o uso quando o produto é de um uso só. */
-export function usoDaOc(
+export interface LinhaUsoOc {
+  uso: CompraUso;
+  detalhe: string;
+  saleOrderId: string;
+  shortageQty: number;
+}
+
+/**
+ * OC de tira vai para Tiras. OC per_pv segue o uso do PV ligado.
+ * Sem PV, herda o uso quando o material tem um só. Senão, Sem classificação.
+ */
+export function partesDaOc(
   sourceType: string | null | undefined,
-  usosDoProduto: readonly CompraUso[],
-): CompraUso {
-  if ((sourceType || '').trim() === 'strap_demand') return 'Tiras';
-  const distintos = [...new Set(usosDoProduto)];
-  if (distintos.length === 1) return distintos[0];
-  return 'Sem classificação';
+  openQty: number,
+  pvIds: readonly string[],
+  linhas: readonly LinhaUsoOc[],
+): { uso: CompraUso; detalhe: string; qty: number }[] {
+  if (openQty <= EPS) return [];
+  if ((sourceType || '').trim() === 'strap_demand') {
+    return [{ uso: 'Tiras', detalhe: 'Tira interna', qty: openQty }];
+  }
+  const base = linhas.filter((linha) => linha.uso !== 'Tiras');
+  const ligados = pvIds.length
+    ? base.filter((linha) => pvIds.includes(linha.saleOrderId))
+    : [];
+  const umUsoSo = new Set(base.map((linha) => linha.uso)).size === 1;
+  const alvo = ligados.length ? ligados : (pvIds.length || !umUsoSo ? [] : base);
+  if (alvo.length === 0) {
+    return [{ uso: 'Sem classificação', detalhe: '', qty: openQty }];
+  }
+  const shares = ratearCobertura(alvo.map((linha) => linha.shortageQty), openQty);
+  const grouped = new Map<string, { uso: CompraUso; detalhe: string; qty: number }>();
+  alvo.forEach((linha, index) => {
+    const key = `${linha.uso}|${linha.detalhe}`;
+    const prev = grouped.get(key);
+    const qty = shares[index] ?? 0;
+    if (!prev) grouped.set(key, { uso: linha.uso, detalhe: linha.detalhe, qty });
+    else prev.qty += qty;
+  });
+  return [...grouped.values()];
 }

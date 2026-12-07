@@ -140,7 +140,10 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
   const interna = visivel.modo === 'tira_interna';
   const pvs = visivel.colors.flatMap((c) => c.pvs.map((pv) => ({ ...pv, color: c.color })))
     .sort((a, b) => (a.urgency < b.urgency ? -1 : a.urgency > b.urgency ? 1 : 0));
-  const filtros: CompraUsoFiltro[] = ['Todos', 'Forração', 'Tiras', 'Cabedal', ...COMPRA_USOS.filter((uso) => uso !== 'Forração' && uso !== 'Tiras' && uso !== 'Cabedal' && group.usos.some((fatia) => fatia.uso === uso && fatia.neededQty > 0.0001))];
+  const filtros: CompraUsoFiltro[] = ['Todos', 'Forração', 'Tiras', 'Cabedal', ...COMPRA_USOS.filter((uso) => (
+    uso !== 'Forração' && uso !== 'Tiras' && uso !== 'Cabedal'
+    && group.usos.some((fatia) => fatia.uso === uso && (fatia.neededQty > 0.0001 || fatia.emOcQty > 0.0001))
+  ))];
   return (
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-3">
@@ -151,6 +154,11 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
           <h2 className="break-words font-display text-3xl leading-none text-foreground lg:text-4xl">
             {group.groupName}
           </h2>
+          {group.tirasQty > 0.0001 && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {`Inclui tiras ${qty(group.tirasQty, group.unit)}. O a comprar de cada uso é separado: a OC de tira não cobre a forração.`}
+            </p>
+          )}
           {interna && group.baseLabel && (
             <p className="mt-2 max-w-prose text-sm text-muted-foreground">
               {`A compra desta tira é ${group.baseLabel}, na ordem de tira. Essa ordem não cobre o cabedal, que continua no grupo do material.`}
@@ -188,6 +196,9 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
               )}
               <p className="mt-1 whitespace-nowrap text-sm text-foreground">Necessária {qty(fatia.neededQty, group.unit)}</p>
               <p className="whitespace-nowrap text-sm text-foreground">A comprar {qty(fatia.aComprarQty, interna ? group.buyUnit : group.unit)}</p>
+              {fatia.emOcQty > fatia.neededQty + 0.0001 && (
+                <p className="whitespace-nowrap text-sm text-muted-foreground">Sobra {qty(fatia.emOcQty - fatia.neededQty, group.unit)}</p>
+              )}
             </li>
           ))}
         </ul>
