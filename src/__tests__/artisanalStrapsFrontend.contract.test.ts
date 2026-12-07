@@ -30,6 +30,7 @@ const canonicalPreview = read('src/lib/canonicalStrapDemandPreview.ts');
 const strapCutBlock = read('src/components/sale-orders/ArtisanalStrapRollCutBlock.tsx');
 const pickingList = read('src/pages/PickingListPage.tsx');
 const hub = read('src/pages/ArtisanalStraps.tsx');
+const strapChrome = read('src/components/artisanal-straps/StrapOperateChrome.tsx');
 const calculator = read('src/pages/StrapCalculator.tsx');
 const strapYield = read('src/lib/strapYield.ts');
 const legacyProductMigration = read('src/components/artisanal-straps/ArtisanalStrapLegacyProductMigrationDialog.tsx');
@@ -387,11 +388,29 @@ describe('Tiras artesanais — contrato do frontend canônico', () => {
   it('mostra uma tira real em foco e elimina a identidade demonstrativa fixa', () => {
     expect(hub).toContain('const focusDemand');
     expect(hub).toContain('const focusVariant');
-    expect(hub).toContain('Tira em foco');
+    expect(hub).toContain('StrapFocusLine');
+    expect(strapChrome).toContain('Tira em foco');
+    expect(hub).not.toContain('focusVariant?.id');
+    expect(hub).not.toContain('focusProduct?.sku');
     expect(hub).not.toContain('typeName="TIRA CHATA"');
     expect(hub).not.toContain('measureName="8mm"');
     expect(hub).not.toContain('baseName="NAPA SOFT"');
     expect(hub).not.toContain('colorName="OFF WHITE"');
+  });
+
+  it('no celular opera num nível e esconde contador zerado', () => {
+    expect(strapChrome).toContain('aria-label="Operar tiras"');
+    expect(strapChrome).toContain("label: 'Necessidade'");
+    expect(strapChrome).toContain("label: 'Produzir'");
+    expect(strapChrome).toContain("label: 'Estoque'");
+    expect(strapChrome).toContain("label: 'Reposição'");
+    expect(strapChrome).toContain('aria-label="Mais ações de tiras"');
+    expect(hub).not.toContain('Da necessidade ao lote pronto');
+    expect(hub).toContain('reviewCount > 0');
+    expect(hub).toContain('pendingRecipes > 0');
+    expect(hub).toContain("label: 'Correção'");
+    expect(hub).toContain('ficam no iPad ou no computador');
+    expect(hub).toContain("label: 'Histórico e simulação'");
   });
 
   it('completa a leitura da receita com executor e custo protegido por permissão', () => {

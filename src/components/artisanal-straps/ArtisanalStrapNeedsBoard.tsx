@@ -17,6 +17,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { Panel } from '@/components/ui/panel';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StrapChipRow, StrapMeterBreakdownView, StrapShortageList } from '@/components/artisanal-straps/StrapOperateChrome';
 import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
 import {
   coverageStatusLabel,
@@ -25,8 +26,15 @@ import {
   formatDeadline,
   formatMeters,
   formatPairs,
+  type ArtisanalStrapNeedsBoard as ArtisanalStrapNeedsData,
   type StrapNeedCoverageStatus,
 } from '@/lib/artisanalStrapNeeds';
+import {
+  strapMeterBreakdown,
+  strapQuickFilterOptions,
+  strapTypeMeasureLabel,
+  type StrapQuickFilter,
+} from '@/lib/strapOperateView';
 
 const STATUS_OPTIONS: Array<{ value: StrapNeedCoverageStatus; label: string }> = [
   { value: 'falta', label: 'Falta' },
@@ -115,8 +123,24 @@ function MultiFilter({
   );
 }
 
-export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: boolean }) {
-  const query = useArtisanalStrapNeeds(true);
+export function ArtisanalStrapNeedsBoard({
+  embedded = false,
+  fixture = null,
+  initialQuickFilter = null,
+}: {
+  embedded?: boolean;
+  /** Dados locais para prévia. Quando presente, a tela não consulta o banco. */
+  fixture?: ArtisanalStrapNeedsData | null;
+  /** Pré-seleção do filtro rápido (prévia). Não dispara consulta. */
+  initialQuickFilter?: Partial<StrapQuickFilter> | null;
+}) {
+  const query = useArtisanalStrapNeeds(fixture == null);
+  const [quick, setQuick] = useState<StrapQuickFilter>({
+    color: initialQuickFilter?.color ?? null,
+    typeMeasure: initialQuickFilter?.typeMeasure ?? null,
+    napa: initialQuickFilter?.napa ?? null,
+    order: initialQuickFilter?.order ?? null,
+  });
   const [search, setSearch] = useState('');
   const [straps, setStraps] = useState<string[]>([]);
   const [orders, setOrders] = useState<string[]>([]);
@@ -125,7 +149,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
   const [colors, setColors] = useState<string[]>([]);
   const [types, setTypes] = useState<string[]>([]);
 
-  const board = query.data;
+  const board = fixture ?? query.data;
   const filtered = useMemo(() => {
     if (!board) return { lines: [], totals: [], baseTotals: [] };
     return filterArtisanalStrapNeeds(board, {
@@ -138,6 +162,16 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
       type: types,
     });
   }, [board, search, straps, orders, contractors, statuses, colors, types]);
+
+  const quickView = useMemo(
+    () => strapQuickFilterOptions(filtered.lines, quick),
+    [filtered.lines, quick],
+  );
+  const breakdown = useMemo(() => strapMeterBreakdown(quickView.lines), [quickView.lines]);
+  const view = useMemo(() => {
+    if (!board) return { lines: quickView.lines, totals: [], baseTotals: [] };
+    return filterArtisanalStrapNeeds({ ...board, lines: quickView.lines }, {});
+  }, [board, quickView.lines]);
 
   const colorOptions = useMemo(
     () => uniqueSorted((board?.lines ?? []).flatMap((line) => [line.baseColor, line.itemColor])),
@@ -160,13 +194,14 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
     [board],
   );
 
-  const missingTotal = filtered.lines.reduce((sum, line) => sum + line.missingM, 0);
-  const neededTotal = filtered.lines.reduce((sum, line) => sum + line.neededM, 0);
-  const streetTotal = filtered.lines.reduce((sum, line) => sum + line.onTheStreetM, 0);
-  const baseKnown = filtered.baseTotals.reduce((sum, row) => sum + row.neededM, 0);
-  const missingConsumption = filtered.lines.filter((line) => line.baseConsumptionSource === 'missing').length;
-  const orderCount = new Set(filtered.lines.map((line) => line.saleOrderId)).size;
-  const hasFilters = Boolean(search.trim() || straps.length || orders.length || contractors.length || statuses.length || colors.length || types.length);
+  const missingTotal = view.lines.reduce((sum, line) => sum + line.missingM, 0);
+  const neededTotal = view.lines.reduce((sum, line) => sum + line.neededM, 0);
+  const streetTotal = view.lines.reduce((sum, line) => sum + line.onTheStreetM, 0);
+  const baseKnown = view.baseTotals.reduce((sum, row) => sum + row.neededM, 0);
+  const missingConsumption = view.lines.filter((line) => line.baseConsumptionSource === 'missing').length;
+  const orderCount = new Set(view.lines.map((line) => line.saleOrderId)).size;
+  const hasQuick = Boolean(quickView.active.color || quickView.active.typeMeasure || quickView.active.napa || quickView.active.order);
+  const hasFilters = Boolean(search.trim() || straps.length || orders.length || contractors.length || statuses.length || colors.length || types.length || hasQuick);
 
   const clearFilters = () => {
     setSearch('');
@@ -176,9 +211,18 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
     setStatuses([]);
     setColors([]);
     setTypes([]);
+    setQuick({ color: null, typeMeasure: null, napa: null, order: null });
   };
 
-  if (query.isLoading) {
+  const setQuickField = (field: keyof StrapQuickFilter, value: string | null) => {
+    setQuick((current) => ({ ...current, [field]: value }));
+  };
+
+  const refresh = () => {
+    if (fixture == null) query.refetch();
+  };
+
+  if (fixture == null && query.isLoading) {
     return (
       <div className="space-y-3">
         <Skeleton className="h-11 w-full" />
@@ -188,7 +232,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
     );
   }
 
-  if (query.isError) {
+  if (fixture == null && query.isError) {
     return (
       <Alert variant="destructive">
         <Warning className="h-4 w-4" />
@@ -206,28 +250,107 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
   return (
     <div className="space-y-4 pb-28 lg:pb-10">
       {!embedded && (
-        <p className="text-sm text-muted-foreground">
+        <p className="hidden text-sm text-muted-foreground md:block">
           Só entram pedidos ativos (não faturados, entregues ou cancelados). A quantidade vem da grade e da ficha técnica.
         </p>
       )}
 
+      <div className="space-y-2">
+        <StrapChipRow
+          label="Cor"
+          value={quickView.active.color}
+          options={quickView.colors}
+          onChange={(value) => setQuickField('color', value)}
+        />
+        <StrapChipRow
+          label="Tipo"
+          value={quickView.active.typeMeasure}
+          options={quickView.typeMeasures}
+          onChange={(value) => setQuickField('typeMeasure', value)}
+          formatOption={strapTypeMeasureLabel}
+        />
+        <StrapChipRow
+          label="Napa"
+          value={quickView.active.napa}
+          options={quickView.napas}
+          onChange={(value) => setQuickField('napa', value)}
+        />
+        <div className="hidden md:block">
+          <StrapChipRow
+            label="Pedido"
+            value={quickView.active.order}
+            options={quickView.orders}
+            onChange={(value) => setQuickField('order', value)}
+          />
+        </div>
+      </div>
+      <StrapMeterBreakdownView
+        scopeLabel={quickView.active.color ?? 'Todas'}
+        breakdown={breakdown}
+      />
+
+      <div className="space-y-3 md:hidden">
+        <StrapShortageList lines={view.lines} />
+        <details className="rounded-lg border border-border bg-card">
+          <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-semibold">Filtros</summary>
+          <div className="grid gap-2 px-3 pb-3">
+            <SearchInput
+              className="min-h-11 w-full"
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar pedido, cliente, tira, cor ou OS"
+              resultCount={view.lines.length}
+              totalCount={board?.lines.length || 0}
+            />
+            <MultiFilter label="Filtrar por cor / material base" emptyLabel="Todas as cores" values={colors} options={colorOptions} onChange={setColors} />
+            <MultiFilter label="Filtrar por tipo de tira" emptyLabel="Todos os tipos" values={types} options={typeOptions} onChange={setTypes} />
+            <MultiFilter label="Filtrar por tira" emptyLabel="Todas as tiras" values={straps} options={strapOptions} onChange={setStraps} />
+            <MultiFilter label="Filtrar por pedido" emptyLabel="Todos os pedidos" values={orders} options={orderOptions} onChange={setOrders} />
+            {contractorOptions.length > 0 && (
+              <MultiFilter label="Filtrar por prestador" emptyLabel="Todos os prestadores" values={contractors} options={contractorOptions} onChange={setContractors} />
+            )}
+            <MultiFilter
+              label="Filtrar por status"
+              emptyLabel="Todos os status"
+              values={statuses}
+              options={STATUS_OPTIONS.map((option) => option.value)}
+              optionLabels={Object.fromEntries(STATUS_OPTIONS.map((option) => [option.value, option.label]))}
+              onChange={(values) => setStatuses(values as StrapNeedCoverageStatus[])}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" className="min-h-11 gap-2" onClick={refresh}>
+                <RefreshCw className="h-4 w-4" /> Atualizar
+              </Button>
+              {hasFilters && (
+                <Button size="sm" variant="ghost" className="min-h-11 gap-2" onClick={clearFilters}>
+                  <X className="h-4 w-4" /> Limpar filtros
+                </Button>
+              )}
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div className="hidden space-y-4 md:block">
+      {!embedded && (
       <div className="flex flex-wrap gap-2 text-sm">
-        <Button asChild size="sm" variant="outline" className="min-h-11">
-          <Link to="/tiras-artesanais?tab=cadastro">Cadastro</Link>
-        </Button>
-        <Button asChild size="sm" variant="outline" className="min-h-11">
-          <Link to="/tiras-artesanais?tab=variantes">Estoque</Link>
-        </Button>
-        <Button asChild size="sm" variant="outline" className="min-h-11">
-          <Link to="/tiras-artesanais?tab=producao">Produção</Link>
-        </Button>
-        <Button asChild size="sm" variant="outline" className="min-h-11">
-          <Link to="/tiras-artesanais?tab=demandas">Reposição</Link>
-        </Button>
+            <Button asChild size="sm" variant="outline" className="min-h-11">
+              <Link to="/tiras-artesanais?tab=cadastro">Cadastro</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="min-h-11">
+              <Link to="/tiras-artesanais?tab=variantes">Estoque</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="min-h-11">
+              <Link to="/tiras-artesanais?tab=producao">Produção</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="min-h-11">
+              <Link to="/tiras-artesanais?tab=demandas">Reposição</Link>
+            </Button>
         <Button asChild size="sm" variant="outline" className="min-h-11">
           <Link to="/terceirizados?tab=tiras">Reserva de napa e OC</Link>
         </Button>
       </div>
+      )}
 
       <div className="sticky top-0 z-20 -mx-1 space-y-2 rounded-lg border border-border bg-background/95 p-3 shadow-sm backdrop-blur">
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
@@ -253,11 +376,11 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
           <p className="mt-0.5 text-xs text-muted-foreground">
             Cálculo da ficha: metros de tira ÷ rendimento confirmado da receita (m de tira por m de base). Sem rendimento cadastrado, a linha entra como “sem consumo cadastrado”.
           </p>
-          {filtered.baseTotals.length === 0 ? (
+          {view.baseTotals.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">Nenhum material base neste filtro.</p>
           ) : (
             <ul className="mt-2 space-y-1.5">
-              {filtered.baseTotals.map((row) => (
+              {view.baseTotals.map((row) => (
                 <li key={row.key} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                   <span>
                     <strong>{row.materialName}</strong>
@@ -292,7 +415,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
             value={search}
             onChange={setSearch}
             placeholder="Buscar pedido, cliente, tira, cor ou OS"
-            resultCount={filtered.lines.length}
+            resultCount={view.lines.length}
             totalCount={board?.lines.length || 0}
           />
         </div>
@@ -312,7 +435,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
           onChange={(values) => setStatuses(values as StrapNeedCoverageStatus[])}
         />
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" className="min-h-11 gap-2" onClick={() => query.refetch()}>
+          <Button size="sm" variant="outline" className="min-h-11 gap-2" onClick={refresh}>
             <RefreshCw className="h-4 w-4" /> Atualizar
           </Button>
           {hasFilters && (
@@ -326,7 +449,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
       <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">Totais por tira</h2>
-          {filtered.totals.length === 0 ? (
+          {view.totals.length === 0 ? (
             <Panel>
               <EmptyState
                 icon={MagnifyingGlass}
@@ -337,7 +460,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
             </Panel>
           ) : (
             <div className="space-y-2">
-              {filtered.totals.map((total) => {
+              {view.totals.map((total) => {
                 const selected = straps.length === 1 && straps[0] === total.strapName;
                 return (
                 <button
@@ -374,7 +497,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
 
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">Por pedido</h2>
-          {filtered.lines.length === 0 ? (
+          {view.lines.length === 0 ? (
             <Panel>
               <EmptyState
                 icon={MagnifyingGlass}
@@ -385,7 +508,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
             </Panel>
           ) : (
             <div className="space-y-3">
-              {filtered.lines.map((line) => (
+              {view.lines.map((line) => (
                 <article key={line.key} className="rounded-lg border border-border bg-card p-3 sm:p-4">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
@@ -462,6 +585,7 @@ export function ArtisanalStrapNeedsBoard({ embedded = false }: { embedded?: bool
             </div>
           )}
         </section>
+      </div>
       </div>
     </div>
   );
