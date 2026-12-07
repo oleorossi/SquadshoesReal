@@ -24,6 +24,9 @@
 -- Rascunho e sugerida aparecem e NÃO cobrem (o worker reescreve o rascunho
 -- automático do PV). Cancelada e recebida não entram. OC de ateliê (napa que
 -- vai ao prestador) não entra — não é estoque da fábrica.
+-- po_source_type distingue a OC de tira (strap_demand) da OC de cabedal.
+-- A tela desconta strap_demand só na tira feita em casa. Essa OC não cobre
+-- a napa do motor, porque o motor não inclui o metro da tira.
 -- =============================================================================
 
 CREATE OR REPLACE FUNCTION public.list_compra_por_tipo()
@@ -58,7 +61,8 @@ RETURNS TABLE (
   po_need_date date,
   po_counts_as_cover boolean,
   po_pv_ids uuid[],
-  supplier_name text
+  supplier_name text,
+  po_source_type text
 )
 LANGUAGE plpgsql
 STABLE
@@ -156,7 +160,8 @@ BEGIN
            NULL::date AS po_need_date,
            false AS po_counts_as_cover,
            NULL::uuid[] AS po_pv_ids,
-           NULL::text AS supplier_name
+           NULL::text AS supplier_name,
+           NULL::text AS po_source_type
       FROM engine e
       JOIN ativos so ON so.id = e.sale_order_id
       JOIN public.products p ON p.id = e.material_id
@@ -205,6 +210,7 @@ BEGIN
            NULL::date,
            false,
            NULL::uuid[],
+           NULL::text,
            NULL::text
       FROM tiras t
       JOIN ativos so ON so.id = t.sale_order_id
@@ -293,7 +299,8 @@ BEGIN
              AS po_counts_as_cover,
            COALESCE(po.source_pv_ids, ARRAY[]::uuid[])
              || COALESCE(po.linked_sale_order_ids, ARRAY[]::uuid[]) AS po_pv_ids,
-           s.name AS supplier_name
+           s.name AS supplier_name,
+           po.source_type AS po_source_type
       FROM public.purchase_order_items poi
       JOIN public.purchase_orders po ON po.id = poi.purchase_order_id
       JOIN produtos pr ON pr.id = poi.product_id
@@ -325,7 +332,7 @@ BEGIN
          n.shortage_qty, n.base_product_id, n.base_product_name, n.base_group_name,
          n.base_unit, n.base_shortage_qty, n.purchase_order_id, n.po_number,
          n.po_status, n.po_open_qty, n.po_need_date, n.po_counts_as_cover,
-         n.po_pv_ids, n.supplier_name
+         n.po_pv_ids, n.supplier_name, n.po_source_type
     FROM necessidade n
   UNION ALL
   SELECT o.linha, o.origem, o.group_key, o.group_name, o.product_id, o.product_name,
@@ -334,7 +341,7 @@ BEGIN
          o.shortage_qty, o.base_product_id, o.base_product_name, o.base_group_name,
          o.base_unit, o.base_shortage_qty, o.purchase_order_id, o.po_number,
          o.po_status, o.po_open_qty, o.po_need_date, o.po_counts_as_cover,
-         o.po_pv_ids, o.supplier_name
+         o.po_pv_ids, o.supplier_name, o.po_source_type
     FROM ocs o;
 END;
 $fn$;

@@ -55,6 +55,8 @@ export interface CompraPorTipoRow {
   po_counts_as_cover: boolean | null;
   po_pv_ids: string[] | string | null;
   supplier_name: string | null;
+  /** `strap_demand` compra a napa da tira. Não cobre o cabedal. */
+  po_source_type: string | null;
 }
 
 export interface CompraPvLinha {
@@ -147,6 +149,8 @@ interface Need {
   baseGroupName: string | null;
   baseUnit: string | null;
   baseShortageQty: number;
+  /** Metro de napa desta linha já coberto por OC de tira. */
+  strapCoverQty: number;
 }
 
 interface Oc {
@@ -164,6 +168,7 @@ interface Oc {
   groupKey: string;
   groupName: string;
   pvIds: string[];
+  sourceType: string | null;
 }
 
 function num(v: unknown): number {
@@ -238,6 +243,7 @@ function parseNeeds(rows: readonly CompraPorTipoRow[]): Need[] {
       baseGroupName: row.base_group_name,
       baseUnit: row.base_unit?.trim() || null,
       baseShortageQty,
+      strapCoverQty: 0,
     });
   }
   return out;
@@ -265,6 +271,7 @@ function parseOcs(rows: readonly CompraPorTipoRow[]): Oc[] {
       groupKey: row.group_key || `produto:${row.product_id}`,
       groupName: (row.group_name || row.product_name || 'Material').trim(),
       pvIds: uuidList(row.po_pv_ids),
+      sourceType: (row.po_source_type || '').trim() || null,
     });
   }
   return out;
@@ -313,15 +320,57 @@ function compareOc(a: CompraOcVista, b: CompraOcVista): number {
   return (a.poNumber || '').localeCompare(b.poNumber || '', 'pt-BR', { numeric: true });
 }
 
-function coverFor(ocs: readonly Oc[], productId: string): { cover: number; draft: number } {
+function isStrapDemand(oc: Oc): boolean {
+  return oc.sourceType === 'strap_demand';
+}
+
+/**
+ * Cobertura do produto. OC de tira só entra quando o próprio item é a tira
+ * comprada pronta. No cabedal ela não conta: o motor não inclui esse metro.
+ */
+function coverFor(
+  ocs: readonly Oc[],
+  productId: string,
+  includeStrapDemand: boolean,
+): { cover: number; draft: number } {
   let cover = 0;
   let draft = 0;
   for (const oc of ocs) {
     if (oc.productId !== productId) continue;
+    if (!includeStrapDemand && isStrapDemand(oc)) continue;
     if (oc.countsAsCover) cover += oc.openQty;
     else draft += oc.openQty;
   }
   return { cover, draft };
+}
+
+/**
+ * A OC de tira cobre o metro de napa das tiras feitas em casa, na ordem da
+ * data de necessidade. O mesmo saldo não cobre o cabedal.
+ */
+function withStrapCover(needs: readonly Need[], ocs: readonly Oc[]): Need[] {
+  const pool = new Map<string, number>();
+  for (const oc of ocs) {
+    if (!isStrapDemand(oc) || !oc.countsAsCover) continue;
+    pool.set(oc.productId, (pool.get(oc.productId) ?? 0) + oc.openQty);
+  }
+  const order = needs
+    .map((need, index) => ({ need, index }))
+    .filter(({ need }) => need.origem === 'tira_interna' && need.baseProductId)
+    .sort((a, b) => {
+      if (a.need.urgency !== b.need.urgency) return a.need.urgency < b.need.urgency ? -1 : 1;
+      if (a.need.saleOrderId !== b.need.saleOrderId) return a.need.saleOrderId < b.need.saleOrderId ? -1 : 1;
+      return a.need.productId < b.need.productId ? -1 : 1;
+    });
+  const assigned = new Map<number, number>();
+  for (const { need, index } of order) {
+    const baseId = need.baseProductId as string;
+    const left = pool.get(baseId) ?? 0;
+    const take = Math.min(Math.max(0, need.baseShortageQty), left);
+    assigned.set(index, take);
+    pool.set(baseId, left - take);
+  }
+  return needs.map((need, index) => ({ ...need, strapCoverQty: assigned.get(index) ?? 0 }));
 }
 
 function buildGroup(
@@ -409,35 +458,21 @@ function buildGroup(
       }
     }
     const pvs = [...byPv.values()].sort(comparePv);
-    const pvIds = new Set(pvs.map((p) => p.saleOrderId));
 
     if (interna) {
       const baseIds = [...new Set(lines.map((l) => l.baseProductId).filter((id): id is string => !!id))];
-      let buy = lines.reduce((s, l) => s + Math.max(0, l.baseShortageQty), 0);
-      let cover = 0;
-      let draft = 0;
       for (const baseId of baseIds) {
-        const baseOcs = ocs.filter((oc) => oc.productId === baseId);
-        const linked = baseOcs.filter((oc) => oc.pvIds.length === 0 || oc.pvIds.some((id) => pvIds.has(id)));
-        for (const oc of linked) pushOc(oc);
-        if (materialProductIds.has(baseId)) {
-          compraInclusa = true;
-        } else {
-          const part = coverFor(baseOcs, baseId);
-          cover += part.cover;
-          draft += part.draft;
+        if (materialProductIds.has(baseId)) compraInclusa = true;
+        for (const oc of ocs) {
+          if (oc.productId === baseId && isStrapDemand(oc)) pushOc(oc);
         }
       }
-      for (const oc of ocs) {
-        if (oc.productId === productId) pushOc(oc);
-      }
-      const finished = coverFor(ocs, productId);
-      if (!compraInclusa) buy = Math.max(0, buy - cover);
+      const buy = lines.reduce((s, l) => s + Math.max(0, l.baseShortageQty - l.strapCoverQty), 0);
+      const strapCover = lines.reduce((s, l) => s + l.strapCoverQty, 0);
       neededQty += needed;
       stockCoverQty += stockCover;
       stockOnHand += head.stockOnHand;
-      emOcQty += finished.cover;
-      emOcRascunhoQty += finished.draft + draft;
+      emOcQty += strapCover;
       aComprarQty += buy;
       colors.push({
         productId,
@@ -447,14 +482,17 @@ function buildGroup(
         neededQty: needed,
         stockCoverQty: stockCover,
         stockOnHand: head.stockOnHand,
-        emOcQty: finished.cover,
+        emOcQty: strapCover,
         aComprarQty: buy,
         pvs,
       });
     } else {
-      const part = coverFor(ocs, productId);
+      const includeStrap = lines.every((line) => line.origem === 'tira_pronta');
+      const part = coverFor(ocs, productId, includeStrap);
       for (const oc of ocs) {
-        if (oc.productId === productId) pushOc(oc);
+        if (oc.productId !== productId) continue;
+        if (!includeStrap && isStrapDemand(oc)) continue;
+        pushOc(oc);
       }
       const aComprar = Math.max(0, shortage - part.cover);
       neededQty += needed;
@@ -482,11 +520,11 @@ function buildGroup(
     || (a.color || a.productName).localeCompare(b.color || b.productName, 'pt-BR'));
   listedOcs.sort(compareOc);
 
-  const urgencyCandidates = [
-    ...needs.map((n) => n.urgency),
-    ...listedOcs.map((oc) => oc.needDate || SEM_DATA),
-  ];
-  const urgency = urgencyCandidates.reduce((min, key) => (key < min ? key : min), SEM_DATA);
+  const urgency = needs.reduce((min, need) => (need.urgency < min ? need.urgency : min), SEM_DATA);
+  const draftListed = listedOcs
+    .filter((oc) => !oc.countsAsCover)
+    .reduce((sum, oc) => sum + oc.openQty, 0);
+  if (interna) emOcRascunhoQty = draftListed;
 
   const baseLabel = [...baseNames].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR')).join(', ') || null;
 
@@ -520,8 +558,8 @@ export function buildCompraPorTipo(
   rows: readonly CompraPorTipoRow[],
   query?: string,
 ): CompraGrupo[] {
-  const needs = parseNeeds(rows);
   const ocs = parseOcs(rows);
+  const needs = withStrapCover(parseNeeds(rows), ocs);
   const materialProductIds = new Set(
     needs.filter((n) => n.origem !== 'tira_interna').map((n) => n.productId),
   );

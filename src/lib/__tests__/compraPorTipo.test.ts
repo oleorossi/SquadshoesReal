@@ -36,6 +36,7 @@ function need(partial: Partial<CompraPorTipoRow> & Pick<CompraPorTipoRow, 'group
     po_counts_as_cover: false,
     po_pv_ids: null,
     supplier_name: null,
+    po_source_type: null,
     ...partial,
   };
 }
@@ -71,6 +72,7 @@ function oc(partial: Partial<CompraPorTipoRow> & Pick<CompraPorTipoRow, 'product
     po_counts_as_cover: true,
     po_pv_ids: null,
     supplier_name: 'Fornecedor',
+    po_source_type: null,
     ...partial,
   };
 }
@@ -164,10 +166,10 @@ describe('agrupamento por tipo', () => {
     expect(group.emOcRascunhoQty).toBe(100);
     expect(group.aComprarQty).toBe(40);
     expect(group.ocs.map((o) => o.poNumber)).toEqual(['OC-01509', 'OC-01999']);
-    expect(group.urgency).toBe('2026-12-01');
+    expect(group.urgency).toBe('2026-12-11');
   });
 
-  it('a OC com data mais cedo puxa o tipo para o topo', () => {
+  it('a data da demanda ordena o tipo; data antiga da OC não', () => {
     const rows = [
       need({
         group_key: 'napa', group_name: 'NAPA SOFT', product_id: 'napa', sale_order_id: 'pv-n',
@@ -185,8 +187,112 @@ describe('agrupamento por tipo', () => {
       }),
     ];
     const groups = buildCompraPorTipo(rows);
-    expect(groups.map((g) => g.groupName)).toEqual(['NAPA SOFT', 'SOLADO 01']);
-    expect(groups[0].ocs[0].poNumber).toBe('OC-01001');
+    expect(groups.map((g) => g.groupName)).toEqual(['SOLADO 01', 'NAPA SOFT']);
+    expect(groups[0].urgency).toBe('2026-12-18');
+    expect(groups[1].urgency).toBe('2026-12-20');
+  });
+
+  it('OC de tira zera o saldo da tira de casa e não cobre a napa do cabedal', () => {
+    const rows = [
+      need({
+        origem: 'tira_interna', group_key: 'meia', group_name: 'Meia Cana 10mm',
+        product_id: 'meia-glow', product_name: 'MEIA CANA GLOW', color: 'CHAMPAGNE',
+        sale_order_id: 'pv-meia', needed_qty: 965, shortage_qty: 965, needed_at: '2026-12-11',
+        base_product_id: 'glow', base_product_name: 'GLOW METALIC', base_group_name: 'GLOW METALIC',
+        base_unit: 'm', base_shortage_qty: 18.56,
+      }),
+      need({
+        origem: 'tira_interna', group_key: 'meia', group_name: 'Meia Cana 10mm',
+        product_id: 'meia-soft', product_name: 'MEIA CANA SOFT', color: 'OFF WHITE',
+        sale_order_id: 'pv-meia', needed_qty: 508, shortage_qty: 508, needed_at: '2026-12-11',
+        base_product_id: 'soft', base_product_name: 'NAPA SOFT', base_group_name: 'NAPA SOFT',
+        base_unit: 'm', base_shortage_qty: 9.77,
+      }),
+      need({
+        origem: 'tira_interna', group_key: 'elastico', group_name: 'ELÁSTICO FORRADO 7MM',
+        product_id: 'elastico', sale_order_id: 'pv-el', needed_at: '2026-12-04',
+        base_product_id: 'glow', base_group_name: 'GLOW METALIC', base_unit: 'm',
+        base_shortage_qty: 18.24, needed_qty: 547, shortage_qty: 547,
+      }),
+      need({
+        origem: 'tira_interna', group_key: 'chata', group_name: 'TIRA CHATA 8MM',
+        product_id: 'chata', sale_order_id: 'pv-ch', needed_at: '2026-12-11',
+        base_product_id: 'soft', base_group_name: 'NAPA SOFT', base_unit: 'm',
+        base_shortage_qty: 14.63, needed_qty: 635, shortage_qty: 635,
+      }),
+      need({
+        origem: 'tira_interna', group_key: 'over', group_name: 'TIRA OVERLOCK 5MM',
+        product_id: 'over', sale_order_id: 'pv-ov', needed_at: '2026-12-11',
+        base_product_id: 'soft', base_group_name: 'NAPA SOFT', base_unit: 'm',
+        base_shortage_qty: 16.48, needed_qty: 1042, shortage_qty: 1042,
+      }),
+      need({
+        origem: 'material', group_key: 'soft', group_name: 'NAPA SOFT',
+        product_id: 'soft', product_name: 'NAPA SOFT', color: 'OFF WHITE',
+        sale_order_id: 'pv-250', pv_number: 'PV-00250', needed_at: '2026-11-23',
+        needed_qty: 19.68, shortage_qty: 19.68,
+      }),
+      need({
+        origem: 'material', group_key: 'soft', group_name: 'NAPA SOFT',
+        product_id: 'soft-ros', product_name: 'NAPA SOFT', color: 'ROSADO',
+        sale_order_id: 'pv-250', pv_number: 'PV-00250', needed_at: '2026-11-23',
+        needed_qty: 12.05, shortage_qty: 12.05,
+      }),
+      oc({
+        product_id: 'glow', purchase_order_id: 'oc-1510-glow', po_number: 'OC-01510',
+        po_source_type: 'strap_demand', po_open_qty: 36.8, po_counts_as_cover: true,
+        group_name: 'GLOW METALIC', po_need_date: '2026-08-19',
+      }),
+      oc({
+        product_id: 'soft', purchase_order_id: 'oc-1510-soft', po_number: 'OC-01510',
+        po_source_type: 'strap_demand', po_open_qty: 10, po_counts_as_cover: true,
+        color: 'OFF WHITE', po_need_date: '2026-08-19',
+      }),
+      oc({
+        product_id: 'soft', purchase_order_id: 'oc-1528', po_number: 'OC-01528',
+        po_source_type: 'strap_demand', po_open_qty: 20, po_counts_as_cover: true,
+        color: 'OFF WHITE', po_need_date: '2026-08-19',
+      }),
+      oc({
+        product_id: 'soft', purchase_order_id: 'oc-1534', po_number: 'OC-01534',
+        po_source_type: 'strap_demand', po_open_qty: 11.32, po_counts_as_cover: true,
+        color: 'ROSADO', po_need_date: '2026-08-19',
+      }),
+      oc({
+        product_id: 'glow', purchase_order_id: 'oc-1397', po_number: 'OC-01397',
+        po_source_type: 'per_pv', po_open_qty: 161.9, po_counts_as_cover: true,
+        group_name: 'GLOW METALIC', color: 'CHAMPAGNE', po_need_date: '2026-08-19',
+      }),
+      oc({
+        product_id: 'soft', purchase_order_id: 'oc-pv-off', po_number: 'OC-01397',
+        po_source_type: 'per_pv', po_open_qty: 7.38, po_counts_as_cover: true,
+        color: 'OFF WHITE', po_need_date: '2026-08-19',
+      }),
+      oc({
+        product_id: 'soft-ros', purchase_order_id: 'oc-pv-ros', po_number: 'OC-01397',
+        po_source_type: 'per_pv', po_open_qty: 8.95, po_counts_as_cover: true,
+        color: 'ROSADO', po_need_date: '2026-08-19',
+      }),
+    ];
+    const groups = buildCompraPorTipo(rows);
+    const saldo = (name: string) => groups.find((g) => g.groupName === name)?.aComprarQty;
+    expect(saldo('Meia Cana 10mm')).toBeCloseTo(0);
+    expect(saldo('ELÁSTICO FORRADO 7MM')).toBeCloseTo(0);
+    expect(saldo('TIRA OVERLOCK 5MM')).toBeCloseTo(0);
+    expect(saldo('TIRA CHATA 8MM')).toBeCloseTo(0);
+
+    const napa = groups.find((g) => g.groupName === 'NAPA SOFT');
+    const off = napa?.colors.find((c) => c.color === 'OFF WHITE');
+    const ros = napa?.colors.find((c) => c.color === 'ROSADO');
+    expect(off?.aComprarQty).toBeCloseTo(12.3);
+    expect(ros?.aComprarQty).toBeCloseTo(3.1);
+    expect(napa?.ocs.map((o) => o.poNumber)).toEqual(['OC-01397', 'OC-01397']);
+    expect(napa?.ocs.every((o) => o.poNumber !== 'OC-01510' && o.poNumber !== 'OC-01528' && o.poNumber !== 'OC-01534')).toBe(true);
+    expect(napa?.urgency).toBe('2026-11-23');
+
+    const meia = groups.find((g) => g.groupName === 'Meia Cana 10mm');
+    expect(meia?.ocs.map((o) => o.poNumber).sort()).toEqual(['OC-01510', 'OC-01510', 'OC-01528', 'OC-01534']);
+    expect(meia?.ocs.some((o) => o.poNumber === 'OC-01397')).toBe(false);
   });
 
   it('tira interna compra a napa, não o metro bruto da tira', () => {
@@ -260,5 +366,27 @@ describe('agrupamento por tipo', () => {
     expect(group.aComprarQty).toBe(6);
     expect(group.colors[0].pvs.map((p) => p.pvStatus)).toEqual(['Em Produção', 'Aprovado']);
     expect(group.urgency).toBe('2026-11-19');
+  });
+
+  it('tira pronta continua descontando a OC strap_demand do próprio item', () => {
+    const rows = [
+      need({
+        origem: 'tira_pronta', group_key: 'strass', group_name: 'TIRA STRASS 6MM',
+        product_id: 'cristal', sale_order_id: 'pv1', color: 'CRISTAL COM FUNDO BRANCO',
+        needed_qty: 7384.8, shortage_qty: 7384.8,
+      }),
+      oc({
+        product_id: 'cristal', purchase_order_id: 'oc-1509', po_number: 'OC-01509',
+        po_source_type: 'strap_demand', po_open_qty: 6185, po_counts_as_cover: true,
+      }),
+      oc({
+        product_id: 'cristal', purchase_order_id: 'oc-1442', po_number: 'OC-01442',
+        po_source_type: 'strap_demand', po_open_qty: 1200, po_counts_as_cover: true,
+      }),
+    ];
+    const [group] = buildCompraPorTipo(rows);
+    expect(group.neededQty).toBeCloseTo(7384.8);
+    expect(group.emOcQty).toBe(7385);
+    expect(group.aComprarQty).toBeCloseTo(0);
   });
 });

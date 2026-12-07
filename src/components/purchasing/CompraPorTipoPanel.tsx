@@ -12,7 +12,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Panel } from '@/components/ui/panel';
 import { SearchInput } from '@/components/ui/search-input';
 import { gruposCompraPorTipo, useCompraPorTipo } from '@/hooks/useCompraPorTipo';
-import type { CompraCor, CompraGrupo, CompraOcVista, CompraPvLinha } from '@/lib/compraPorTipo';
+import type { CompraGrupo, CompraOcVista, CompraPvLinha } from '@/lib/compraPorTipo';
 import { formatShortageQuantity } from '@/hooks/useSaleOrderMaterialShortages';
 import { statusLabelOf } from '@/lib/purchaseItemLines';
 import { cn } from '@/lib/utils';
@@ -34,8 +34,8 @@ function qty(value: number, unit: string | null): string {
   return formatShortageQuantity(value, unit);
 }
 
-function DateText({ iso }: { iso: string | null }) {
-  const late = !!iso && iso < todayIso();
+function DateText({ iso, alert = true }: { iso: string | null; alert?: boolean }) {
+  const late = alert && !!iso && iso < todayIso();
   return (
     <span className={cn('tabular-nums', late ? 'text-destructive' : 'text-muted-foreground')}>
       {formatDate(iso)}
@@ -60,35 +60,12 @@ function BuyFigure({ group, prominent = false }: { group: CompraGrupo; prominent
   );
 }
 
-function ColorFacts({ color, interna, buyUnit }: { color: CompraCor; interna: boolean; buyUnit: string | null }) {
-  return (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm md:hidden">
-      <div>
-        <dt className="text-muted-foreground">Necessária</dt>
-        <dd className="tabular-nums text-foreground">{qty(color.neededQty, color.unit)}</dd>
-      </div>
-      <div>
-        <dt className="text-muted-foreground">Estoque</dt>
-        <dd className="tabular-nums text-foreground">{qty(color.stockOnHand, color.unit)}</dd>
-      </div>
-      <div>
-        <dt className="text-muted-foreground">Em OC</dt>
-        <dd className="tabular-nums text-foreground">{qty(color.emOcQty, color.unit)}</dd>
-      </div>
-      <div>
-        <dt className="text-muted-foreground">A comprar</dt>
-        <dd className="tabular-nums font-medium text-foreground">{qty(color.aComprarQty, interna ? buyUnit : color.unit)}</dd>
-      </div>
-    </dl>
-  );
-}
-
 function PvList({ pvs, showColor }: { pvs: Array<CompraPvLinha & { color?: string | null }>; showColor?: boolean }) {
   if (pvs.length === 0) return null;
   return (
-    <ul className="divide-y divide-border">
+    <ul>
       {pvs.map((pv) => (
-        <li key={pv.saleOrderId} className="flex items-baseline justify-between gap-3 py-2.5">
+        <li key={pv.saleOrderId} className="border-b border-border py-3 last:border-b-0 lg:flex lg:items-baseline lg:justify-between lg:gap-4">
           <div className="min-w-0">
             <Link
               to={`/sales?pv=${pv.saleOrderId}`}
@@ -96,7 +73,7 @@ function PvList({ pvs, showColor }: { pvs: Array<CompraPvLinha & { color?: strin
             >
               {pv.pvNumber || 'Pedido'}
             </Link>
-            <p className="truncate text-sm text-muted-foreground">
+            <p className="break-words text-sm text-muted-foreground">
               {pv.clientName || 'Sem cliente'}
               {' '}
               <span className="text-foreground/80">{pv.pvStatus}</span>
@@ -109,7 +86,7 @@ function PvList({ pvs, showColor }: { pvs: Array<CompraPvLinha & { color?: strin
               )}
             </p>
           </div>
-          <p className="shrink-0 text-right tabular-nums text-foreground">
+          <p className="mt-1 whitespace-nowrap text-base tabular-nums text-foreground lg:mt-0 lg:shrink-0 lg:text-right">
             {qty(pv.neededQty, pv.unit)}
           </p>
         </li>
@@ -123,9 +100,9 @@ function OcList({ ocs }: { ocs: CompraOcVista[] }) {
     return <p className="py-2 text-sm text-muted-foreground">Nenhuma OC aberta deste item.</p>;
   }
   return (
-    <ul className="divide-y divide-border">
+    <ul>
       {ocs.map((oc) => (
-        <li key={`${oc.purchaseOrderId}:${oc.productId}`} className="flex items-baseline justify-between gap-3 py-2.5">
+        <li key={`${oc.purchaseOrderId}:${oc.productId}`} className="border-b border-border py-3 last:border-b-0 lg:flex lg:items-baseline lg:justify-between lg:gap-4">
           <div className="min-w-0">
             <Link
               to={`/purchase-orders/per-pv?aba=todas&open=${oc.purchaseOrderId}`}
@@ -133,19 +110,19 @@ function OcList({ ocs }: { ocs: CompraOcVista[] }) {
             >
               {oc.poNumber || 'OC'}
             </Link>
-            <p className="truncate text-sm text-muted-foreground">
+            <p className="break-words text-sm text-muted-foreground">
               {statusLabelOf(oc.status)}
               {oc.supplierName ? ` ${oc.supplierName}` : ''}
               {oc.color ? ` ${oc.color}` : ''}
             </p>
             <p className="text-sm">
-              <DateText iso={oc.needDate} />
+              <DateText iso={oc.needDate} alert={false} />
               {!oc.countsAsCover && (
                 <span className="text-muted-foreground"> não entra no saldo</span>
               )}
             </p>
           </div>
-          <p className="shrink-0 text-right tabular-nums text-foreground">
+          <p className="mt-1 whitespace-nowrap text-base tabular-nums text-foreground lg:mt-0 lg:shrink-0 lg:text-right">
             {qty(oc.openQty, oc.unit)}
           </p>
         </li>
@@ -162,23 +139,28 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <Button type="button" variant="ghost" size="sm" className="mb-2 -ml-2 md:hidden" onClick={onBack}>
+          <Button type="button" variant="ghost" size="sm" className="mb-2 -ml-2 lg:hidden" onClick={onBack}>
             <ArrowLeft className="h-4 w-4" /> Tipos
           </Button>
-          <h2 className="font-display text-3xl leading-none text-foreground md:text-4xl">
+          <h2 className="break-words font-display text-3xl leading-none text-foreground lg:text-4xl">
             {group.groupName}
           </h2>
           {interna && group.baseLabel && (
             <p className="mt-2 max-w-prose text-sm text-muted-foreground">
-              {group.compraInclusa
-                ? `A compra desta tira é ${group.baseLabel}. Esse metro já entra nesse grupo, não é uma ordem a mais.`
-                : `A compra desta tira é ${group.baseLabel}.`}
+              {`A compra desta tira é ${group.baseLabel}, na ordem de tira. Essa ordem não cobre o cabedal, que continua no grupo do material.`}
             </p>
           )}
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-border py-4 md:grid-cols-4">
+      <div className="border-y border-border py-4 lg:hidden">
+        <p className="text-sm text-muted-foreground">A comprar</p>
+        <div className="mt-1"><BuyFigure group={group} prominent /></div>
+        <p className="mt-3 break-words text-sm text-muted-foreground">
+          {`Necessária ${qty(group.neededQty, group.unit)}. Estoque ${qty(group.stockOnHand, group.unit)}. Em OC ${qty(group.emOcQty, interna ? group.buyUnit : group.unit)}.`}
+        </p>
+      </div>
+      <dl className="hidden grid-cols-4 gap-x-6 border-y border-border py-4 lg:grid">
         <div>
           <dt className="text-sm text-muted-foreground">A comprar</dt>
           <dd className="mt-1"><BuyFigure group={group} prominent /></dd>
@@ -196,7 +178,7 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
         </div>
         <div>
           <dt className="text-sm text-muted-foreground">Em OC</dt>
-          <dd className="mt-1 tabular-nums text-xl text-foreground">{qty(group.emOcQty, group.unit)}</dd>
+          <dd className="mt-1 whitespace-nowrap tabular-nums text-xl text-foreground">{qty(group.emOcQty, interna ? group.buyUnit : group.unit)}</dd>
           {group.emOcRascunhoQty > 0.0001 && (
             <p className="text-sm text-muted-foreground">rascunho {qty(group.emOcRascunhoQty, group.unit)}</p>
           )}
@@ -205,20 +187,21 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
 
       <section>
         <h3 className="mb-2 text-sm text-muted-foreground">Cores</h3>
-        <ul className="divide-y divide-border border-y border-border md:hidden">
+        <ul className="border-y border-border lg:hidden">
           {group.colors.map((color) => (
-            <li key={color.productId} className="py-3">
-              <div className="mb-2 flex items-baseline justify-between gap-3">
-                <p className="min-w-0 font-medium text-foreground">{color.color || color.productName}</p>
-                <p className="hidden shrink-0 tabular-nums text-foreground md:block">
-                  {qty(color.aComprarQty, interna ? group.buyUnit : color.unit)}
-                </p>
-              </div>
-              <ColorFacts color={color} interna={interna} buyUnit={group.buyUnit} />
+            <li key={color.productId} className="border-b border-border py-3 last:border-b-0">
+              <p className="break-words font-medium text-foreground">{color.color || color.productName}</p>
+              <p className="mt-1 whitespace-nowrap tabular-nums text-foreground">
+                {qty(color.aComprarQty, interna ? group.buyUnit : color.unit)}
+              </p>
+              <p className="mt-1 break-words text-sm text-muted-foreground">
+                {`Necessária ${qty(color.neededQty, color.unit)}. Estoque ${qty(color.stockOnHand, color.unit)}. Em OC ${qty(color.emOcQty, interna ? group.buyUnit : color.unit)}.`}
+              </p>
             </li>
           ))}
         </ul>
-        <table className="mt-3 hidden w-full text-sm md:table">
+        <div className="hidden lg:block">
+        <table className="mt-3 w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-muted-foreground">
               <th className="py-2 pr-3 font-normal">Cor</th>
@@ -232,16 +215,17 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
             {group.colors.map((color) => (
               <tr key={color.productId} className="border-b border-border">
                 <td className="py-2 pr-3 text-foreground">{color.color || color.productName}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{qty(color.neededQty, color.unit)}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{qty(color.stockOnHand, color.unit)}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{qty(color.emOcQty, color.unit)}</td>
-                <td className="py-2 text-right tabular-nums font-medium">
+                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{qty(color.neededQty, color.unit)}</td>
+                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{qty(color.stockOnHand, color.unit)}</td>
+                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{qty(color.emOcQty, color.unit)}</td>
+                <td className="whitespace-nowrap py-2 text-right tabular-nums font-medium">
                   {qty(color.aComprarQty, interna ? group.buyUnit : color.unit)}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -334,8 +318,8 @@ export default function CompraPorTipoPanel() {
           description="Tente o nome do grupo, como tira strass, ou a cor, como off white."
         />
       ) : (
-        <div className="grid items-start gap-4 md:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
-          <Panel flush className={cn(selected && 'max-md:hidden')}>
+        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
+          <Panel flush className={cn('min-w-0', selected && 'max-lg:hidden')}>
             <ul aria-label="Tipos de item">
               {groups.map((group) => {
                 const active = group.groupKey === tipo;
@@ -347,7 +331,7 @@ export default function CompraPorTipoPanel() {
                       aria-current={active ? 'true' : undefined}
                       onClick={() => patch((next) => next.set('grupo', group.groupKey))}
                       className={cn(
-                        'flex w-full items-start justify-between gap-3 px-3 py-3 text-left',
+                        'flex w-full flex-col items-start gap-1 px-3 py-3 text-left lg:flex-row lg:items-start lg:justify-between lg:gap-3',
                         'hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         active && 'bg-muted/50',
                       )}
@@ -362,7 +346,7 @@ export default function CompraPorTipoPanel() {
                           <DateText iso={group.urgency === '9999-99-99' ? null : group.urgency} />
                         </span>
                       </span>
-                      <span className="shrink-0 text-right">
+                      <span className="whitespace-nowrap text-left lg:shrink-0 lg:text-right">
                         <BuyFigure group={group} />
                         <span className="mt-1 block text-sm text-muted-foreground">
                           {group.aComprarQty <= 0.0001 ? 'coberto' : (internaLabel(group))}
@@ -375,7 +359,7 @@ export default function CompraPorTipoPanel() {
             </ul>
           </Panel>
 
-          <Panel className={cn('p-4 md:p-5', !selected && 'max-md:hidden')}>
+          <Panel className={cn('min-w-0 p-4 lg:p-5', !selected && 'max-lg:hidden')}>
             {selected ? (
               <GroupDetail group={selected} onBack={() => patch((next) => next.delete('grupo'))} />
             ) : (
@@ -391,8 +375,5 @@ export default function CompraPorTipoPanel() {
 }
 
 function internaLabel(group: CompraGrupo): string {
-  if (group.modo === 'tira_interna' && group.compraInclusa && group.baseLabel) {
-    return `em ${group.baseLabel}`;
-  }
-  return 'a comprar';
+  return group.modo === 'tira_interna' ? 'da tira' : 'a comprar';
 }

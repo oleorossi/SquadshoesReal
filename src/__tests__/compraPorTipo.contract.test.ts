@@ -45,6 +45,7 @@ describe('list_compra_por_tipo — filtro de status', () => {
     expect(cover).not.toContain('suggested');
     expect(sql).toContain("'cancelled', 'canceled', 'cancelada'");
     expect(sql).toContain('strap_atelier_jobs');
+    expect(sql).toContain('po.source_type AS po_source_type');
     expect(sql).not.toMatch(/\b(INSERT|UPDATE|DELETE|TRUNCATE)\b/);
   });
 
