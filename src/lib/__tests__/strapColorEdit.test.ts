@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyStrapLineColor,
+  rehydrateStrapSourcingAfterColor,
   indexStrapPhysicalFacts,
   isOpenStrapColorOrderStatus,
   isOverlock5mmStrap,
@@ -113,6 +114,33 @@ describe('cor da tira em PV aberto', () => {
     expect(fab[2].color).toBe('COBRE');
     expect(fab[0].color_id).toBe(COLOR_A);
     expect(fab[1].color).toBe('CHAMPAGNE');
+  });
+
+  it('reidrata o sourcing da linha recolorida sem apagar a origem', () => {
+    const lineId = LINE_PREST;
+    const map = {
+      [lineId]: {
+        source_mode: 'internal' as const,
+        color_id: COLOR_A,
+        strap_variant_id: 'variante-antiga',
+        recipe_id: 'receita',
+        base_product_id: 'napa',
+        base_group_id: 'napa-grupo',
+      },
+    };
+    const next = rehydrateStrapSourcingAfterColor(map, lineId, COLOR_B, 'prestador');
+    expect(next[lineId]).toMatchObject({
+      source_mode: 'internal',
+      color_id: COLOR_B,
+      strap_variant_id: null,
+      finished_product_id: null,
+      recipe_id: null,
+      base_product_id: null,
+      base_group_id: 'napa-grupo',
+    });
+    const buy = rehydrateStrapSourcingAfterColor({}, LINE_BUY, COLOR_B, 'sku_acabado');
+    expect(buy[LINE_BUY].source_mode).toBe('buy_ready');
+    expect(buy[LINE_BUY].color_id).toBe(COLOR_B);
   });
 
   it('só a overlock 5 mm aceita origem de fábrica', () => {

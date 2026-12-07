@@ -17,6 +17,13 @@
  * `sku_acabado`.
  */
 
+import {
+  getStrapSourcingSelection,
+  setStrapSourcing,
+  type StrapSourceMode,
+  type StrapSourcingMap,
+} from '@/lib/strapSourcing';
+
 export type StrapEditOrigem = 'fabrica' | 'prestador' | 'sku_acabado';
 
 function normalizeStatus(status: unknown): string {
@@ -134,6 +141,33 @@ export function strapColorLineKey(line: StrapColorLine | null | undefined): stri
   if (typeof technical === 'string' && technical) return technical;
   const id = line?.id;
   return typeof id === 'string' ? id : '';
+}
+
+/**
+ * Mantém a origem da linha e troca só a cor. Variante e SKU saem: o prepare
+ * do servidor resolve a identidade nova. Apagar o sourcing inteiro deixava o
+ * motor na demanda antiga.
+ */
+export function rehydrateStrapSourcingAfterColor(
+  map: StrapSourcingMap | null | undefined,
+  lineId: string | null | undefined,
+  colorId: string,
+  pvOrigem: string | null | undefined,
+): StrapSourcingMap {
+  const current = getStrapSourcingSelection(map, lineId);
+  const sourceMode: StrapSourceMode = current?.source_mode
+    || (pvOrigem === 'sku_acabado' ? 'buy_ready' : 'internal');
+  return setStrapSourcing(map, lineId, {
+    source_mode: sourceMode,
+    color_id: colorId,
+    strap_variant_id: null,
+    finished_product_id: null,
+    recipe_id: null,
+    base_product_id: null,
+    base_group_id: current?.base_group_id ?? null,
+    base_group_name: current?.base_group_name ?? null,
+    gross_required_m: current?.gross_required_m ?? null,
+  });
 }
 
 /**

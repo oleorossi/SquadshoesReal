@@ -22,6 +22,8 @@ describe('troca de cor da tira em PV aberto — contrato', () => {
   const os = read('supabase/migrations/20270109030000_os_tira_automatica_prestador.sql');
   const fechado = read('supabase/migrations/20270109020000_pedido_fechado_sem_demanda.sql');
   const pz103 = read('supabase/migrations/20270109040000_pz103_hash_sem_exibicao_de_tira.sql');
+  const troca = read('supabase/migrations/20270109050000_troca_cor_tira_pv_aberto.sql');
+  const saleOrders = read('src/hooks/useSaleOrders.ts');
   const overlock = read('supabase/migrations/20270101035000_tira-origem-fabrica-overlock.sql');
   const version = read('supabase/migrations/20270101015300_evitar_reentrada_snapshot_ao_alterar_status_pv.sql');
 
@@ -81,5 +83,26 @@ describe('troca de cor da tira em PV aberto — contrato', () => {
     expect(overlock).toContain('sempre_fabrica');
     expect(overlock).toContain("t.name_norm = 'tira overlock'");
     expect(overlock).toContain('m.finished_width_mm = 5');
+  });
+
+  it('o servidor honra select_on_order, não reescreve linha igual e não cria reserva sem estoque', () => {
+    expect(troca).toContain('CREATE OR REPLACE FUNCTION public.strap_prepare_color_mode');
+    expect(troca).toContain('select_on_order do PV vence follow_main');
+    expect(troca).toContain('public.strap_prepare_color_mode(');
+    expect(troca).toContain('Só a overlock 5 mm pode ser de fábrica.');
+    expect(troca).toContain('Esta tira já foi consumida ou recebida.');
+    expect(troca).toContain('public.strap_item_identity_changed(');
+    expect(troca).toContain('abs(coalesce(v_existing.gross_required_m, 0) - coalesce(v_gross, 0)) < 0.0001');
+    expect(troca).toContain('IF v_existing.id IS NOT NULL AND v_existing.payload_hash=v_line_hash THEN\n          CONTINUE;');
+    expect(troca).toContain('public.strap_date_not_past');
+    expect(troca).toContain('needed_at = coalesce(strap_manual_needed_at, needed_at)');
+    expect(troca).toContain('tg_cap_strap_reservation_without_stock');
+    expect(troca).toContain('RETURN NULL');
+    expect(troca).toContain('follow_main não honrou select_on_order em Aprovado');
+    expect(troca).toContain('Faturado aceitou select_on_order');
+    expect(troca).toContain('rótulo sozinho disparou mudança');
+    expect(form).toContain('rehydrateStrapSourcingAfterColor');
+    expect(saleOrders).toContain('skipBillingPatch');
+    expect(saleOrders).toContain('delete (commandPayload as { billing_patch?: unknown }).billing_patch');
   });
 });

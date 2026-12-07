@@ -1009,7 +1009,7 @@ export function useDiscardSaleOrderMaterialization() {
 export function useUpdateSaleOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, order, items, client_id, representative_id, commission_value, packaging_product_id, packaging_quantity, cancel_op_ids, expected_order_version, idempotency_key, expected_removed_count }: { id: string; order: SaleOrderFormData; items: SaleOrderItemFormData[]; client_id?: string | null; representative_id?: string | null; commission_value?: number; packaging_product_id?: string | null; packaging_quantity?: number; cancel_op_ids?: string[]; expected_order_version?: number | null; idempotency_key?: string; expected_removed_count?: number }) => {
+    mutationFn: async ({ id, order, items, client_id, representative_id, commission_value, packaging_product_id, packaging_quantity, cancel_op_ids, expected_order_version, idempotency_key, expected_removed_count, skipBillingPatch }: { id: string; order: SaleOrderFormData; items: SaleOrderItemFormData[]; client_id?: string | null; representative_id?: string | null; commission_value?: number; packaging_product_id?: string | null; packaging_quantity?: number; cancel_op_ids?: string[]; expected_order_version?: number | null; idempotency_key?: string; expected_removed_count?: number; skipBillingPatch?: boolean }) => {
       const expectedOrderVersion = Number(expected_order_version);
       if (!Number.isInteger(expectedOrderVersion) || expectedOrderVersion < 1) {
         throw new Error('A revisão carregada do PV não está disponível. Recarregue antes de salvar.');
@@ -1113,6 +1113,11 @@ export function useUpdateSaleOrder() {
         billing_patch: billingPatch,
         factoring_patch: factoringPatch,
       };
+      // Pedido antigo pode ter motivo de override curto. Reenviar o patch
+      // faz o servidor revalidar os 10 caracteres e recusar o save inteiro.
+      if (skipBillingPatch) {
+        delete (commandPayload as { billing_patch?: unknown }).billing_patch;
+      }
       const preflight = await preflightSaleOrderCommand({
         saleOrderId: id,
         command: 'update',

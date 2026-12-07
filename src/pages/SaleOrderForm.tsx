@@ -1083,6 +1083,7 @@ export default function SaleOrderForm() {
   const originalItemsSigRef = useRef<string | null>(null);
   const originalProductionSigRef = useRef<string | null>(null);
   const originalDeadlineRef = useRef<string | null>(null);
+  const loadedBillingRef = useRef<string | null>(null);
   const originalItemReferenceByIdRef = useRef(new Map<string, string>());
   // pv_mover_item_20270101075100: chave por item para saber o que de fato mudou
   // (só a OP do item mexido pede cancelamento; só item novo/alterado checa estoque).
@@ -1320,6 +1321,14 @@ export default function SaleOrderForm() {
         outsourceToSector: nextForm.outsource_to_sector,
       });
       originalDeadlineRef.current = nextForm.delivery_deadline || '';
+      loadedBillingRef.current = JSON.stringify({
+        delivery_month: nextForm.delivery_month || null,
+        delivery_week: nextForm.delivery_week || null,
+        delivery_deadline: nextForm.delivery_deadline || null,
+        manual_billing_override: Boolean(nextForm.manual_billing_override),
+        original_min_billing_date: nextForm.original_min_billing_date || null,
+        manual_override_reason: nextForm.manual_override_reason || null,
+      });
       originalItemReferenceByIdRef.current = new Map(nextItems.flatMap((item) =>
         item.id ? [[item.id, item.reference_id] as const] : []));
       originalItemProdKeyByIdRef.current = new Map(filterProductionSaleOrderItems(nextItems).flatMap((item) =>
@@ -1728,6 +1737,14 @@ export default function SaleOrderForm() {
         expected_order_version: loadedOrderVersionRef.current,
         idempotency_key: updateCommandIntentRef.current.id,
         expected_removed_count: expectedRemovedCount,
+        skipBillingPatch: loadedBillingRef.current !== null && loadedBillingRef.current === JSON.stringify({
+          delivery_month: orderData.delivery_month || null,
+          delivery_week: orderData.delivery_week || null,
+          delivery_deadline: orderData.delivery_deadline || null,
+          manual_billing_override: Boolean(orderData.manual_billing_override),
+          original_min_billing_date: orderData.original_min_billing_date || null,
+          manual_override_reason: orderData.manual_override_reason || null,
+        }),
       } as any, {
         onSuccess: (updated: { receipt?: { order_version?: number } } | undefined) => {
           updateCommandIntentRef.current = null;

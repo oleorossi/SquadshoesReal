@@ -40,6 +40,7 @@ import {
 import {
   applyStrapLineColor,
   isOverlock5mmStrap,
+  rehydrateStrapSourcingAfterColor,
   strapColorLineKey,
   strapColorOriginLockReason,
   strapOriginChangeRejection,
@@ -3406,12 +3407,17 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                               base_group_id: napa.id,
                               base_group_name: napa.name,
                             };
-                            onUpdate(index, 'strap_colors', updated);
-                            onUpdate(index, 'strap_sourcing', setStrapSourcing(
+                            const nextSourcing = rehydrateStrapSourcingAfterColor(
                               strapSourcingMap,
                               technicalStrapLineId(snapshot),
-                              null,
-                            ));
+                              canonical.id,
+                              snapshot.pv_origem,
+                            );
+                            if (onUpdateFields) onUpdateFields(index, { strap_colors: updated, strap_sourcing: nextSourcing });
+                            else {
+                              onUpdate(index, 'strap_colors', updated);
+                              onUpdate(index, 'strap_sourcing', nextSourcing);
+                            }
                           }}
                         >
                           <SelectTrigger
@@ -3482,12 +3488,17 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                               strapColorLineKey(snapshot),
                               { id: canonical.id, name: canonical.name },
                             )[0];
-                            onUpdate(index, 'strap_colors', updated);
-                            onUpdate(index, 'strap_sourcing', setStrapSourcing(
+                            const nextSourcing = rehydrateStrapSourcingAfterColor(
                               strapSourcingMap,
                               technicalStrapLineId(snapshot),
-                              null,
-                            ));
+                              canonical.id,
+                              snapshot.pv_origem,
+                            );
+                            if (onUpdateFields) onUpdateFields(index, { strap_colors: updated, strap_sourcing: nextSourcing });
+                            else {
+                              onUpdate(index, 'strap_colors', updated);
+                              onUpdate(index, 'strap_sourcing', nextSourcing);
+                            }
                           }}
                         >
                           <SelectTrigger
