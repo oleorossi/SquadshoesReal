@@ -5,6 +5,7 @@
  * existentes. Pedidos faturados, expedidos, concluídos, finalizados s/ NF,
  * cancelados ou na lixeira ficam de fora.
  */
+import { strapBillingWeek } from '@/lib/billingWeek';
 import { isClosedSaleOrder } from '@/lib/saleOrderStateMachine';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
 
@@ -17,6 +18,7 @@ export interface StrapNeedSaleOrder {
   order_number: string;
   client_name: string | null;
   delivery_deadline: string | null;
+  billing_week?: string | null;
   status: string | null;
   deleted_at?: string | null;
 }
@@ -143,6 +145,8 @@ export interface ArtisanalStrapNeedLine {
   orderNumber: string;
   clientName: string;
   deliveryDeadline: string | null;
+  /** Semana de faturamento do PV (`YYYY-MM-S#`), ou a da data de entrega. */
+  billingWeek?: string | null;
   orderStatus: string;
   referenceName: string;
   referenceCode: string | null;
@@ -581,6 +585,7 @@ interface DraftLine {
   orderNumber: string;
   clientName: string;
   deliveryDeadline: string | null;
+  billingWeek: string;
   orderStatus: string;
   referenceName: string;
   referenceCode: string | null;
@@ -694,6 +699,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
         orderNumber: order.order_number,
         clientName: text(order.client_name, '—'),
         deliveryDeadline: order.delivery_deadline,
+        billingWeek: strapBillingWeek({ billingWeek: order.billing_week, deliveryDeadline: order.delivery_deadline }),
         orderStatus: text(order.status, '—'),
         referenceName: text(sheet?.name || sheet?.code, '—'),
         referenceCode: text(sheet?.code) || null,
@@ -759,6 +765,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
       orderNumber: order.order_number,
       clientName: text(order.client_name, '—'),
       deliveryDeadline: order.delivery_deadline,
+      billingWeek: strapBillingWeek({ billingWeek: order.billing_week, deliveryDeadline: order.delivery_deadline }),
       orderStatus: text(order.status, '—'),
       referenceName: text(sheet?.name || sheet?.code, '—'),
       referenceCode: text(sheet?.code) || null,

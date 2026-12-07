@@ -6,6 +6,8 @@ import {
   roundMeters,
   type ArtisanalStrapNeedLine,
 } from '@/lib/artisanalStrapNeeds';
+import { strapBillingWeek } from '@/lib/billingWeek';
+import { strapContextView } from '@/lib/strapContextFilter';
 
 export type StrapOperateKind = 'produzir' | 'pedir' | 'ok';
 
@@ -110,6 +112,8 @@ export interface StrapQuickFilter {
   typeMeasure: string | null;
   napa: string | null;
   order: string | null;
+  client: string | null;
+  billingWeek: string | null;
 }
 
 export const EMPTY_STRAP_QUICK_FILTER: StrapQuickFilter = {
@@ -117,7 +121,13 @@ export const EMPTY_STRAP_QUICK_FILTER: StrapQuickFilter = {
   typeMeasure: null,
   napa: null,
   order: null,
+  client: null,
+  billingWeek: null,
 };
+
+export function lineBillingWeek(line: Pick<ArtisanalStrapNeedLine, 'billingWeek' | 'deliveryDeadline'>): string {
+  return strapBillingWeek({ billingWeek: line.billingWeek, deliveryDeadline: line.deliveryDeadline });
+}
 
 /** Cor que o operador vê na linha: a napa da tira, ou a cor do item. */
 export function strapDisplayColor(line: ArtisanalStrapNeedLine): string {
@@ -156,6 +166,8 @@ export function applyStrapQuickFilters(
     if (filter.typeMeasure && strapTypeMeasureKey(line) !== filter.typeMeasure) return false;
     if (filter.napa && strapNapaName(line) !== filter.napa) return false;
     if (filter.order && line.orderNumber !== filter.order) return false;
+    if (filter.client && line.clientName !== filter.client) return false;
+    if (filter.billingWeek && lineBillingWeek(line) !== filter.billingWeek) return false;
     return true;
   });
 }
@@ -165,13 +177,16 @@ export interface StrapQuickFilterOptions {
   typeMeasures: string[];
   napas: string[];
   orders: string[];
+  clients: string[];
+  weeks: string[];
   active: StrapQuickFilter;
   lines: ArtisanalStrapNeedLine[];
 }
 
 /**
- * Opções em cascata: a cor restringe tipo/medida, que restringe a napa, que
- * restringe o pedido. Seleção que sumiu do recorte volta para "Todas".
+ * Opções em cascata: cor → tipo/medida → napa → cliente → pedido → semana
+ * de faturamento. Seleção que sumiu do recorte volta para "Todas".
+ * Pedido faturado não entra nas opções (a lista já vem só de demanda aberta).
  */
 export function strapQuickFilterOptions(
   lines: ArtisanalStrapNeedLine[],
@@ -182,19 +197,29 @@ export function strapQuickFilterOptions(
   const afterColor = applyStrapQuickFilters(lines, { ...EMPTY_STRAP_QUICK_FILTER, color });
   const typeMeasures = uniqueValues(afterColor, strapTypeMeasureKey);
   const typeMeasure = selected.typeMeasure && typeMeasures.includes(selected.typeMeasure) ? selected.typeMeasure : null;
-  const afterType = applyStrapQuickFilters(afterColor, { color, typeMeasure, napa: null, order: null });
+  const afterType = applyStrapQuickFilters(afterColor, { ...EMPTY_STRAP_QUICK_FILTER, color, typeMeasure });
   const napas = uniqueValues(afterType, strapNapaName);
   const napa = selected.napa && napas.includes(selected.napa) ? selected.napa : null;
-  const afterNapa = applyStrapQuickFilters(afterType, { color, typeMeasure, napa, order: null });
-  const orders = uniqueValues(afterNapa, (line) => line.orderNumber);
-  const order = selected.order && orders.includes(selected.order) ? selected.order : null;
+  const afterNapa = applyStrapQuickFilters(afterType, { ...EMPTY_STRAP_QUICK_FILTER, color, typeMeasure, napa });
+  const context = strapContextView(afterNapa, {
+    order: selected.order,
+    client: selected.client,
+    billingWeek: selected.billingWeek,
+  }, (line) => ({
+    orderNumber: line.orderNumber,
+    clientName: line.clientName,
+    billingWeek: lineBillingWeek(line),
+    orderStatus: line.orderStatus,
+  }));
   return {
     colors,
     typeMeasures,
     napas,
-    orders,
-    active: { color, typeMeasure, napa, order },
-    lines: applyStrapQuickFilters(afterNapa, { color, typeMeasure, napa, order }),
+    orders: context.orders,
+    clients: context.clients,
+    weeks: context.weeks,
+    active: { color, typeMeasure, napa, ...context.active },
+    lines: context.rows,
   };
 }
 

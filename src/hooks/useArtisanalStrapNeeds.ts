@@ -85,7 +85,7 @@ export function useArtisanalStrapNeeds(enabled = true) {
     queryFn: async () => {
       const { data: orderRows, error: orderError } = await db
         .from('sale_orders')
-        .select('id, order_number, client_name, delivery_deadline, status, deleted_at')
+        .select('id, order_number, client_name, delivery_deadline, billing_week, status, deleted_at')
         .is('deleted_at', null)
         .limit(2000);
       if (orderError) throw orderError;

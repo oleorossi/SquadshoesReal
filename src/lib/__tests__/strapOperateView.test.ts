@@ -128,7 +128,9 @@ describe('lista de tiras em falta', () => {
   });
 });
 
-const none: StrapQuickFilter = { color: null, typeMeasure: null, napa: null, order: null };
+const none: StrapQuickFilter = {
+  color: null, typeMeasure: null, napa: null, order: null, client: null, billingWeek: null,
+};
 
 describe('filtro rápido e metragem por tipo', () => {
   const rows = [
@@ -178,6 +180,41 @@ describe('filtro rápido e metragem por tipo', () => {
     expect(view.napas).toEqual(['GLOW METALIC']);
     expect(view.orders).toEqual(['PV-1', 'PV-2', 'PV-3']);
     expect(strapTypeMeasureLabel('TIRA CHATA|20 mm')).toBe('Tira chata 20 mm');
+  });
+
+  it('cliente e semana de faturamento restringem o total e o subtotal', () => {
+    const dated = rows.map((row, index) => ({
+      ...row,
+      clientName: index < 2 ? 'AGITO' : 'PONTO MIX',
+      billingWeek: index === 0 ? '2026-12-S2' : '2026-12-S3',
+      deliveryDeadline: null,
+    }));
+    const view = strapQuickFilterOptions(dated, { ...none, client: 'AGITO', billingWeek: '2026-12-S2' });
+    const breakdown = strapMeterBreakdown(view.lines);
+    expect(view.active.client).toBe('AGITO');
+    expect(view.active.billingWeek).toBe('2026-12-S2');
+    expect(view.lines.map((row) => row.orderNumber)).toEqual(['PV-1']);
+    expect(breakdown.totalM).toBe(42.5);
+    expect(breakdown.rows.map((row) => row.label)).toEqual(['Tira chata 20 mm']);
+    expect(view.orders).toEqual(['PV-1', 'PV-2']);
+    expect(view.weeks).toEqual(['2026-12-S2', '2026-12-S3']);
+  });
+
+  it('pedido faturado não entra nas opções', () => {
+    const view = strapQuickFilterOptions([
+      ...rows,
+      line({
+        key: 'fat',
+        orderNumber: 'PV-FAT',
+        clientName: 'FATURADO LTDA',
+        orderStatus: 'Faturado',
+        neededM: 100,
+        billingWeek: '2026-01-S1',
+      }),
+    ], none);
+    expect(view.orders).not.toContain('PV-FAT');
+    expect(view.clients).not.toContain('FATURADO LTDA');
+    expect(view.weeks).not.toContain('2026-01-S1');
   });
 
   it('tipo que não existe na cor escolhida volta para todas', () => {

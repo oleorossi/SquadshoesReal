@@ -116,7 +116,12 @@ import {
 import { printArtisanalStrapBatch } from '@/lib/printArtisanalStrapBatch';
 import { useUpdateGroup } from '@/hooks/useGroups';
 import { ArtisanalStrapNeedsBoard } from '@/components/artisanal-straps/ArtisanalStrapNeedsBoard';
+import { StrapContextFilters } from '@/components/artisanal-straps/StrapContextFilters';
+import { StrapMeterBreakdownView } from '@/components/artisanal-straps/StrapOperateChrome';
 import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
+import { useStrapOperateFilter } from '@/hooks/useStrapOperateFilter';
+import { useStrapOrderMeta } from '@/hooks/useStrapOrderMeta';
+import { strapContextView, strapMeterSlices } from '@/lib/strapContextFilter';
 import { summarizeStrapOperate } from '@/lib/strapOperateView';
 import StrapCalculator from './StrapCalculator';
 import StrapCorrectionQueue from '@/components/strap-viability/StrapCorrectionQueue';
@@ -877,6 +882,7 @@ export default function ArtisanalStraps() {
               <ProductionTab
                 catalog={catalog}
                 query={productionQuery}
+                demands={demandsQuery.data?.demands ?? []}
                 externalQuery={externalOperationsQuery}
                 focusedServiceOrderNumber={focusedServiceOrderNumber}
                 onClearServiceOrderFocus={() => setSearchParams((previous) => {
@@ -2271,17 +2277,68 @@ function DemandCard({
 function ProductionTab({
   catalog,
   query,
+  demands,
   externalQuery,
   focusedServiceOrderNumber,
   onClearServiceOrderFocus,
 }: {
   catalog: ArtisanalStrapCatalog;
   query: ReturnType<typeof useArtisanalStrapProduction>;
+  demands: OperationalStrapDemand[];
   externalQuery: ReturnType<typeof useArtisanalStrapExternalOperations>;
   focusedServiceOrderNumber?: string | null;
   onClearServiceOrderFocus: () => void;
 }) {
   const [search, setSearch] = useState('');
+  const urlFilter = useStrapOperateFilter();
+  const demandById = useMemo(() => new Map(demands.map((demand) => [demand.id, demand])), [demands]);
+  const orderIds = useMemo(
+    () => [...new Set(demands.map((demand) => demand.sale_order_id).filter((id): id is string => Boolean(id)))],
+    [demands],
+  );
+  const metaQ = useStrapOrderMeta(orderIds);
+  const lotSlices = useMemo(() => {
+    const slices: Array<{
+      batchId: string;
+      label: string;
+      meters: number;
+      orderNumber: string;
+      clientName: string;
+      billingWeek: string;
+      orderStatus: string | null;
+    }> = [];
+    for (const item of query.data?.items ?? []) {
+      const variant = catalog.variants.find((candidate) => candidate.id === item.strap_variant_id);
+      const identity = identityForVariant(catalog, variant);
+      const label = [identity.typeName, identity.measureName].filter(Boolean).join(' ') || 'Tira';
+      for (const contribution of item.contributions ?? []) {
+        const demandId = contribution.sale_order_strap_demand_id;
+        const demand = demandId ? demandById.get(demandId) : undefined;
+        const order = demand?.sale_order_id ? metaQ.data?.byId.get(demand.sale_order_id) : undefined;
+        slices.push({
+          batchId: item.batch_id,
+          label,
+          meters: Number(contribution.planned_m) || 0,
+          orderNumber: order?.orderNumber || '',
+          clientName: order?.clientName || '',
+          billingWeek: order?.billingWeek || '',
+          orderStatus: order?.status ?? null,
+        });
+      }
+    }
+    return slices;
+  }, [catalog, demandById, metaQ.data, query.data?.items]);
+  const lotContext = useMemo(() => strapContextView(lotSlices, {
+    order: urlFilter.filter.order,
+    client: urlFilter.filter.client,
+    billingWeek: urlFilter.filter.billingWeek,
+  }, (slice) => slice), [lotSlices, urlFilter.filter.billingWeek, urlFilter.filter.client, urlFilter.filter.order]);
+  const lotFilterActive = Boolean(lotContext.active.order || lotContext.active.client || lotContext.active.billingWeek);
+  const visibleBatches = new Set(lotContext.rows.map((slice) => slice.batchId));
+  const lotBreakdown = useMemo(
+    () => strapMeterSlices(lotContext.rows.map((slice) => ({ label: slice.label, meters: slice.meters }))),
+    [lotContext.rows],
+  );
   const batches = (query.data?.batches || []).filter((batch) => includesSearch(
     search,
     batch.batch_id,
@@ -2290,7 +2347,7 @@ function ProductionTab({
     batch.executor_type,
     batch.status,
     batch.criticality,
-  ));
+  ) && (!lotFilterActive || visibleBatches.has(batch.batch_id)));
   const serviceOrderItems = externalQuery.data?.serviceItems || [];
   const matchingServiceOrders = new Set(serviceOrderItems
     .filter((item) => includesSearch(
@@ -2342,6 +2399,17 @@ function ProductionTab({
           totalCount={(query.data?.batches.length || 0) + totalServiceOrders}
         />
       </div>
+      <StrapContextFilters
+        orders={lotContext.orders}
+        clients={lotContext.clients}
+        weeks={lotContext.weeks}
+        value={lotContext.active}
+        onChange={(next) => urlFilter.setFilter({ ...urlFilter.filter, ...next })}
+      />
+      <StrapMeterBreakdownView
+        scopeLabel={lotContext.active.order || lotContext.active.client || 'Todas'}
+        breakdown={lotBreakdown}
+      />
 
       {batches.length === 0 ? (
         <Panel><EmptyState icon={Factory} title="Nenhum lote encontrado" description="Demandas internas compatíveis aparecerão consolidadas por semana e executor." size="sm" /></Panel>

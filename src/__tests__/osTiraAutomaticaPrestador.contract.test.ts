@@ -56,6 +56,23 @@ describe('OS automática de prestador', () => {
     expect(board).not.toContain('Gerar OS');
   });
 
+  it('pedido, cliente e semana de faturamento filtram as três telas e ficam na URL', () => {
+    const filters = read('src/components/artisanal-straps/StrapContextFilters.tsx');
+    const atelier = read('src/components/atelier/AtelierStrapsView.tsx');
+    const params = read('src/lib/strapContextFilter.ts');
+    expect(filters).toContain('Filtros');
+    expect(filters).toContain('Semana de faturamento');
+    expect(filters).toContain('md:hidden');
+    expect(filters).toContain('hidden md:block');
+    expect(board).toContain('StrapContextFilters');
+    expect(batch).toContain('StrapContextFilters');
+    expect(atelier).toContain('StrapContextFilters');
+    expect(params).toContain("order: 'pv'");
+    expect(params).toContain("client: 'cliente'");
+    expect(params).toContain("billingWeek: 'semana'");
+    expect(params).toContain('isClosedSaleOrder');
+  });
+
   it('o lote no celular cabe numa linha e deixa os botões embaixo', () => {
     const card = batch.slice(batch.indexOf('function ProductionBatchCard'));
     expect(card).not.toContain('LOTE · SEMANA');

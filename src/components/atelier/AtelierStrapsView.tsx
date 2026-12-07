@@ -5,6 +5,16 @@
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { StrapContextFilters } from '@/components/artisanal-straps/StrapContextFilters';
+import { StrapMeterBreakdownView } from '@/components/artisanal-straps/StrapOperateChrome';
+import { useStrapOperateFilter } from '@/hooks/useStrapOperateFilter';
+import { useStrapOrderMeta } from '@/hooks/useStrapOrderMeta';
+import {
+  scopeShortageRows,
+  strapContextView,
+  strapMeterSlices,
+  type StrapOrderMeta,
+} from '@/lib/strapContextFilter';
 import {
   CircleNotch as Loader2,
   Factory,
@@ -322,10 +332,67 @@ function JobReceiveRow({ job }: { job: AtelierStrapJob }) {
 export function AtelierStrapsView() {
   const shortagesQ = useAtelierStrapShortages(true);
   const jobsQ = useAtelierStrapJobs(false, true);
-  const shortages = shortagesQ.data ?? [];
+  const urlFilter = useStrapOperateFilter();
+  const shortages = useMemo(() => shortagesQ.data ?? [], [shortagesQ.data]);
   const jobs = jobsQ.data ?? [];
-
-  const colorGroups = useMemo(() => groupInternalShortagesByColor(shortages), [shortages]);
+  const orderIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of shortages) {
+      if (row.sale_order_id) ids.add(row.sale_order_id);
+      for (const detail of row.details ?? []) {
+        if (detail.sale_order_id) ids.add(detail.sale_order_id);
+      }
+    }
+    return [...ids];
+  }, [shortages]);
+  const metaQ = useStrapOrderMeta(orderIds);
+  const metaByOrder = useMemo(() => {
+    const map = new Map<string, StrapOrderMeta>();
+    for (const row of metaQ.data?.byId.values() ?? []) {
+      map.set(row.orderNumber, {
+        clientName: row.clientName,
+        billingWeek: row.billingWeek,
+        status: row.status,
+      });
+    }
+    return map;
+  }, [metaQ.data]);
+  const contextRows = useMemo(() => shortages.flatMap((row) => {
+    const parts = row.details?.length
+      ? row.details
+      : [{
+        order_number: row.order_number,
+        client_name: row.client_name,
+        shortage_m: row.shortage_m,
+        needed_m: row.needed_m,
+      }];
+    return parts.map((part) => {
+      const meta = metaByOrder.get(part.order_number);
+      return {
+        orderNumber: part.order_number,
+        clientName: (meta?.clientName || part.client_name || '').trim(),
+        billingWeek: meta?.billingWeek || '',
+        orderStatus: meta?.status ?? null,
+        label: row.group_name || row.product_name,
+        meters: part.shortage_m,
+      };
+    });
+  }), [shortages, metaByOrder]);
+  const context = useMemo(() => strapContextView(contextRows, {
+    order: urlFilter.filter.order,
+    client: urlFilter.filter.client,
+    billingWeek: urlFilter.filter.billingWeek,
+  }, (row) => row), [contextRows, urlFilter.filter.order, urlFilter.filter.client, urlFilter.filter.billingWeek]);
+  const scoped = useMemo(
+    () => scopeShortageRows(shortages, context.active, metaByOrder),
+    [shortages, context.active, metaByOrder],
+  );
+  const colorGroups = useMemo(() => groupInternalShortagesByColor(scoped), [scoped]);
+  const breakdown = useMemo(
+    () => strapMeterSlices(context.rows.map((row) => ({ label: row.label, meters: row.meters }))),
+    [context.rows],
+  );
+  const filterActive = Boolean(context.active.order || context.active.client || context.active.billingWeek);
 
   const openJobs = jobs.filter((j) => j.origin === 'prestador');
 
@@ -346,7 +413,7 @@ export function AtelierStrapsView() {
     );
   }
 
-  const empty = shortages.length === 0 && openJobs.length === 0;
+  const empty = scoped.length === 0 && openJobs.length === 0 && !filterActive;
 
   return (
     <div className="space-y-6">
@@ -358,6 +425,20 @@ export function AtelierStrapsView() {
           <Link to="/tiras-artesanais/necessidade">Necessidade de tiras artesanais</Link>
         </Button>
       </div>
+
+      <StrapContextFilters
+        orders={context.orders}
+        clients={context.clients}
+        weeks={context.weeks}
+        value={context.active}
+        onChange={(next) => urlFilter.setFilter({ ...urlFilter.filter, ...next })}
+      />
+      {(scoped.length > 0 || filterActive) && (
+        <StrapMeterBreakdownView
+          scopeLabel={context.active.order || context.active.client || 'Todas'}
+          breakdown={breakdown}
+        />
+      )}
 
       <p className="text-sm text-muted-foreground">
         Produção interna de tiras dos PVs aprovados, agrupada por família e cor. O material
@@ -386,6 +467,10 @@ export function AtelierStrapsView() {
                 ))}
               </div>
             </Panel>
+          )}
+
+          {filterActive && colorGroups.length === 0 && (
+            <p className="text-sm text-muted-foreground">Nenhuma tira neste filtro.</p>
           )}
 
           {colorGroups.map((group) => (

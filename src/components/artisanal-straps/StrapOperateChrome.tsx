@@ -325,7 +325,7 @@ export function StrapChipRow({
   const labelOf = formatOption ?? ((option: string) => option);
   return (
     <div className="flex items-center gap-2">
-      <span className="w-11 shrink-0 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
+      <span className="min-w-11 shrink-0 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
       <div
         className="flex min-w-0 flex-1 gap-1 overflow-x-auto overscroll-x-contain"
         role="listbox"
