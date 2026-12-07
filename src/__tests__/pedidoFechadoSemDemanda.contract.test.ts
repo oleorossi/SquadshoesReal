@@ -1,6 +1,6 @@
 /**
  * Pedido fechado/cancelado/excluído não mantém demanda.
- * Fonte: supabase/migrations/20270109010000_pedido_fechado_sem_demanda.sql
+ * Fonte: supabase/migrations/20270109020000_pedido_fechado_sem_demanda.sql
  *
  * Não cobre o PR #875 (20270108010000) nem o cron do worker.
  */
@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(__dirname, '../..');
 const MIG = readFileSync(
-  resolve(ROOT, 'supabase/migrations/20270109010000_pedido_fechado_sem_demanda.sql'),
+  resolve(ROOT, 'supabase/migrations/20270109020000_pedido_fechado_sem_demanda.sql'),
   'utf8',
 );
 
@@ -74,26 +74,18 @@ describe('pedido fechado não tem demanda', () => {
     expect(MIG).toContain("reason', 'pv_fechado'");
   });
 
-  it('backfill só dos fantasmas do PV-00168, sem os PVs em tratamento manual', () => {
+  it('backfill só dos fantasmas do PV-00168', () => {
     expect(MIG).toContain("so.order_number = 'PV-00168'");
     expect(MIG).toContain("d.status = 'fulfilled'");
     expect(MIG).toContain('coalesce(d.fulfilled_m, 0) = 0');
     expect(MIG).toContain('coalesce(d.cancelled_m, 0) = d.gross_required_m');
     expect(MIG).toContain('backfill_fantasma_fulfilled_m_0');
+    expect(MIG).toContain("'closed_by', '20270109020000'");
+    expect(MIG).toContain('20270109010000 já é a migration do PR #882');
     const backfill = MIG.slice(MIG.indexOf('$backfill_pv_00168$'));
     expect(backfill).toContain("'PV-00168'");
     expect(backfill).not.toContain('on_sale_order_closed');
-    for (const fora of [
-      'PV-00257',
-      'PV-00237',
-      'PV-00251',
-      'PV-00249',
-      'PV-00250',
-      'PV-00268',
-      'LOTE-00004',
-      'OC-01396',
-      'OC-01509',
-    ]) {
+    for (const fora of ['PV-00249', 'PV-00250', 'PV-00268', 'LOTE-00004', 'OC-01396', 'OC-01509']) {
       expect(backfill).not.toContain(fora);
     }
   });

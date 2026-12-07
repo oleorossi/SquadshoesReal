@@ -1,9 +1,10 @@
 -- =============================================================================
 -- Pedido fechado não tem mais demanda (tiras, OC automática, cabedal, PCP)
 -- =============================================================================
--- Carimbo 20270109010000. Não reutiliza 20270108010000 (PR #875, trava de
--- tira inviável — não aplicada) nem 20270108040000 (já aplicada: linha de OC
--- aprovada sem contribuição). Não mexe no cron do worker de tiras.
+-- Carimbo 20270109020000. 20270109010000 já é a migration do PR #882
+-- (OS de tira em que o prestador fornece o material). Não reutiliza
+-- 20270108010000 (PR #875, já em main) nem 20270108040000 (já aplicada).
+-- Não mexe no cron do worker de tiras.
 --
 -- Entregue NÃO é status de sale_orders. A máquina de estados
 -- (src/lib/saleOrderStateMachine.ts) não tem Entregue, e a base medida em
@@ -33,9 +34,7 @@
 --     commit de comprometimento e onda automática ignoram PV fechado.
 --
 -- Backfill de DADO: só as 10 demandas fantasma do PV-00168. Não chama
--- on_sale_order_closed. Não toca PV-00257, PV-00237 nem PV-00251
--- (tratamento manual), nem PV-00249, LOTE-00004, OC-01396, OC-01509,
--- PV-00250, PV-00268.
+-- on_sale_order_closed.
 -- =============================================================================
 
 COMMENT ON FUNCTION public.is_closed_sale_order_status(text) IS
@@ -60,7 +59,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.sale_order_is_closed_for_demand(uuid) IS
-  'pedido_fechado_20270109010000: true quando o PV foi excluido (deleted_at) ou o status esta em is_closed_sale_order_status. Entregue nao entra.';
+  'pedido_fechado_20270109020000: true quando o PV foi excluido (deleted_at) ou o status esta em is_closed_sale_order_status. Entregue nao entra.';
 
 REVOKE ALL ON FUNCTION public.sale_order_is_closed_for_demand(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.sale_order_is_closed_for_demand(uuid)
@@ -90,7 +89,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.purchase_order_document_is_frozen(uuid) IS
-  'pedido_fechado_20270109010000: OC parcial, recebida, enviada ou exportada nao e alterada nem vira pendencia.';
+  'pedido_fechado_20270109020000: OC parcial, recebida, enviada ou exportada nao e alterada nem vira pendencia.';
 
 REVOKE ALL ON FUNCTION public.purchase_order_document_is_frozen(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.purchase_order_document_is_frozen(uuid)
@@ -148,7 +147,7 @@ GRANT SELECT ON public.closed_order_document_pendencies TO authenticated;
 GRANT ALL ON public.closed_order_document_pendencies TO service_role;
 
 COMMENT ON TABLE public.closed_order_document_pendencies IS
-  'pedido_fechado_20270109010000: OC/OS de rascunho ou aprovada ainda nao enviada, de um PV que fechou. O documento nao e cancelado nem apagado; alguem decide.';
+  'pedido_fechado_20270109020000: OC/OS de rascunho ou aprovada ainda nao enviada, de um PV que fechou. O documento nao e cancelado nem apagado; alguem decide.';
 
 SELECT public.aplicar_bloqueio_operador_corte();
 
@@ -448,7 +447,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.on_sale_order_closed(uuid, text) IS
-  'pedido_fechado_20270109010000: encerra demanda de tira, cabedal, dublagem e PCP de um PV fechado ou excluido. OC/OS enviada, exportada, recebida ou parcial nao muda. Rascunho/aprovada nao enviada vira pendencia.';
+  'pedido_fechado_20270109020000: encerra demanda de tira, cabedal, dublagem e PCP de um PV fechado ou excluido. OC/OS enviada, exportada, recebida ou parcial nao muda. Rascunho/aprovada nao enviada vira pendencia.';
 
 REVOKE ALL ON FUNCTION public.on_sale_order_closed(uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.on_sale_order_closed(uuid, text) TO service_role;
@@ -536,7 +535,7 @@ REVOKE ALL ON FUNCTION public.tg_enqueue_strap_demands_on_sale_order_confirm()
   FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON FUNCTION public.tg_enqueue_strap_demands_on_sale_order_confirm() IS
-  'pedido_fechado_20270109010000: status fechado ou soft-delete chama on_sale_order_closed. Aprovacao, producao e agenda seguem enfileirando tira so de PV aberto.';
+  'pedido_fechado_20270109020000: status fechado ou soft-delete chama on_sale_order_closed. Aprovacao, producao e agenda seguem enfileirando tira so de PV aberto.';
 
 -- -----------------------------------------------------------------------------
 -- enqueue: PV fechado ou excluído não cria job (nem cancelled).
@@ -549,7 +548,7 @@ DECLARE
   -- strass_buy_ready_sku_reserva_20270101065100
   PERFORM public.sync_buy_ready_strap_sku_reservations_for_sale_order($n$;
   v_before_sync_to text := $n$  END IF;
-  -- pedido_fechado_20270109010000: PV fechado/excluido nao gera demanda.
+  -- pedido_fechado_20270109020000: PV fechado/excluido nao gera demanda.
   IF EXISTS (
     SELECT 1
       FROM public.sale_orders so
@@ -571,7 +570,7 @@ DECLARE
   END IF;$n$;
 BEGIN
   v_def := pg_get_functiondef(v_fn);
-  IF position('pedido_fechado_20270109010000: PV fechado/excluido nao gera demanda' IN v_def) > 0 THEN
+  IF position('pedido_fechado_20270109020000: PV fechado/excluido nao gera demanda' IN v_def) > 0 THEN
     RAISE NOTICE 'enqueue_sale_order_strap_demands ja ignora PV fechado';
     RETURN;
   END IF;
@@ -834,7 +833,7 @@ BEGIN
            || jsonb_build_object(
              'closed_reason', 'pedido fechado',
              'closed_detail', 'backfill_fantasma_fulfilled_m_0',
-             'closed_by', '20270109010000'
+             'closed_by', '20270109020000'
            ),
          updated_at = now()
     FROM public.sale_orders so
@@ -845,6 +844,6 @@ BEGIN
      AND coalesce(d.fulfilled_m, 0) = 0
      AND coalesce(d.cancelled_m, 0) = d.gross_required_m;
   GET DIAGNOSTICS v_n = ROW_COUNT;
-  RAISE NOTICE 'pedido_fechado_20270109010000: PV-00168 fantasmas encerrados = %', v_n;
+  RAISE NOTICE 'pedido_fechado_20270109020000: PV-00168 fantasmas encerrados = %', v_n;
 END;
 $backfill_pv_00168$;
