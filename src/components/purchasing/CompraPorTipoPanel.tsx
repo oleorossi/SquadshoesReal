@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowClockwise as RefreshCw,
@@ -12,7 +12,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Panel } from '@/components/ui/panel';
 import { SearchInput } from '@/components/ui/search-input';
 import { gruposCompraPorTipo, useCompraPorTipo } from '@/hooks/useCompraPorTipo';
-import type { CompraGrupo, CompraOcVista, CompraPvLinha } from '@/lib/compraPorTipo';
+import { filtrarGrupoPorUso, type CompraGrupo, type CompraOcVista, type CompraPvLinha } from '@/lib/compraPorTipo';
+import { COMPRA_USOS, type CompraUsoFiltro } from '@/lib/compraUso';
 import { formatShortageQuantity } from '@/hooks/useSaleOrderMaterialShortages';
 import { statusLabelOf } from '@/lib/purchaseItemLines';
 import { cn } from '@/lib/utils';
@@ -78,6 +79,7 @@ function PvList({ pvs, showColor }: { pvs: Array<CompraPvLinha & { color?: strin
               {' '}
               <span className="text-foreground/80">{pv.pvStatus}</span>
               {showColor && pv.color ? ` ${pv.color}` : ''}
+              {` · ${pv.uso}`}
             </p>
             <p className="text-sm">
               <DateText iso={pv.neededAt || pv.deliveryDate} />
@@ -112,6 +114,7 @@ function OcList({ ocs }: { ocs: CompraOcVista[] }) {
             </Link>
             <p className="break-words text-sm text-muted-foreground">
               {statusLabelOf(oc.status)}
+              {` · ${oc.uso}`}
               {oc.supplierName ? ` ${oc.supplierName}` : ''}
               {oc.color ? ` ${oc.color}` : ''}
             </p>
@@ -132,9 +135,12 @@ function OcList({ ocs }: { ocs: CompraOcVista[] }) {
 }
 
 function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void }) {
-  const interna = group.modo === 'tira_interna';
-  const pvs = group.colors.flatMap((c) => c.pvs.map((pv) => ({ ...pv, color: c.color })))
+  const [filtro, setFiltro] = useState<CompraUsoFiltro>('Todos');
+  const visivel = filtrarGrupoPorUso(group, filtro);
+  const interna = visivel.modo === 'tira_interna';
+  const pvs = visivel.colors.flatMap((c) => c.pvs.map((pv) => ({ ...pv, color: c.color })))
     .sort((a, b) => (a.urgency < b.urgency ? -1 : a.urgency > b.urgency ? 1 : 0));
+  const filtros: CompraUsoFiltro[] = ['Todos', 'Forração', 'Tiras', 'Cabedal', ...COMPRA_USOS.filter((uso) => uso !== 'Forração' && uso !== 'Tiras' && uso !== 'Cabedal' && group.usos.some((fatia) => fatia.uso === uso && fatia.neededQty > 0.0001))];
   return (
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-3">
@@ -153,34 +159,91 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
         </div>
       </div>
 
+      <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filtrar por uso">
+        {filtros.map((item) => (
+          <button
+            key={item}
+            type="button"
+            aria-pressed={filtro === item}
+            onClick={() => setFiltro(item)}
+            className={cn(
+              'shrink-0 rounded-full border px-3 py-2 text-sm',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              filtro === item ? 'border-foreground bg-foreground text-background' : 'border-border bg-card text-foreground',
+            )}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+
+      <section>
+        <h3 className="mb-2 text-sm text-muted-foreground">Por uso</h3>
+        <ul className="border-y border-border md:hidden">
+          {group.usos.map((fatia) => (
+            <li key={`${fatia.uso}|${fatia.detalhe}`} className="border-b border-border py-3 last:border-b-0">
+              <p className="font-medium text-foreground">{fatia.uso}</p>
+              {fatia.detalhe && fatia.detalhe !== fatia.uso && (
+                <p className="text-sm text-muted-foreground">{fatia.detalhe}</p>
+              )}
+              <p className="mt-1 whitespace-nowrap text-sm text-foreground">Necessária {qty(fatia.neededQty, group.unit)}</p>
+              <p className="whitespace-nowrap text-sm text-foreground">A comprar {qty(fatia.aComprarQty, interna ? group.buyUnit : group.unit)}</p>
+            </li>
+          ))}
+        </ul>
+        <table className="hidden w-full text-sm md:table">
+          <thead>
+            <tr className="border-b border-border text-left text-muted-foreground">
+              <th className="py-2 pr-3 font-normal">Uso</th>
+              <th className="py-2 pr-3 font-normal">Na ficha</th>
+              <th className="whitespace-nowrap py-2 pr-3 text-right font-normal">Necessária</th>
+              <th className="whitespace-nowrap py-2 pr-3 text-right font-normal">Em OC</th>
+              <th className="whitespace-nowrap py-2 text-right font-normal">A comprar</th>
+            </tr>
+          </thead>
+          <tbody>
+            {group.usos.map((fatia) => (
+              <tr key={`${fatia.uso}|${fatia.detalhe}`} className="border-b border-border">
+                <td className="py-2 pr-3 text-foreground">{fatia.uso}</td>
+                <td className="py-2 pr-3 text-muted-foreground">{fatia.detalhe || fatia.uso}</td>
+                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{qty(fatia.neededQty, group.unit)}</td>
+                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{qty(fatia.emOcQty, interna ? group.buyUnit : group.unit)}</td>
+                <td className="whitespace-nowrap py-2 text-right tabular-nums font-medium">{qty(fatia.aComprarQty, interna ? group.buyUnit : group.unit)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
       <div className="border-y border-border py-4 lg:hidden">
         <p className="text-sm text-muted-foreground">A comprar</p>
-        <div className="mt-1"><BuyFigure group={group} prominent /></div>
+        <div className="mt-1"><BuyFigure group={visivel} prominent /></div>
         <p className="mt-3 break-words text-sm text-muted-foreground">
-          {`Necessária ${qty(group.neededQty, group.unit)}. Estoque ${qty(group.stockOnHand, group.unit)}. Em OC ${qty(group.emOcQty, interna ? group.buyUnit : group.unit)}.`}
+          {`Necessária ${qty(visivel.neededQty, visivel.unit)}.`}
+          <span className="hidden md:inline">{` Estoque ${qty(visivel.stockOnHand, visivel.unit)}. Em OC ${qty(visivel.emOcQty, interna ? visivel.buyUnit : visivel.unit)}.`}</span>
         </p>
       </div>
       <dl className="hidden grid-cols-4 gap-x-6 border-y border-border py-4 lg:grid">
         <div>
           <dt className="text-sm text-muted-foreground">A comprar</dt>
-          <dd className="mt-1"><BuyFigure group={group} prominent /></dd>
+          <dd className="mt-1"><BuyFigure group={visivel} prominent /></dd>
         </div>
         <div>
           <dt className="text-sm text-muted-foreground">Necessária</dt>
-          <dd className="mt-1 tabular-nums text-xl text-foreground">{qty(group.neededQty, group.unit)}</dd>
+          <dd className="mt-1 whitespace-nowrap tabular-nums text-xl text-foreground">{qty(visivel.neededQty, visivel.unit)}</dd>
         </div>
         <div>
           <dt className="text-sm text-muted-foreground">Estoque</dt>
-          <dd className="mt-1 tabular-nums text-xl text-foreground">{qty(group.stockOnHand, group.unit)}</dd>
-          {group.stockCoverQty > 0.0001 && (
-            <p className="text-sm text-muted-foreground">cobre {qty(group.stockCoverQty, group.unit)}</p>
+          <dd className="mt-1 whitespace-nowrap tabular-nums text-xl text-foreground">{qty(visivel.stockOnHand, visivel.unit)}</dd>
+          {visivel.stockCoverQty > 0.0001 && (
+            <p className="text-sm text-muted-foreground">cobre {qty(visivel.stockCoverQty, visivel.unit)}</p>
           )}
         </div>
         <div>
           <dt className="text-sm text-muted-foreground">Em OC</dt>
-          <dd className="mt-1 whitespace-nowrap tabular-nums text-xl text-foreground">{qty(group.emOcQty, interna ? group.buyUnit : group.unit)}</dd>
-          {group.emOcRascunhoQty > 0.0001 && (
-            <p className="text-sm text-muted-foreground">rascunho {qty(group.emOcRascunhoQty, group.unit)}</p>
+          <dd className="mt-1 whitespace-nowrap tabular-nums text-xl text-foreground">{qty(visivel.emOcQty, interna ? visivel.buyUnit : visivel.unit)}</dd>
+          {filtro === 'Todos' && visivel.emOcRascunhoQty > 0.0001 && (
+            <p className="text-sm text-muted-foreground">rascunho {qty(visivel.emOcRascunhoQty, visivel.unit)}</p>
           )}
         </div>
       </dl>
@@ -188,7 +251,7 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
       <section>
         <h3 className="mb-2 text-sm text-muted-foreground">Cores</h3>
         <ul className="border-y border-border lg:hidden">
-          {group.colors.map((color) => (
+          {visivel.colors.map((color) => (
             <li key={color.productId} className="border-b border-border py-3 last:border-b-0">
               <p className="break-words font-medium text-foreground">{color.color || color.productName}</p>
               <p className="mt-1 whitespace-nowrap tabular-nums text-foreground">
@@ -212,9 +275,14 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
             </tr>
           </thead>
           <tbody>
-            {group.colors.map((color) => (
+            {visivel.colors.map((color) => (
               <tr key={color.productId} className="border-b border-border">
-                <td className="py-2 pr-3 text-foreground">{color.color || color.productName}</td>
+                <td className="py-2 pr-3 text-foreground">
+                  {color.color || color.productName}
+                  <span className="mt-1 block text-muted-foreground">
+                    {color.usos.map((fatia) => fatia.uso).join(', ')}
+                  </span>
+                </td>
                 <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{qty(color.neededQty, color.unit)}</td>
                 <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{qty(color.stockOnHand, color.unit)}</td>
                 <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{qty(color.emOcQty, color.unit)}</td>
@@ -231,11 +299,11 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
       <div className="grid gap-6 lg:grid-cols-2">
         <section>
           <h3 className="mb-1 text-sm text-muted-foreground">Pedidos</h3>
-          <PvList pvs={pvs} showColor={group.colors.length > 1} />
+          <PvList pvs={pvs} showColor={visivel.colors.length > 1} />
         </section>
         <section>
           <h3 className="mb-1 text-sm text-muted-foreground">Ordens de compra</h3>
-          <OcList ocs={group.ocs} />
+          <OcList ocs={visivel.ocs} />
         </section>
       </div>
     </div>
@@ -248,8 +316,8 @@ export default function CompraPorTipoPanel() {
   const tipo = params.get('grupo') ?? '';
   const query = useCompraPorTipo();
 
-  const allGroups = useMemo(() => gruposCompraPorTipo(query.data, ''), [query.data]);
-  const groups = useMemo(() => gruposCompraPorTipo(query.data, q), [query.data, q]);
+  const allGroups = useMemo(() => gruposCompraPorTipo(query.data, '', query.pesos), [query.data, query.pesos]);
+  const groups = useMemo(() => gruposCompraPorTipo(query.data, q, query.pesos), [query.data, q, query.pesos]);
   const selected = groups.find((g) => g.groupKey === tipo) ?? null;
 
   const patch = (mutate: (next: URLSearchParams) => void) => {
@@ -279,7 +347,7 @@ export default function CompraPorTipoPanel() {
           variant="outline"
           size="sm"
           className="gap-1.5"
-          onClick={() => void query.refetch()}
+          onClick={() => { void query.refetch(); void query.refetchPesos(); }}
           disabled={query.isFetching}
         >
           <RefreshCw className={cn('h-3.5 w-3.5', query.isFetching && 'animate-spin')} />
@@ -300,7 +368,7 @@ export default function CompraPorTipoPanel() {
           title="Não foi possível carregar a compra por tipo"
           description="Tente atualizar. Se persistir, confira a conexão com o banco."
           action={(
-            <Button type="button" size="sm" variant="outline" onClick={() => void query.refetch()}>
+            <Button type="button" size="sm" variant="outline" onClick={() => { void query.refetch(); void query.refetchPesos(); }}>
               Tentar de novo
             </Button>
           )}
@@ -361,7 +429,7 @@ export default function CompraPorTipoPanel() {
 
           <Panel className={cn('min-w-0 p-4 lg:p-5', !selected && 'max-lg:hidden')}>
             {selected ? (
-              <GroupDetail group={selected} onBack={() => patch((next) => next.delete('grupo'))} />
+              <GroupDetail key={selected.groupKey} group={selected} onBack={() => patch((next) => next.delete('grupo'))} />
             ) : (
               <p className="py-10 text-center text-sm text-muted-foreground">
                 Escolha um tipo para ver cores, estoque, ordens e os pedidos que puxam a compra.
