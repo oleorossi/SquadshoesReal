@@ -1,0 +1,100 @@
+/**
+ * Pedido fechado/cancelado/excluído não mantém demanda.
+ * Fonte: supabase/migrations/20270109010000_pedido_fechado_sem_demanda.sql
+ *
+ * Não cobre o PR #875 (20270108010000) nem o cron do worker.
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = resolve(__dirname, '../..');
+const MIG = readFileSync(
+  resolve(ROOT, 'supabase/migrations/20270109010000_pedido_fechado_sem_demanda.sql'),
+  'utf8',
+);
+
+describe('pedido fechado não tem demanda', () => {
+  it('documenta que Entregue não é status de pedido', () => {
+    expect(MIG).toContain('Entregue NAO e status de sale_orders');
+    expect(MIG).toContain('is_closed_sale_order_status');
+    expect(MIG).not.toMatch(/'Entregue'/);
+    expect(MIG).toContain('sale_order_is_closed_for_demand');
+    expect(MIG).toContain('deleted_at IS NOT NULL');
+  });
+
+  it('função única on_sale_order_closed encerra tira, cabedal, dublagem e PCP', () => {
+    expect(MIG).toContain('CREATE OR REPLACE FUNCTION public.on_sale_order_closed(');
+    expect(MIG).toContain("d.status IN ('pending', 'planned', 'suspended', 'allocated')");
+    expect(MIG).toContain("d.status = 'fulfilled' AND coalesce(d.fulfilled_m, 0) = 0");
+    expect(MIG).toContain("'pedido fechado'");
+    expect(MIG).toContain("d.status IN ('open', 'planned', 'stale')");
+    expect(MIG).toContain("d.status IN ('open', 'reserved')");
+    expect(MIG).toContain("s.status IN ('open', 'accepted')");
+    expect(MIG).toContain('PERFORM public.on_sale_order_closed(');
+    expect(MIG).not.toContain('cron.schedule');
+  });
+
+  it('OC/OS enviada não muda; rascunho e aprovada viram pendência', () => {
+    expect(MIG).toContain('CREATE TABLE IF NOT EXISTS public.closed_order_document_pendencies');
+    expect(MIG).toContain('SELECT public.aplicar_bloqueio_operador_corte();');
+    expect(MIG).toContain('purchase_order_document_is_frozen');
+    for (const status of ['parcial', 'received', 'exported', 'enviada']) {
+      expect(MIG).toContain(`'${status}'`);
+    }
+    expect(MIG).toContain("'per_pv', 'auto_pv', 'cabedal_prep', 'strap_demand'");
+    expect(MIG).toContain("'draft', 'suggested', 'pending', 'pendente', 'approved', 'aprovada'");
+    expect(MIG).toContain("'pendente', 'pending', 'draft', 'rascunho'");
+    expect(MIG).not.toContain('DELETE FROM public.purchase_orders');
+    expect(MIG).not.toContain('DELETE FROM public.service_orders');
+    expect(MIG).toContain('c.purchase_order_id IS NULL');
+    expect(MIG).toContain('j.service_order_id IS NULL');
+    expect(MIG).toContain('i.sent_at IS NOT NULL');
+  });
+
+  it('worker encerra o restante e enqueue/reconcile/reprocess ignoram PV fechado', () => {
+    expect(MIG).toContain("on_sale_order_closed(v_job.source_id, 'job_cancelled')");
+    expect(MIG).toContain("on_sale_order_closed(v_job.source_id, 'job_pv_excluido')");
+    expect(MIG).toContain("on_sale_order_closed(v_job.source_id, 'job_pv_fechado')");
+    expect(MIG).toContain('RETURN NULL;');
+    expect(MIG).toContain('sale_order_is_closed_for_demand(d.sale_order_id)');
+    expect(MIG).toContain('sale_order_is_closed_for_demand(sale_order_id)');
+    expect(MIG).toContain("'pv_aberto'");
+  });
+
+  it('motores de geração de OC, cabedal, compromisso e onda ignoram PV fechado', () => {
+    expect(MIG).toContain('materialize_cabedal_prep_demands(uuid)');
+    expect(MIG).toContain('materialize_dublagem_demands(uuid)');
+    expect(MIG).toContain('OR public.is_closed_sale_order_status(v_status)');
+    expect(MIG).toContain('preview_auto_purchase_orders_base(uuid[])');
+    expect(MIG).toContain('NOT public.is_closed_sale_order_status(so.status)');
+    expect(MIG).toContain('compute_per_pv_purchase_needs(uuid[])');
+    expect(MIG).toContain('commit_sale_order_material_demand(uuid)');
+    expect(MIG).toContain('auto_create_wave_from_sale_order(uuid)');
+    expect(MIG).toContain("reason', 'pv_fechado'");
+  });
+
+  it('backfill só dos fantasmas do PV-00168, sem os PVs em tratamento manual', () => {
+    expect(MIG).toContain("so.order_number = 'PV-00168'");
+    expect(MIG).toContain("d.status = 'fulfilled'");
+    expect(MIG).toContain('coalesce(d.fulfilled_m, 0) = 0');
+    expect(MIG).toContain('coalesce(d.cancelled_m, 0) = d.gross_required_m');
+    expect(MIG).toContain('backfill_fantasma_fulfilled_m_0');
+    const backfill = MIG.slice(MIG.indexOf('$backfill_pv_00168$'));
+    expect(backfill).toContain("'PV-00168'");
+    expect(backfill).not.toContain('on_sale_order_closed');
+    for (const fora of [
+      'PV-00257',
+      'PV-00237',
+      'PV-00251',
+      'PV-00249',
+      'PV-00250',
+      'PV-00268',
+      'LOTE-00004',
+      'OC-01396',
+      'OC-01509',
+    ]) {
+      expect(backfill).not.toContain(fora);
+    }
+  });
+});
