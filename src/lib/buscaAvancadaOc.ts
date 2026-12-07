@@ -384,17 +384,21 @@ export function buscaTemRecorte(filtros: BuscaFiltros): boolean {
     || filtros.entregaAte
     || filtros.valorMin != null
     || filtros.valorMax != null
+    || filtros.incluirAntigas
   );
 }
 
+/**
+ * Conta toda OC que a busca deixa passar, de qualquer origem
+ * (por pedido, tira, cabedal, manual…). Sem recorte, ficam de fora só as
+ * canceladas e as por pedido cujo PV sumiu ou foi cancelado.
+ */
 export function resumoBusca(alvos: readonly OcBuscaAlvo[], filtros: BuscaFiltros): { quantidade: number; total: number } {
   const vistos = new Set<string>();
   let total = 0;
   for (const alvo of alvos) {
-    if (!alvo.canalPorPedido || vistos.has(alvo.id)) continue;
-    const entra = buscaTemRecorte(filtros)
-      ? alvoMatches(alvo, filtros)
-      : filtros.incluirAntigas || !alvo.antiga;
+    if (vistos.has(alvo.id)) continue;
+    const entra = buscaTemRecorte(filtros) ? alvoMatches(alvo, filtros) : !alvo.antiga;
     if (!entra) continue;
     vistos.add(alvo.id);
     total += alvo.total ?? 0;

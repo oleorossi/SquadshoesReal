@@ -187,145 +187,148 @@ function Formulario({ rascunho, setRascunho, fornecedores, onSubmit, onLimpar, p
   const valorInvertido = min != null && max != null && min > max;
   return (
     <form
-      className={cn('flex flex-col', preencher && 'min-h-0 flex-1')}
+      className={cn('flex min-h-0 flex-col overflow-hidden', preencher ? 'flex-1' : 'max-h-full')}
       onSubmit={(evento) => {
         evento.preventDefault();
         onSubmit();
       }}
     >
       <div className={cn(
-        'space-y-4 overflow-y-auto overscroll-contain px-4 py-3',
-        preencher ? 'min-h-0 flex-1' : 'max-h-[min(62dvh,40rem)]',
+        'min-h-0 overflow-y-auto overscroll-contain px-4 py-3 pb-8',
+        preencher ? 'flex-1' : 'max-h-[calc(92dvh-11rem)]',
       )}>
-        <Campo id="ba-texto" rotulo="Texto">
-          <SearchInput
-            id="ba-texto"
-            value={rascunho.texto}
-            onChange={(texto) => patch({ texto })}
-            placeholder="Nº da OC, PV, fornecedor, material ou observação"
-            aria-label="Texto livre da busca avançada"
-            enterKeyHint="search"
-          />
-        </Campo>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Campo id="ba-pedido" rotulo="Pedido ou cliente">
-            <SearchInput
-              id="ba-pedido"
-              value={rascunho.pedido}
-              onChange={(pedido) => patch({ pedido })}
-              placeholder="Nº do PV ou nome do cliente"
-              aria-label="Pedido de venda ou cliente"
-              disableSlashFocus
-              hideHint
-            />
-          </Campo>
-          <Campo id="ba-material" rotulo="Material ou produto">
-            <SearchInput
-              id="ba-material"
-              value={rascunho.material}
-              onChange={(material) => patch({ material })}
-              placeholder="Nome, SKU ou cor do item"
-              aria-label="Material ou produto"
-              disableSlashFocus
-              hideHint
-            />
-          </Campo>
-        </div>
-
-        <Campo rotulo="Fornecedor">
-          <ListaMarcas
-            nome="forn"
-            comBusca
-            opcoes={fornecedores.map((nome) => ({ value: nome, label: nome }))}
-            selecionados={rascunho.fornecedores}
-            onToggle={(valor, ligado) => patch({ fornecedores: alternar(rascunho.fornecedores, valor, ligado) })}
-          />
-        </Campo>
-
-        <Campo rotulo="Tipo ou uso">
-          <p className="text-sm text-muted-foreground">Cabedal, forração e tiras, como na aba Por tipo.</p>
-          <ListaMarcas
-            nome="uso"
-            opcoes={USOS_BUSCA.map((uso) => ({ value: uso, label: uso }))}
-            selecionados={rascunho.usos}
-            onToggle={(valor, ligado) => patch({ usos: alternar(rascunho.usos, valor as CompraUso, ligado) })}
-          />
-        </Campo>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Campo rotulo="Status da OC">
-            <ListaMarcas
-              nome="st"
-              opcoes={STATUS_OC_OPCOES.map((opcao) => ({ value: opcao.value, label: opcao.label }))}
-              selecionados={rascunho.statusOc}
-              onToggle={(valor, ligado) => patch({ statusOc: alternar(rascunho.statusOc, valor as StatusOcBusca, ligado) })}
-            />
-          </Campo>
-          <Campo rotulo="Status do pedido">
-            <ListaMarcas
-              nome="pv"
-              opcoes={STATUS_PV_OPCOES.map((status) => ({ value: status, label: status }))}
-              selecionados={rascunho.statusPv}
-              onToggle={(valor, ligado) => patch({ statusPv: alternar(rascunho.statusPv, valor, ligado) })}
-            />
-          </Campo>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <p className="text-sm text-foreground">Emissão</p>
-            <div className="grid grid-cols-2 gap-2">
-              <Campo id="ba-emi-de" rotulo="De">
-                <Input id="ba-emi-de" type="date" className="h-11" value={rascunho.emissaoDe} onChange={(e) => patch({ emissaoDe: e.target.value })} />
+        <div className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-2">
+          <div className="space-y-4">
+            <Campo id="ba-texto" rotulo="Texto">
+              <SearchInput
+                id="ba-texto"
+                value={rascunho.texto}
+                onChange={(texto) => patch({ texto })}
+                placeholder="Nº da OC, PV, fornecedor, material ou observação"
+                aria-label="Texto livre da busca avançada"
+                enterKeyHint="search"
+              />
+            </Campo>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+              <Campo id="ba-pedido" rotulo="Pedido ou cliente">
+                <SearchInput
+                  id="ba-pedido"
+                  value={rascunho.pedido}
+                  onChange={(pedido) => patch({ pedido })}
+                  placeholder="Nº do PV ou nome do cliente"
+                  aria-label="Pedido de venda ou cliente"
+                  disableSlashFocus
+                  hideHint
+                />
               </Campo>
-              <Campo id="ba-emi-ate" rotulo="Até">
-                <Input id="ba-emi-ate" type="date" className="h-11" value={rascunho.emissaoAte} onChange={(e) => patch({ emissaoAte: e.target.value })} />
+              <Campo id="ba-material" rotulo="Material ou produto">
+                <SearchInput
+                  id="ba-material"
+                  value={rascunho.material}
+                  onChange={(material) => patch({ material })}
+                  placeholder="Nome, SKU ou cor do item"
+                  aria-label="Material ou produto"
+                  disableSlashFocus
+                  hideHint
+                />
               </Campo>
             </div>
+            <Campo rotulo="Fornecedor">
+              <ListaMarcas
+                nome="forn"
+                comBusca
+                opcoes={fornecedores.map((nome) => ({ value: nome, label: nome }))}
+                selecionados={rascunho.fornecedores}
+                onToggle={(valor, ligado) => patch({ fornecedores: alternar(rascunho.fornecedores, valor, ligado) })}
+              />
+            </Campo>
           </div>
-          <div className="space-y-1.5">
-            <p className="text-sm text-foreground">Previsão de entrega</p>
-            <div className="grid grid-cols-2 gap-2">
-              <Campo id="ba-ent-de" rotulo="De">
-                <Input id="ba-ent-de" type="date" className="h-11" value={rascunho.entregaDe} onChange={(e) => patch({ entregaDe: e.target.value })} />
+
+          <div className="space-y-4">
+            <Campo rotulo="Tipo ou uso">
+              <p className="text-sm text-muted-foreground">Cabedal, forração e tiras, como na aba Por tipo.</p>
+              <ListaMarcas
+                nome="uso"
+                opcoes={USOS_BUSCA.map((uso) => ({ value: uso, label: uso }))}
+                selecionados={rascunho.usos}
+                onToggle={(valor, ligado) => patch({ usos: alternar(rascunho.usos, valor as CompraUso, ligado) })}
+              />
+            </Campo>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo rotulo="Status da OC">
+                <ListaMarcas
+                  nome="st"
+                  opcoes={STATUS_OC_OPCOES.map((opcao) => ({ value: opcao.value, label: opcao.label }))}
+                  selecionados={rascunho.statusOc}
+                  onToggle={(valor, ligado) => patch({ statusOc: alternar(rascunho.statusOc, valor as StatusOcBusca, ligado) })}
+                />
               </Campo>
-              <Campo id="ba-ent-ate" rotulo="Até">
-                <Input id="ba-ent-ate" type="date" className="h-11" value={rascunho.entregaAte} onChange={(e) => patch({ entregaAte: e.target.value })} />
+              <Campo rotulo="Status do pedido">
+                <ListaMarcas
+                  nome="pv"
+                  opcoes={STATUS_PV_OPCOES.map((status) => ({ value: status, label: status }))}
+                  selecionados={rascunho.statusPv}
+                  onToggle={(valor, ligado) => patch({ statusPv: alternar(rascunho.statusPv, valor, ligado) })}
+                />
               </Campo>
             </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <p className="text-sm text-foreground">Emissão</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Campo id="ba-emi-de" rotulo="De">
+                    <Input id="ba-emi-de" type="date" className="h-11" value={rascunho.emissaoDe} onChange={(e) => patch({ emissaoDe: e.target.value })} />
+                  </Campo>
+                  <Campo id="ba-emi-ate" rotulo="Até">
+                    <Input id="ba-emi-ate" type="date" className="h-11" value={rascunho.emissaoAte} onChange={(e) => patch({ emissaoAte: e.target.value })} />
+                  </Campo>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <p className="text-sm text-foreground">Previsão de entrega</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Campo id="ba-ent-de" rotulo="De">
+                    <Input id="ba-ent-de" type="date" className="h-11" value={rascunho.entregaDe} onChange={(e) => patch({ entregaDe: e.target.value })} />
+                  </Campo>
+                  <Campo id="ba-ent-ate" rotulo="Até">
+                    <Input id="ba-ent-ate" type="date" className="h-11" value={rascunho.entregaAte} onChange={(e) => patch({ entregaAte: e.target.value })} />
+                  </Campo>
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Campo id="ba-vmin" rotulo="Valor mínimo">
+                <Input id="ba-vmin" type="number" min="0" step="0.01" inputMode="decimal" className="h-11" placeholder="0,00" value={rascunho.valorMin} onChange={(e) => patch({ valorMin: e.target.value })} />
+              </Campo>
+              <Campo id="ba-vmax" rotulo="Valor máximo">
+                <Input id="ba-vmax" type="number" min="0" step="0.01" inputMode="decimal" className="h-11" placeholder="0,00" value={rascunho.valorMax} onChange={(e) => patch({ valorMax: e.target.value })} />
+              </Campo>
+            </div>
+            {valorInvertido && (
+              <p className="text-sm text-destructive">O valor mínimo está acima do máximo. Nenhuma OC entra nessa faixa.</p>
+            )}
+            <div className="flex min-h-11 items-center gap-3">
+              <Checkbox
+                id="ba-antigas"
+                checked={rascunho.incluirAntigas}
+                onCheckedChange={(marcado) => patch({ incluirAntigas: !!marcado })}
+              />
+              <Label htmlFor="ba-antigas" className="cursor-pointer font-normal">
+                Incluir canceladas e antigas
+              </Label>
+            </div>
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
-          <Campo id="ba-vmin" rotulo="Valor mínimo">
-            <Input id="ba-vmin" type="number" min="0" step="0.01" inputMode="decimal" className="h-11" placeholder="0,00" value={rascunho.valorMin} onChange={(e) => patch({ valorMin: e.target.value })} />
-          </Campo>
-          <Campo id="ba-vmax" rotulo="Valor máximo">
-            <Input id="ba-vmax" type="number" min="0" step="0.01" inputMode="decimal" className="h-11" placeholder="0,00" value={rascunho.valorMax} onChange={(e) => patch({ valorMax: e.target.value })} />
-          </Campo>
-        </div>
-        {valorInvertido && (
-          <p className="text-sm text-destructive">O valor mínimo está acima do máximo. Nenhuma OC entra nessa faixa.</p>
-        )}
-
-        <div className="flex min-h-11 items-center gap-3">
-          <Checkbox
-            id="ba-antigas"
-            checked={rascunho.incluirAntigas}
-            onCheckedChange={(marcado) => patch({ incluirAntigas: !!marcado })}
-          />
-          <Label htmlFor="ba-antigas" className="cursor-pointer font-normal">
-            Incluir canceladas e antigas
-          </Label>
         </div>
       </div>
-      <div className="sticky bottom-0 z-10 flex flex-col gap-2 border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end">
-        <Button type="button" variant="outline" className="h-12 sm:h-10" onClick={onLimpar}>
-          Limpar campos
-        </Button>
-        <Button type="submit" className="h-12 sm:h-10">
-          Aplicar
-        </Button>
+      <div className="shrink-0 border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" className="h-12 sm:h-10" onClick={onLimpar}>
+            Limpar campos
+          </Button>
+          <Button type="submit" className="h-12 sm:h-10">
+            Aplicar
+          </Button>
+        </div>
       </div>
     </form>
   );
@@ -371,7 +374,10 @@ function Janela({ aberto, onOpenChange }: { aberto: boolean; onOpenChange: (aber
 
   return (
     <Dialog open={aberto} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogContent
+        style={{ overflow: 'hidden' }}
+        className="flex h-auto max-h-[min(92dvh,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] w-[min(96vw,72rem)] !max-w-[72rem] flex-col gap-0 !overflow-hidden p-0"
+      >
         <DialogHeader className="space-y-1 px-4 pb-1 pr-14 pt-4 text-left">
           <DialogTitle>Busca avançada</DialogTitle>
           <DialogDescription>Os filtros se somam e valem em todas as abas.</DialogDescription>
@@ -392,7 +398,7 @@ export function BuscaAvancadaBarra() {
     : '…';
   return (
     <>
-      <Badge variant="outline" className="gap-1 px-3 py-1 tabular-nums" aria-live="polite">
+      <Badge variant="outline" className="gap-1 px-3 py-1 tabular-nums" aria-live="polite" title="OCs de todas as origens que a busca deixa passar">
         {rotulo}
       </Badge>
       <Button

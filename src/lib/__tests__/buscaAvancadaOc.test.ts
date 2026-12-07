@@ -54,6 +54,9 @@ describe('busca avançada de OC', () => {
       pvs: [{ numero: 'PV-1', cliente: 'X', status: 'Cancelado', inativo: true }],
     }));
     expect(buscaTemRecorte(FILTROS_VAZIOS)).toBe(false);
+    expect(buscaTemRecorte(filtros({ incluirAntigas: true }))).toBe(true);
+    expect(chipsDaBusca(filtros({ incluirAntigas: true })).map((chip) => chip.id)).toContain('antigas');
+    expect(alvoMatches(cancelada, filtros({ incluirAntigas: true }))).toBe(true);
     expect(alvoMatches(viva, FILTROS_VAZIOS)).toBe(true);
     expect(resumoBusca([viva, cancelada, pvMorto], FILTROS_VAZIOS)).toEqual({ quantidade: 1, total: 100 });
     expect(resumoBusca([viva, cancelada, pvMorto], filtros({ incluirAntigas: true })).quantidade).toBe(3);
@@ -119,6 +122,37 @@ describe('busca avançada de OC', () => {
     expect(alvoMatches(cancelada, filtros({ statusOc: ['cancelled'] }))).toBe(true);
     expect(resumoBusca([cancelada], filtros({ texto: 'OC-9' })).quantidade).toBe(0);
     expect(resumoBusca([cancelada], filtros({ texto: 'OC-9', incluirAntigas: true })).total).toBe(10);
+  });
+
+  it('o resumo soma OC de qualquer origem e o checkbox sozinho é um recorte', () => {
+    const porPedido = montarAlvo(oc({ id: 'pv', numero: 'OC-PV', sourceType: 'per_pv', total: 100 }));
+    const manual = montarAlvo(oc({ id: 'man', numero: 'OC-MAN', sourceType: 'manual', total: 200, pvs: [] }));
+    const tira = montarAlvo(oc({
+      id: 'tira',
+      numero: 'OC-TIRA',
+      sourceType: 'strap_demand',
+      total: 300,
+      notes: 'Pedido de tiras',
+      pvs: [],
+    }));
+    const prep = montarAlvo(oc({ id: 'prep', numero: 'OC-PREP', sourceType: 'cabedal_prep', total: 400, pvs: [] }));
+    const tiraCancelada = montarAlvo(oc({
+      id: 'tira-x',
+      numero: 'OC-TIRA-X',
+      sourceType: 'strap_demand',
+      status: 'cancelled',
+      total: 50,
+      notes: 'Pedido de tiras',
+      pvs: [],
+    }));
+    const todas = [porPedido, manual, tira, prep, tiraCancelada];
+
+    expect(resumoBusca(todas, FILTROS_VAZIOS)).toEqual({ quantidade: 4, total: 1000 });
+    expect(resumoBusca(todas, filtros({ texto: 'tiras' }))).toEqual({ quantidade: 1, total: 300 });
+    expect(resumoBusca(todas, filtros({ incluirAntigas: true })).quantidade).toBe(5);
+    expect(resumoBusca(todas, filtros({ incluirAntigas: true, texto: 'tiras' })).quantidade).toBe(2);
+    expect(alvoMatches(tiraCancelada, filtros({ incluirAntigas: true }))).toBe(true);
+    expect(buscaTemRecorte(filtros({ incluirAntigas: true }))).toBe(true);
   });
 
   it('OC manual sem PV não vira antiga; por pedido sem PV vira', () => {

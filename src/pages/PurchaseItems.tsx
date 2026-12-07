@@ -27,11 +27,15 @@ export interface PurchaseItemsProps {
 
 export default function PurchaseItems({ embedded = false }: PurchaseItemsProps = {}) {
   const [params, setParams] = useSearchParams();
-  const { data: raw = [], isLoading } = usePurchaseItemLinesRaw();
+  const busca = useBuscaAvancadaOc();
+  const incluirCanceladas = busca.filtros.incluirAntigas;
+  const { data: raw = [], isLoading } = usePurchaseItemLinesRaw(incluirCanceladas);
   const pvIds = useMemo(() => Array.from(new Set(raw.flatMap((r) => r.purchase_orders?.source_pv_ids ?? []))), [raw]);
   const { data: pvs = [] } = useSaleOrderNumbersByIds(pvIds);
-  const lines = useMemo(() => buildPurchaseItemLines(raw, pvs), [raw, pvs]);
-  const busca = useBuscaAvancadaOc();
+  const lines = useMemo(
+    () => buildPurchaseItemLines(raw, pvs, { incluirCanceladas }),
+    [raw, pvs, incluirCanceladas],
+  );
   const linhasBusca = useMemo(() => {
     if (!busca.recorte) return lines;
     return lines.filter((linha) => busca.passaOc(linha.ocId));
