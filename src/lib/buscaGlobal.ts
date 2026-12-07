@@ -10,6 +10,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { termoEfetivoBusca } from '@/lib/taloesSelecao';
 import { normalizeForSearch } from '@/lib/searchUtils';
+import { withAbortSignal } from '@/lib/withAbortSignal';
 import type { BuscaRapidaRow, BuscaTipo } from '@/lib/globalSearchQuery';
 
 /** Tipos que o RPC devolve (sem 'tela'/'acao', que são locais). */
@@ -120,7 +121,9 @@ interface RpcResult {
   data: BuscaRapidaRow[] | null;
   error: { message: string; code?: string } | null;
 }
-type RpcBuilder = PromiseLike<RpcResult> & { abortSignal: (signal: AbortSignal) => RpcBuilder };
+type RpcBuilder = PromiseLike<RpcResult> & {
+  abortSignal?: (signal: AbortSignal) => RpcBuilder;
+};
 
 export interface BuscarGlobalOpcoes {
   tipos: BuscaTipoRemoto[];
@@ -135,8 +138,10 @@ export async function buscarGlobal(termo: string, { tipos, limite = 5, signal }:
     fn: 'busca_global',
     args: { p_query: string; p_limite: number; p_tipos: string[] },
   ) => RpcBuilder;
-  let builder = rpc('busca_global', { p_query: termo, p_limite: limite, p_tipos: tipos });
-  if (signal) builder = builder.abortSignal(signal);
+  const builder = withAbortSignal(
+    rpc('busca_global', { p_query: termo, p_limite: limite, p_tipos: tipos }),
+    signal,
+  );
   const { data, error } = await builder;
   if (error) throw Object.assign(new Error(error.message), { code: error.code });
   return data ?? [];

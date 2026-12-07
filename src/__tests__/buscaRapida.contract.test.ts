@@ -56,7 +56,7 @@ describe('busca global (command palette) — banco', () => {
 describe('busca global (command palette) — front', () => {
   it('uma chamada RPC cancelável, com debounce, sem cascata de consultas', () => {
     expect(LIB).toContain("'busca_global'");
-    expect(LIB).toContain('abortSignal(signal)');
+    expect(LIB).toContain('withAbortSignal(');
     expect(HOOK).toContain('useDebounce');
     expect(HOOK).toContain("queryFn: ({ signal }) => buscarGlobal(");
     expect(HOOK).toContain('keepPreviousData');

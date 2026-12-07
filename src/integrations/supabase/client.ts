@@ -32,26 +32,41 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
 // no hook de 2.5k linhas. Sem ficha a baixa não roda; o PV segue.
 // Dynamic import evita ciclo com fichaDebitGuard (que importa este client).
 const rawRpc = supabase.rpc.bind(supabase);
-(supabase as unknown as { rpc: typeof supabase.rpc }).rpc = (async (
+
+async function interceptConvertReservationToOut(
+  fn: string,
+  args?: Record<string, unknown>,
+  opts?: unknown,
+) {
+  const orderId = typeof args?.p_order_id === 'string' ? args.p_order_id : '';
+  if (orderId) {
+    const { guardDebitForOrder } = await import('@/lib/fichaDebitGuard');
+    const guard = await guardDebitForOrder(orderId);
+    if (!guard.allowed) {
+      const { toast } = await import('sonner');
+      toast.warning(
+        `Baixa no faturamento não rodou: ${guard.reason || 'ficha técnica ausente'}. ` +
+          'O PV segue; acerte a ficha antes de debitar.',
+        { duration: 10000 },
+      );
+      return { data: { blocked_no_sheet: true }, error: null };
+    }
+  }
+  return rawRpc(fn as never, args as never, opts as never);
+}
+
+// Não pode ser `async`. Função async devolve Promise e apaga
+// PostgrestFilterBuilder.abortSignal — a busca global (⌘K, src/lib/buscaGlobal.ts)
+// chama esse método e o Safari estoura
+// "c.abortSignal is not a function. (In 'c.abortSignal(r)', 'c.abortSignal' is undefined)".
+// Só convert_reservation_to_out precisa de await; o resto devolve o builder síncrono.
+(supabase as unknown as { rpc: typeof supabase.rpc }).rpc = ((
   fn: string,
   args?: Record<string, unknown>,
   opts?: unknown,
 ) => {
   if (fn === 'convert_reservation_to_out') {
-    const orderId = typeof args?.p_order_id === 'string' ? args.p_order_id : '';
-    if (orderId) {
-      const { guardDebitForOrder } = await import('@/lib/fichaDebitGuard');
-      const guard = await guardDebitForOrder(orderId);
-      if (!guard.allowed) {
-        const { toast } = await import('sonner');
-        toast.warning(
-          `Baixa no faturamento não rodou: ${guard.reason || 'ficha técnica ausente'}. ` +
-            'O PV segue; acerte a ficha antes de debitar.',
-          { duration: 10000 },
-        );
-        return { data: { blocked_no_sheet: true }, error: null };
-      }
-    }
+    return interceptConvertReservationToOut(fn, args, opts);
   }
   return rawRpc(fn as never, args as never, opts as never);
 }) as unknown as typeof supabase.rpc;
