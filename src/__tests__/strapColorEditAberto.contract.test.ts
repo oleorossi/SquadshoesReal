@@ -101,7 +101,12 @@ describe('troca de cor da tira em PV aberto — contrato', () => {
     expect(troca).toContain('strap_prepare_color_mode');
     expect(troca).toContain('strap_variant_id_for_finished_product');
     expect(troca).toContain('strap_factory_origin_preflight_blockers');
-    expect(troca).toContain('trg_aa_skip_noop_sale_order_item');
+    expect(troca).toContain('strap_color_change_date');
+    expect(troca).toContain('reference_id IS DISTINCT FROM (v_item->>\'reference_id\')::uuid');
+    expect(troca).toContain('sem estoque não reserva');
+    expect(troca).toContain('a migration não pode passar sem corrigir');
+    expect(troca).not.toContain('CREATE TRIGGER trg_aa_skip_noop_sale_order_item');
+    expect(troca).not.toContain('RAISE NOTICE');
     expect(troca).not.toContain('purchase_by_date := public.strap_date_not_past');
     expect(troca).not.toContain('CREATE TRIGGER trg_zz_cap_strap_reservation_without_stock');
     expect(troca).toContain('follow_main não honrou select_on_order em Aprovado');
