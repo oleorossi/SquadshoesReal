@@ -25,6 +25,7 @@ const RETURN_LABELS: Array<{ prefix: string; label: string }> = [
   { prefix: '/finance', label: 'Financeiro' },
   { prefix: '/orders', label: 'Ordens de produção' },
   { prefix: '/motor', label: 'Motor' },
+  { prefix: '/tiras-artesanais', label: 'Tiras' },
   { prefix: '/crm', label: 'CRM' },
   { prefix: '/rh', label: 'RH' },
 ];
