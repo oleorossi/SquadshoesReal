@@ -24,7 +24,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useBuscaAvancadaOc } from '@/hooks/useBuscaAvancadaOc';
 import { useMaterialPendenciaReport } from '@/hooks/useMaterialPendenciaReport';
+import { alvoDeFalta } from '@/lib/buscaAvancadaOc';
 import {
   formatPendenciaGrade,
   formatPendenciaQty,
@@ -70,6 +72,11 @@ export default function RelatorioPendenciaMaterial({ embedded = false }: Relator
 
   const { rows, allRows, activePvCount, isLoading, isError, refetch, supplyAvailable } =
     useMaterialPendenciaReport({ search, coverage });
+  const busca = useBuscaAvancadaOc();
+  const visiveis = useMemo(
+    () => (busca.recorte ? rows.filter((row) => busca.passaAlvo(alvoDeFalta(row))) : rows),
+    [rows, busca],
+  );
 
   const totals = useMemo(() => ({
     materials: allRows.length,
@@ -99,7 +106,7 @@ export default function RelatorioPendenciaMaterial({ embedded = false }: Relator
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline" className="gap-1 px-3 py-1">
-              {totals.materials} material(is) · {activePvCount} PV(s)
+              {(busca.recorte ? visiveis.length : totals.materials)} material(is) · {activePvCount} PV(s)
             </Badge>
             <Badge variant="outline" className="gap-1 px-3 py-1 text-amber-600 border-amber-500/40">
               {totals.withoutOc} sem OC
@@ -134,7 +141,7 @@ export default function RelatorioPendenciaMaterial({ embedded = false }: Relator
             value={search}
             onChange={setSearch}
             placeholder="Buscar material, cor, PV ou cliente…"
-            resultCount={rows.length}
+            resultCount={visiveis.length}
             totalCount={allRows.length}
           />
           <Select value={coverage} onValueChange={(v) => setCoverage(v as OcCoverageFilter)}>
@@ -150,7 +157,7 @@ export default function RelatorioPendenciaMaterial({ embedded = false }: Relator
         </div>
       </Panel>
 
-      {isLoading ? (
+      {isLoading || (busca.recorte && !busca.pronta) ? (
         <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" /> Carregando faltas…
         </div>
@@ -165,14 +172,16 @@ export default function RelatorioPendenciaMaterial({ embedded = false }: Relator
             </Button>
           }
         />
-      ) : rows.length === 0 ? (
+      ) : visiveis.length === 0 ? (
         <EmptyState
           icon={Package}
           title={allRows.length === 0 ? 'Nenhuma falta de material' : 'Nenhum resultado no filtro'}
           description={
             allRows.length === 0
               ? 'Pedidos Aprovado e Em Produção estão com material empenhado — ou ainda não há demanda ativa.'
-              : 'Ajuste a busca ou o filtro de cobertura de OC.'
+              : busca.recorte
+                ? 'A busca avançada não deixou nenhuma falta. Ajuste os filtros ou limpe a busca.'
+                : 'Ajuste a busca ou o filtro de cobertura de OC.'
           }
         />
       ) : (
@@ -189,7 +198,7 @@ export default function RelatorioPendenciaMaterial({ embedded = false }: Relator
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((row) => {
+              {visiveis.map((row) => {
                 const open = expanded.has(row.productId);
                 const grade = formatPendenciaGrade(row.shortageGrade);
                 return (

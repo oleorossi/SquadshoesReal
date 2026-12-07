@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useBuscaAvancadaOc } from '@/hooks/useBuscaAvancadaOc';
 import { usePurchaseOrders, useSaleOrderNumbersByIds, type PurchaseOrder } from '@/hooks/usePurchaseOrders';
 import { isPerPvPurchaseOrder } from '@/lib/perPvPurchasing';
 import {
@@ -41,21 +42,30 @@ export default function PurchaseOrdersPerPv({ embedded = false }: PurchaseOrders
   const { data: orders = [], isLoading } = usePurchaseOrders({ scope: 'per_pv' });
   const perPv = useMemo(() => orders.filter(isPerPvPurchaseOrder), [orders]);
   const [showCancelled, setShowCancelled] = useState(false);
+  const busca = useBuscaAvancadaOc();
+  useEffect(() => {
+    if (!busca.filtros.incluirAntigas) setShowCancelled(false);
+  }, [busca.filtros.incluirAntigas]);
+  const mostrarAntigas = showCancelled || busca.filtros.incluirAntigas;
+  const perPvFiltrado = useMemo(() => {
+    if (!busca.recorte) return perPv;
+    return perPv.filter((order) => busca.passaOc(order.id, mostrarAntigas));
+  }, [perPv, busca, mostrarAntigas]);
 
   const allPvIds = useMemo(
-    () => Array.from(new Set(perPv.flatMap((o) => o.source_pv_ids || []))),
-    [perPv],
+    () => Array.from(new Set(perPvFiltrado.flatMap((o) => o.source_pv_ids || []))),
+    [perPvFiltrado],
   );
   const { data: pvNums = [] } = useSaleOrderNumbersByIds(allPvIds);
 
   const built = useMemo(
-    () => buildPerPvGroups(perPv as PurchaseOrder[], pvNums),
-    [perPv, pvNums],
+    () => buildPerPvGroups(perPvFiltrado as PurchaseOrder[], pvNums),
+    [perPvFiltrado, pvNums],
   );
 
   const visibleGroups = useMemo(
-    () => (showCancelled ? built.groups : built.groups.filter((g) => !g.hiddenByDefault)),
-    [built.groups, showCancelled],
+    () => (mostrarAntigas ? built.groups : built.groups.filter((g) => !g.hiddenByDefault)),
+    [built.groups, mostrarAntigas],
   );
 
   return (
@@ -66,14 +76,9 @@ export default function PurchaseOrdersPerPv({ embedded = false }: PurchaseOrders
         title="Compras por Pedido"
         description="Ordens de Compra geradas a partir de pedidos (PV), separadas do MRP/ondas"
         actions={
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className="gap-1 px-3 py-1">
-              {built.activeOcCount} OC(s) · {formatMoney(built.activeOcTotal)}
-            </Badge>
-            <Link to="/purchase-orders/per-pv?aba=itens" className="text-sm text-primary hover:underline flex items-center gap-1">
-              <ListChecks className="h-3.5 w-3.5" /> Todos os itens
-            </Link>
-          </div>
+          <Link to="/purchase-orders/per-pv?aba=itens" className="text-sm text-primary hover:underline flex items-center gap-1">
+            <ListChecks className="h-3.5 w-3.5" /> Todos os itens
+          </Link>
         }
       />
 
@@ -81,8 +86,12 @@ export default function PurchaseOrdersPerPv({ embedded = false }: PurchaseOrders
         <div className="flex items-center gap-2 text-sm">
           <Checkbox
             id="show-cancelled-per-pv"
-            checked={showCancelled}
-            onCheckedChange={(v) => setShowCancelled(!!v)}
+            checked={mostrarAntigas}
+            onCheckedChange={(v) => {
+              const ligado = !!v;
+              setShowCancelled(ligado);
+              busca.definir({ ...busca.filtros, incluirAntigas: ligado });
+            }}
           />
           <Label htmlFor="show-cancelled-per-pv" className="font-normal cursor-pointer text-muted-foreground">
             Mostrar canceladas/antigas ({built.hiddenOcCount} OC{built.hiddenOcCount === 1 ? '' : 's'} · {built.hiddenGroupCount} pedido{built.hiddenGroupCount === 1 ? '' : 's'})
@@ -90,14 +99,14 @@ export default function PurchaseOrdersPerPv({ embedded = false }: PurchaseOrders
         </div>
       )}
 
-      {isLoading ? (
+      {isLoading || (busca.recorte && !busca.pronta) ? (
         <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" /> Carregando...
         </div>
       ) : visibleGroups.length === 0 ? (
         <EmptyState
           icon={ShoppingCart}
-          title="Nenhuma OC por pedido ativa"
+          title={busca.recorte ? 'Nenhuma OC neste filtro' : 'Nenhuma OC por pedido ativa'}
           description={
             built.hiddenGroupCount > 0
               ? 'As OCs canceladas e as de pedidos que não existem mais estão atrás de "Mostrar canceladas/antigas".'
@@ -106,8 +115,8 @@ export default function PurchaseOrdersPerPv({ embedded = false }: PurchaseOrders
         />
       ) : (
         visibleGroups.map((g) => {
-          const shown = ordersShownInGroup(g, showCancelled);
-          const groupTotal = showCancelled
+          const shown = ordersShownInGroup(g, mostrarAntigas);
+          const groupTotal = mostrarAntigas
             ? shown.reduce((s, o) => s + Number(o.total_value || 0), 0)
             : g.openTotal;
           return (

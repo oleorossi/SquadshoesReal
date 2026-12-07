@@ -7,6 +7,7 @@ import { PurchaseOrderReceiveDialog, type ReceiveLineDraft } from '@/components/
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useBuscaAvancadaOc } from '@/hooks/useBuscaAvancadaOc';
 import { usePurchaseOrders, usePurchaseOrder, type PurchaseOrderServerFilters, usePurchaseOrderItems, usePurchaseOrderItemSummaries, usePurchaseOrderPayments, useUpdatePurchaseOrder, useDeletePurchaseOrder, type PurchaseOrder, type PurchaseOrderItem, type PurchaseOrderItemSummary, type POContentType } from '@/hooks/usePurchaseOrders';
 import { usePurchaseOrderMotorPriority } from '@/hooks/usePurchaseOrderMotorPriority';
 import { motorUrgencyLabel } from '@/lib/purchaseOrderMotorPriority';
@@ -273,6 +274,7 @@ export default function PurchaseOrders({ embedded = false }: PurchaseOrdersProps
     () => new Set(statusCsv.split(',').map(s => s.trim()).filter(s => VALID_PO_STATUS_FILTERS.includes(s) && s !== 'all')),
     [statusCsv],
   );
+  const busca = useBuscaAvancadaOc();
 
   // Filtro no servidor (status, fornecedor, origem, valor, período por criação).
   // Busca por texto/item, conteúdo e período por vencimento seguem no cliente,
@@ -400,8 +402,9 @@ export default function PurchaseOrders({ embedded = false }: PurchaseOrdersProps
       const r = toCostRow(o);
       if (!inDateRange(rowDateForBasis(r, basis), fromDate || null, toDate || null)) return false;
     }
+    if (!busca.passaOc(o.id)) return false;
     return true;
-  }), [geralOrders, statusSet, supplierFilter, search, itemFilter, contentFilter, originFilter, minValue, maxValue, itemSummaries, fromDate, toDate, basis, toCostRow]);
+  }), [geralOrders, statusSet, supplierFilter, search, itemFilter, contentFilter, originFilter, minValue, maxValue, itemSummaries, fromDate, toDate, basis, toCostRow, busca]);
 
   // Prioridade do motor: rascunhos/sugeridas que o motor marcou sobem para o topo.
   const { data: motorPriority } = usePurchaseOrderMotorPriority();
@@ -890,7 +893,7 @@ export default function PurchaseOrders({ embedded = false }: PurchaseOrdersProps
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {isLoading ? (
+                  {isLoading || (busca.recorte && !busca.pronta) ? (
                     Array.from({ length: 6 }).map((_, i) => (
                       <TableRow key={`sk-${i}`}>
                         <TableCell colSpan={11}><Skeleton className="h-8 w-full" /></TableCell>
@@ -901,12 +904,12 @@ export default function PurchaseOrders({ embedded = false }: PurchaseOrdersProps
                       <TableCell colSpan={11} className="p-0">
                         <EmptyState
                           icon={search ? Search : ShoppingCart}
-                          title={search ? `Nenhum resultado para "${search}"` : 'Nenhuma ordem de compra encontrada'}
-                          description={hasActiveFilters
+                          title={search ? `Nenhum resultado para "${search}"` : busca.recorte ? 'Nenhuma OC neste filtro' : 'Nenhuma ordem de compra encontrada'}
+                          description={hasActiveFilters || busca.recorte
                             ? 'Nenhuma OC bate com os filtros atuais. Limpe os filtros para ver todas.'
                             : 'As OCs automáticas nascem na aprovação do pedido; use "Nova OC" para uma compra avulsa.'}
-                          action={hasActiveFilters
-                            ? <Button variant="outline" size="sm" className="gap-1.5" onClick={clearFilters}><XIcon className="h-3.5 w-3.5" /> Limpar filtros</Button>
+                          action={hasActiveFilters || busca.recorte
+                            ? <Button variant="outline" size="sm" className="gap-1.5" onClick={() => { clearFilters(); busca.limpar(); }}><XIcon className="h-3.5 w-3.5" /> Limpar filtros</Button>
                             : perm.canCreate ? <Button size="sm" className="gap-1.5" onClick={() => setCreateDialogOpen(true)}><Plus className="h-4 w-4" /> Nova OC</Button> : undefined}
                         />
                       </TableCell>

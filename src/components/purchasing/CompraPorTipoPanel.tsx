@@ -12,6 +12,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Panel } from '@/components/ui/panel';
 import { SearchInput } from '@/components/ui/search-input';
 import { gruposCompraPorTipo, useCompraPorTipo } from '@/hooks/useCompraPorTipo';
+import { useBuscaAvancadaOc } from '@/hooks/useBuscaAvancadaOc';
+import { grupoPassaNaBusca } from '@/lib/buscaAvancadaOc';
 import { filtrarGrupoPorUso, type CompraGrupo, type CompraOcVista, type CompraPvLinha } from '@/lib/compraPorTipo';
 import { COMPRA_USOS, type CompraUsoFiltro } from '@/lib/compraUso';
 import { formatShortageQuantity } from '@/hooks/useSaleOrderMaterialShortages';
@@ -334,9 +336,14 @@ export default function CompraPorTipoPanel() {
   const tipo = params.get('grupo') ?? '';
   const query = useCompraPorTipo();
 
+  const busca = useBuscaAvancadaOc();
   const allGroups = useMemo(() => gruposCompraPorTipo(query.data, '', query.pesos), [query.data, query.pesos]);
   const groups = useMemo(() => gruposCompraPorTipo(query.data, q, query.pesos), [query.data, q, query.pesos]);
-  const selected = groups.find((g) => g.groupKey === tipo) ?? null;
+  const visiveis = useMemo(
+    () => groups.filter((grupo) => grupoPassaNaBusca(grupo, busca.filtros, busca.pronta ? busca.alvoPorId : null)),
+    [groups, busca],
+  );
+  const selected = visiveis.find((g) => g.groupKey === tipo) ?? null;
 
   const patch = (mutate: (next: URLSearchParams) => void) => {
     setParams((prev) => {
@@ -357,7 +364,7 @@ export default function CompraPorTipoPanel() {
             else next.delete('q');
           })}
           placeholder="Buscar tipo ou cor — strass, off white, solado"
-          resultCount={groups.length}
+          resultCount={visiveis.length}
           totalCount={allGroups.length}
         />
         <Button
@@ -376,7 +383,7 @@ export default function CompraPorTipoPanel() {
         Só pedidos aprovados e em produção. Faturado, expedido, cancelado, rascunho e pendente ficam de fora.
       </p>
 
-      {query.isLoading ? (
+      {query.isLoading || (busca.recorte && !busca.pronta) ? (
         <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" /> Carregando tipos…
         </div>
@@ -397,17 +404,19 @@ export default function CompraPorTipoPanel() {
           title="Nada a comprar nesses pedidos"
           description="Pedidos aprovados e em produção não têm demanda aberta de material, tira, solado ou palmilha."
         />
-      ) : groups.length === 0 ? (
+      ) : groups.length === 0 || visiveis.length === 0 ? (
         <EmptyState
           icon={Stack}
-          title="Nenhum tipo com esse nome ou cor"
-          description="Tente o nome do grupo, como tira strass, ou a cor, como off white."
+          title={groups.length === 0 ? 'Nenhum tipo com esse nome ou cor' : 'Nenhum tipo neste filtro'}
+          description={groups.length === 0
+            ? 'Tente o nome do grupo, como tira strass, ou a cor, como off white.'
+            : 'A busca avançada não deixou nenhum tipo. Ajuste os filtros ou limpe a busca.'}
         />
       ) : (
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
           <Panel flush className={cn('min-w-0', selected && 'max-lg:hidden')}>
             <ul aria-label="Tipos de item">
-              {groups.map((group) => {
+              {visiveis.map((group) => {
                 const active = group.groupKey === tipo;
                 const cores = group.colors.length;
                 return (
