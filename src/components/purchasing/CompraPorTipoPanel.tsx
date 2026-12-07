@@ -66,7 +66,7 @@ function PvList({ pvs, showColor }: { pvs: Array<CompraPvLinha & { color?: strin
   return (
     <ul>
       {pvs.map((pv) => (
-        <li key={pv.saleOrderId} className="border-b border-border py-3 last:border-b-0 lg:flex lg:items-baseline lg:justify-between lg:gap-4">
+        <li key={`${pv.saleOrderId}|${pv.uso}|${pv.color ?? ''}|${pv.usoDetalhe}`} className="border-b border-border py-3 last:border-b-0 lg:flex lg:items-baseline lg:justify-between lg:gap-4">
           <div className="min-w-0">
             <Link
               to={`/sales?pv=${pv.saleOrderId}`}
@@ -139,6 +139,7 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
   const visivel = filtrarGrupoPorUso(group, filtro);
   const interna = visivel.modo === 'tira_interna';
   const pvs = visivel.colors.flatMap((c) => c.pvs.map((pv) => ({ ...pv, color: c.color })))
+    .filter((pv) => filtro === 'Todos' || pv.uso === filtro)
     .sort((a, b) => (a.urgency < b.urgency ? -1 : a.urgency > b.urgency ? 1 : 0));
   const filtros: CompraUsoFiltro[] = ['Todos', 'Forração', 'Tiras', 'Cabedal', ...COMPRA_USOS.filter((uso) => (
     uso !== 'Forração' && uso !== 'Tiras' && uso !== 'Cabedal'
@@ -188,9 +189,11 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
       <section>
         <h3 className="mb-2 text-sm text-muted-foreground">Por uso</h3>
         <ul className="border-y border-border md:hidden">
-          {group.usos.map((fatia) => (
-            <li key={`${fatia.uso}|${fatia.detalhe}`} className="border-b border-border py-3 last:border-b-0">
-              <p className="font-medium text-foreground">{fatia.uso}</p>
+          {group.usos.map((fatia) => {
+            const escolhido = filtro === 'Todos' || fatia.uso === filtro;
+            return (
+            <li key={`${fatia.uso}|${fatia.detalhe}`} className={cn('border-b border-border py-3 last:border-b-0', !escolhido && 'opacity-40')} aria-current={filtro !== 'Todos' && escolhido ? 'true' : undefined}>
+              <p className={cn('text-foreground', escolhido ? 'font-medium' : 'font-normal')}>{fatia.uso}</p>
               {fatia.detalhe && fatia.detalhe !== fatia.uso && (
                 <p className="text-sm text-muted-foreground">{fatia.detalhe}</p>
               )}
@@ -200,7 +203,8 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
                 <p className="whitespace-nowrap text-sm text-muted-foreground">Sobra {qty(fatia.emOcQty - fatia.neededQty, group.unit)}</p>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
         <table className="hidden w-full text-sm md:table">
           <thead>
@@ -213,15 +217,18 @@ function GroupDetail({ group, onBack }: { group: CompraGrupo; onBack: () => void
             </tr>
           </thead>
           <tbody>
-            {group.usos.map((fatia) => (
-              <tr key={`${fatia.uso}|${fatia.detalhe}`} className="border-b border-border">
-                <td className="py-2 pr-3 text-foreground">{fatia.uso}</td>
+            {group.usos.map((fatia) => {
+              const escolhido = filtro === 'Todos' || fatia.uso === filtro;
+              return (
+              <tr key={`${fatia.uso}|${fatia.detalhe}`} className={cn('border-b border-border', !escolhido && 'opacity-40')} aria-current={filtro !== 'Todos' && escolhido ? 'true' : undefined}>
+                <td className={cn('py-2 pr-3 text-foreground', escolhido && 'font-medium')}>{fatia.uso}</td>
                 <td className="py-2 pr-3 text-muted-foreground">{fatia.detalhe || fatia.uso}</td>
                 <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{qty(fatia.neededQty, group.unit)}</td>
                 <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{qty(fatia.emOcQty, interna ? group.buyUnit : group.unit)}</td>
                 <td className="whitespace-nowrap py-2 text-right tabular-nums font-medium">{qty(fatia.aComprarQty, interna ? group.buyUnit : group.unit)}</td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </section>

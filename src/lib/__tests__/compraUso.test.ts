@@ -250,20 +250,98 @@ describe('repartição por uso sem mudar o total', () => {
     expect(somarFatias(group.usos).emOcQty).toBeCloseTo(group.emOcQty);
   });
 
-  it('OC sem PV e com dois usos fica em Sem classificação, acessível pelo filtro', () => {
+  it('OC de PV sem linha atual cobre o único uso não-tira e não sobe o a comprar', () => {
     const rows = [
-      need({ group_key: 'napa', product_id: 'soft', sale_order_id: 'pv-a', needed_qty: 10, shortage_qty: 10 }),
-      need({ group_key: 'napa', product_id: 'soft', sale_order_id: 'pv-b', needed_qty: 10, shortage_qty: 10 }),
-      oc({ product_id: 'soft', purchase_order_id: 'oc-solta', po_number: 'OC-00999', po_open_qty: 5, po_pv_ids: [] }),
+      need({
+        group_key: 'glow', group_name: 'GLOW METALIC', product_id: 'glow',
+        sale_order_id: 'pv-glow', needed_qty: 15.456, shortage_qty: 15.456,
+      }),
+      oc({
+        group_key: 'glow', group_name: 'GLOW METALIC', product_id: 'glow',
+        purchase_order_id: 'oc-1325', po_number: 'OC-01325', po_open_qty: 15.456,
+        po_source_type: 'per_pv', po_pv_ids: ['pv-00250'],
+      }),
+      need({
+        group_key: 'cola', group_name: 'COLA FORTE', product_id: 'cola',
+        sale_order_id: 'pv-cola', needed_qty: 10.26, shortage_qty: 10.26, unit: 'kg',
+      }),
+      oc({
+        group_key: 'cola', group_name: 'COLA FORTE', product_id: 'cola',
+        purchase_order_id: 'oc-1328', po_number: 'OC-01328', po_open_qty: 10.26,
+        po_source_type: 'per_pv', po_pv_ids: ['pv-00255'], unit: 'kg',
+      }),
+    ];
+    const groups = buildCompraPorTipo(rows, '', [
+      { saleOrderId: 'pv-glow', productId: 'glow', component: 'Forração Palmilha', peso: 15.456 },
+      { saleOrderId: 'pv-cola', productId: 'cola', component: 'Item padrão (solado)', peso: 10.26 },
+    ]);
+    const glow = groups.find((grupo) => grupo.groupName === 'GLOW METALIC');
+    const cola = groups.find((grupo) => grupo.groupName === 'COLA FORTE');
+    expect(glow?.aComprarQty).toBeCloseTo(0);
+    expect(glow?.ocs[0]?.uso).toBe('Forração');
+    expect(cola?.aComprarQty).toBeCloseTo(0);
+    expect(cola?.ocs[0]?.uso).toBe('Outros');
+  });
+
+  it('OC de PV sem linha reparte entre os usos não-tira na proporção da falta', () => {
+    const rows = [
+      need({ group_key: 'napa', product_id: 'soft', sale_order_id: 'pv-cab', needed_qty: 10, shortage_qty: 10 }),
+      need({ group_key: 'napa', product_id: 'soft', sale_order_id: 'pv-for', needed_qty: 30, shortage_qty: 30 }),
+      oc({ product_id: 'soft', purchase_order_id: 'oc-solta', po_open_qty: 20, po_source_type: 'per_pv', po_pv_ids: ['pv-faturado'] }),
     ];
     const [group] = buildCompraPorTipo(rows, '', [
-      { saleOrderId: 'pv-a', productId: 'soft', component: 'Cabedal', peso: 10 },
-      { saleOrderId: 'pv-b', productId: 'soft', component: 'Forração', peso: 10 },
+      { saleOrderId: 'pv-cab', productId: 'soft', component: 'Cabedal', peso: 10 },
+      { saleOrderId: 'pv-for', productId: 'soft', component: 'Forração', peso: 30 },
     ]);
-    expect(group.ocs.map((item) => item.uso)).toEqual(['Sem classificação']);
-    const filtro = filtrarGrupoPorUso(group, 'Sem classificação');
-    expect(filtro.ocs.map((item) => item.poNumber)).toEqual(['OC-00999']);
-    expect(somarFatias(group.usos).emOcQty).toBeCloseTo(group.emOcQty);
+    expect(group.ocs.find((item) => item.uso === 'Cabedal')?.openQty).toBeCloseTo(5);
+    expect(group.ocs.find((item) => item.uso === 'Forração')?.openQty).toBeCloseTo(15);
+    expect(group.aComprarQty).toBeCloseTo(20);
+    expect(group.ocs.some((item) => item.uso === 'Sem classificação')).toBe(false);
+  });
+
+  it('não regressão: a comprar do grupo é a falta menos toda OC não-tira, mais a falta de tira menos a OC de tira', () => {
+    const rows = [
+      need({ group_key: 'glow', group_name: 'GLOW METALIC', product_id: 'glow', sale_order_id: 'pv-g', needed_qty: 100, shortage_qty: 100 }),
+      oc({ group_key: 'glow', group_name: 'GLOW METALIC', product_id: 'glow', purchase_order_id: 'oc-g', po_open_qty: 100, po_pv_ids: ['pv-fantasma'] }),
+      need({ group_key: 'napa', group_name: 'NAPA SOFT', product_id: 'soft', sale_order_id: 'pv-n', needed_qty: 50, shortage_qty: 50 }),
+      need({
+        origem: 'tira_interna', group_key: 'meia', group_name: 'Meia Cana 10mm', product_id: 'meia',
+        sale_order_id: 'pv-t', base_product_id: 'soft', base_group_name: 'NAPA SOFT', base_unit: 'm',
+        base_shortage_qty: 12, needed_qty: 400, shortage_qty: 400,
+      }),
+      oc({ group_key: 'napa', group_name: 'NAPA SOFT', product_id: 'soft', purchase_order_id: 'oc-n', po_open_qty: 40, po_pv_ids: ['pv-antigo'] }),
+      oc({ group_key: 'napa', group_name: 'NAPA SOFT', product_id: 'soft', purchase_order_id: 'oc-t', po_number: 'OC-01510', po_source_type: 'strap_demand', po_open_qty: 12 }),
+    ];
+    const groups = buildCompraPorTipo(rows, '', [
+      { saleOrderId: 'pv-g', productId: 'glow', component: 'Forração Palmilha', peso: 100 },
+      { saleOrderId: 'pv-n', productId: 'soft', component: 'Forração Palmilha', peso: 50 },
+    ]);
+    const publicado = (nome: string, faltaMaterial: number, ocMaterial: number, faltaTira: number, ocTira: number) => {
+      const grupo = groups.find((item) => item.groupName === nome);
+      expect(grupo?.aComprarQty).toBeCloseTo(Math.max(0, faltaMaterial - ocMaterial) + Math.max(0, faltaTira - ocTira));
+    };
+    publicado('GLOW METALIC', 100, 100, 0, 0);
+    publicado('NAPA SOFT', 50, 40, 12, 12);
+  });
+
+  it('filtro de pedidos fica só no uso e a chave não repete o PV', () => {
+    const rows = [
+      need({ group_key: 'napa', product_id: 'soft', sale_order_id: 'pv-250', color: 'OFF WHITE', needed_qty: 20, shortage_qty: 20 }),
+      need({
+        origem: 'tira_interna', group_key: 'meia', group_name: 'Meia Cana 10mm', product_id: 'meia',
+        sale_order_id: 'pv-250', color: 'OFF WHITE', base_product_id: 'soft', base_group_name: 'NAPA SOFT',
+        base_unit: 'm', base_shortage_qty: 8, needed_qty: 200, shortage_qty: 200,
+      }),
+    ];
+    const napa = buildCompraPorTipo(rows, '', [
+      { saleOrderId: 'pv-250', productId: 'soft', component: 'Forração Palmilha', peso: 20 },
+    ]).find((grupo) => grupo.groupName === 'NAPA SOFT');
+    const tiras = filtrarGrupoPorUso(napa!, 'Tiras');
+    const forracao = filtrarGrupoPorUso(napa!, 'Forração');
+    expect(tiras.colors.flatMap((cor) => cor.pvs).map((pv) => pv.uso)).toEqual(['Tiras']);
+    expect(forracao.colors.flatMap((cor) => cor.pvs).map((pv) => pv.uso)).toEqual(['Forração']);
+    const chaves = napa!.colors.flatMap((cor) => cor.pvs.map((pv) => `${pv.saleOrderId}|${pv.uso}|${cor.color ?? ''}`));
+    expect(new Set(chaves).size).toBe(chaves.length);
   });
 
   it('cabedal só quando a ficha diz Cabedal', () => {

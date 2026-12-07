@@ -132,7 +132,9 @@ export interface LinhaUsoOc {
 
 /**
  * OC de tira vai para Tiras. OC per_pv segue o uso do PV ligado.
- * Sem PV, herda o uso quando o material tem um só. Senão, Sem classificação.
+ * Se esse PV não tem linha atual do material, a OC cobre o uso não-tira
+ * do produto: um uso só recebe tudo; vários recebem na proporção da falta.
+ * Sem linha não-tira nenhuma, fica Sem classificação.
  */
 export function partesDaOc(
   sourceType: string | null | undefined,
@@ -148,8 +150,7 @@ export function partesDaOc(
   const ligados = pvIds.length
     ? base.filter((linha) => pvIds.includes(linha.saleOrderId))
     : [];
-  const umUsoSo = new Set(base.map((linha) => linha.uso)).size === 1;
-  const alvo = ligados.length ? ligados : (pvIds.length || !umUsoSo ? [] : base);
+  const alvo = ligados.length ? ligados : base;
   if (alvo.length === 0) {
     return [{ uso: 'Sem classificação', detalhe: '', qty: openQty }];
   }
