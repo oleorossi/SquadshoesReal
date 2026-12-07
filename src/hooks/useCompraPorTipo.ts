@@ -42,7 +42,7 @@ export function useCompraPorTipo() {
     queryFn: fetchCompraPesos,
     staleTime: 30_000,
   });
-  return { ...linhas, pesos: pesos.data ?? [], refetchPesos: pesos.refetch };
+  return { ...linhas, pesos: pesos.data ?? [], pesosProntos: pesos.isFetched, refetchPesos: pesos.refetch };
 }
 
 export function gruposCompraPorTipo(

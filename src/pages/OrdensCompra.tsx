@@ -3,6 +3,8 @@ import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { HubTabsList } from '@/components/layout/HubTabs';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
+import { BuscaAvancadaBarra, BuscaAvancadaChips } from '@/components/purchasing/BuscaAvancadaOc';
+import { BuscaAvancadaOcProvider } from '@/hooks/useBuscaAvancadaOc';
 import { useUrlTabState } from '@/hooks/useUrlTabState';
 import { useCan } from '@/hooks/useAccessControl';
 import {
@@ -52,6 +54,14 @@ const TabLoader = () => (
  * As rotas antigas redirecionam para a aba equivalente (App.tsx).
  */
 export default function OrdensCompra() {
+  return (
+    <BuscaAvancadaOcProvider>
+      <OrdensCompraPagina />
+    </BuscaAvancadaOcProvider>
+  );
+}
+
+function OrdensCompraPagina() {
   const { value: aba, setValue: setAba } = useUrlTabState<OrdensCompraTab>({
     values: ORDENS_COMPRA_TABS,
     defaultValue: 'por-pedido',
@@ -69,12 +79,18 @@ export default function OrdensCompra() {
         sectionLabel="COMPRAS · ORDENS"
         title="Ordens de compra"
         description="Tudo de OC num lugar: por pedido, por tipo de item, itens, lista completa, faltas e envio ao fornecedor"
-        actions={perm.canCreate ? (
-          <Button onClick={() => setCreateOpen(true)} className="gap-2">
-            <Plus className="h-4 w-4" /> Nova OC
-          </Button>
-        ) : undefined}
+        actions={(
+          <>
+            <BuscaAvancadaBarra />
+            {perm.canCreate && (
+              <Button onClick={() => setCreateOpen(true)} className="h-11 gap-2">
+                <Plus className="h-4 w-4" /> Nova OC
+              </Button>
+            )}
+          </>
+        )}
       />
+      <BuscaAvancadaChips />
 
       <Tabs value={aba} onValueChange={(v) => setAba(v as OrdensCompraTab)} className="space-y-4">
         <HubTabsList

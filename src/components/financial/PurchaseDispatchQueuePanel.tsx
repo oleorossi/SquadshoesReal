@@ -24,6 +24,8 @@ import {
 } from '@phosphor-icons/react';
 import { format } from 'date-fns';
 import { useMemo, useState } from 'react';
+import { useBuscaAvancadaOc } from '@/hooks/useBuscaAvancadaOc';
+import { alvoDeEnvio, unirAlvos } from '@/lib/buscaAvancadaOc';
 
 type Filter = 'all' | 'to_send' | 'due' | 'ready' | 'held' | 'exported';
 
@@ -86,19 +88,46 @@ export default function PurchaseDispatchQueuePanel() {
   const exportMut = useMarkPurchaseOrderExported();
   const [filter, setFilter] = useState<Filter>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const busca = useBuscaAvancadaOc();
+  const dataBusca = useMemo(() => {
+    if (!busca.recorte) return data;
+    return data.filter((row) => {
+      const local = alvoDeEnvio({
+        id: row.id,
+        orderNumber: row.order_number,
+        status: row.status,
+        supplierId: row.supplier_id,
+        supplierName: row.supplier_name,
+        total: row.total_value,
+        createdAt: row.created_at,
+        promisedDate: row.promised_date,
+        purchaseByDate: row.purchase_by_date,
+        pvs: (row.source_pv_labels || []).map((pv) => ({
+          numero: pv.order_number,
+          cliente: pv.client_order_number,
+        })),
+        itens: (row.items_summary || []).map((item) => ({
+          name: item.product_name,
+          color: item.color,
+        })),
+      });
+      const indice = busca.alvoPorId.get(row.id);
+      return busca.passaAlvo(indice ? unirAlvos(indice, local) : local);
+    });
+  }, [data, busca]);
 
   const filtered = useMemo(() => {
-    if (filter === 'all') return data.filter((r) => r.dispatch_state !== 'exported');
-    return data.filter((r) => r.dispatch_state === filter);
-  }, [data, filter]);
+    if (filter === 'all') return dataBusca.filter((r) => r.dispatch_state !== 'exported');
+    return dataBusca.filter((r) => r.dispatch_state === filter);
+  }, [dataBusca, filter]);
 
   const counts = useMemo(() => ({
-    to_send: data.filter((r) => r.dispatch_state === 'to_send').length,
-    exported: data.filter((r) => r.dispatch_state === 'exported').length,
-    due: data.filter((r) => r.dispatch_state === 'due').length,
-    ready: data.filter((r) => r.dispatch_state === 'ready').length,
-    held: data.filter((r) => r.dispatch_state === 'held').length,
-  }), [data]);
+    to_send: dataBusca.filter((r) => r.dispatch_state === 'to_send').length,
+    exported: dataBusca.filter((r) => r.dispatch_state === 'exported').length,
+    due: dataBusca.filter((r) => r.dispatch_state === 'due').length,
+    ready: dataBusca.filter((r) => r.dispatch_state === 'ready').length,
+    held: dataBusca.filter((r) => r.dispatch_state === 'held').length,
+  }), [dataBusca]);
 
   const runExport = async (row: DispatchQueueItem) => {
     setBusyId(row.id);
@@ -129,7 +158,7 @@ export default function PurchaseDispatchQueuePanel() {
     }
   };
 
-  if (isLoading) {
+  if (isLoading || (busca.recorte && !busca.pronta)) {
     return (
       <div className="flex justify-center py-16">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />

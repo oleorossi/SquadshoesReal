@@ -150,14 +150,18 @@ export function classifyTipo(row: RawPurchaseItemRow): { tipo: string; isTira: b
   return { tipo: TIPO_BY_CATEGORY[cat.toLowerCase()] ?? (cat || 'Outros'), isTira: false };
 }
 
-export function buildPurchaseItemLines(rows: RawPurchaseItemRow[], pvs: PvLookup[]): PurchaseItemLine[] {
+export function buildPurchaseItemLines(
+  rows: RawPurchaseItemRow[],
+  pvs: PvLookup[],
+  opcoes?: { incluirCanceladas?: boolean },
+): PurchaseItemLine[] {
   const pvById = new Map(pvs.map((p) => [p.id, p]));
   const out: PurchaseItemLine[] = [];
   for (const r of rows) {
     const po = r.purchase_orders;
     if (!po) continue;
     const status = (po.status || '').toLowerCase();
-    if (status === 'cancelled' || status === 'canceled') continue;
+    if (!opcoes?.incluirCanceladas && (status === 'cancelled' || status === 'canceled')) continue;
     const n = normalizeUnit(toNum(r.quantity), r.unit, toNum(r.unit_price));
     const { tipo, isTira } = classifyTipo(r);
     const pvIds = po.source_pv_ids ?? [];
