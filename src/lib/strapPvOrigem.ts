@@ -1,7 +1,4 @@
 import {
-  normalizeStrapOrigemPadrao,
-} from '@/lib/strapBaseNapaPeel';
-import {
   getStrapSourcingOverride,
   setStrapSourcing,
   type StrapSourcingMap,
@@ -18,34 +15,33 @@ import {
 export type EffectiveStrapPvOrigem = StrapPvOrigem;
 
 /**
- * Origem padrão quando o catálogo não manda "Comprar pronto".
+ * Origem padrão quando o catálogo não manda Fábrica nem Comprar pronto.
  *
- * Revisão 2 de `specs/tiras-redesenho.md` (R1/R2/R14): a fábrica NUNCA corta
- * tira. O valor gravado `fabrica` (e `source_mode = 'internal'`) passou a
- * SIGNIFICAR **Prestador** — a napa vai ao prestador, que devolve a tira. O
- * enum do banco não foi renomeado; só a semântica e os rótulos.
+ * Revisão 3 (mig 20270101035000): `fabrica` voltou a ser a fábrica, e só a
+ * overlock 5 mm nasce com esse padrão. Prestador grava `prestador`.
+ * `escolhe_no_pv` legado continua sendo Prestador.
  */
-export const DEFAULT_STRAP_PV_ORIGEM: SelectableStrapPvOrigem = 'fabrica';
+export const DEFAULT_STRAP_PV_ORIGEM: SelectableStrapPvOrigem = 'prestador';
 
-/** Origens oferecidas no PV: Prestador (`fabrica`) × Comprar pronto. */
-export type SelectableStrapPvOrigem = 'fabrica' | 'sku_acabado';
+/** Origens oferecidas no PV. Fábrica só entra na overlock 5 mm. */
+export type SelectableStrapPvOrigem = 'fabrica' | 'prestador' | 'sku_acabado';
 
-/** Vocabulário único da UI (R1). Não usar "Fazer"/"Fábrica"/"interna". */
+/** Vocabulário da UI. Não usar "Fazer" nem "interna". */
 export const STRAP_PV_ORIGEM_LABEL: Record<SelectableStrapPvOrigem, string> = {
-  fabrica: 'Prestador',
+  fabrica: 'Fábrica',
+  prestador: 'Prestador',
   sku_acabado: 'Comprar pronto',
 };
 
-/** `prestador` legado e `fabrica` são a MESMA origem: Prestador. */
+/** Escolha explícita do PV. `fabrica` e `prestador` não se misturam. */
 export function normalizeSelectableStrapPvOrigem(
   value: unknown,
 ): SelectableStrapPvOrigem | null {
-  if (value === 'fabrica' || value === 'prestador') return 'fabrica';
-  if (value === 'sku_acabado') return 'sku_acabado';
+  if (value === 'fabrica' || value === 'prestador' || value === 'sku_acabado') return value;
   return null;
 }
 
-/** Rótulo da origem gravada no PV ("Prestador" | "Comprar pronto"). */
+/** Rótulo da origem gravada no PV. */
 export function strapPvOrigemLabel(value: unknown): string | null {
   const selectable = normalizeSelectableStrapPvOrigem(value);
   return selectable ? STRAP_PV_ORIGEM_LABEL[selectable] : null;
@@ -80,16 +76,17 @@ export interface StrapPvOrigemMeasureLike {
 }
 
 /**
- * Padrão do CATÁLOGO (R2) para a medida. `sempre_sku_acabado` → Comprar
- * pronto; `sempre_fabrica` e `escolhe_no_pv` (e vazio) → Prestador. Os três
- * valores do banco continuam válidos — todos viraram só "padrão".
+ * Padrão do catálogo (Revisão 3). `sempre_fabrica` → Fábrica (overlock 5 mm);
+ * `sempre_sku_acabado` → Comprar pronto; `sempre_prestador`, `escolhe_no_pv`
+ * e vazio → Prestador.
  */
 export function catalogDefaultStrapPvOrigem(
   measure: StrapPvOrigemMeasureLike | null | undefined,
 ): SelectableStrapPvOrigem {
-  return normalizeStrapOrigemPadrao(measure?.origem_padrao) === 'sempre_sku_acabado'
-    ? 'sku_acabado'
-    : DEFAULT_STRAP_PV_ORIGEM;
+  const raw = measure?.origem_padrao;
+  if (raw === 'sempre_sku_acabado') return 'sku_acabado';
+  if (raw === 'sempre_fabrica') return 'fabrica';
+  return DEFAULT_STRAP_PV_ORIGEM;
 }
 
 /**
@@ -143,7 +140,9 @@ export function strapPvOrigemChooserValue(
   });
   const mode = lineId ? getStrapSourcingOverride(sourcing, lineId) : null;
   if (mode === 'buy_ready') return 'sku_acabado';
-  if (mode === 'internal') return 'fabrica';
+  if (mode === 'internal') {
+    return measure?.origem_padrao === 'sempre_fabrica' ? 'fabrica' : 'prestador';
+  }
   if (!measure) return null;
   return defaultStrapPvOrigemForLine(line, measure);
 }
@@ -319,7 +318,7 @@ export function listStrapHubIncompleteForOrigem(
     const effective = resolveEffectiveStrapPvOrigem(line, measure);
     const label = (line.label || `Tira ${index + 1}`).trim() || `Tira ${index + 1}`;
     const measureId = line.measure_id || null;
-    if (effective === 'fabrica') {
+    if (effective === 'fabrica' || effective === 'prestador') {
       const price = Number(measure?.preco_artesanal_per_m);
       if (!(price > 0)) {
         issues.push({

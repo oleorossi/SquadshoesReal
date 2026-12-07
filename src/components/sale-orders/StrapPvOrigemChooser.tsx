@@ -8,20 +8,21 @@ import {
 } from '@/lib/strapPvOrigem';
 
 /**
- * Valores gravados no PV. `fabrica` SIGNIFICA Prestador desde a Revisão 2 de
- * `specs/tiras-redesenho.md` (a fábrica nunca corta tira); o enum do banco
- * não foi renomeado. `prestador` legado é a mesma origem.
+ * Valores gravados no PV (Revisão 3): `fabrica` é a fábrica e só a overlock
+ * 5 mm pode usá-la; `prestador` é o prestador; `sku_acabado` é comprar pronto.
  */
 export type StrapPvOrigemChoice = SelectableStrapPvOrigem;
 
 interface Props {
   label: string;
   /** Valor em vigor na linha: escolha explícita ou padrão do catálogo. */
-  value: StrapPvOrigemChoice | 'prestador' | null;
-  /** Padrão do catálogo (Hub) — o PV só troca na exceção (R2). */
+  value: StrapPvOrigemChoice | null;
+  /** Padrão do catálogo (Hub) — o PV só troca na exceção. */
   catalogDefault?: StrapPvOrigemChoice | null;
   onChange: (value: StrapPvOrigemChoice) => void;
   disabled?: boolean;
+  /** Só a overlock 5 mm oferece Fábrica. */
+  allowFactory?: boolean;
   /** Sem grupo acabado na ficha, comprar pronto não materializa (G03). */
   allowBuyReady?: boolean;
   /** Tira de identidade acabada (ex.: Strass da ficha) não tem napa para o prestador. */
@@ -37,11 +38,12 @@ interface Props {
  * com o padrão do catálogo; a escolha explícita do PV vence o catálogo.
  */
 export default function StrapPvOrigemChooser({
-  label, value, catalogDefault, onChange, disabled, allowBuyReady = true, allowPrestador = true,
+  label, value, catalogDefault, onChange, disabled, allowFactory = false, allowBuyReady = true, allowPrestador = true,
   prestadorBlockedReason = null, buyReadyBlockedReason = null,
 }: Props) {
   const selectable = normalizeSelectableStrapPvOrigem(value);
-  const currentBlockedReason = selectable === 'fabrica' ? prestadorBlockedReason
+  const currentBlockedReason = selectable === 'prestador' || selectable === 'fabrica'
+    ? prestadorBlockedReason
     : selectable === 'sku_acabado' ? buyReadyBlockedReason : null;
   const isException = !!selectable && !!catalogDefault && selectable !== catalogDefault;
   return (
@@ -54,7 +56,8 @@ export default function StrapPvOrigemChooser({
           value={selectable ?? undefined}
           disabled={disabled}
           onValueChange={(next) => {
-            if (next === 'fabrica' && allowPrestador && !prestadorBlockedReason) onChange(next);
+            if (next === 'fabrica' && allowFactory) onChange(next);
+            if (next === 'prestador' && allowPrestador && !prestadorBlockedReason) onChange(next);
             if (next === 'sku_acabado' && allowBuyReady && !buyReadyBlockedReason) onChange(next);
           }}
         >
@@ -62,9 +65,19 @@ export default function StrapPvOrigemChooser({
             <SelectValue placeholder="Origem" />
           </SelectTrigger>
           <SelectContent>
+            {allowFactory && (
+              <SelectItem value="fabrica">
+                {STRAP_PV_ORIGEM_LABEL.fabrica}
+              </SelectItem>
+            )}
+            {!allowFactory && selectable === 'fabrica' && (
+              <SelectItem value="fabrica">
+                {STRAP_PV_ORIGEM_LABEL.fabrica} · só overlock 5 mm
+              </SelectItem>
+            )}
             {allowPrestador && (
-              <SelectItem value="fabrica" disabled={!!prestadorBlockedReason && selectable !== 'fabrica'}>
-                {STRAP_PV_ORIGEM_LABEL.fabrica}{prestadorBlockedReason ? ' · não gera OS' : ''}
+              <SelectItem value="prestador" disabled={!!prestadorBlockedReason && selectable !== 'prestador'}>
+                {STRAP_PV_ORIGEM_LABEL.prestador}{prestadorBlockedReason ? ' · não gera OS' : ''}
               </SelectItem>
             )}
             {allowBuyReady && (
@@ -75,9 +88,9 @@ export default function StrapPvOrigemChooser({
           </SelectContent>
         </Select>
       </div>
-      {currentBlockedReason && (
+      {currentBlockedReason && selectable && (
         <p className="text-[10px] font-medium leading-snug text-destructive" role="alert">
-          {STRAP_PV_ORIGEM_LABEL[selectable as SelectableStrapPvOrigem]} não gera {selectable === 'fabrica' ? 'OS' : 'OC'}: {currentBlockedReason}
+          {STRAP_PV_ORIGEM_LABEL[selectable]} não gera {selectable === 'sku_acabado' ? 'OC' : 'OS'}: {currentBlockedReason}
         </p>
       )}
       {catalogDefault && (

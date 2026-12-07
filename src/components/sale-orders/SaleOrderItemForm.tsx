@@ -32,12 +32,20 @@ import { ProductFormDialog } from '@/components/inventory/ProductFormDialog';
 import {
   applyDefaultStrapPvOrigemChoices,
   defaultStrapPvOrigemForLine,
-  isStrapPvOrigemChoiceLocked,
   resolveEffectiveStrapPvOrigem,
   sourceModeForEffectiveOrigem,
   strapLineAllowsBuyReadyOrigem,
   strapPvOrigemChooserValue,
 } from '@/lib/strapPvOrigem';
+import {
+  applyStrapLineColor,
+  isOverlock5mmStrap,
+  rehydrateStrapSourcingAfterColor,
+  strapColorLineKey,
+  strapColorOriginLockReason,
+  strapOriginChangeRejection,
+} from '@/lib/strapColorEdit';
+import { useStrapLinePhysicalFacts } from '@/hooks/useStrapLinePhysicalFacts';
 import { useAddProduct, ProductSchema } from '@/hooks/useProducts';
 import { useAddComponentSheet } from '@/hooks/useComponentSheets';
 import type { ProductFormData } from '@/types/inventory';
@@ -213,7 +221,8 @@ interface Props {
   onSheetMaterialSelectableChange?: (index: number, selectable: boolean) => void;
   /** Contexto do cronograma usado pelo preview canônico das tiras. */
   saleOrderId?: string | null;
-  /** Status do PV. Estados comprometidos/terminais congelam o snapshot operacional. */
+  /** Status do PV. Aprovado e Em Produção ainda editam cor/origem da tira.
+   *  Faturado/Expedido e tira já consumida ou recebida ficam somente leitura. */
   saleOrderStatus?: string | null;
   billingWeek?: string | null;
   requiredAt?: string | null;
@@ -418,6 +427,11 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
   );
   const preserveCommittedStrapSnapshot = !!item.id
     && isCommittedSaleOrderStrapSnapshotStatus(saleOrderStatus);
+  // Cor e origem não seguem o snapshot estrutural: Aprovado e Em Produção
+  // ainda salvam pelo writer, que enfileira item_updated. O fato físico
+  // (consumo/recebimento) trava a linha mesmo nesses status.
+  const strapFactsQuery = useStrapLinePhysicalFacts(saleOrderId, saleOrderStatus);
+  const strapFactsByLine = strapFactsQuery.data;
   const strapPresentationDefinitions = useMemo(() => strapPresentationLines(
     Array.isArray(item.strap_colors)
       ? item.strap_colors as SaleOrderStrapPresentationLine[]
@@ -863,7 +877,9 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
     () => (Array.isArray(item.strap_colors) ? item.strap_colors as unknown as Array<Record<string, unknown>> : []),
     [item.strap_colors],
   );
-  const viabilityEnabled = !preserveCommittedStrapSnapshot && !productionExcluded && viabilityLines.length > 0;
+  const viabilityEnabled = !strapColorOriginLockReason({ status: saleOrderStatus })
+    && !productionExcluded
+    && viabilityLines.length > 0;
   const strapViabilityQuery = useQuery({
     queryKey: ['strap_line_viability', 'pv', JSON.stringify(viabilityLines), JSON.stringify(strapSourcingMap)],
     enabled: viabilityEnabled,
@@ -897,6 +913,18 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
   // Troca a origem de UMA tira (Prestador × Comprar pronto) gravando origem e
   // sourcing no mesmo setState. Usado pelo seletor e pela correção da trava.
   const applyStrapPvOrigem = (strap: SaleOrderItemStrap, next: StrapPvOrigemChoice) => {
+    const measureForOrigin = strapCatalog?.measures.find((entry) => entry.id === strap.measure_id);
+    const originRejection = strapOriginChangeRejection({
+      identity_basis: strapIdentityBasis(strap),
+      typeName: strapCatalog?.types.find((entry) => entry.id === strap.strap_type_id)?.name,
+      widthMm: measureForOrigin?.finished_width_mm,
+      groupName: strap.group_name,
+      measureName: measureForOrigin?.display_name,
+    }, next);
+    if (originRejection) {
+      toast.error(originRejection);
+      return;
+    }
     const snapshotStraps = (item.strap_colors as SaleOrderItemStrap[]) || [];
     const lineKey = technicalStrapLineId(strap);
     // D2: a tira mantém a napa e a cor que já tem.
@@ -2945,7 +2973,7 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                     </Badge>
                   )}
                 </span>
-                {!productionExcluded && (
+                {!productionExcluded && !strapColorOriginLockReason({ status: saleOrderStatus }) && (
                   <StrapPvOrigemBulkActions
                     disabled={productionExcluded}
                     onAllPrestador={() => {
@@ -2953,7 +2981,16 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                       // identidade acabada (sem napa) fica fora do Prestador.
                       const eligible = new Set(
                         straps
-                          .filter((strap) => !isPurchasedReadyStrap(strap))
+                          .filter((strap) => {
+                            if (isPurchasedReadyStrap(strap)) return false;
+                            const id = technicalStrapLineId(strap);
+                            const fact = id ? strapFactsByLine?.[id] : undefined;
+                            return !strapColorOriginLockReason({
+                              status: saleOrderStatus,
+                              consumed: fact?.consumed,
+                              received: fact?.received,
+                            });
+                          })
                           .map((strap) => technicalStrapLineId(strap))
                           .filter((id): id is string => !!id),
                       );
@@ -2961,13 +2998,13 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                       const updated = snapshotStraps.map((strap) => {
                         const lineId = technicalStrapLineId(strap);
                         if (!lineId || !eligible.has(lineId)) return strap;
-                        return { ...strap, pv_origem: 'fabrica' as const };
+                        return { ...strap, pv_origem: 'prestador' as const };
                       });
                       let nextSourcing = strapSourcingMap;
                       updated.forEach((strap) => {
                         const lineId = technicalStrapLineId(strap);
                         if (!lineId || isPurchasedReadyStrap(strap)) return;
-                        if (strap.pv_origem !== 'fabrica') return;
+                        if (strap.pv_origem !== 'prestador') return;
                         nextSourcing = setInternalStrapSourcing(
                           nextSourcing,
                           lineId,
@@ -2987,7 +3024,16 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                     onAllBuyReady={() => {
                       const eligible = new Set(
                         straps
-                          .filter((strap) => strapLineAllowsBuyReadyOrigem(strap) && !isPurchasedReadyStrap(strap))
+                          .filter((strap) => {
+                            if (!strapLineAllowsBuyReadyOrigem(strap) || isPurchasedReadyStrap(strap)) return false;
+                            const id = technicalStrapLineId(strap);
+                            const fact = id ? strapFactsByLine?.[id] : undefined;
+                            return !strapColorOriginLockReason({
+                              status: saleOrderStatus,
+                              consumed: fact?.consumed,
+                              received: fact?.received,
+                            });
+                          })
                           .map((strap) => technicalStrapLineId(strap))
                           .filter((id): id is string => !!id),
                       );
@@ -3158,16 +3204,13 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                   const resolution = resolutionLineForStrap(strapResolutionQuery.data, strap);
                   const confirmNewSku = (strap as { confirm_new_sku?: boolean }).confirm_new_sku === true;
                   const independentReferenceBase = !usesFinishedGroup && selectsOnOrder;
-                  const persistedLegacySnapshot = preserveCommittedStrapSnapshot && !!snapshotStrap && (
-                    !technicalStrapLineId(snapshotStrap)
-                    || !isUuid(snapshotStrap.strap_type_id)
-                    || !isUuid(snapshotStrap.measure_id)
-                    || strapIdentityBasis(snapshotStrap) !== strapIdentityBasis(strap)
-                    || (usesFinishedGroup
-                      && snapshotStrap.identity_group_id !== strap.identity_group_id)
-                  );
-                  const readOnlyHistoricalColor = persistedLegacySnapshot
-                    || preserveCommittedStrapSnapshot;
+                  const lineFact = lineId ? strapFactsByLine?.[lineId] : undefined;
+                  const colorOriginLock = strapColorOriginLockReason({
+                    status: saleOrderStatus,
+                    consumed: lineFact?.consumed,
+                    received: lineFact?.received,
+                  });
+                  const readOnlyHistoricalColor = !!colorOriginLock;
                   const identityColors = strapColorsForIdentity(
                     strapCatalog,
                     strap,
@@ -3354,19 +3397,27 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                               : sIdx;
                             const snapshot = updated[snapshotIndex];
                             if (!snapshot) return;
+                            const [recolored] = applyStrapLineColor(
+                              [snapshot],
+                              strapColorLineKey(snapshot),
+                              { id: canonical.id, name: canonical.name },
+                            );
                             updated[snapshotIndex] = {
-                              ...snapshot,
+                              ...recolored,
                               base_group_id: napa.id,
                               base_group_name: napa.name,
-                              color_id: canonical.id,
-                              color: canonical.name,
                             };
-                            onUpdate(index, 'strap_colors', updated);
-                            onUpdate(index, 'strap_sourcing', setStrapSourcing(
+                            const nextSourcing = rehydrateStrapSourcingAfterColor(
                               strapSourcingMap,
                               technicalStrapLineId(snapshot),
-                              null,
-                            ));
+                              canonical.id,
+                              snapshot.pv_origem,
+                            );
+                            if (onUpdateFields) onUpdateFields(index, { strap_colors: updated, strap_sourcing: nextSourcing });
+                            else {
+                              onUpdate(index, 'strap_colors', updated);
+                              onUpdate(index, 'strap_sourcing', nextSourcing);
+                            }
                           }}
                         >
                           <SelectTrigger
@@ -3432,17 +3483,22 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                               : sIdx;
                             const snapshot = updated[snapshotIndex];
                             if (!snapshot) return;
-                            updated[snapshotIndex] = {
-                              ...snapshot,
-                              color_id: canonical.id,
-                              color: canonical.name,
-                            };
-                            onUpdate(index, 'strap_colors', updated);
-                            onUpdate(index, 'strap_sourcing', setStrapSourcing(
+                            updated[snapshotIndex] = applyStrapLineColor(
+                              [snapshot],
+                              strapColorLineKey(snapshot),
+                              { id: canonical.id, name: canonical.name },
+                            )[0];
+                            const nextSourcing = rehydrateStrapSourcingAfterColor(
                               strapSourcingMap,
                               technicalStrapLineId(snapshot),
-                              null,
-                            ));
+                              canonical.id,
+                              snapshot.pv_origem,
+                            );
+                            if (onUpdateFields) onUpdateFields(index, { strap_colors: updated, strap_sourcing: nextSourcing });
+                            else {
+                              onUpdate(index, 'strap_colors', updated);
+                              onUpdate(index, 'strap_sourcing', nextSourcing);
+                            }
                           }}
                         >
                           <SelectTrigger
@@ -3613,9 +3669,7 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                       )}
                       {readOnlyHistoricalColor && (
                         <p className="text-xs leading-tight text-muted-foreground">
-                          {usesFinishedGroup
-                            ? 'Snapshot histórico preservado: a ficha atual identifica esta tira como produto acabado, mas cor e origem deste item ficam somente para leitura para não alterar reservas existentes.'
-                            : 'Snapshot histórico preservado: a cor independente e a origem desta posição ficam somente para leitura para não alterar reservas existentes.'}
+                          {colorOriginLock}
                         </p>
                       )}
                       {(buyReadyCatalogIncomplete || !!buyReadyGap) && (
@@ -3699,7 +3753,6 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                         const originLine = originSnap?.pv_origem != null ? originSnap : strap;
                         const originValue = strapPvOrigemChooserValue(originLine, measure, strapSourcingMap);
                         const originDefault = measure ? defaultStrapPvOrigemForLine(originLine, measure) : null;
-                        const originChoice = originSnap?.pv_origem ?? strap.pv_origem;
                         return (
                           <div className={cn(
                             'rounded-md border px-2 py-1 space-y-0.5',
@@ -3709,17 +3762,19 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                               label={strap.label || `Tira ${sIdx + 1}`}
                               value={originValue}
                               catalogDefault={originDefault}
+                              allowFactory={isOverlock5mmStrap({
+                                typeName: canonicalType?.name,
+                                widthMm: canonicalMeasure?.finished_width_mm,
+                                groupName: strap.group_name,
+                                measureName: canonicalMeasure?.display_name,
+                              })}
                               allowBuyReady={strapLineAllowsBuyReadyOrigem(strap)}
                               allowPrestador={!isPurchasedReadyStrap(strap)}
                               prestadorBlockedReason={viabilityByLine.get(lineId)?.options.prestador.ok === false
                                 ? viabilityByLine.get(lineId)?.options.prestador.message ?? null : null}
                               buyReadyBlockedReason={viabilityByLine.get(lineId)?.options.comprar_pronto.ok === false
                                 ? viabilityByLine.get(lineId)?.options.comprar_pronto.message ?? null : null}
-                              disabled={isStrapPvOrigemChoiceLocked({
-                                committedSnapshot: preserveCommittedStrapSnapshot,
-                                productionExcluded,
-                                pvOrigem: originChoice,
-                              })}
+                              disabled={!!colorOriginLock || productionExcluded}
                               onChange={(next) => applyStrapPvOrigem(strap, next)}
                             />
                             <div className="flex items-center justify-between gap-1">

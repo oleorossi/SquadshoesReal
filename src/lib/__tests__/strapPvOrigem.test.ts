@@ -24,21 +24,26 @@ import {
 } from '@/lib/strapBaseNapaPeel';
 
 describe('strapPvOrigem', () => {
-  it('vocabulário: Prestador | Comprar pronto (R1) — prestador legado = Prestador', () => {
-    expect(STRAP_PV_ORIGEM_LABEL).toEqual({ fabrica: 'Prestador', sku_acabado: 'Comprar pronto' });
-    expect(strapPvOrigemLabel('fabrica')).toBe('Prestador');
+  it('vocabulário: Fábrica | Prestador | Comprar pronto — só a overlock usa Fábrica', () => {
+    expect(STRAP_PV_ORIGEM_LABEL).toEqual({
+      fabrica: 'Fábrica',
+      prestador: 'Prestador',
+      sku_acabado: 'Comprar pronto',
+    });
+    expect(strapPvOrigemLabel('fabrica')).toBe('Fábrica');
     expect(strapPvOrigemLabel('prestador')).toBe('Prestador');
     expect(strapPvOrigemLabel('sku_acabado')).toBe('Comprar pronto');
     expect(strapPvOrigemLabel(null)).toBeNull();
-    expect(Object.values(STRAP_PV_ORIGEM_LABEL).join(' ')).not.toMatch(/Fazer|Fábrica|interna/i);
+    expect(Object.values(STRAP_PV_ORIGEM_LABEL).join(' ')).not.toMatch(/Fazer|interna/i);
   });
 
-  it('catálogo dá o PADRÃO: só sempre_sku_acabado vira Comprar pronto', () => {
+  it('catálogo dá o PADRÃO: overlock é Fábrica, o resto de napa é Prestador', () => {
     expect(catalogDefaultStrapPvOrigem({ id: 'm', origem_padrao: 'sempre_sku_acabado' })).toBe('sku_acabado');
     expect(catalogDefaultStrapPvOrigem({ id: 'm', origem_padrao: 'sempre_fabrica' })).toBe('fabrica');
-    expect(catalogDefaultStrapPvOrigem({ id: 'm', origem_padrao: 'escolhe_no_pv' })).toBe('fabrica');
-    expect(catalogDefaultStrapPvOrigem({ id: 'm' })).toBe('fabrica');
-    expect(DEFAULT_STRAP_PV_ORIGEM).toBe('fabrica');
+    expect(catalogDefaultStrapPvOrigem({ id: 'm', origem_padrao: 'sempre_prestador' })).toBe('prestador');
+    expect(catalogDefaultStrapPvOrigem({ id: 'm', origem_padrao: 'escolhe_no_pv' })).toBe('prestador');
+    expect(catalogDefaultStrapPvOrigem({ id: 'm' })).toBe('prestador');
+    expect(DEFAULT_STRAP_PV_ORIGEM).toBe('prestador');
   });
 
   it('Hub mostra só Prestador | Comprar pronto (escolhe_no_pv legado = Prestador)', () => {
@@ -64,14 +69,14 @@ describe('strapPvOrigem', () => {
     expect(resolveEffectiveStrapPvOrigem(
       { pv_origem: 'prestador' },
       { id: 'm1', origem_padrao: 'sempre_sku_acabado' },
-    )).toBe('fabrica');
+    )).toBe('prestador');
   });
 
   it('sem escolha vale o padrão do catálogo — a origem nunca falta', () => {
     expect(resolveEffectiveStrapPvOrigem(
       { pv_origem: null },
       { id: 'm1', origem_padrao: 'escolhe_no_pv' },
-    )).toBe('fabrica');
+    )).toBe('prestador');
     expect(resolveEffectiveStrapPvOrigem(
       { pv_origem: null, group_id: 'g-strass' },
       { id: 'strass', origem_padrao: 'sempre_sku_acabado' },
@@ -99,7 +104,7 @@ describe('strapPvOrigem', () => {
     const lineId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const measure = { id: 'm1', origem_padrao: 'escolhe_no_pv' };
     const line = { technical_strap_line_id: lineId, measure_id: 'm1', pv_origem: null, group_id: 'g' };
-    expect(strapPvOrigemChooserValue(line, measure)).toBe('fabrica');
+    expect(strapPvOrigemChooserValue(line, measure)).toBe('prestador');
     expect(strapPvOrigemChooserValue(line, measure, { [lineId]: { source_mode: 'buy_ready' as const } }))
       .toBe('sku_acabado');
     expect(strapPvOrigemChooserValue(
@@ -267,12 +272,12 @@ describe('strapPvOrigem', () => {
     );
     expect(changed).toBe(true);
     expect(lines.map((line) => line.pv_origem)).toEqual([
-      'fabrica',
+      'prestador',
       'sku_acabado',
       'sku_acabado',
       // Comprar pronto não exige mais grupo acabado na ficha.
       'sku_acabado',
-      'fabrica',
+      'prestador',
       undefined,
     ]);
     expect(applyDefaultStrapPvOrigemChoices(lines, measures).changed).toBe(false);
@@ -300,7 +305,7 @@ describe('origem da tira no PV — uma escolha vale para todas as cores', () => 
     expect(page).not.toContain('coerceImpossibleBuyReadyStrapOrigem');
   });
 
-  it('o seletor do item é sempre exibido, com padrão do catálogo e só Prestador | Comprar pronto', () => {
+  it('o seletor do item é sempre exibido, com Fábrica só na overlock 5 mm', () => {
     const chooser = readFileSync(
       resolve(__dirname, '../../components/sale-orders/StrapPvOrigemChooser.tsx'),
       'utf8',
