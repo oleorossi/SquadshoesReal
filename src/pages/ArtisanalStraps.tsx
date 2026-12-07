@@ -122,7 +122,7 @@ import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
 import { useStrapOperateFilter } from '@/hooks/useStrapOperateFilter';
 import { useStrapOrderMeta } from '@/hooks/useStrapOrderMeta';
 import { strapContextView, strapMeterSlices } from '@/lib/strapContextFilter';
-import { summarizeStrapOperate } from '@/lib/strapOperateView';
+import { strapScopeLabel, summarizeStrapOperate } from '@/lib/strapOperateView';
 import StrapCalculator from './StrapCalculator';
 import StrapCorrectionQueue from '@/components/strap-viability/StrapCorrectionQueue';
 import { useStrapViabilityIssues } from '@/hooks/useStrapViability';
@@ -799,7 +799,7 @@ export default function ArtisanalStraps() {
   }
 
   return (
-    <div className="space-y-5 page-enter">
+    <div className="min-w-0 space-y-5 page-enter">
       <EditorialPageHeader
         sectionLabel="CENTRAL DE TIRAS"
         title="Tiras"
@@ -2407,7 +2407,7 @@ function ProductionTab({
         onChange={(next) => urlFilter.setFilter({ ...urlFilter.filter, ...next })}
       />
       <StrapMeterBreakdownView
-        scopeLabel={lotContext.active.order || lotContext.active.client || 'Todas'}
+        scopeLabel={strapScopeLabel(lotContext.active)}
         breakdown={lotBreakdown}
       />
 
@@ -2500,18 +2500,22 @@ function ProductionBatchCard({
   return (
     <Panel
       title={(
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1 truncate">
-            {batch.batch_number || 'Lote'}
-            <span className="font-medium text-muted-foreground">{` · semana ${weekLabel} · ${executorLabel}`}</span>
-          </span>
-          <Badge variant={String(criticality).toLowerCase() === 'normal' ? 'secondary' : 'outline'} className={`shrink-0 ${String(criticality).toLowerCase() === 'normal' ? '' : 'border-warning/50 bg-warning/10 text-warning-foreground'}`}>
-            {criticality}
-          </Badge>
-          <StrapStatusBadge status={batch.status} className="shrink-0" />
+        <span className="block w-full min-w-0 truncate">
+          {batch.batch_number || 'Lote'}
+          <span className="font-medium text-muted-foreground">{` · semana ${weekLabel} · ${executorLabel}`}</span>
         </span>
       )}
-      subtitle={<span className="block truncate">{`Início ${formatDate(batch.production_start_date)} · Prazo ${formatDate(batch.deadline)} · Revisão ${batch.schedule_revision}`}</span>}
+      subtitle={(
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="flex flex-wrap items-center gap-1">
+            <Badge variant={String(criticality).toLowerCase() === 'normal' ? 'secondary' : 'outline'} className={String(criticality).toLowerCase() === 'normal' ? undefined : 'border-warning/50 bg-warning/10 text-warning-foreground'}>
+              {criticality}
+            </Badge>
+            <StrapStatusBadge status={batch.status} />
+          </span>
+          <span className="block truncate">{`Início ${formatDate(batch.production_start_date)} · Prazo ${formatDate(batch.deadline)} · Revisão ${batch.schedule_revision}`}</span>
+        </span>
+      )}
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {catalog.capabilities.administer_strap_operations && (batch.status === 'suspended'

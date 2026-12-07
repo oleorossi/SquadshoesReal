@@ -68,8 +68,8 @@ export function StrapDeskNav({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="hidden overflow-x-auto overscroll-x-contain md:block" aria-label="Seções de Tiras">
-      <div className="inline-flex w-max gap-0.5 rounded-lg border border-border/50 bg-muted/40 p-1" role="tablist">
+    <div className="hidden w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain md:block" aria-label="Seções de Tiras">
+      <div className="flex w-max min-w-full gap-0.5 rounded-lg border border-border/50 bg-muted/40 p-1" role="tablist">
         {items.map((item) => {
           const selected = item.value === value;
           return (
@@ -299,7 +299,7 @@ function FilterChip({
       aria-selected={selected}
       onClick={onClick}
       className={cn(
-        'min-h-11 shrink-0 rounded-md px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'min-h-11 shrink-0 whitespace-nowrap rounded-md px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-8',
         selected ? 'bg-foreground text-background' : 'border border-border bg-card text-foreground',
       )}
     >
@@ -324,10 +324,10 @@ export function StrapChipRow({
   if (options.length === 0) return null;
   const labelOf = formatOption ?? ((option: string) => option);
   return (
-    <div className="flex items-center gap-2">
-      <span className="min-w-11 shrink-0 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
+    <div className="flex w-full min-w-0 items-center gap-2">
+      <span className="w-14 shrink-0 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
       <div
-        className="flex min-w-0 flex-1 gap-1 overflow-x-auto overscroll-x-contain"
+        className="flex w-0 min-w-0 flex-1 gap-1 overflow-x-auto overscroll-x-contain"
         role="listbox"
         aria-label={`Filtrar por ${label}`}
       >

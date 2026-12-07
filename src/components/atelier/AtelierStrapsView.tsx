@@ -15,6 +15,7 @@ import {
   strapMeterSlices,
   type StrapOrderMeta,
 } from '@/lib/strapContextFilter';
+import { strapScopeLabel } from '@/lib/strapOperateView';
 import {
   CircleNotch as Loader2,
   Factory,
@@ -435,7 +436,7 @@ export function AtelierStrapsView() {
       />
       {(scoped.length > 0 || filterActive) && (
         <StrapMeterBreakdownView
-          scopeLabel={context.active.order || context.active.client || 'Todas'}
+          scopeLabel={strapScopeLabel(context.active)}
           breakdown={breakdown}
         />
       )}

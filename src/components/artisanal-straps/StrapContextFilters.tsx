@@ -61,8 +61,26 @@ export function StrapContextFilters(props: Props) {
 
   return (
     <>
-      <div className="hidden md:block">
-        <Rows {...props} />
+      <div className="hidden w-full min-w-0 md:contents">
+        <StrapChipRow
+          label="Pedido"
+          value={props.value.order}
+          options={props.orders}
+          onChange={(order) => props.onChange({ ...props.value, order })}
+        />
+        <StrapChipRow
+          label="Cliente"
+          value={props.value.client}
+          options={props.clients}
+          onChange={(client) => props.onChange({ ...props.value, client })}
+        />
+        <StrapChipRow
+          label="Semana"
+          value={props.value.billingWeek}
+          options={props.weeks}
+          onChange={(billingWeek) => props.onChange({ ...props.value, billingWeek })}
+          formatOption={formatStrapBillingWeek}
+        />
       </div>
       <div className="space-y-2 md:hidden">
         <div className="flex items-center gap-2">

@@ -35,6 +35,7 @@ import {
   strapMeterBreakdown,
   EMPTY_STRAP_QUICK_FILTER,
   strapQuickFilterOptions,
+  strapScopeLabel,
   strapTypeMeasureLabel,
   type StrapQuickFilter,
 } from '@/lib/strapOperateView';
@@ -264,15 +265,38 @@ export function ArtisanalStrapNeedsBoard({
     );
   }
 
+  const kpiStrip = (
+    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+      <div className="rounded-lg border border-border bg-card px-3 py-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Pedidos</p>
+        <p className="font-mono text-lg font-bold tabular-nums">{orderCount}</p>
+      </div>
+      <div className="rounded-lg border border-border bg-card px-3 py-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Tira necessária</p>
+        <p className="font-mono text-lg font-bold tabular-nums">{formatMeters(neededTotal)} m</p>
+      </div>
+      <div className="rounded-lg border border-border bg-card px-3 py-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Na rua</p>
+        <p className="font-mono text-lg font-bold tabular-nums">{formatMeters(streetTotal)} m</p>
+      </div>
+      <div className="rounded-lg border border-border bg-card px-3 py-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Falta</p>
+        <p className="font-mono text-lg font-bold tabular-nums">{formatMeters(missingTotal)} m</p>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="space-y-4 pb-28 lg:pb-10">
+    <div className="min-w-0 space-y-3 pb-28 lg:space-y-3 lg:pb-10">
       {!embedded && (
         <p className="hidden text-sm text-muted-foreground md:block">
           Só entram pedidos ativos (não faturados, entregues ou cancelados). A quantidade vem da grade e da ficha técnica.
         </p>
       )}
 
-      <div className="space-y-2">
+      <div className="hidden md:block">{kpiStrip}</div>
+
+      <div className="grid min-w-0 gap-2 lg:grid-cols-2 lg:gap-x-4">
         <StrapChipRow
           label="Cor"
           value={quickView.active.color}
@@ -311,7 +335,7 @@ export function ArtisanalStrapNeedsBoard({
         />
       </div>
       <StrapMeterBreakdownView
-        scopeLabel={quickView.active.color ?? 'Todas'}
+        scopeLabel={strapScopeLabel(quickView.active)}
         breakdown={breakdown}
       />
 
@@ -341,24 +365,6 @@ export function ArtisanalStrapNeedsBoard({
       )}
 
       <div className="sticky top-0 z-20 -mx-1 space-y-2 rounded-lg border border-border bg-background/95 p-3 shadow-sm backdrop-blur">
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-          <div className="rounded-lg border border-border bg-card px-3 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Pedidos</p>
-            <p className="font-mono text-xl font-bold tabular-nums">{orderCount}</p>
-          </div>
-          <div className="rounded-lg border border-border bg-card px-3 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Tira necessária</p>
-            <p className="font-mono text-xl font-bold tabular-nums">{formatMeters(neededTotal)} m</p>
-          </div>
-          <div className="rounded-lg border border-border bg-card px-3 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Na rua</p>
-            <p className="font-mono text-xl font-bold tabular-nums">{formatMeters(streetTotal)} m</p>
-          </div>
-          <div className="rounded-lg border border-border bg-card px-3 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Falta</p>
-            <p className="font-mono text-xl font-bold tabular-nums">{formatMeters(missingTotal)} m</p>
-          </div>
-        </div>
         <div className="rounded-lg border border-border bg-card px-3 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Material base necessário (seleção)</p>
           <p className="mt-0.5 text-xs text-muted-foreground">

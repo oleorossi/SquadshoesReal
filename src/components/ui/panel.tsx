@@ -39,7 +39,7 @@ export function Panel({
           <div className="min-w-0 space-y-0.5">
             {eyebrow && <div className="section-label">{eyebrow}</div>}
             {title && (
-              <h3 className="text-sm font-bold tracking-tight text-foreground leading-tight">
+              <h3 className="min-w-0 text-sm font-bold tracking-tight text-foreground leading-tight">
                 {title}
               </h3>
             )}

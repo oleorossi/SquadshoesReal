@@ -63,7 +63,7 @@ describe('OS automática de prestador', () => {
     expect(filters).toContain('Filtros');
     expect(filters).toContain('Semana de faturamento');
     expect(filters).toContain('md:hidden');
-    expect(filters).toContain('hidden md:block');
+    expect(filters).toContain('md:contents');
     expect(board).toContain('StrapContextFilters');
     expect(batch).toContain('StrapContextFilters');
     expect(atelier).toContain('StrapContextFilters');

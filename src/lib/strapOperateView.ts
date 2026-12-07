@@ -7,7 +7,7 @@ import {
   type ArtisanalStrapNeedLine,
 } from '@/lib/artisanalStrapNeeds';
 import { strapBillingWeek } from '@/lib/billingWeek';
-import { strapContextView } from '@/lib/strapContextFilter';
+import { formatStrapBillingWeek, strapContextView } from '@/lib/strapContextFilter';
 
 export type StrapOperateKind = 'produzir' | 'pedir' | 'ok';
 
@@ -127,6 +127,19 @@ export const EMPTY_STRAP_QUICK_FILTER: StrapQuickFilter = {
 
 export function lineBillingWeek(line: Pick<ArtisanalStrapNeedLine, 'billingWeek' | 'deliveryDeadline'>): string {
   return strapBillingWeek({ billingWeek: line.billingWeek, deliveryDeadline: line.deliveryDeadline });
+}
+
+/** Rótulo do total: pedido, cliente, semana, cor, tipo e napa que estão ativos. */
+export function strapScopeLabel(active: Partial<StrapQuickFilter>): string {
+  const parts = [
+    active.order,
+    active.client,
+    active.billingWeek ? formatStrapBillingWeek(active.billingWeek) : null,
+    active.color,
+    active.typeMeasure ? strapTypeMeasureLabel(active.typeMeasure) : null,
+    active.napa,
+  ].map((part) => (part || '').trim()).filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'Todas';
 }
 
 /** Cor que o operador vê na linha: a napa da tira, ou a cor do item. */
