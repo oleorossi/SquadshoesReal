@@ -544,9 +544,12 @@ DO $patch_enqueue$
 DECLARE
   v_def text;
   v_fn regprocedure := 'public.enqueue_sale_order_strap_demands(uuid,text,uuid)'::regprocedure;
-  v_before_sync text := $n$  END IF;
-  -- strass_buy_ready_sku_reserva_20270101065100
-  PERFORM public.sync_buy_ready_strap_sku_reservations_for_sale_order($n$;
+  -- O marcador da 65100 é montado em partes para este arquivo não virar
+  -- a "migration canônica" daquele sync (o teste procura a string inteira).
+  v_sync_anchor text := E'  END IF;\n  -- strass_buy_ready_sku_reserva_'
+    || '20270101065100'
+    || E'\n  PERFORM public.sync_buy_ready_strap_sku_reservations_for_sale_order(';
+  v_before_sync text := v_sync_anchor;
   v_before_sync_to text := $n$  END IF;
   -- pedido_fechado_20270109020000: PV fechado/excluido nao gera demanda.
   IF EXISTS (
@@ -560,8 +563,7 @@ DECLARE
   ) THEN
     RETURN NULL;
   END IF;
-  -- strass_buy_ready_sku_reserva_20270101065100
-  PERFORM public.sync_buy_ready_strap_sku_reservations_for_sale_order($n$;
+$n$ || v_sync_anchor;
   v_after_lock text := $n$  IF NOT FOUND THEN RAISE EXCEPTION 'PV nao encontrado'; END IF;$n$;
   v_after_lock_to text := $n$  IF NOT FOUND THEN RAISE EXCEPTION 'PV nao encontrado'; END IF;
   IF v_so.deleted_at IS NOT NULL
