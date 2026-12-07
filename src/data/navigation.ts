@@ -131,6 +131,7 @@ export const navigationCatalog: NavigationResource[] = [
   // Menu único de OC (auditoria 05/12/2026). As antigas /purchase-orders,
   // /purchase-orders/itens e /compras/pendencias-material redirecionam para as abas.
   { path: '/purchase-orders/per-pv', label: 'Ordens de compra', group: 'Compras', icon: ShoppingBag, surfaces: ['hub-child', 'command'], preload: () => import('@/pages/OrdensCompra') },
+  { path: '/purchase-orders/per-pv?aba=por-tipo', label: 'Compra por tipo', group: 'Compras', icon: Boxes, surfaces: ['command'], preload: () => import('@/components/purchasing/CompraPorTipoPanel') },
   { path: '/purchase-orders/per-pv?aba=itens', label: 'Itens de compra', group: 'Compras', icon: ListChecks, surfaces: ['command'], preload: () => import('@/pages/PurchaseItems') },
   { path: '/purchase-orders/per-pv?aba=todas', label: 'Todas as OCs', group: 'Compras', icon: ShoppingCart, surfaces: ['command'], preload: () => import('@/pages/PurchaseOrders') },
   { path: '/purchase-orders/per-pv?aba=faltas', label: 'Faltas de material', group: 'Compras', icon: AlertTriangle, surfaces: ['command'], preload: () => import('@/pages/RelatorioPendenciaMaterial') },

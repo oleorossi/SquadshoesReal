@@ -5,13 +5,15 @@
  */
 export const ORDENS_COMPRA_PATH = '/purchase-orders/per-pv';
 
-export const ORDENS_COMPRA_TABS = ['por-pedido', 'itens', 'todas', 'faltas', 'envio'] as const;
+export const ORDENS_COMPRA_TABS = ['por-pedido', 'por-tipo', 'itens', 'todas', 'faltas', 'envio'] as const;
 export type OrdensCompraTab = (typeof ORDENS_COMPRA_TABS)[number];
 
 /** Nomes antigos de aba aceitos na URL (?aba=…). */
 export const ORDENS_COMPRA_TAB_ALIASES: Record<string, OrdensCompraTab> = {
   pedido: 'por-pedido',
   'per-pv': 'por-pedido',
+  tipo: 'por-tipo',
+  grupo: 'por-tipo',
   item: 'itens',
   all: 'todas',
   geral: 'todas',

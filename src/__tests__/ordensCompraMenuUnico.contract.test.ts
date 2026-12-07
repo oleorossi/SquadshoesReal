@@ -17,8 +17,8 @@ const SALE_ORDERS = read('src/pages/SaleOrders.tsx');
 const PENDENCIA = read('src/pages/RelatorioPendenciaMaterial.tsx');
 
 describe('Ordens de compra — menu único', () => {
-  it('tem as cinco abas na ordem combinada', () => {
-    expect(ORDENS_COMPRA_TABS).toEqual(['por-pedido', 'itens', 'todas', 'faltas', 'envio']);
+  it('tem as abas na ordem combinada, com Por tipo depois de Por pedido', () => {
+    expect(ORDENS_COMPRA_TABS).toEqual(['por-pedido', 'por-tipo', 'itens', 'todas', 'faltas', 'envio']);
   });
 
   it('rotas antigas caem na aba equivalente sem perder parâmetros', () => {

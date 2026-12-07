@@ -12,6 +12,7 @@ import {
   Plus,
   Receipt,
   ShoppingCart,
+  Stack,
   Warning,
 } from '@phosphor-icons/react';
 import {
@@ -21,6 +22,7 @@ import {
 } from '@/lib/ordensCompraTabs';
 
 const PurchaseOrdersPerPv = lazy(() => import('@/pages/PurchaseOrdersPerPv'));
+const CompraPorTipoPanel = lazy(() => import('@/components/purchasing/CompraPorTipoPanel'));
 const PurchaseItems = lazy(() => import('@/pages/PurchaseItems'));
 const PurchaseOrders = lazy(() => import('@/pages/PurchaseOrders'));
 const RelatorioPendenciaMaterial = lazy(() => import('@/pages/RelatorioPendenciaMaterial'));
@@ -41,6 +43,7 @@ const TabLoader = () => (
  * envio / Gerar OC, Aprovação de OCs e Motor › Compras. Agora uma página com
  * abas na URL (?aba=):
  *   · por-pedido — OCs agrupadas por PV (padrão)
+ *   · por-tipo   — o que comprar, agrupado pelo tipo do cadastro (só leitura)
  *   · itens      — todas as linhas das OCs em aberto, com filtros e arquivo
  *   · todas      — lista completa, Nova OC, Lançar avulsa, recebimento
  *   · faltas     — material em falta nos PVs aprovados (sem gerar OC: ela
@@ -55,7 +58,7 @@ export default function OrdensCompra() {
     param: 'aba',
     aliases: ORDENS_COMPRA_TAB_ALIASES,
     // Filtros de uma aba não vazam para a outra.
-    clearOnChange: ['q', 'pv', 'cor', 'fornecedor', 'tipo', 'status', 'agrupar', 'supplier', 'item', 'content', 'origin', 'minValue', 'maxValue', 'from', 'to', 'basis', 'tab', 'open', 'returnTo'],
+    clearOnChange: ['q', 'pv', 'cor', 'fornecedor', 'tipo', 'grupo', 'status', 'agrupar', 'supplier', 'item', 'content', 'origin', 'minValue', 'maxValue', 'from', 'to', 'basis', 'tab', 'open', 'returnTo'],
   });
   const perm = useCan('/purchase-orders/per-pv');
   const [createOpen, setCreateOpen] = useState(false);
@@ -65,7 +68,7 @@ export default function OrdensCompra() {
       <EditorialPageHeader
         sectionLabel="COMPRAS · ORDENS"
         title="Ordens de compra"
-        description="Tudo de OC num lugar: por pedido, itens, lista completa, faltas e envio ao fornecedor"
+        description="Tudo de OC num lugar: por pedido, por tipo de item, itens, lista completa, faltas e envio ao fornecedor"
         actions={perm.canCreate ? (
           <Button onClick={() => setCreateOpen(true)} className="gap-2">
             <Plus className="h-4 w-4" /> Nova OC
@@ -78,6 +81,7 @@ export default function OrdensCompra() {
           ariaLabel="Seções de Ordens de compra"
           tabs={[
             { value: 'por-pedido', label: 'Por pedido', icon: ShoppingCart },
+            { value: 'por-tipo', label: 'Por tipo', icon: Stack },
             { value: 'itens', label: 'Itens', icon: ListChecks },
             { value: 'todas', label: 'Todas', icon: Receipt },
             { value: 'faltas', label: 'Faltas', icon: Warning },
@@ -87,6 +91,9 @@ export default function OrdensCompra() {
 
         <TabsContent value="por-pedido">
           <Suspense fallback={<TabLoader />}><PurchaseOrdersPerPv embedded /></Suspense>
+        </TabsContent>
+        <TabsContent value="por-tipo">
+          <Suspense fallback={<TabLoader />}><CompraPorTipoPanel /></Suspense>
         </TabsContent>
         <TabsContent value="itens">
           <Suspense fallback={<TabLoader />}><PurchaseItems embedded /></Suspense>
