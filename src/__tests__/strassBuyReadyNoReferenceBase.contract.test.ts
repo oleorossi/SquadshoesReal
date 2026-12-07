@@ -161,10 +161,11 @@ describe('STRASS comprada pronta — correção de contexto sem napa-base', () =
     expect(itemForm).toContain('const preserveCommittedStrapSnapshot = !!item.id');
     expect(itemForm).toContain('isCommittedSaleOrderStrapSnapshotStatus(saleOrderStatus)');
     expect(formPanel).toContain('saleOrderStatus={form.status}');
-    expect(itemForm).toContain('const persistedLegacySnapshot = preserveCommittedStrapSnapshot');
+    expect(itemForm).toContain('const readOnlyHistoricalColor = !!colorOriginLock');
     expect(itemForm).toContain("strap.color || 'Cor histórica não informada'");
     expect(itemForm).toContain('histórico');
-    expect(itemForm).toContain('Snapshot histórico preservado:');
+    expect(itemForm).toContain('strapColorOriginLockReason');
+    expect(itemForm).not.toContain('Snapshot histórico preservado:');
     expect(itemForm).toContain('Este pedido já está comprometido. Corrija a ficha para os próximos pedidos');
     expect(itemForm).toContain('Abrir ficha técnica');
     expect(hooks).toContain('Snapshots de pedidos já comprometidos foram preservados.');

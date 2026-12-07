@@ -512,12 +512,21 @@ describe('SaleOrderItemForm — I703 com Overlock e Strass 6 mm', () => {
     expect(screen.getByRole('combobox', { name: 'Cor de TIRA 2' })).toBeDisabled();
   });
 
-  it('preserva o snapshot e a origem de um pedido já comprometido', () => {
+  it('não reescreve o snapshot ao abrir Em Produção, mas a cor continua editável', () => {
     const { initial, options } = setup(true);
     const view = mount(initial, 'Em Produção', lines, options);
     expect(view.current()).toEqual(initial);
     expect(view.updates.mock.calls.filter(([field]) => field === 'strap_colors' || field === 'strap_sourcing')).toEqual([]);
+    expect(screen.getByRole('combobox', { name: 'Cor de TIRA 2' })).toBeEnabled();
+    expect(screen.queryByText(/faturado ou expedido/i)).not.toBeInTheDocument();
+  });
+
+  it('deixa cor e origem somente leitura em pedido faturado, com o motivo', () => {
+    const { initial, options } = setup(true);
+    const view = mount(initial, 'Faturado', lines, options);
+    expect(view.current()).toEqual(initial);
     expect(screen.queryByRole('combobox', { name: 'Cor de TIRA 2' })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Pedido já faturado ou expedido/).length).toBeGreaterThan(0);
   });
 
   it('não anuncia produção automática quando falta o cadastro exato do material interno', () => {
