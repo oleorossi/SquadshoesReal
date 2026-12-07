@@ -19,5 +19,9 @@ describe('faturamento × guard da ficha', () => {
     );
     expect(src).toContain("fn === 'convert_reservation_to_out'");
     expect(src).toContain('guardDebitForOrder');
+    // O interceptor inteiro não pode ser async: isso embrulha todo rpc numa
+    // Promise e apaga PostgrestFilterBuilder.abortSignal (busca global).
+    expect(src).not.toMatch(/\.rpc = \(async \(/);
+    expect(src).toContain('return rawRpc(fn as never, args as never, opts as never)');
   });
 });

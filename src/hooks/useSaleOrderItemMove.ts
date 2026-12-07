@@ -5,6 +5,7 @@ import {
   type MoveResult,
   type UpdateProductionBlocker,
 } from '@/lib/saleOrderItemMove';
+import { withAbortSignal } from '@/lib/withAbortSignal';
 
 const rpc = supabase.rpc.bind(supabase) as unknown as (
   fn: string,
@@ -131,10 +132,10 @@ export async function checkStockBatch(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const { data, error } = await rpc('check_stock_availability_batch', {
+    const { data, error } = await withAbortSignal(rpc('check_stock_availability_batch', {
       p_items: items,
       p_packaging_mode: packagingMode,
-    }).abortSignal(controller.signal);
+    }), controller.signal);
     if (error) {
       if (isMissingRpc(error)) return null;
       if (controller.signal.aborted || /abort/i.test(String(error.message || ''))) {
