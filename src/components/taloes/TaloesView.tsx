@@ -18,6 +18,7 @@ import {
   type TalaoOp,
 } from '@/lib/taloes';
 import { DestaqueCodigos } from '@/components/taloes/DestaqueCodigos';
+import { MiniaturaOp } from '@/components/taloes/MiniaturaOp';
 import { FASE_PRODUCAO_LABEL, faseProducao, type FaseProducao } from '@/lib/sectors';
 import { itensDestaque } from '@/components/taloes/itensDestaque';
 import { StatusPill } from '@/components/ui/status-pill';
@@ -740,8 +741,8 @@ const CartaoOp = memo(function CartaoOp({
   const estadoOp: boolean | 'indeterminate' = k === 0 ? false : k === codigos.length ? true : 'indeterminate';
   return (
     <article className="rounded-lg border border-border bg-card p-3" data-cartao-op={op.op}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex min-w-0 items-start gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
           {modoImpressao && (
             <div
               className="relative z-10 mt-1 shrink-0 p-1"
@@ -757,7 +758,8 @@ const CartaoOp = memo(function CartaoOp({
               />
             </div>
           )}
-          <div className="min-w-0">
+          <MiniaturaOp op={op} />
+          <div className="min-w-0 flex-1">
             <DestaqueCodigos size="sm" items={itensDestaque(op)} />
             <div className="mt-1 text-sm text-muted-foreground">
               {op.client ? `${op.client} · ` : ''}
