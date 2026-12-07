@@ -134,6 +134,8 @@ export function invalidateAfterPointing(
 ) {
   invalidateOrderStagesCaches(queryClient);
   invalidateKanbanEngineCaches(queryClient);
+  // Finalizar sem talão agora fecha os talões do setor no banco: Lançar/Fluxo precisam reler.
+  queryClient.invalidateQueries({ queryKey: ['taloes-painel'] });
 }
 
 export function useProductionTransitions() {
