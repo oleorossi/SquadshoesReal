@@ -42,6 +42,7 @@ const EXTRA_ALIASES: Record<string, string[]> = {
   '/estoque?tab=analises': ['valor do estoque', 'valorização', 'gráficos de estoque', 'relatórios de estoque'],
   '/estoque?tab=analises&vista=abc': ['curva abc', 'inventário abc'],
   '/purchase-orders/per-pv': ['ordens de compra', 'ordem de compra', 'OC', 'pedidos de compra', 'compras por pedido', 'por pedido', 'OCs por pedido'],
+  '/purchase-orders/per-pv?aba=por-tipo': ['compra por tipo', 'por tipo', 'tira strass', 'agrupar compra', 'o que comprar do item'],
   '/purchase-orders/per-pv?aba=itens': ['itens de compra', 'itens das ordens de compra', 'o que comprar', 'material por cor', 'material por fornecedor', 'tiras a comprar'],
   '/purchase-orders/per-pv?aba=todas': ['lista de OCs', 'nova OC', 'receber OC', 'lançar avulsa'],
   '/purchase-orders/per-pv?aba=faltas': ['relatório de pendência', 'pendência de material', 'pendências', 'falta de material'],
