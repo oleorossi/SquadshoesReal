@@ -319,7 +319,7 @@ export default function TirasLayoutPreview() {
                 { value: 'cadastro', label: 'Cadastro' },
                 { value: 'receitas', label: 'Histórico e simulação' },
                 { value: 'desempenho', label: 'Desempenho' },
-                { value: 'historico-estoque', label: 'Histórico' },
+                { value: 'historico-estoque', label: 'Histórico de estoque' },
                 { value: 'diagnostico', label: 'Diagnóstico' },
                 { value: 'correcao', label: 'Correção' },
               ]}

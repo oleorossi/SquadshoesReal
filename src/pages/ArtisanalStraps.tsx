@@ -738,7 +738,7 @@ export default function ArtisanalStraps() {
     { value: 'cadastro', label: 'Cadastro' },
     { value: 'receitas', label: 'Histórico e simulação', badge: pendingRecipes || undefined },
     { value: 'desempenho', label: 'Desempenho' },
-    ...(isAdmin ? [{ value: 'historico-estoque', label: 'Histórico' }] : []),
+    ...(isAdmin ? [{ value: 'historico-estoque', label: 'Histórico de estoque' }] : []),
     { value: 'diagnostico', label: 'Diagnóstico' },
     { value: 'correcao', label: 'Correção', badge: issueCount || undefined },
   ];
