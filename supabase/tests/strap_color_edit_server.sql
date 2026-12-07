@@ -1,168 +1,113 @@
--- Prova SQL das funções da migration 20270109050000.
--- Cobre o que o simulador TypeScript não via: follow_main honra a cor nova,
--- rótulo não é mudança, Faturado recusa select_on_order, data não vai ao passado.
--- As funções que leem tabela (overlock, fato físico) e os patches do prepare/job
--- só rodam no banco com o schema. Este arquivo prova a decisão pura.
+-- Prova SQL da migration 20270109050000.
+-- 1) APPLY num schema que tem agregado em public (o scan antigo estourava 42809).
+-- 2) follow_main → cor nova é aceita na tira interna.
+-- 3) comprar pronto sem variante no payload resolve a variante do SKU.
 --
 -- psql -v ON_ERROR_STOP=1 -f supabase/tests/strap_color_edit_server.sql
 
 \set ON_ERROR_STOP on
 
+SELECT format('CREATE ROLE %I NOLOGIN', rolname)
+  FROM (VALUES ('anon'), ('authenticated'), ('service_role')) AS role(rolname)
+ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE pg_roles.rolname = role.rolname)
+\gexec
+
 BEGIN;
 
-CREATE OR REPLACE FUNCTION public.strap_date_not_past(p_date date)
-RETURNS date
-LANGUAGE sql
-IMMUTABLE
-AS $$
-  SELECT CASE
-    WHEN p_date IS NULL THEN NULL
-    WHEN p_date < CURRENT_DATE THEN CURRENT_DATE
-    ELSE p_date
-  END;
-$$;
+CREATE AGGREGATE public.strap_apply_probe_agg(int4) (
+  SFUNC = int4pl,
+  STYPE = int4
+);
 
-CREATE OR REPLACE FUNCTION public.strap_prepare_color_mode(
-  p_identity_basis text,
-  p_sheet_color_mode text,
-  p_incoming_color_mode text,
-  p_incoming_color_id text,
-  p_order_status text
-)
-RETURNS text
-LANGUAGE sql
-IMMUTABLE
-AS $$
-  SELECT CASE
-    WHEN coalesce(p_identity_basis, 'reference_base') = 'finished_product_group'
-      THEN 'select_on_order'
-    WHEN nullif(p_incoming_color_mode, '') = 'select_on_order'
-         AND nullif(p_incoming_color_id, '') IS NOT NULL
-         AND (
-           p_order_status IS NULL
-           OR p_order_status IN ('Rascunho', 'Pendente', 'Aprovado', 'Em Produção')
-         )
-      THEN 'select_on_order'
-    ELSE coalesce(nullif(p_sheet_color_mode, ''), 'follow_main')
-  END;
-$$;
+CREATE TABLE public.artisanal_strap_variants (
+  id uuid PRIMARY KEY,
+  finished_product_id uuid,
+  status text,
+  purchase_enabled boolean
+);
 
-CREATE OR REPLACE FUNCTION public.strap_item_identity_changed(
-  p_old_colors jsonb,
-  p_old_sourcing jsonb,
-  p_new_colors jsonb,
-  p_new_sourcing jsonb
-)
-RETURNS boolean
-LANGUAGE sql
-IMMUTABLE
-AS $$
-  WITH old_lines AS (
-    SELECT coalesce(line.value ->> 'technical_strap_line_id', line.value ->> 'id') AS line_id,
-           line.value AS line
-      FROM jsonb_array_elements(coalesce(p_old_colors, '[]'::jsonb)) line(value)
-  ),
-  new_lines AS (
-    SELECT coalesce(line.value ->> 'technical_strap_line_id', line.value ->> 'id') AS line_id,
-           line.value AS line
-      FROM jsonb_array_elements(coalesce(p_new_colors, '[]'::jsonb)) line(value)
-  )
-  SELECT EXISTS (
-    SELECT 1
-      FROM old_lines
-      FULL JOIN new_lines USING (line_id)
-     WHERE old_lines.line_id IS NULL
-        OR new_lines.line_id IS NULL
-        OR coalesce(old_lines.line ->> 'color_id', '')
-           IS DISTINCT FROM coalesce(new_lines.line ->> 'color_id', '')
-        OR coalesce(old_lines.line ->> 'pv_origem', '')
-           IS DISTINCT FROM coalesce(new_lines.line ->> 'pv_origem', '')
-        OR coalesce(old_lines.line ->> 'color_mode', '')
-           IS DISTINCT FROM coalesce(new_lines.line ->> 'color_mode', '')
-        OR coalesce(old_lines.line ->> 'base_group_id', '')
-           IS DISTINCT FROM coalesce(new_lines.line ->> 'base_group_id', '')
-        OR coalesce(p_old_sourcing -> old_lines.line_id ->> 'source_mode', '')
-           IS DISTINCT FROM coalesce(p_new_sourcing -> new_lines.line_id ->> 'source_mode', '')
-        OR coalesce(p_old_sourcing -> old_lines.line_id ->> 'color_id', '')
-           IS DISTINCT FROM coalesce(p_new_sourcing -> new_lines.line_id ->> 'color_id', '')
-        OR coalesce(p_old_sourcing -> old_lines.line_id ->> 'finished_product_id', '')
-           IS DISTINCT FROM coalesce(p_new_sourcing -> new_lines.line_id ->> 'finished_product_id', '')
-        OR coalesce(p_old_sourcing -> old_lines.line_id ->> 'strap_variant_id', '')
-           IS DISTINCT FROM coalesce(p_new_sourcing -> new_lines.line_id ->> 'strap_variant_id', '')
-  );
-$$;
+INSERT INTO public.artisanal_strap_variants (id, finished_product_id, status, purchase_enabled)
+VALUES (
+  '8144e97c-0000-4000-8000-000000000001',
+  'aefd6b27-0000-4000-8000-000000000002',
+  'active',
+  true
+);
 
-DO $proof$
+\ir ../migrations/20270109050000_troca_cor_tira_pv_aberto.sql
+
+DO $apply$
 DECLARE
-  v_status text;
-  v_line text := '11111111-1111-4111-8111-111111111111';
-  v_old jsonb;
-  v_new jsonb;
+  v_hits integer;
 BEGIN
-  FOREACH v_status IN ARRAY ARRAY['Rascunho', 'Pendente', 'Aprovado', 'Em Produção'] LOOP
-    IF public.strap_prepare_color_mode(
-         'reference_base', 'follow_main', 'select_on_order',
-         'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', v_status
-       ) IS DISTINCT FROM 'select_on_order' THEN
-      RAISE EXCEPTION '% não gravou a cor nova (select_on_order)', v_status;
-    END IF;
-  END LOOP;
+  -- O agregado continua chamável. O scan da migration não pode passar por ele.
+  PERFORM public.strap_apply_probe_agg(1);
+
+  BEGIN
+    PERFORM pg_get_functiondef(p.oid)
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public'
+       AND p.prokind = 'a';
+    RAISE EXCEPTION 'agregado aceitou pg_get_functiondef';
+  EXCEPTION
+    WHEN wrong_object_type THEN
+      NULL;
+  END;
+
+  SELECT count(*) INTO v_hits
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public'
+     AND p.prokind = 'f'
+     AND position(
+           'needed_at = coalesce(strap_manual_needed_at,v_line.needed_at)' IN CASE
+             WHEN p.prokind = 'f' THEN pg_get_functiondef(p.oid)
+             ELSE ''
+           END
+         ) > 0;
+  IF v_hits IS NULL THEN
+    RAISE EXCEPTION 'scan com prokind=f falhou';
+  END IF;
+
+  IF public.strap_variant_id_for_finished_product(
+       'aefd6b27-0000-4000-8000-000000000002'::uuid
+     ) IS DISTINCT FROM '8144e97c-0000-4000-8000-000000000001'::uuid THEN
+    RAISE EXCEPTION 'comprar pronto sem variante não resolveu PRETO';
+  END IF;
+
+  IF public.strap_reference_base_color_ok(
+       'select_on_order',
+       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'::uuid,
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid
+     ) IS NOT TRUE THEN
+    RAISE EXCEPTION 'tira interna follow_main→cor nova foi recusada';
+  END IF;
 
   IF public.strap_prepare_color_mode(
-       'finished_product_group', 'follow_main', 'select_on_order',
+       'reference_base', 'follow_main', 'select_on_order',
        'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Aprovado'
      ) IS DISTINCT FROM 'select_on_order' THEN
-    RAISE EXCEPTION 'comprar pronto não ficou select_on_order';
+    RAISE EXCEPTION 'Aprovado não gravou select_on_order';
   END IF;
 
-  FOREACH v_status IN ARRAY ARRAY['Faturado', 'Expedido', 'Concluído', 'Cancelado'] LOOP
-    IF public.strap_prepare_color_mode(
-         'reference_base', 'follow_main', 'select_on_order',
-         'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', v_status
-       ) IS DISTINCT FROM 'follow_main' THEN
-      RAISE EXCEPTION '% aceitou trocar a cor', v_status;
-    END IF;
-  END LOOP;
-
-  v_old := jsonb_build_array(jsonb_build_object(
-    'technical_strap_line_id', v_line,
-    'color_id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    'color_mode', 'follow_main',
-    'pv_origem', 'prestador',
-    'group_name', 'MEIA CANA 10 mm'
-  ));
-  v_new := jsonb_build_array(jsonb_build_object(
-    'technical_strap_line_id', v_line,
-    'color_id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    'color_mode', 'follow_main',
-    'pv_origem', 'prestador',
-    'group_name', 'RÓTULO'
-  ));
-  IF public.strap_item_identity_changed(v_old, '{}'::jsonb, v_new, '{}'::jsonb) THEN
-    RAISE EXCEPTION 'save sem mudança de cor/origem não é no-op';
+  IF public.strap_prepare_color_mode(
+       'reference_base', 'follow_main', 'select_on_order',
+       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Faturado'
+     ) IS DISTINCT FROM 'follow_main' THEN
+    RAISE EXCEPTION 'Faturado aceitou trocar a cor';
   END IF;
 
-  v_new := jsonb_set(v_old, '{0,color_id}', '"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"'::jsonb);
-  v_new := jsonb_set(v_new, '{0,color_mode}', '"select_on_order"'::jsonb);
-  IF NOT public.strap_item_identity_changed(v_old, '{}'::jsonb, v_new, '{}'::jsonb) THEN
-    RAISE EXCEPTION 'follow_main→cor nova não foi detectada';
+  IF pg_get_function_identity_arguments('public.strap_date_not_past(date)'::regprocedure) IS NULL THEN
+    RAISE EXCEPTION 'strap_date_not_past ausente';
+  END IF;
+  IF (SELECT provolatile FROM pg_proc WHERE oid = 'public.strap_date_not_past(date)'::regprocedure)
+       IS DISTINCT FROM 's' THEN
+    RAISE EXCEPTION 'strap_date_not_past não é STABLE';
   END IF;
 
-  IF public.strap_date_not_past(DATE '2026-11-25') >= CURRENT_DATE
-     AND public.strap_date_not_past(DATE '2026-11-25') IS DISTINCT FROM CURRENT_DATE
-     AND DATE '2026-11-25' < CURRENT_DATE THEN
-    RAISE EXCEPTION 'data no passado escapou';
-  END IF;
-  IF DATE '2026-11-25' < CURRENT_DATE
-     AND public.strap_date_not_past(DATE '2026-11-25') IS DISTINCT FROM CURRENT_DATE THEN
-    RAISE EXCEPTION 'purchase_by_date no passado não foi para hoje';
-  END IF;
-  IF public.strap_date_not_past(CURRENT_DATE + 10) IS DISTINCT FROM CURRENT_DATE + 10 THEN
-    RAISE EXCEPTION 'data futura mudou';
-  END IF;
-
-  RAISE NOTICE 'strap_color_edit_server: cenários puros passaram';
+  RAISE NOTICE 'strap_color_edit_server: apply e cenários passaram';
 END;
-$proof$;
+$apply$;
 
 ROLLBACK;

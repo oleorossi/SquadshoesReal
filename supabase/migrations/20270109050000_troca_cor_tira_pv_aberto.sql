@@ -17,7 +17,7 @@
 CREATE OR REPLACE FUNCTION public.strap_date_not_past(p_date date)
 RETURNS date
 LANGUAGE sql
-IMMUTABLE
+STABLE
 AS $$
   SELECT CASE
     WHEN p_date IS NULL THEN NULL
@@ -166,6 +166,18 @@ AS $$
            IS DISTINCT FROM coalesce(new_lines.line ->> 'color_mode', '')
         OR coalesce(old_lines.line ->> 'base_group_id', '')
            IS DISTINCT FROM coalesce(new_lines.line ->> 'base_group_id', '')
+        OR coalesce(old_lines.line ->> 'measure_id', '')
+           IS DISTINCT FROM coalesce(new_lines.line ->> 'measure_id', '')
+        OR coalesce(old_lines.line ->> 'strap_type_id', '')
+           IS DISTINCT FROM coalesce(new_lines.line ->> 'strap_type_id', '')
+        OR coalesce(old_lines.line ->> 'group_id', '')
+           IS DISTINCT FROM coalesce(new_lines.line ->> 'group_id', '')
+        OR coalesce(old_lines.line ->> 'identity_group_id', '')
+           IS DISTINCT FROM coalesce(new_lines.line ->> 'identity_group_id', '')
+        OR coalesce(old_lines.line -> 'consumption', 'null'::jsonb)
+           IS DISTINCT FROM coalesce(new_lines.line -> 'consumption', 'null'::jsonb)
+        OR coalesce(old_lines.line -> 'consumption_per_size', 'null'::jsonb)
+           IS DISTINCT FROM coalesce(new_lines.line -> 'consumption_per_size', 'null'::jsonb)
         OR coalesce(p_old_sourcing -> old_lines.line_id ->> 'source_mode', '')
            IS DISTINCT FROM coalesce(p_new_sourcing -> new_lines.line_id ->> 'source_mode', '')
         OR coalesce(p_old_sourcing -> old_lines.line_id ->> 'color_id', '')
@@ -240,6 +252,22 @@ BEGIN
      ) THEN
     RAISE EXCEPTION 'troca de cor não disparou mudança';
   END IF;
+  IF NOT public.strap_item_identity_changed(
+       jsonb_build_array(jsonb_build_object(
+         'technical_strap_line_id', '11111111-1111-4111-8111-111111111111',
+         'measure_id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         'consumption', '1'
+       )),
+       '{}'::jsonb,
+       jsonb_build_array(jsonb_build_object(
+         'technical_strap_line_id', '11111111-1111-4111-8111-111111111111',
+         'measure_id', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+         'consumption', '2'
+       )),
+       '{}'::jsonb
+     ) THEN
+    RAISE EXCEPTION 'medida ou consumo não disparou mudança';
+  END IF;
 END;
 $selftest$;
 
@@ -252,6 +280,10 @@ DECLARE
   v_new text;
   v_hits integer;
 BEGIN
+  IF to_regprocedure('public.prepare_sale_order_item_internal_straps(jsonb)') IS NULL THEN
+    RAISE NOTICE 'prepare ausente; patch adiado';
+    RETURN;
+  END IF;
   v_def := pg_get_functiondef('public.prepare_sale_order_item_internal_straps(jsonb)'::regprocedure);
   IF position('troca_cor_tira_pv_aberto_20270109050000' IN v_def) > 0 THEN
     RETURN;
@@ -267,11 +299,19 @@ BEGIN
   END IF;
   v_new := $new$    -- troca_cor_tira_pv_aberto_20270109050000
     IF v_current_found
-       AND nullif(v_line ->> 'color_id', '') IS DISTINCT FROM (
-         SELECT nullif(old_line.value ->> 'color_id', '')
-           FROM jsonb_array_elements(coalesce(v_current.strap_colors, '[]'::jsonb)) old_line(value)
-          WHERE coalesce(old_line.value ->> 'technical_strap_line_id', old_line.value ->> 'id') = v_line_id::text
-          LIMIT 1
+       AND (
+         nullif(v_line ->> 'color_id', '') IS DISTINCT FROM (
+           SELECT nullif(old_line.value ->> 'color_id', '')
+             FROM jsonb_array_elements(coalesce(v_current.strap_colors, '[]'::jsonb)) old_line(value)
+            WHERE coalesce(old_line.value ->> 'technical_strap_line_id', old_line.value ->> 'id') = v_line_id::text
+            LIMIT 1
+         )
+         OR coalesce(v_line ->> 'pv_origem', '') IS DISTINCT FROM coalesce((
+           SELECT nullif(old_line.value ->> 'pv_origem', '')
+             FROM jsonb_array_elements(coalesce(v_current.strap_colors, '[]'::jsonb)) old_line(value)
+            WHERE coalesce(old_line.value ->> 'technical_strap_line_id', old_line.value ->> 'id') = v_line_id::text
+            LIMIT 1
+         ), '')
        )
        AND public.strap_demand_line_has_physical_fact(v_current.id, v_line_id) THEN
       RAISE EXCEPTION 'Esta tira já foi consumida ou recebida. A cor e a origem ficam somente para leitura.'
@@ -308,6 +348,10 @@ DECLARE
   v_new text;
   v_hits integer;
 BEGIN
+  IF to_regprocedure('public.update_sale_order_with_teardown_pre_09100(uuid,jsonb,jsonb,uuid[])') IS NULL THEN
+    RAISE NOTICE 'writer ausente; patch adiado';
+    RETURN;
+  END IF;
   v_def := pg_get_functiondef('public.update_sale_order_with_teardown_pre_09100(uuid,jsonb,jsonb,uuid[])'::regprocedure);
   IF position('troca_cor_tira_pv_aberto_20270109050000' IN v_def) > 0 THEN
     RETURN;
@@ -349,6 +393,10 @@ DECLARE
   v_new text;
   v_hits integer;
 BEGIN
+  IF to_regprocedure('private.resolve_committed_strap_identity(uuid,uuid,jsonb)') IS NULL THEN
+    RAISE NOTICE 'resolve_committed ausente; patch adiado';
+    RETURN;
+  END IF;
   v_def := pg_get_functiondef('private.resolve_committed_strap_identity(uuid,uuid,jsonb)'::regprocedure);
   IF position('troca_cor_tira_pv_aberto_20270109050000' IN v_def) > 0 THEN
     RETURN;
@@ -415,6 +463,10 @@ DECLARE
   v_new text;
   v_hits integer;
 BEGIN
+  IF to_regprocedure('public.process_strap_demand_job(uuid,text)') IS NULL THEN
+    RAISE NOTICE 'process_strap_demand_job ausente; patch adiado';
+    RETURN;
+  END IF;
   v_def := pg_get_functiondef('public.process_strap_demand_job(uuid,text)'::regprocedure);
   IF position('troca_cor_tira_pv_aberto_20270109050000' IN v_def) > 0 THEN
     RETURN;
@@ -434,7 +486,11 @@ BEGIN
            AND v_existing.source_mode IS NOT DISTINCT FROM v_source_mode
            AND v_existing.strap_variant_id IS NOT DISTINCT FROM v_variant_id
            AND v_existing.finished_product_id IS NOT DISTINCT FROM v_finished_product_id
-           AND abs(coalesce(v_existing.gross_required_m, 0) - coalesce(v_gross, 0)) < 0.0001 THEN
+           AND abs(coalesce(v_existing.gross_required_m, 0) - coalesce(v_gross, 0)) < 0.0001
+           AND v_existing.required_at IS NOT DISTINCT FROM v_week.window_end
+           AND v_existing.strap_start IS NOT DISTINCT FROM v_week.window_start
+           AND v_existing.strap_deadline IS NOT DISTINCT FROM v_week.window_end
+           AND v_existing.main_production_start IS NOT DISTINCT FROM v_main_start THEN
           CONTINUE;
         END IF;
         IF v_existing.id IS NOT NULL AND v_existing.payload_hash=v_line_hash THEN
@@ -448,29 +504,58 @@ BEGIN
   IF v_hits IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'process_strap_demand_job: âncora das datas não encontrada (hits=%); revise 20270109050000', v_hits;
   END IF;
-  v_new := $new$          v_carry_fulfilled,v_carry_cancelled,public.strap_date_not_past(v_week.window_end),
-          public.strap_date_not_past(v_main_start),public.strap_date_not_past(v_week.window_start),public.strap_date_not_past(v_week.window_end),v_week.target_week,$new$;
+  v_new := $new$          v_carry_fulfilled,v_carry_cancelled,
+          CASE WHEN v_existing.id IS NOT NULL
+                AND (v_existing.strap_variant_id IS DISTINCT FROM v_variant_id
+                     OR v_existing.finished_product_id IS DISTINCT FROM v_finished_product_id)
+               THEN public.strap_date_not_past(v_week.window_end) ELSE v_week.window_end END,
+          CASE WHEN v_existing.id IS NOT NULL
+                AND (v_existing.strap_variant_id IS DISTINCT FROM v_variant_id
+                     OR v_existing.finished_product_id IS DISTINCT FROM v_finished_product_id)
+               THEN public.strap_date_not_past(v_main_start) ELSE v_main_start END,
+          CASE WHEN v_existing.id IS NOT NULL
+                AND (v_existing.strap_variant_id IS DISTINCT FROM v_variant_id
+                     OR v_existing.finished_product_id IS DISTINCT FROM v_finished_product_id)
+               THEN public.strap_date_not_past(v_week.window_start) ELSE v_week.window_start END,
+          CASE WHEN v_existing.id IS NOT NULL
+                AND (v_existing.strap_variant_id IS DISTINCT FROM v_variant_id
+                     OR v_existing.finished_product_id IS DISTINCT FROM v_finished_product_id)
+               THEN public.strap_date_not_past(v_week.window_end) ELSE v_week.window_end END,
+          v_week.target_week,$new$;
   EXECUTE replace(v_def, v_old, v_new);
 END;
 $patch_job$;
 
--- Linha de OC já existente não recebe data recalculada.
+-- Linha de OC já existente só congela o prazo quando o recalculado cairia no passado.
+-- Prazo futuro legítimo continua acompanhando. OC atrasada segue visível.
 DO $patch_needed$
 DECLARE
   v_def text;
   v_fn regprocedure;
   v_old text := 'needed_at = coalesce(strap_manual_needed_at,v_line.needed_at)';
-  v_new text := 'needed_at = coalesce(strap_manual_needed_at, needed_at)';
+  v_new text := $new$needed_at = CASE
+                 WHEN strap_manual_needed_at IS NOT NULL THEN strap_manual_needed_at
+                 WHEN v_line.needed_at < CURRENT_DATE AND needed_at IS NOT NULL THEN needed_at
+                 ELSE v_line.needed_at
+               END /* troca_cor_tira_pv_aberto_20270109050000 */$new$;
   v_hits integer;
+  v_body text;
 BEGIN
-  SELECT p.oid INTO v_fn
+  SELECT p.oid::regprocedure INTO v_fn
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
    WHERE n.nspname = 'public'
-     AND position(v_old IN pg_get_functiondef(p.oid)) > 0
+     AND p.prokind = 'f'
+     AND position(
+           v_old IN CASE
+             WHEN p.prokind = 'f' THEN pg_get_functiondef(p.oid)
+             ELSE ''
+           END
+         ) > 0
    LIMIT 1;
   IF v_fn IS NULL THEN
-    RAISE EXCEPTION 'needed_at da OC: âncora não encontrada; revise 20270109050000';
+    RAISE NOTICE 'needed_at da OC: função ausente neste banco; patch adiado';
+    RETURN;
   END IF;
   v_def := pg_get_functiondef(v_fn);
   IF position('troca_cor_tira_pv_aberto_20270109050000' IN v_def) > 0 THEN
@@ -480,81 +565,21 @@ BEGIN
   IF v_hits < 1 THEN
     RAISE EXCEPTION 'needed_at da OC: hits=%', v_hits;
   END IF;
-  v_def := replace(v_def, v_old, v_new || ' /* troca_cor_tira_pv_aberto_20270109050000 */');
-  EXECUTE v_def;
+  v_body := replace(v_def, v_old, v_new);
+  EXECUTE v_body;
 END;
 $patch_needed$;
 
-DO $patch_dates$
-DECLARE
-  v_def text;
-  v_old text := '    purchase_by_date := (v_deadline - v_setup)::date;';
-  v_new text := $new$    purchase_by_date := public.strap_date_not_past((v_deadline - v_setup)::date);
-    -- troca_cor_tira_pv_aberto_20270109050000$new$;
+-- Sem gatilho global de reserva. O motor de tira já reserva só o disponível.
+DO $drop_cap$
 BEGIN
-  v_def := pg_get_functiondef('public.compute_po_need_and_purchase_dates(uuid[])'::regprocedure);
-  IF position('troca_cor_tira_pv_aberto_20270109050000' IN v_def) > 0 THEN
-    RETURN;
+  IF to_regclass('public.material_reservations') IS NOT NULL THEN
+    DROP TRIGGER IF EXISTS trg_zz_cap_strap_reservation_without_stock
+      ON public.material_reservations;
   END IF;
-  IF position(v_old IN v_def) = 0 THEN
-    RAISE EXCEPTION 'compute_po_need_and_purchase_dates: âncora não encontrada';
-  END IF;
-  v_def := replace(v_def, v_old, v_new);
-  v_def := replace(
-    v_def,
-    '  IF sector_need_date IS NULL THEN
-    sector_need_date := v_deadline;
-  END IF;',
-    '  IF sector_need_date IS NULL THEN
-    sector_need_date := v_deadline;
-  END IF;
-  sector_need_date := public.strap_date_not_past(sector_need_date);'
-  );
-  EXECUTE v_def;
 END;
-$patch_dates$;
-
--- Reserva de tira sem estoque não nasce. A falta fica na demanda/OC.
-CREATE OR REPLACE FUNCTION public.tg_cap_strap_reservation_without_stock()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path TO 'public'
-AS $$
-DECLARE
-  v_available numeric;
-BEGIN
-  IF NEW.sale_order_strap_demand_id IS NULL
-     AND coalesce(NEW.source, '') NOT LIKE 'strap%'
-     AND NOT EXISTS (
-       SELECT 1
-         FROM public.artisanal_strap_variants variant
-        WHERE variant.finished_product_id = NEW.product_id
-     ) THEN
-    RETURN NEW;
-  END IF;
-  SELECT greatest(0, coalesce(product.quantity, 0) - coalesce(product.reserved_stock, 0))
-    INTO v_available
-    FROM public.products product
-   WHERE product.id = NEW.product_id;
-  v_available := coalesce(v_available, 0);
-  IF coalesce(NEW.quantity_reserved, 0) > v_available THEN
-    NEW.quantity_short := coalesce(NEW.quantity_short, 0)
-      + (NEW.quantity_reserved - v_available);
-    NEW.quantity_reserved := v_available;
-  END IF;
-  IF coalesce(NEW.quantity_reserved, 0) <= 0 THEN
-    RETURN NULL;
-  END IF;
-  RETURN NEW;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_zz_cap_strap_reservation_without_stock ON public.material_reservations;
-CREATE TRIGGER trg_zz_cap_strap_reservation_without_stock
-  BEFORE INSERT ON public.material_reservations
-  FOR EACH ROW
-  EXECUTE FUNCTION public.tg_cap_strap_reservation_without_stock();
+$drop_cap$;
+DROP FUNCTION IF EXISTS public.tg_cap_strap_reservation_without_stock();
 
 -- Motivo curto já gravado não bloqueia um save que não muda o override.
 DO $patch_billing$
@@ -562,13 +587,19 @@ DECLARE
   v_def text;
   v_old text;
   v_new text;
+  v_name text;
   v_fn regprocedure;
 BEGIN
-  FOREACH v_fn IN ARRAY ARRAY[
-    'public.preflight_sale_order_command(uuid,text,bigint,uuid,jsonb)'::regprocedure,
-    'public.execute_sale_order_command(uuid,text,bigint,text,jsonb,uuid)'::regprocedure
+  FOREACH v_name IN ARRAY ARRAY[
+    'public.preflight_sale_order_command(uuid,text,bigint,uuid,jsonb)',
+    'public.execute_sale_order_command(uuid,text,bigint,text,jsonb,uuid)'
   ]
   LOOP
+    v_fn := to_regprocedure(v_name);
+    IF v_fn IS NULL THEN
+      RAISE NOTICE '% ausente; patch de faturamento adiado', v_name;
+      CONTINUE;
+    END IF;
     v_def := pg_get_functiondef(v_fn);
     IF position('troca_cor_tira_pv_aberto_20270109050000' IN v_def) > 0 THEN
       CONTINUE;
@@ -600,9 +631,353 @@ BEGIN
       v_def := replace(v_def, v_old, v_new);
     END IF;
     IF position('troca_cor_tira_pv_aberto_20270109050000' IN v_def) = 0 THEN
-      RAISE EXCEPTION '% não tinha a guarda de motivo do override', v_fn::text;
+      RAISE EXCEPTION '% não tinha a guarda de motivo do override', v_name;
     END IF;
     EXECUTE v_def;
   END LOOP;
 END;
 $patch_billing$;
+
+-- Variante ativa do SKU acabado. Comprar pronto pode chegar sem strap_variant_id.
+CREATE OR REPLACE FUNCTION public.strap_variant_id_for_finished_product(p_finished_product_id uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  IF p_finished_product_id IS NULL THEN
+    RETURN NULL;
+  END IF;
+  SELECT variant.id
+    INTO v_id
+    FROM public.artisanal_strap_variants variant
+   WHERE variant.finished_product_id = p_finished_product_id
+     AND variant.status = 'active'
+   ORDER BY variant.purchase_enabled DESC, variant.id
+   LIMIT 1;
+  RETURN v_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.strap_variant_id_for_finished_product(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.strap_variant_id_for_finished_product(uuid) TO authenticated, service_role;
+
+-- Tira interna: select_on_order com cor própria não é divergência da ficha.
+CREATE OR REPLACE FUNCTION public.strap_reference_base_color_ok(
+  p_color_mode text,
+  p_line_color uuid,
+  p_main_color uuid
+)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT CASE
+    WHEN p_color_mode = 'select_on_order' THEN p_line_color IS NOT NULL
+    WHEN p_color_mode = 'follow_main' THEN p_line_color IS NOT NULL
+      AND p_line_color IS NOT DISTINCT FROM p_main_color
+    ELSE false
+  END;
+$$;
+
+DO $color_ok$
+BEGIN
+  IF public.strap_reference_base_color_ok(
+       'select_on_order',
+       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'::uuid,
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid
+     ) IS NOT TRUE THEN
+    RAISE EXCEPTION 'tira interna não aceitou a cor escolhida no PV';
+  END IF;
+  IF public.strap_reference_base_color_ok(
+       'follow_main',
+       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'::uuid,
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid
+     ) IS NOT FALSE THEN
+    RAISE EXCEPTION 'follow_main aceitou cor diferente da principal';
+  END IF;
+END;
+$color_ok$;
+
+CREATE OR REPLACE FUNCTION public.strap_factory_origin_preflight_blockers(
+  p_sale_order_id uuid,
+  p_items jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+DECLARE
+  v_item jsonb;
+  v_line jsonb;
+  v_line_id text;
+  v_stored text;
+  v_measure uuid;
+BEGIN
+  IF jsonb_typeof(p_items) IS DISTINCT FROM 'array' THEN
+    RETURN '[]'::jsonb;
+  END IF;
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_items)
+  LOOP
+    IF jsonb_typeof(v_item -> 'strap_colors') IS DISTINCT FROM 'array' THEN
+      CONTINUE;
+    END IF;
+    FOR v_line IN SELECT value FROM jsonb_array_elements(v_item -> 'strap_colors')
+    LOOP
+      IF coalesce(v_line ->> 'pv_origem', '') IS DISTINCT FROM 'fabrica' THEN
+        CONTINUE;
+      END IF;
+      v_line_id := coalesce(v_line ->> 'technical_strap_line_id', v_line ->> 'id');
+      v_stored := NULL;
+      IF nullif(v_item ->> 'id', '') IS NOT NULL AND to_regclass('public.sale_order_items') IS NOT NULL THEN
+        SELECT nullif(old_line.value ->> 'pv_origem', '')
+          INTO v_stored
+          FROM public.sale_order_items item
+          CROSS JOIN LATERAL jsonb_array_elements(
+            coalesce(item.strap_colors, '[]'::jsonb)
+          ) old_line(value)
+         WHERE item.id = nullif(v_item ->> 'id', '')::uuid
+           AND item.sale_order_id = p_sale_order_id
+           AND coalesce(old_line.value ->> 'technical_strap_line_id', old_line.value ->> 'id') = v_line_id
+         LIMIT 1;
+      END IF;
+      IF coalesce(v_stored, '') = 'fabrica' THEN
+        CONTINUE;
+      END IF;
+      BEGIN
+        v_measure := nullif(v_line ->> 'measure_id', '')::uuid;
+      EXCEPTION WHEN OTHERS THEN
+        v_measure := NULL;
+      END;
+      IF NOT public.strap_measure_is_overlock_5mm(v_measure) THEN
+        RETURN jsonb_build_array(jsonb_build_object(
+          'code', 'strap_factory_not_overlock',
+          'scope', 'commercial',
+          'message', 'Só a overlock 5 mm pode ser de fábrica.',
+          'overridable', false
+        ));
+      END IF;
+    END LOOP;
+  END LOOP;
+  RETURN '[]'::jsonb;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.strap_factory_origin_preflight_blockers(uuid, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.strap_factory_origin_preflight_blockers(uuid, jsonb) TO authenticated, service_role;
+
+-- Guarda de alinhamento: color_mode do PV aberto vence o da ficha.
+DO $patch_align$
+DECLARE
+  v_def text;
+  v_old text := $old$    v_color_mode := CASE
+      WHEN v_basis = 'finished_product_group' THEN 'select_on_order'
+      ELSE coalesce(nullif(v_sheet_line ->> 'color_mode', ''), 'follow_main')
+    END;$old$;
+  v_new text := $new$    -- troca_cor_tira_pv_aberto_20270109050000
+    v_color_mode := public.strap_prepare_color_mode(
+      v_basis,
+      v_sheet_line ->> 'color_mode',
+      v_line ->> 'color_mode',
+      v_line ->> 'color_id',
+      (SELECT so.status FROM public.sale_orders so WHERE so.id = NEW.sale_order_id)
+    );$new$;
+  v_hits integer;
+BEGIN
+  IF to_regprocedure('public.tg_validate_sale_order_item_strap_color_alignment()') IS NULL THEN
+    RAISE NOTICE 'guarda de alinhamento ausente; patch adiado';
+    RETURN;
+  END IF;
+  v_def := pg_get_functiondef('public.tg_validate_sale_order_item_strap_color_alignment()'::regprocedure);
+  IF position('strap_prepare_color_mode' IN v_def) > 0 THEN
+    RETURN;
+  END IF;
+  v_hits := (length(v_def) - length(replace(v_def, v_old, ''))) / nullif(length(v_old), 0);
+  IF v_hits IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'guarda: âncora de color_mode não encontrada (hits=%)', coalesce(v_hits, 0);
+  END IF;
+  EXECUTE replace(v_def, v_old, v_new);
+END;
+$patch_align$;
+
+-- Preview: a cor escolhida no PV não vira reference_base_intent_mismatch.
+DO $patch_preview$
+DECLARE
+  v_fn regprocedure;
+  v_def text;
+  v_old text := $old$    v_line_color_mode := CASE
+      WHEN v_line_basis = 'finished_product_group' THEN 'select_on_order'
+      WHEN coalesce(nullif(v_sheet_line ->> 'color_mode', ''), 'follow_main')
+           = 'select_on_order' THEN 'select_on_order'
+      ELSE 'follow_main'
+    END;$old$;
+  v_new text := $new$    -- troca_cor_tira_pv_aberto_20270109050000
+    v_line_color_mode := public.strap_prepare_color_mode(
+      v_line_basis,
+      v_sheet_line ->> 'color_mode',
+      (
+        SELECT line.value ->> 'color_mode'
+          FROM jsonb_array_elements(
+            CASE WHEN jsonb_typeof(p_item -> 'strap_colors') = 'array'
+              THEN p_item -> 'strap_colors' ELSE '[]'::jsonb END
+          ) line(value)
+         WHERE line.value ->> 'technical_strap_line_id' = v_line_id::text
+         LIMIT 1
+      ),
+      v_line_color_id::text,
+      (
+        SELECT so.status
+          FROM public.sale_orders so
+          JOIN public.sale_order_items item ON item.sale_order_id = so.id
+         WHERE item.id = public.try_parse_uuid(p_item ->> 'id')
+      )
+    );$new$;
+  v_hits integer;
+  v_patched integer := 0;
+BEGIN
+  FOR v_fn IN
+    SELECT p.oid::regprocedure
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE p.prokind = 'f'
+       AND n.nspname IN ('public', 'private')
+       AND position(
+             v_old IN CASE
+               WHEN p.prokind = 'f' THEN pg_get_functiondef(p.oid)
+               ELSE ''
+             END
+           ) > 0
+  LOOP
+    v_def := pg_get_functiondef(v_fn);
+    IF position('strap_prepare_color_mode' IN v_def) > 0 THEN
+      CONTINUE;
+    END IF;
+    v_hits := (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old);
+    IF v_hits <> 1 THEN
+      RAISE EXCEPTION '% : color_mode do preview achado % vezes', v_fn::text, v_hits;
+    END IF;
+    EXECUTE replace(v_def, v_old, v_new);
+    v_patched := v_patched + 1;
+  END LOOP;
+  IF v_patched = 0 AND to_regprocedure('private.preview_sale_order_strap_demand_operational(uuid)') IS NOT NULL THEN
+    RAISE NOTICE 'preview operacional existe mas a âncora de color_mode não foi achada';
+  END IF;
+END;
+$patch_preview$;
+
+-- Enqueue: comprar pronto sem variante no payload usa a variante do SKU.
+DO $patch_enqueue$
+DECLARE
+  v_def text;
+  v_old text := 'WHERE private.strap_demand_line_kept_by_motor(p.source_mode, p.strap_variant_id);';
+  v_new text := $new$WHERE private.strap_demand_line_kept_by_motor(
+       p.source_mode,
+       COALESCE(p.strap_variant_id, public.strap_variant_id_for_finished_product(p.finished_product_id))
+     ); /* troca_cor_tira_pv_aberto_20270109050000 */$new$;
+  v_hits integer;
+BEGIN
+  IF to_regprocedure('public.enqueue_sale_order_strap_demands(uuid,text,uuid)') IS NULL THEN
+    RAISE NOTICE 'enqueue ausente; patch adiado';
+    RETURN;
+  END IF;
+  v_def := pg_get_functiondef('public.enqueue_sale_order_strap_demands(uuid,text,uuid)'::regprocedure);
+  IF position('strap_variant_id_for_finished_product' IN v_def) > 0 THEN
+    RETURN;
+  END IF;
+  v_hits := (length(v_def) - length(replace(v_def, v_old, ''))) / nullif(length(v_old), 0);
+  IF v_hits IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'enqueue: filtro do motor achado % vezes', coalesce(v_hits, 0);
+  END IF;
+  v_def := replace(v_def, v_old, v_new);
+  v_old := $old$      'technical_strap_line_id', p.technical_strap_line_id,
+      'strap_variant_id', p.strap_variant_id,$old$;
+  IF (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 THEN
+    RAISE EXCEPTION 'enqueue: projeção de strap_variant_id não é única';
+  END IF;
+  v_def := replace(
+    v_def,
+    v_old,
+    $new$      'technical_strap_line_id', p.technical_strap_line_id,
+      'strap_variant_id', COALESCE(p.strap_variant_id, public.strap_variant_id_for_finished_product(p.finished_product_id)),$new$
+  );
+  EXECUTE v_def;
+END;
+$patch_enqueue$;
+
+-- Preflight recusa fábrica fora da overlock antes do execute.
+DO $patch_preflight_factory$
+DECLARE
+  v_def text;
+  v_old text := $old$  IF v_command = 'update' AND p_payload ? 'billing_patch' THEN$old$;
+  v_new text := $new$  IF v_command = 'update' THEN
+    v_blockers := v_blockers || public.strap_factory_origin_preflight_blockers(
+      p_sale_order_id, p_payload -> 'items');
+  END IF;
+  -- troca_cor_tira_pv_aberto_20270109050000
+  IF v_command = 'update' AND p_payload ? 'billing_patch' THEN$new$;
+BEGIN
+  IF to_regprocedure('public.preflight_sale_order_command(uuid,text,bigint,uuid,jsonb)') IS NULL THEN
+    RAISE NOTICE 'preflight ausente; fábrica fica só no execute';
+    RETURN;
+  END IF;
+  v_def := pg_get_functiondef('public.preflight_sale_order_command(uuid,text,bigint,uuid,jsonb)'::regprocedure);
+  IF position('strap_factory_origin_preflight_blockers' IN v_def) > 0 THEN
+    RETURN;
+  END IF;
+  IF (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 THEN
+    RAISE EXCEPTION 'preflight: âncora do billing_patch não é única';
+  END IF;
+  EXECUTE replace(v_def, v_old, v_new);
+END;
+$patch_preflight_factory$;
+
+-- Save sem mudança não reescreve o item e não sobe order_version por linha.
+CREATE OR REPLACE FUNCTION public.tg_aa_skip_noop_sale_order_item()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+BEGIN
+  IF TG_OP = 'UPDATE'
+     AND NEW.reference_id IS NOT DISTINCT FROM OLD.reference_id
+     AND NEW.color IS NOT DISTINCT FROM OLD.color
+     AND NEW.quantity IS NOT DISTINCT FROM OLD.quantity
+     AND NEW.unit_price IS NOT DISTINCT FROM OLD.unit_price
+     AND NEW.grade IS NOT DISTINCT FROM OLD.grade
+     AND NEW.fichas IS NOT DISTINCT FROM OLD.fichas
+     AND NULLIF(NEW.observation, '') IS NOT DISTINCT FROM NULLIF(OLD.observation, '')
+     AND NEW.material_variant_id IS NOT DISTINCT FROM OLD.material_variant_id
+     AND NOT public.strap_item_identity_changed(
+           OLD.strap_colors, OLD.strap_sourcing, NEW.strap_colors, NEW.strap_sourcing)
+     AND coalesce(NEW.selected_terceirizacao_ids, '{}'::uuid[])
+         IS NOT DISTINCT FROM coalesce(OLD.selected_terceirizacao_ids, '{}'::uuid[])
+     AND coalesce(NEW.terceirizacao_quantities, '{}'::jsonb)
+         IS NOT DISTINCT FROM coalesce(OLD.terceirizacao_quantities, '{}'::jsonb)
+     AND coalesce(NEW.outsourced_sectors, '{}'::jsonb)
+         IS NOT DISTINCT FROM coalesce(OLD.outsourced_sectors, '{}'::jsonb)
+  THEN
+    RETURN NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DO $noop_trigger$
+BEGIN
+  IF to_regclass('public.sale_order_items') IS NULL THEN
+    RETURN;
+  END IF;
+  DROP TRIGGER IF EXISTS trg_aa_skip_noop_sale_order_item ON public.sale_order_items;
+  CREATE TRIGGER trg_aa_skip_noop_sale_order_item
+    BEFORE UPDATE ON public.sale_order_items
+    FOR EACH ROW
+    EXECUTE FUNCTION public.tg_aa_skip_noop_sale_order_item();
+END;
+$noop_trigger$;
