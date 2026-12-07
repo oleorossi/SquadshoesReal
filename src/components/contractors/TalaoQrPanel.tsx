@@ -13,6 +13,9 @@
  * E5: no Enviar, a lista de separação do kit pela ficha (vai na mesma
  * transação do envio e sai no romaneio); aba Material = saldo em poder do
  * prestador, sobra que voltou e ajuste (gestão).
+ *
+ * E6: com talões bipados, aparece a sugestão de prestador (nota 0–100 com o
+ * porquê: pontualidade, defeito e fila). Só sugere; "Usar" preenche o campo.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -31,6 +34,8 @@ import { useContractors } from '@/hooks/useContractors';
 import { useCurrentUserRoles } from '@/hooks/useUserManagement';
 import { useKitSugestao } from '@/hooks/useTalaoKit';
 import { KitMaterialView, KitSeparacao } from '@/components/contractors/TalaoKitViews';
+import { SugestaoPrestadorCard } from '@/components/contractors/PrestadorSugestao';
+import { usePrestadorSugestao } from '@/hooks/usePrestadorSugestao';
 import { formatQty as formatQtyShort, kitLinhas, kitPayload, linhaQty, validateKit, type KitLinha } from '@/lib/talaoKit';
 import {
   buscarTalao, useConferirTalao, useEnviarTaloes, useTalaoPainel, useTalaoSugestao,
@@ -161,6 +166,8 @@ function EnvioView() {
   const sug = useTalaoSugestao(contractorId, lotIds);
   const s = sug.data;
   const kitQ = useKitSugestao(lotIds);
+  const rankQ = usePrestadorSugestao(lotIds);
+  const choose = (id: string) => { setContractorId(id); setPriceText(null); setDue(null); };
   useEffect(() => {
     setKit((prev) => (lotIds.length ? kitLinhas(kitQ.data?.items ?? [], prev) : []));
   }, [kitQ.data, lotIds.length]);
@@ -239,7 +246,7 @@ function EnvioView() {
     <div className="space-y-4" data-envio>
       <div className="space-y-1.5">
         <SectionLabel>Prestador</SectionLabel>
-        <Select value={contractorId ?? ''} onValueChange={(v) => { setContractorId(v); setPriceText(null); setDue(null); }}>
+        <Select value={contractorId ?? ''} onValueChange={choose}>
           <SelectTrigger className="h-11" aria-label="Prestador" data-prestador>
             <SelectValue placeholder={contractors.isLoading ? 'Carregando…' : 'Escolha o prestador'} />
           </SelectTrigger>
@@ -282,6 +289,15 @@ function EnvioView() {
           </ul>
         )}
       </div>
+
+      {list.length > 0 && (
+        <SugestaoPrestadorCard
+          sugestao={rankQ.data}
+          loading={rankQ.isFetching}
+          chosenId={contractorId}
+          onChoose={choose}
+        />
+      )}
 
       {list.length > 0 && (
         <KitSeparacao
