@@ -17,8 +17,12 @@ export const ROTULO_ORIGEM: Record<OrigemLancamento | 'antigo', string> = {
   antigo: 'Antes do histórico',
 };
 
+/** Fechamento de talão sem somar pares (origem 'legado': setor já tinha os pares, ex. Ateliê/Finalizar). */
+export const ROTULO_FECHAMENTO = 'Fechou talão (sem somar)';
+
 export function rotuloOrigem(o: string | null | undefined): string {
   if (!o) return ROTULO_ORIGEM.antigo;
+  if (o === 'legado') return ROTULO_FECHAMENTO;
   return ROTULO_ORIGEM[o as OrigemLancamento] ?? o;
 }
 
@@ -70,6 +74,8 @@ export interface LancamentoAgrupado {
   ops: string[];
   pvs: string[];
   pares: number;
+  /** Pares de talão fechados sem somar no setor (linhas 'legado', quantity 0). */
+  fechados: number;
   linhas: LinhaHistorico[];
   /** Admin pode estornar: positivo, ainda não estornado e todo por talão. */
   estornavel: boolean;
@@ -110,6 +116,7 @@ export function agruparLancamentos(rows: readonly LinhaHistorico[]): LancamentoA
         reversed: false,
         setores: [], refs: [], ops: [], pvs: [],
         pares: 0,
+        fechados: 0,
         linhas: [],
         estornavel: false,
       };
@@ -117,6 +124,9 @@ export function agruparLancamentos(rows: readonly LinhaHistorico[]): LancamentoA
     }
     g.linhas.push(r);
     g.pares += r.quantity;
+    if (String(r.origin) === 'legado' && r.quantity === 0) {
+      g.fechados += Object.values(r.sizes ?? {}).reduce((s, v) => s + (v > 0 ? v : 0), 0);
+    }
     g.reversed = g.reversed || r.reversed;
     if (r.created_at < g.created_at) g.created_at = r.created_at;
     g.setores = uniq([...g.setores, r.stage]);

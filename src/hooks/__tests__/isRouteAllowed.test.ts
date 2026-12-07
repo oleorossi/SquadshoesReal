@@ -307,3 +307,28 @@ describe('PWA /m/* — herda o módulo de vendas', () => {
     expect(isRouteAllowed('/m/new', repGranular)).toBe(false); // ← trava a decisão até ser revisada
   });
 });
+
+describe('isActionAllowed — papel consulta não aponta na produção', () => {
+  it('consulta sozinho (RBAC legado) vê o Quadro mas não age', () => {
+    const o = { isAdmin: false, roles: ['consulta'], perms: [], allMenuPaths: MENU };
+    expect(isActionAllowed('/producao/kanban', 'view', o)).toBe(isRouteAllowed('/producao/kanban', o));
+    expect(isActionAllowed('/producao/kanban', 'edit', o)).toBe(false);
+    expect(isActionAllowed('/orders', 'edit', o)).toBe(false);
+  });
+
+  it('consulta com grant antigo só de ver o módulo continua sem apontar', () => {
+    const o = { isAdmin: false, roles: ['consulta'], allMenuPaths: MENU, perms: [{ module: 'producao', can_view: true }] };
+    expect(isActionAllowed('/producao/kanban', 'edit', o)).toBe(false);
+  });
+
+  it('consulta com edição EXPLÍCITA na tela aponta (decisão do admin)', () => {
+    const o = { isAdmin: false, roles: ['consulta'], allMenuPaths: MENU, perms: [grant('/producao/kanban', { e: true })] };
+    expect(isActionAllowed('/producao/kanban', 'edit', o)).toBe(true);
+    expect(isActionAllowed('/producao/kanban', 'delete', o)).toBe(false);
+  });
+
+  it('consulta + produção segue o papel de produção', () => {
+    const o = { isAdmin: false, roles: ['consulta', 'producao'], perms: [], allMenuPaths: MENU };
+    expect(isActionAllowed('/producao/kanban', 'edit', o)).toBe(true);
+  });
+});

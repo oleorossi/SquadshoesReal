@@ -492,6 +492,16 @@ const ACTION_COL: Record<Exclude<PermissionAction, 'view'>, keyof PermRow> = {
  * foram backfilladas com as 3 ações=true, então usuários existentes não perdem
  * capacidade quando os gates passam a valer.
  */
+/** Telas de produção onde "consulta" é só leitura (espelha can_execute_production_pointing). */
+function ehTelaDeProducao(path: string): boolean {
+  return path.startsWith('/producao') || path === '/orders' || path.startsWith('/orders/');
+}
+
+/** Papel 'consulta' sem gerente/produção: vê, não aponta. */
+export function soConsulta(roles: readonly string[]): boolean {
+  return roles.includes('consulta') && !roles.some((r) => r === 'gerente' || r === 'producao' || r === 'admin');
+}
+
 export function isActionAllowed(path: string, action: PermissionAction, input: RouteAccessInput): boolean {
   const { isAdmin, roles, perms } = input;
   if (isAdmin || roles.includes('admin')) return true;
@@ -501,6 +511,13 @@ export function isActionAllowed(path: string, action: PermissionAction, input: R
   const allMenuPaths = input.allMenuPaths ?? ALL_MENU_PATHS;
   const grantsView = perms.filter((p) => p.can_view);
   const hasGranular = grantsView.length > 0;
+  // Consulta na produção: só com grant EXPLÍCITO da ação na tela (o banco faz igual).
+  if (soConsulta(roles) && ehTelaDeProducao(path)) {
+    if (!hasGranular) return false;
+    const dono = resolveMenuOwner(path, allMenuPaths);
+    const row = dono ? perms.find((p) => p.module === dono && p.can_view) : undefined;
+    return !!row && row[ACTION_COL[action]] === true;
+  }
   // RBAC legado (sem rows): ver a tela já concedia todas as ações.
   if (!hasGranular) return true;
 
