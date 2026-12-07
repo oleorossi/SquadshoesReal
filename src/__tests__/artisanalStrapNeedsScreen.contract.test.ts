@@ -46,5 +46,7 @@ describe('tela Necessidade de tiras artesanais', () => {
     expect(board).toContain('Ver por pedido');
     expect(board).toContain('Só com falta');
     expect(board).toContain('StrapNeedsSummary');
+    expect(board).toContain('strapMeterBreakdown(summaryLines)');
+    expect(board).toContain('scopeParts={strapScopeParts(quickView.active).concat(summaryScopeExtras)');
   });
 });

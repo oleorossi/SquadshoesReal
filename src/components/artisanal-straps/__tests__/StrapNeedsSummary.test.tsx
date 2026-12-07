@@ -74,6 +74,33 @@ function renderSummary(lines: ArtisanalStrapNeedLine[]) {
 }
 
 describe('resumo na tela', () => {
+  it('no celular mostra na rua e o selo de consumo ausente', () => {
+    renderSummary([
+      line({
+        onTheStreetM: 40,
+        sentM: 40,
+        coverageStatus: 'na_rua',
+      }),
+      line({
+        key: 'art',
+        saleOrderId: 'so-256',
+        saleOrderItemId: 'item-256',
+        orderNumber: 'PV-00256',
+        strapName: 'Tira artesanal',
+        strapTypeName: null,
+        measureName: null,
+        baseMaterialName: null,
+        baseNeededM: null,
+        baseConsumptionSource: 'missing',
+        neededM: 7.2,
+        missingM: 7.2,
+      }),
+    ]);
+    const phone = screen.getByTestId('strap-summary-phone');
+    expect(phone).toHaveTextContent('Na rua 40 m');
+    expect(phone).toHaveTextContent('sem consumo cadastrado');
+  });
+
   it('mostra tipo, cor e status sem tabela no celular, e a tabela completa no desktop', () => {
     renderSummary([line()]);
     const phone = screen.getByTestId('strap-summary-phone');

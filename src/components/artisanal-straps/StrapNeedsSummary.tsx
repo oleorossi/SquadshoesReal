@@ -267,6 +267,9 @@ export function StrapNeedsSummary({
                 <p className="text-xs text-muted-foreground">
                   {group.orderCount} {group.orderCount === 1 ? 'pedido' : 'pedidos'}
                 </p>
+                {group.missingConsumptionCount > 0 && group.baseNeededM <= 0 && (
+                  <Badge variant="outline" className="mt-1">sem consumo cadastrado</Badge>
+                )}
               </div>
               <div className="shrink-0 text-right">
                 <p className="font-mono text-sm tabular-nums text-foreground">{meters(group.neededM)}</p>
@@ -293,6 +296,14 @@ export function StrapNeedsSummary({
                         <span className="block truncate text-sm font-semibold text-foreground">{row.color}</span>
                         {row.baseMaterialName && (
                           <span className="block truncate text-xs text-muted-foreground">{row.baseMaterialName}</span>
+                        )}
+                        {row.onTheStreetM > 0 && (
+                          <span className="block truncate font-mono text-xs text-foreground">Na rua {meters(row.onTheStreetM)}</span>
+                        )}
+                        {row.missingConsumptionCount > 0 && (
+                          <span className="mt-0.5 block w-fit max-w-full whitespace-normal rounded-sm border border-foreground/20 px-1.5 py-px text-[10px] font-bold leading-tight text-foreground">
+                            sem consumo cadastrado
+                          </span>
                         )}
                       </span>
                       <span className="shrink-0 text-right">

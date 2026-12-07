@@ -4,6 +4,7 @@ import {
   ArrowClockwise as RefreshCw,
   CaretDown,
   MagnifyingGlass,
+  SlidersHorizontal,
   Warning,
   X,
 } from '@phosphor-icons/react';
@@ -12,8 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
 import { SearchInput } from '@/components/ui/search-input';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Panel } from '@/components/ui/panel';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -169,6 +170,7 @@ export function ArtisanalStrapNeedsBoard({
   const [colorQuery, setColorQuery] = useState('');
   const [showByOrder, setShowByOrder] = useState(false);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [phoneFiltersOpen, setPhoneFiltersOpen] = useState(false);
 
   const board = fixture ?? query.data;
   const filtered = useMemo(() => {
@@ -188,7 +190,6 @@ export function ArtisanalStrapNeedsBoard({
     () => strapQuickFilterOptions(filtered.lines, quick),
     [filtered.lines, quick],
   );
-  const breakdown = useMemo(() => strapMeterBreakdown(quickView.lines), [quickView.lines]);
   const view = useMemo(() => {
     if (!board) return { lines: quickView.lines, totals: [], baseTotals: [] };
     return filterArtisanalStrapNeeds({ ...board, lines: quickView.lines }, {});
@@ -197,6 +198,7 @@ export function ArtisanalStrapNeedsBoard({
     () => filterLinesForStrapSummary(view.lines, { status: summaryStatus, colorQuery }),
     [view.lines, summaryStatus, colorQuery],
   );
+  const breakdown = useMemo(() => strapMeterBreakdown(summaryLines), [summaryLines]);
   const summaryBoard = useMemo(() => {
     if (!board) return { lines: summaryLines, totals: [], baseTotals: [] };
     return filterArtisanalStrapNeeds({ ...board, lines: summaryLines }, {});
@@ -249,6 +251,19 @@ export function ArtisanalStrapNeedsBoard({
     || types.length
     || hasQuick,
   );
+
+  const summaryScopeExtras = [
+    summaryStatus === 'falta' ? 'Só com falta' : summaryStatus === 'na_rua' ? 'Na rua' : '',
+    colorQuery.trim(),
+  ].filter(Boolean);
+  const phoneFilterCount = [
+    quickView.active.color,
+    quickView.active.typeMeasure,
+    quickView.active.napa,
+    quickView.active.order,
+    quickView.active.client,
+    quickView.active.billingWeek,
+  ].filter(Boolean).length;
 
   const setQuickField = (field: keyof StrapQuickFilter, value: string | null) => {
     if (fixture) setLocalQuick((current) => ({ ...current, [field]: value }));
@@ -330,7 +345,7 @@ export function ArtisanalStrapNeedsBoard({
 
       <div className="hidden md:block">{kpiStrip}</div>
 
-      <div className="grid min-w-0 gap-2 lg:grid-cols-2 lg:gap-x-4">
+      <div className="hidden min-w-0 gap-2 md:grid lg:grid-cols-2 lg:gap-x-4">
         <StrapChipRow
           label="Cor"
           value={quickView.active.color}
@@ -396,16 +411,28 @@ export function ArtisanalStrapNeedsBoard({
             );
           })}
         </div>
-        <Input
+        <SearchInput
           value={colorQuery}
-          onChange={(event) => {
-            setColorQuery(event.target.value);
+          onChange={(value) => {
+            setColorQuery(value);
             setExpandedKey(null);
           }}
           placeholder="Buscar cor"
           aria-label="Buscar por cor"
-          className="h-11 min-w-0 sm:max-w-xs sm:flex-1"
+          className="min-w-0 sm:max-w-xs sm:flex-1"
+          resultCount={summaryLines.length}
+          totalCount={view.lines.length}
         />
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 gap-2 md:hidden"
+          onClick={() => setPhoneFiltersOpen(true)}
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+          Filtros
+          {phoneFilterCount > 0 ? ` ${phoneFilterCount}` : ''}
+        </Button>
         <Button
           type="button"
           variant={showByOrder ? 'default' : 'outline'}
@@ -425,9 +452,54 @@ export function ArtisanalStrapNeedsBoard({
       />
       <StrapMeterBreakdownView
         scopeLabel={strapScopeLabel(quickView.active)}
-        scopeParts={strapScopeParts(quickView.active)}
+        scopeParts={strapScopeParts(quickView.active).concat(summaryScopeExtras)}
         breakdown={breakdown}
       />
+      <Sheet open={phoneFiltersOpen} onOpenChange={setPhoneFiltersOpen}>
+        <SheetContent side="bottom" className="gap-4 md:hidden">
+          <SheetHeader>
+            <SheetTitle>Filtros</SheetTitle>
+            <SheetDescription>Cor, tipo, napa, pedido, cliente e semana. Combinam com o status e a busca.</SheetDescription>
+          </SheetHeader>
+          <StrapChipRow
+            label="Cor"
+            value={quickView.active.color}
+            options={quickView.colors}
+            onChange={(value) => setQuickField('color', value)}
+          />
+          <StrapChipRow
+            label="Tipo"
+            value={quickView.active.typeMeasure}
+            options={quickView.typeMeasures}
+            onChange={(value) => setQuickField('typeMeasure', value)}
+            formatOption={strapTypeMeasureLabel}
+          />
+          <StrapChipRow
+            label="Napa"
+            value={quickView.active.napa}
+            options={quickView.napas}
+            onChange={(value) => setQuickField('napa', value)}
+          />
+          <StrapContextFilters
+            rowsOnly
+            orders={quickView.orders}
+            clients={quickView.clients}
+            weeks={quickView.weeks}
+            value={{
+              order: quickView.active.order,
+              client: quickView.active.client,
+              billingWeek: quickView.active.billingWeek,
+            }}
+            onChange={(next) => {
+              if (fixture) {
+                setLocalQuick((current) => ({ ...current, ...next }));
+                return;
+              }
+              urlFilter.setFilter({ ...quick, ...next });
+            }}
+          />
+        </SheetContent>
+      </Sheet>
 
       {showByOrder && (
       <div className="space-y-4">
