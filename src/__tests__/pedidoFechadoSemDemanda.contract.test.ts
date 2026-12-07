@@ -95,6 +95,20 @@ describe('pedido fechado não tem demanda', () => {
     expect(corrected).not.toMatch(/END IF;\s*END IF;/);
   });
 
+  it('o reprocesso só guarda o UPDATE de demanda, não o piso de estoque', () => {
+    const block = MIG.slice(MIG.indexOf('DO $patch_reprocess$'), MIG.indexOf('$patch_reprocess$;'));
+    expect(block).toContain('UPDATE public.sale_order_strap_demands SET');
+    expect(block).toContain('AND NOT public.sale_order_is_closed_for_demand(sale_order_id)');
+    expect(block).toContain('ancora do UPDATE de sale_order_strap_demands nao encontrada');
+    expect(block).toContain('ancora do UPDATE de sale_order_strap_demands nao e unica');
+    expect(block).toContain('piso de estoque nao tem sale_order_id');
+    expect(block).not.toContain('UPDATE public.strap_stock_floor_contributions SET\n    status=');
+    const whereOnly = "WHERE is_current AND status='suspended'\n     AND suspension_reason='Capacidade diaria do executor nao cadastrada';";
+    const demandsUpdate = block.indexOf('UPDATE public.sale_order_strap_demands SET');
+    expect(demandsUpdate).toBeGreaterThan(0);
+    expect(block.indexOf(whereOnly)).toBeGreaterThan(demandsUpdate);
+  });
+
   it('backfill só dos fantasmas do PV-00168', () => {
     expect(MIG).toContain("so.order_number = 'PV-00168'");
     expect(MIG).toContain("d.status = 'fulfilled'");

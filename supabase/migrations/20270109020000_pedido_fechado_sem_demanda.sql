@@ -701,21 +701,52 @@ DO $patch_reprocess$
 DECLARE
   v_def text;
   v_fn regprocedure := 'public.reprocess_strap_planning_after_config(text,uuid)'::regprocedure;
-  v_needle text := $n$   WHERE is_current AND status='suspended'
+  -- A cláusula WHERE sozinha existe duas vezes: demandas do PV (tem
+  -- sale_order_id) e piso de estoque (não tem). A âncora inclui a tabela.
+  v_needle text := $n$  UPDATE public.sale_order_strap_demands SET
+    status=coalesce(suspended_from_status,'pending'),suspended_from_status=NULL,
+    suspension_reason=NULL,suspended_at=NULL,suspended_by=NULL,correlation_id=p_correlation_id
+   WHERE is_current AND status='suspended'
      AND suspension_reason='Capacidade diaria do executor nao cadastrada';$n$;
-  v_insert text := $n$   WHERE is_current AND status='suspended'
+  v_insert text := $n$  UPDATE public.sale_order_strap_demands SET
+    status=coalesce(suspended_from_status,'pending'),suspended_from_status=NULL,
+    suspension_reason=NULL,suspended_at=NULL,suspended_by=NULL,correlation_id=p_correlation_id
+   WHERE is_current AND status='suspended'
      AND suspension_reason='Capacidade diaria do executor nao cadastrada'
      AND NOT public.sale_order_is_closed_for_demand(sale_order_id);$n$;
+  v_hits integer;
+  v_floor text;
 BEGIN
   v_def := pg_get_functiondef(v_fn);
-  IF position('sale_order_is_closed_for_demand(sale_order_id)' IN v_def) > 0 THEN
-    RAISE NOTICE 'reprocess_strap_planning_after_config ja ignora PV fechado';
+  IF position(E'Capacidade diaria do executor nao cadastrada''\n     AND NOT public.sale_order_is_closed_for_demand(sale_order_id)' IN v_def) > 0 THEN
+    RAISE NOTICE 'reprocess_strap_planning_after_config ja ignora PV fechado nas demandas';
     RETURN;
   END IF;
-  IF (length(v_def) - length(replace(v_def, v_needle, ''))) / length(v_needle) <> 1 THEN
-    RAISE EXCEPTION 'reprocess_strap_planning_after_config: ancora da suspensao nao e unica';
+  IF position(v_needle IN v_def) = 0 THEN
+    RAISE EXCEPTION 'reprocess_strap_planning_after_config: ancora do UPDATE de sale_order_strap_demands nao encontrada';
   END IF;
-  EXECUTE replace(v_def, v_needle, v_insert);
+  v_hits := (length(v_def) - length(replace(v_def, v_needle, ''))) / length(v_needle);
+  IF v_hits <> 1 THEN
+    RAISE EXCEPTION 'reprocess_strap_planning_after_config: ancora do UPDATE de sale_order_strap_demands nao e unica (% vezes)', v_hits;
+  END IF;
+  v_def := replace(v_def, v_needle, v_insert);
+  v_floor := substring(
+    v_def
+    FROM position('UPDATE public.strap_stock_floor_contributions SET' IN v_def)
+    FOR 420
+  );
+  IF position('UPDATE public.strap_stock_floor_contributions SET' IN v_def) = 0 THEN
+    RAISE EXCEPTION 'reprocess_strap_planning_after_config: perdeu o UPDATE de strap_stock_floor_contributions';
+  END IF;
+  IF position('sale_order_id' IN v_floor) > 0 THEN
+    RAISE EXCEPTION 'reprocess_strap_planning_after_config: piso de estoque nao tem sale_order_id';
+  END IF;
+  BEGIN
+    EXECUTE v_def;
+  EXCEPTION
+    WHEN syntax_error THEN
+      RAISE EXCEPTION 'reprocess_strap_planning_after_config: funcao resultante nao compila: %', SQLERRM;
+  END;
 END;
 $patch_reprocess$;
 
