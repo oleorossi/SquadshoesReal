@@ -544,14 +544,26 @@ DO $patch_enqueue$
 DECLARE
   v_def text;
   v_fn regprocedure := 'public.enqueue_sale_order_strap_demands(uuid,text,uuid)'::regprocedure;
-  -- O marcador da 65100 é montado em partes para este arquivo não virar
-  -- a "migration canônica" daquele sync (o teste procura a string inteira).
-  v_sync_anchor text := E'  END IF;\n  -- strass_buy_ready_sku_reserva_'
+  -- A cauda NÃO inclui o END IF anterior. O marcador da 65100 é montado em
+  -- partes para este arquivo não virar a migration canônica daquele sync.
+  v_sync_tail text;
+  v_before_sync text;
+  v_guard text;
+  v_before_sync_to text;
+  v_after_lock text := $n$  IF NOT FOUND THEN RAISE EXCEPTION 'PV nao encontrado'; END IF;$n$;
+  v_after_lock_to text := $n$  IF NOT FOUND THEN RAISE EXCEPTION 'PV nao encontrado'; END IF;
+  IF v_so.deleted_at IS NOT NULL
+     OR public.is_closed_sale_order_status(v_so.status) THEN
+    RETURN NULL;
+  END IF;$n$;
+  v_pairs_before integer;
+  v_pairs_after integer;
+BEGIN
+  v_sync_tail := E'  -- strass_buy_ready_sku_reserva_'
     || '20270101065100'
     || E'\n  PERFORM public.sync_buy_ready_strap_sku_reservations_for_sale_order(';
-  v_before_sync text := v_sync_anchor;
-  v_before_sync_to text := $n$  END IF;
-  -- pedido_fechado_20270109020000: PV fechado/excluido nao gera demanda.
+  v_before_sync := E'  END IF;\n' || v_sync_tail;
+  v_guard := $n$  -- pedido_fechado_20270109020000: PV fechado/excluido nao gera demanda.
   IF EXISTS (
     SELECT 1
       FROM public.sale_orders so
@@ -563,28 +575,44 @@ DECLARE
   ) THEN
     RETURN NULL;
   END IF;
-$n$ || v_sync_anchor;
-  v_after_lock text := $n$  IF NOT FOUND THEN RAISE EXCEPTION 'PV nao encontrado'; END IF;$n$;
-  v_after_lock_to text := $n$  IF NOT FOUND THEN RAISE EXCEPTION 'PV nao encontrado'; END IF;
-  IF v_so.deleted_at IS NOT NULL
-     OR public.is_closed_sale_order_status(v_so.status) THEN
-    RETURN NULL;
-  END IF;$n$;
-BEGIN
+$n$;
+  -- Um END IF só: o que fecha o IF anterior. O IF novo tem o seu, e a cauda
+  -- do sync começa no comentário, não num segundo END IF.
+  v_before_sync_to := E'  END IF;\n' || v_guard || v_sync_tail;
+
   v_def := pg_get_functiondef(v_fn);
   IF position('pedido_fechado_20270109020000: PV fechado/excluido nao gera demanda' IN v_def) > 0 THEN
     RAISE NOTICE 'enqueue_sale_order_strap_demands ja ignora PV fechado';
     RETURN;
   END IF;
+  IF position(v_before_sync IN v_def) = 0 THEN
+    RAISE EXCEPTION 'enqueue_sale_order_strap_demands: ancora antes do sync nao encontrada';
+  END IF;
   IF (length(v_def) - length(replace(v_def, v_before_sync, ''))) / length(v_before_sync) <> 1 THEN
     RAISE EXCEPTION 'enqueue_sale_order_strap_demands: ancora antes do sync nao e unica';
+  END IF;
+  IF position(v_after_lock IN v_def) = 0 THEN
+    RAISE EXCEPTION 'enqueue_sale_order_strap_demands: ancora do PV nao encontrado nao encontrada';
   END IF;
   IF (length(v_def) - length(replace(v_def, v_after_lock, ''))) / length(v_after_lock) <> 1 THEN
     RAISE EXCEPTION 'enqueue_sale_order_strap_demands: ancora do PV nao encontrado nao e unica';
   END IF;
+
+  v_pairs_before := regexp_count(v_def, 'END IF;[[:space:]]*END IF;');
   v_def := replace(v_def, v_before_sync, v_before_sync_to);
   v_def := replace(v_def, v_after_lock, v_after_lock_to);
-  EXECUTE v_def;
+  v_pairs_after := regexp_count(v_def, 'END IF;[[:space:]]*END IF;');
+  IF v_pairs_after > v_pairs_before
+     OR position(E'END IF;\n  END IF;\n  -- strass_buy_ready_sku_reserva_' IN v_def) > 0 THEN
+    RAISE EXCEPTION 'enqueue_sale_order_strap_demands: END IF duplicado consecutivo apos o patch';
+  END IF;
+
+  BEGIN
+    EXECUTE v_def;
+  EXCEPTION
+    WHEN syntax_error THEN
+      RAISE EXCEPTION 'enqueue_sale_order_strap_demands: funcao resultante nao compila: %', SQLERRM;
+  END;
 END;
 $patch_enqueue$;
 

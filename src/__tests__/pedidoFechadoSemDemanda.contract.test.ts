@@ -74,6 +74,27 @@ describe('pedido fechado não tem demanda', () => {
     expect(MIG).toContain("reason', 'pv_fechado'");
   });
 
+  it('o patch do enqueue não cola um END IF em outro END IF', () => {
+    const block = MIG.slice(MIG.indexOf('DO $patch_enqueue$'), MIG.indexOf('$patch_enqueue$;'));
+    expect(block).toContain("E'  END IF;\\n' || v_guard || v_sync_tail");
+    expect(block).not.toMatch(/\$n\$\s*\|\|\s*v_sync_anchor/);
+    expect(block).not.toMatch(/\|\|\s*v_sync_anchor/);
+    expect(block).not.toMatch(/\|\|\s*v_before_sync\b/);
+    expect(block).toContain('ancora antes do sync nao encontrada');
+    expect(block).toContain('END IF duplicado consecutivo apos o patch');
+    expect(block).toContain('funcao resultante nao compila');
+
+    const tail = '  -- strass_buy_ready_sku_reserva_' + '20270101065100'
+      + '\n  PERFORM public.sync_buy_ready_strap_sku_reservations_for_sale_order(';
+    const anchor = '  END IF;\n' + tail;
+    const guard = '  -- pedido_fechado_20270109020000: PV fechado/excluido nao gera demanda.\n'
+      + '  IF EXISTS (SELECT 1) THEN\n    RETURN NULL;\n  END IF;\n';
+    const corrected = '  END IF;\n' + guard + tail;
+    const duplicated = '  END IF;\n' + guard + anchor;
+    expect(duplicated).toMatch(/END IF;\n  END IF;/);
+    expect(corrected).not.toMatch(/END IF;\s*END IF;/);
+  });
+
   it('backfill só dos fantasmas do PV-00168', () => {
     expect(MIG).toContain("so.order_number = 'PV-00168'");
     expect(MIG).toContain("d.status = 'fulfilled'");
