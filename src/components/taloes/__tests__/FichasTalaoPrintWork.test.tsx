@@ -64,7 +64,7 @@ describe('FichasTalaoPrint — opção B com foto', () => {
     const base = opsPrevia().find((o) => o.op === 'OP-2026-06203')!;
     const sem: TalaoOp = { ...base, photo: { url: null, match: 'missing', source: null }, lots: base.lots.slice(0, 1) };
     render(<FichasTalaoPrint op={sem} somenteTalao={1} />);
-    expect(screen.getByText('SEM FOTO')).toBeTruthy();
+    expect(screen.getByText('sem foto')).toBeTruthy();
     expect(document.querySelector('[data-foto-talao="missing"]')).toBeTruthy();
   });
 });

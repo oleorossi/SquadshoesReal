@@ -66,7 +66,7 @@ export function paresDeEtiquetas<T>(labels: readonly T[]): Array<[T, T | null]> 
 
 type PdfDoc = import('jspdf').jsPDF;
 
-function texto(
+export function texto(
   doc: PdfDoc, valor: string, x: number, y: number, largura: number,
   ideal: number, minimo: number, estilo: 'bold' | 'normal', align: 'left' | 'center' | 'right' = 'center',
 ): void {
