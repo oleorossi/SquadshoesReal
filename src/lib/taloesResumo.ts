@@ -10,8 +10,11 @@ import {
 import { folhasDoTalao } from '@/lib/taloesLayout';
 import type { TalaoParaImprimir } from '@/lib/taloesImpressao';
 
-/** O que sai no papel: folha de cada talão (com os tickets), o resumo do lote, ou os dois. */
-export type FormatoImpressao = 'folhas' | 'resumo' | 'ambos';
+/**
+ * O que sai: folha de cada talão (com os tickets), o resumo do lote, os dois, ou as etiquetas
+ * do resumo para a térmica Elgin (1 por talão; só esta não abre a janela de impressão A4).
+ */
+export type FormatoImpressao = 'folhas' | 'resumo' | 'ambos' | 'elgin';
 /** Ordem dos talões: fila do motor (como na tela), referência e cor, ou setor em que o talão está. */
 export type OrdemImpressao = 'fila' | 'ref' | 'setor';
 
@@ -19,7 +22,14 @@ export const FORMATOS: { id: FormatoImpressao; label: string; detalhe: string }[
   { id: 'folhas', label: 'Folha de cada talão', detalhe: 'com os tickets de setor' },
   { id: 'resumo', label: 'Resumo do lote', detalhe: 'vários talões por folha, com visto por setor' },
   { id: 'ambos', label: 'Resumo + folhas', detalhe: 'resumo na frente, depois as folhas' },
+  { id: 'elgin', label: 'Resumo na Elgin', detalhe: '1 etiqueta 50 × 30 mm por talão, com QR' },
 ];
+
+/** Formatos que abrem a janela de impressão A4 (a Elgin gera o PDF das etiquetas na prévia). */
+export type FormatoA4 = Exclude<FormatoImpressao, 'elgin'>;
+export function formatoA4(f: FormatoImpressao): FormatoA4 {
+  return f === 'elgin' ? 'folhas' : f;
+}
 
 export const ORDENS: { id: OrdemImpressao; label: string }[] = [
   { id: 'fila', label: 'Fila do motor' },
@@ -27,7 +37,8 @@ export const ORDENS: { id: OrdemImpressao; label: string }[] = [
   { id: 'setor', label: 'Setor atual' },
 ];
 
-export function lerFormato(v: string | null | undefined): FormatoImpressao {
+/** Formato vindo da URL da janela A4: 'elgin' não existe lá (volta ao padrão). */
+export function lerFormato(v: string | null | undefined): FormatoA4 {
   return v === 'resumo' || v === 'ambos' ? v : 'folhas';
 }
 export function lerOrdem(v: string | null | undefined): OrdemImpressao {
@@ -211,11 +222,14 @@ export function folhasResumo(itens: TalaoParaImprimir[]): number {
   return itens.length ? paginarResumo(gruposResumo(itens)).length : 0;
 }
 
-/** Folhas da impressão inteira, por formato. */
+/**
+ * Folhas da impressão inteira, por formato A4. Na Elgin a contagem é de etiquetas
+ * (1 por talão); cada avanço de 106 × 30 mm leva 2.
+ */
 export function folhasPorFormato(itens: TalaoParaImprimir[]): Record<FormatoImpressao, number> {
   const folhas = itens.reduce((s, i) => s + folhasDoTalao(i.op.stages.length), 0);
   const resumo = folhasResumo(itens);
-  return { folhas, resumo, ambos: folhas + resumo };
+  return { folhas, resumo, ambos: folhas + resumo, elgin: itens.length };
 }
 
 export function totalPares(itens: TalaoParaImprimir[]): number {

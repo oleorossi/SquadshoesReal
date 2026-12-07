@@ -123,16 +123,17 @@ export default function Taloes() {
     abrirJanelaImpressao(urlImpressao(sel, extra));
   };
 
-  // Link "Fichas dos talões" do pedido (?pv=…&imprimir=pedido): vai direto para a impressão do pedido.
+  // Link "Fichas dos talões" do pedido (?imprimir=pedido): abre a prévia da impressão do pedido
+  // (a prévia aparece sempre, mesmo com 1 talão) assim que a lista carrega.
+  const previaDoPedido = !previa && params.get('imprimir') === 'pedido' && !!pvFiltro;
   useEffect(() => {
-    if (autoPrintFeito || previa) return;
-    if (params.get('imprimir') !== 'pedido' || !pvFiltro) return;
+    if (autoPrintFeito || !previaDoPedido) return;
     setAutoPrintFeito(true);
     const n = new URLSearchParams(params);
     n.delete('imprimir');
     setParams(n, { replace: true });
-    window.location.assign(urlImpressao({ pvs: [pvFiltro] }));
-  }, [autoPrintFeito, previa, params, pvFiltro, setParams]);
+  }, [autoPrintFeito, previaDoPedido, params, setParams]);
+  const abrirPreviaAoCarregar = previaDoPedido || autoPrintFeito;
 
   if (osImp) return <ImpressaoOsPrint os={osImp} onVoltar={() => setOsImp(null)} />;
 
@@ -208,6 +209,7 @@ export default function Taloes() {
               onFichaAcompanhamento={previa ? undefined : (pv, modo) => abrirJanelaImpressao(urlFichaAcompanhamento(pv, modo === 'pdf' ? { baixar: '1' } : {}))}
               onImprimirCorte={() => setImp({ tipo: 'corte' })}
               onImprimirSelecao={(sel) => setImp({ tipo: 'selecao', sel })}
+              abrirPreviaAoCarregar={abrirPreviaAoCarregar}
             />
           )}
         </>

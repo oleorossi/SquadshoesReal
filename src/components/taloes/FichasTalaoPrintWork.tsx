@@ -27,7 +27,7 @@ export const VERMELHO_TOTAL = '#C00000';
 const LINHA_FICHA = { background: AZUL_FICHA, color: '#fff', fontWeight: 700, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
 const LINHA_TOTAL = { background: VERMELHO_TOTAL, color: '#fff', fontWeight: 800, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
 
-function FotoSandalia({ op, widthMm = 46, heightMm = 56 }: { op: TalaoOp; widthMm?: number; heightMm?: number }) {
+export function FotoSandalia({ op, widthMm = 46, heightMm = 56 }: { op: TalaoOp; widthMm?: number; heightMm?: number }) {
   const photo = fotoTalao(op);
   const box: CSSProperties = {
     width: `${widthMm}mm`, height: `${heightMm}mm`, flexShrink: 0, border: `2px solid ${INK}`,
@@ -35,13 +35,12 @@ function FotoSandalia({ op, widthMm = 46, heightMm = 56 }: { op: TalaoOp; widthM
     position: 'relative', background: '#fff', overflow: 'hidden',
   };
   if (photo.match === 'missing' || !photo.url) {
+    // Sem foto cadastrada: quadro discreto (o aviso para cadastrar fica no cabeçalho da ficha).
     return (
-      <div style={box} data-foto-talao="missing">
-        <div style={{ textAlign: 'center', padding: 6 }}>
-          <div style={{ fontWeight: 800, fontSize: 14, letterSpacing: 0.4 }}>SEM FOTO</div>
-          <div style={{ fontSize: 10, marginTop: 4, lineHeight: 1.3 }}>
-            Cadastre a imagem da ref{op.ref ? ` ${op.ref}` : ''}{op.color ? ` / ${op.color}` : ''} na ficha técnica
-          </div>
+      <div style={{ ...box, border: `1px dashed #888` }} data-foto-talao="missing">
+        <div style={{ textAlign: 'center', padding: 4, color: '#666' }}>
+          <div style={{ fontWeight: 700, fontSize: 9, letterSpacing: 0.4 }}>sem foto</div>
+          <div style={{ fontSize: 7, marginTop: 2, lineHeight: 1.2 }}>{[op.ref, op.color].filter(Boolean).join(' · ')}</div>
         </div>
       </div>
     );
@@ -262,7 +261,7 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
           <DestaqueCodigosPrint size="md" items={itensDestaque(op, codigo)} />
         </div>
         <div style={{ display: 'flex', gap: '3mm', border: `2px solid ${INK}`, padding: '1.8mm 2.5mm', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          <FotoSandalia op={op} widthMm={30} heightMm={30} />
+          <FotoSandalia op={op} widthMm={36} heightMm={36} />
           <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '1mm', flexShrink: 0, minWidth: '62mm' }}>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: '3mm' }}>
               <div>

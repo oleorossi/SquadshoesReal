@@ -66,7 +66,7 @@ describe('impressão, abas reais e gerenciamento', () => {
   });
 
   it('Ficha do card imprime só o talão aberto', () => {
-    expect(VIEW).toContain('onImprimirTalao(selOp, selTalao.n)');
+    expect(VIEW).toContain('abrirPrevia([codigoTalao(selOp.op, selTalao.n)])');
     expect(VIEW).not.toMatch(/onImprimir=\{onImprimirOp \? \(\) => onImprimirOp\(selOp\)/);
   });
 

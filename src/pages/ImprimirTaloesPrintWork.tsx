@@ -35,15 +35,33 @@ function nomeArquivoTaloes(params: URLSearchParams, itens: TalaoParaImprimir[]):
   return `taloes-OP-${ops.join('_')}.pdf`.slice(0, 120);
 }
 
-/** Espera as fotos das sandálias carregarem (senão a folha sai sem imagem). */
-async function esperarImagens(root: HTMLElement | null): Promise<void> {
-  if (!root) return;
+/** Tempo máximo esperando as fotos: passou disso, imprime mesmo assim (a folha mostra o quadro "sem foto"). */
+const ESPERA_FOTOS_MS = 6000;
+
+/**
+ * Espera as fotos das sandálias carregarem e decodificarem (senão a folha sai sem imagem).
+ * Se a versão reduzida falhar, a própria <img> troca para a foto original (onError) e aqui
+ * esperamos essa 2ª tentativa também. Devolve quantas fotos não carregaram (para avisar).
+ */
+async function esperarImagens(root: HTMLElement | null): Promise<number> {
+  if (!root) return 0;
   const imgs = [...root.querySelectorAll('img')];
-  await Promise.all(imgs.map((img) => (img.complete ? Promise.resolve() : new Promise<void>((r) => {
-    img.addEventListener('load', () => r(), { once: true });
-    img.addEventListener('error', () => r(), { once: true });
-    setTimeout(r, 8000);
-  }))));
+  const falhas = await Promise.all(imgs.map((img) => new Promise<boolean>((resolve) => {
+    let tentativas = 0;
+    const fim = (falhou: boolean) => { clearTimeout(t); resolve(falhou); };
+    const t = setTimeout(() => resolve(!(img.complete && img.naturalWidth > 0)), ESPERA_FOTOS_MS);
+    const ok = () => { void img.decode().catch(() => undefined).finally(() => fim(false)); };
+    const erro = () => {
+      tentativas += 1;
+      // 1ª falha: o onError da ficha já trocou o src pela foto original; espera a nova tentativa.
+      if (tentativas < 2 && img.dataset.fotoOriginal && img.dataset.foto === 'original') return;
+      fim(true);
+    };
+    if (img.complete) { if (img.naturalWidth > 0) ok(); else erro(); return; }
+    img.addEventListener('load', ok, { once: true });
+    img.addEventListener('error', erro);
+  })));
+  return falhas.filter(Boolean).length;
 }
 
 /** Troca a URL das fotos por data: URL (o render em foreignObject não busca imagem externa). */
@@ -135,6 +153,7 @@ export default function ImprimirTaloes() {
     return () => window.removeEventListener('resize', medir);
   }, [larguraFolhaPx]);
   const [pronto, setPronto] = useState(false);
+  const [fotosComFalha, setFotosComFalha] = useState(0);
   const [gerandoPdf, setGerandoPdf] = useState<string | null>(null);
   const [autoFeito, setAutoFeito] = useState(false);
   const carregando = !previa && isLoading;
@@ -151,7 +170,11 @@ export default function ImprimirTaloes() {
     if (carregando || vazio) return;
     let vivo = true;
     setPronto(false);
-    void esperarImagens(document.querySelector('.impressao-folhas') as HTMLElement | null).then(() => { if (vivo) setPronto(true); });
+    void esperarImagens(document.querySelector('.impressao-folhas') as HTMLElement | null).then((falhas) => {
+      if (!vivo) return;
+      setFotosComFalha(falhas);
+      setPronto(true);
+    });
     return () => { vivo = false; };
   }, [carregando, vazio, itens, opsCorte]);
 
@@ -253,20 +276,21 @@ export default function ImprimirTaloes() {
           <div className="text-xs leading-tight text-neutral-600">
             {carregando ? 'Carregando talões…' : vazio ? 'Nada para imprimir' : resumo}
             {sel.pvs?.length ? ` · ${sel.pvs.join(', ')}` : ''}
+            {pronto && fotosComFalha > 0 ? ` · ${fotosComFalha} foto(s) não carregaram` : ''}
           </div>
         </div>
         <button
           type="button"
-          disabled={carregando || vazio || !!gerandoPdf}
+          disabled={carregando || vazio || !!gerandoPdf || !pronto}
           onClick={() => window.print()}
           className="min-h-11 rounded-md bg-black px-4 text-sm font-semibold text-white disabled:opacity-40"
           data-acao="imprimir"
         >
-          Imprimir
+          {!carregando && !vazio && !pronto ? 'Carregando fotos…' : 'Imprimir'}
         </button>
         <button
           type="button"
-          disabled={carregando || vazio || !!gerandoPdf}
+          disabled={carregando || vazio || !!gerandoPdf || !pronto}
           onClick={() => void baixarPdf()}
           className="min-h-11 rounded-md border border-black px-4 text-sm font-semibold disabled:opacity-40"
           data-acao="baixar-pdf"
@@ -277,7 +301,7 @@ export default function ImprimirTaloes() {
       {tipo === 'taloes' && !carregando && !vazio && (
         <div className="impressao-barra flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-neutral-300 bg-neutral-50 px-3 py-2 text-sm" data-opcoes-impressao>
           <div role="radiogroup" aria-label="O que imprimir" className="flex flex-wrap gap-1.5">
-            {FORMATOS.map((f) => (
+            {FORMATOS.filter((f) => f.id !== 'elgin').map((f) => (
               <button
                 key={f.id}
                 type="button"

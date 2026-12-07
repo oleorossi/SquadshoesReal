@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Printer, X } from '@phosphor-icons/react';
+import { CircleNotch, FilePdf, Printer, X } from '@phosphor-icons/react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { codigoTalao, type TalaoOp } from '@/lib/taloes';
+import { codigoTalao, fotoTalao, type TalaoOp } from '@/lib/taloes';
+import { urlFotoImpressao } from '@/lib/fotoImpressao';
+import { AvancoResumoElgin } from '@/components/taloes/EtiquetaResumoElginPrintWork';
+import {
+  ETIQUETA_RESUMO_PAGINA_MM, etiquetasResumoDosItens, gerarPdfResumoElgin, nomeArquivoResumoElgin,
+} from '@/lib/etiquetaResumoTalaoElgin';
+import { paresDeEtiquetas } from '@/lib/etiquetaTalaoElgin';
 import type { TalaoParaImprimir } from '@/lib/taloesImpressao';
 import {
-  FORMATOS, ORDENS, folhasPorFormato, lerFormato, lerOrdem, ordenarItens, totalPares,
+  FORMATOS, ORDENS, folhasPorFormato, formatoA4, lerOrdem, ordenarItens, totalPares,
   type FormatoImpressao, type OrdemImpressao,
 } from '@/lib/taloesResumo';
 
-const CHAVE_FORMATO = 'taloes.impressao.formato';
 const CHAVE_ORDEM = 'taloes.impressao.ordem';
 
 function lerPreferencia<T>(chave: string, ler: (v: string | null) => T): T {
@@ -35,7 +41,8 @@ export interface PreviaImpressaoDialogProps {
   codigos: string[];
   /** tira talões da impressão (desmarca) */
   onRemover: (codigos: string[]) => void;
-  onConfirmar: (codigos: string[], formato: FormatoImpressao, ordem: OrdemImpressao) => void;
+  /** Só os formatos em A4 (a Elgin gera o PDF das etiquetas aqui mesmo). */
+  onConfirmar: (codigos: string[], formato: Exclude<FormatoImpressao, 'elgin'>, ordem: OrdemImpressao) => void;
 }
 
 /**
@@ -44,9 +51,12 @@ export interface PreviaImpressaoDialogProps {
  * lista por OP para tirar o que não vai. A escolha de formato e ordem fica lembrada.
  */
 export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemover, onConfirmar }: PreviaImpressaoDialogProps) {
-  const [formato, setFormato] = useState<FormatoImpressao>(() => lerPreferencia(CHAVE_FORMATO, lerFormato));
+  // O formato NÃO fica lembrado: todo começo é "folha de cada talão" (1 talão por folha, com a foto
+  // da referência). Só a ordem é lembrada.
+  const [formato, setFormato] = useState<FormatoImpressao>('folhas');
+  const [gerandoElgin, setGerandoElgin] = useState(false);
   const [ordem, setOrdem] = useState<OrdemImpressao>(() => lerPreferencia(CHAVE_ORDEM, lerOrdem));
-  useEffect(() => gravarPreferencia(CHAVE_FORMATO, formato), [formato]);
+  useEffect(() => { if (open) setFormato('folhas'); }, [open]);
   useEffect(() => gravarPreferencia(CHAVE_ORDEM, ordem), [ordem]);
 
   const itens = useMemo(() => {
@@ -73,7 +83,42 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
     return out;
   }, [itens]);
 
+  // Aquece o cache das fotos das referências enquanto a prévia está aberta: a janela de
+  // impressão (mesma origem) reaproveita e a folha não espera a foto baixar.
+  const urlsFotos = useMemo(() => [...new Set(
+    grupos.map((g) => urlFotoImpressao(fotoTalao(g.op).url)).filter((u): u is string => !!u),
+  )], [grupos]);
+  useEffect(() => {
+    if (!open) return;
+    for (const u of urlsFotos) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = u;
+    }
+  }, [open, urlsFotos]);
+
+  const etiquetas = useMemo(() => etiquetasResumoDosItens(itens), [itens]);
+  const avancos = useMemo(() => paresDeEtiquetas(etiquetas), [etiquetas]);
+  const gerarElgin = async () => {
+    if (!etiquetas.length) return;
+    setGerandoElgin(true);
+    try {
+      const doc = await gerarPdfResumoElgin(etiquetas);
+      const { deliverJsPdf } = await import('@/lib/pdfDelivery');
+      deliverJsPdf(doc, nomeArquivoResumoElgin(itens), 'Resumo do lote · Elgin');
+      toast.success(`${etiquetas.length} etiqueta(s) · ${avancos.length} avanço(s) de ${ETIQUETA_RESUMO_PAGINA_MM.largura} × ${ETIQUETA_RESUMO_PAGINA_MM.altura} mm`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Não foi possível gerar o PDF da Elgin.');
+    } finally {
+      setGerandoElgin(false);
+    }
+  };
+
   const vazio = itens.length === 0;
+  const naElgin = formato === 'elgin';
+  const unidade = (f: FormatoImpressao) => (f === 'elgin'
+    ? `${folhas.elgin} ${folhas.elgin === 1 ? 'etiqueta' : 'etiquetas'}`
+    : `${folhas[f]} ${folhas[f] === 1 ? 'folha' : 'folhas'}`);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-3 p-4 sm:p-5" data-previa-impressao>
@@ -88,7 +133,7 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
 
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-sm font-semibold">O que imprimir</legend>
-          <div role="radiogroup" aria-label="O que imprimir" className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+          <div role="radiogroup" aria-label="O que imprimir" className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {FORMATOS.map((f) => (
               <button
                 key={f.id}
@@ -97,13 +142,13 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
                 aria-checked={formato === f.id}
                 onClick={() => setFormato(f.id)}
                 data-formato={f.id}
-                className={`min-h-14 rounded-md border px-3 py-2 text-left ${formato === f.id ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'}`}
+                className={`min-h-12 rounded-md border px-3 py-2 text-left ${formato === f.id ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'}`}
               >
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="font-semibold">{f.label}</span>
-                  <span className="font-mono text-sm">{folhas[f.id]} {folhas[f.id] === 1 ? 'folha' : 'folhas'}</span>
+                  <span className="font-mono text-sm">{unidade(f.id)}</span>
                 </span>
-                <span className={`block text-xs ${formato === f.id ? 'opacity-80' : 'text-muted-foreground'}`}>{f.detalhe}</span>
+                <span className={`hidden text-xs sm:block ${formato === f.id ? 'opacity-80' : 'text-muted-foreground'}`}>{f.detalhe}</span>
               </button>
             ))}
           </div>
@@ -128,11 +173,30 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
           </div>
         </fieldset>
 
+        {naElgin && !vazio && (
+          <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-2" data-previa-elgin>
+            <div className="flex flex-col items-center gap-1.5 overflow-x-auto rounded-md bg-muted p-2">
+              {avancos.slice(0, 2).map((par) => (
+                <div key={par[0].talao}>
+                  <div className="sm:hidden"><AvancoResumoElgin par={par} px={2.7} /></div>
+                  <div className="hidden sm:block"><AvancoResumoElgin par={par} px={3.6} /></div>
+                </div>
+              ))}
+              {avancos.length > 2 && <p className="text-xs text-muted-foreground">… e mais {avancos.length - 2} avanço(s) no arquivo.</p>}
+            </div>
+            <p className="hidden text-xs leading-relaxed text-muted-foreground sm:block">
+              PDF de {ETIQUETA_RESUMO_PAGINA_MM.largura} × {ETIQUETA_RESUMO_PAGINA_MM.altura} mm (2 etiquetas 50 × 30 lado a lado), o mesmo padrão das etiquetas do talão.
+              No Mac: abra o PDF › Imprimir › Elgin L42 Pro › papel {ETIQUETA_RESUMO_PAGINA_MM.largura} × {ETIQUETA_RESUMO_PAGINA_MM.altura} mm › escala 100%.
+            </p>
+          </div>
+        )}
+
         <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-border" aria-label="Talões na impressão">
           {grupos.map((g) => (
             <div key={g.op.order_id} className="border-b border-border p-2 last:border-b-0" data-previa-op={g.op.op}>
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 text-sm">
+                <MiniaturaFoto op={g.op} />
+                <div className="min-w-0 flex-1 text-sm">
                   <span className="font-mono font-bold">{g.op.op.replace(/^OP-\d{4}-/, 'OP ')}</span>{' '}
                   <span className="font-semibold">{g.op.ref} {g.op.color}</span>
                   <span className="block truncate text-xs text-muted-foreground">
@@ -179,16 +243,35 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
           <Button
             type="button"
             className="h-12 flex-1 gap-1.5 sm:h-10 sm:flex-none"
-            disabled={vazio}
+            disabled={vazio || gerandoElgin}
             autoFocus
-            onClick={() => onConfirmar(itens.map((i) => i.codigo), formato, ordem)}
-            data-acao="abrir-impressao"
+            onClick={() => (naElgin ? void gerarElgin() : onConfirmar(itens.map((i) => i.codigo), formatoA4(formato), ordem))}
+            data-acao={naElgin ? 'gerar-elgin' : 'abrir-impressao'}
           >
-            <Printer className="h-4 w-4" aria-hidden />
-            Imprimir {folhas[formato]} {folhas[formato] === 1 ? 'folha' : 'folhas'}
+            {naElgin ? (gerandoElgin ? <CircleNotch className="h-4 w-4 animate-spin" aria-hidden /> : <FilePdf className="h-4 w-4" aria-hidden />) : <Printer className="h-4 w-4" aria-hidden />}
+            {naElgin ? `Gerar ${unidade('elgin')} (PDF)` : `Imprimir ${unidade(formato)}`}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Foto da referência (cor exata, senão a da referência) em miniatura; sem foto, um quadro discreto. */
+function MiniaturaFoto({ op }: { op: TalaoOp }) {
+  const foto = fotoTalao(op);
+  const url = urlFotoImpressao(foto.url, 120);
+  return (
+    <div
+      className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-card"
+      data-previa-foto={foto.match}
+      title={foto.match === 'fallback' ? 'Foto da referência (a cor não tem foto própria)' : foto.match === 'missing' ? 'Sem foto cadastrada' : undefined}
+    >
+      {url ? (
+        <img src={url} alt={`${op.ref ?? ''} ${op.color ?? ''}`.trim()} loading="lazy" decoding="async" className="h-full w-full object-contain" />
+      ) : (
+        <span className="px-0.5 text-center text-[9px] leading-tight text-muted-foreground">sem foto</span>
+      )}
+    </div>
   );
 }

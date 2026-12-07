@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import type { CSSProperties } from 'react';
-import { pedidoCliente } from '@/lib/taloes';
+import { fotoTalao, pedidoCliente, type TalaoOp } from '@/lib/taloes';
+import { urlFotoImpressao } from '@/lib/fotoImpressao';
 import type { TalaoParaImprimir } from '@/lib/taloesImpressao';
 import {
   RESUMO_MM, gruposResumo, paginarResumo, rotuloCurtoSetor, totalPares,
@@ -54,6 +55,33 @@ function Identidade({ rotulo, valor }: { rotulo: string; valor: string | null | 
   );
 }
 
+/** Miniatura da referência no título da OP (cor exata, senão a foto da ref.; sem foto, quadro discreto). */
+function MiniFoto({ op }: { op: TalaoOp }) {
+  const foto = fotoTalao(op);
+  const lado = `${RESUMO_MM.grupoTitulo - 1}mm`;
+  const caixa: CSSProperties = { width: lado, height: lado, flexShrink: 0, border: `1px solid ${INK}`, background: '#fff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' };
+  if (!foto.url) return <div style={{ ...caixa, border: '1px dashed #888', fontSize: 6, color: '#666', textAlign: 'center', lineHeight: 1.1 }} data-foto-talao="missing">sem foto</div>;
+  return (
+    <div style={caixa} data-foto-talao={foto.match}>
+      <img
+        src={urlFotoImpressao(foto.url, 160) ?? foto.url}
+        data-foto-original={foto.url}
+        onError={(e) => {
+          const img = e.currentTarget;
+          if (img.dataset.foto === 'original') return;
+          img.dataset.foto = 'original';
+          img.src = foto.url ?? '';
+        }}
+        loading="eager"
+        decoding="async"
+        crossOrigin="anonymous"
+        alt={`${op.ref ?? 'ref'} ${op.color ?? ''}`.trim()}
+        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+      />
+    </div>
+  );
+}
+
 function BlocoOp({ pedaco, primeiro }: { pedaco: PedacoGrupo; primeiro: boolean }) {
   const { grupo: g, linhas } = pedaco;
   const op = g.op;
@@ -64,6 +92,7 @@ function BlocoOp({ pedaco, primeiro }: { pedaco: PedacoGrupo; primeiro: boolean 
   return (
     <div style={{ marginTop: primeiro ? 0 : `${RESUMO_MM.espacoGrupo}mm`, flexShrink: 0 }} data-resumo-op={op.op}>
       <div style={{ height: `${RESUMO_MM.grupoTitulo}mm`, display: 'flex', alignItems: 'center', gap: '1.6mm', flexWrap: 'nowrap', overflow: 'hidden' }}>
+        <MiniFoto op={op} />
         <Identidade rotulo="OP" valor={op.op.replace(/^OP-\d{4}-/, '')} />
         <Identidade rotulo="Pedido" valor={op.pv} />
         {ped && <Identidade rotulo="Ped. cliente" valor={ped} />}
