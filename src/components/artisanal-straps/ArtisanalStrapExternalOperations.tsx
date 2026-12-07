@@ -1589,11 +1589,11 @@ export function ArtisanalStrapExternalOperations({
                             <p className="mt-2 text-xs text-muted-foreground">Linha encerrada: não há fato físico de custódia pendente.</p>
                           )}
                           {canExecute && !terminal && remainingFinishedM > 0.0001 && !hasContractorRemittance && (
-                            {item.strap_material_supply_mode === 'contractor' ? (
+                            item.strap_material_supply_mode === 'contractor' ? (
                               <p className="mt-2 text-xs text-muted-foreground">Prestador fornece a napa e cobra na OS (material + mão de obra). Não é preciso remeter napa da fábrica.</p>
                             ) : (
                               <p className="mt-2 text-xs text-muted-foreground">Recebimento liberado somente após registrar a remessa da napa. Use Remeter; sem data de envio a entrada seria recusada.</p>
-                            )}
+                            )
                           )}
                           {suspended && hasCustody && (
                             <p className="mt-2 text-xs text-muted-foreground">Suspensa: somente recebimento já comprometido e saneamento da custódia permanecem disponíveis.</p>

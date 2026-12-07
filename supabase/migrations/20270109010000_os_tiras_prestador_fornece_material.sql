@@ -736,8 +736,7 @@ BEGIN
     coalesce(v_reason,'Contribuicao automatica criada'),p_correlation_id,auth.uid());
   RETURN v_id;
 END;
-$function$
-
+$function$;
 
 CREATE OR REPLACE FUNCTION public.ensure_strap_production_contribution(p_sale_order_strap_demand_id uuid, p_stock_floor_contribution_id uuid, p_finished_m numeric, p_correlation_id uuid)
  RETURNS uuid
@@ -1542,8 +1541,7 @@ BEGIN
     'finished_unit_cost',CASE WHEN public.can_see_strap_financial_values()
       THEN v_finished_unit_cost ELSE NULL END,'correlation_id',p_correlation_id);
 END;
-$function$
-
+$function$;
 
 -- View operacional: só linhas de mão de obra (material aparece como colunas).
 CREATE OR REPLACE VIEW public.v_strap_service_order_items_operational AS
