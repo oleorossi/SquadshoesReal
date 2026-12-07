@@ -6,6 +6,7 @@ import {
   strapMeterBreakdown,
   strapQuickFilterOptions,
   strapScopeLabel,
+  strapScopeParts,
   strapTypeMeasureLabel,
   summarizeStrapOperate,
   type StrapQuickFilter,
@@ -163,6 +164,10 @@ describe('filtro rápido e metragem por tipo', () => {
   it('o rótulo do total junta pedido, cliente, semana e cor', () => {
     expect(strapScopeLabel({ order: 'PV-00268', color: 'Champagne' })).toBe('PV-00268 · Champagne');
     expect(strapScopeLabel({ billingWeek: '2026-12-S2', client: 'AGITO' })).toBe('AGITO · dez/2026 · semana 2');
+    expect(strapScopeParts({ billingWeek: '2026-12-S2', client: 'AGITO' })).toEqual([
+      'AGITO',
+      'dez/2026 · semana 2',
+    ]);
     expect(strapScopeLabel({})).toBe('Todas');
   });
 

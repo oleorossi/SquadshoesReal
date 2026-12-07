@@ -129,9 +129,9 @@ export function lineBillingWeek(line: Pick<ArtisanalStrapNeedLine, 'billingWeek'
   return strapBillingWeek({ billingWeek: line.billingWeek, deliveryDeadline: line.deliveryDeadline });
 }
 
-/** Rótulo do total: pedido, cliente, semana, cor, tipo e napa que estão ativos. */
-export function strapScopeLabel(active: Partial<StrapQuickFilter>): string {
-  const parts = [
+/** Cada filtro ativo é um segmento. A semana inteira fica num segmento só. */
+export function strapScopeParts(active: Partial<StrapQuickFilter>): string[] {
+  return [
     active.order,
     active.client,
     active.billingWeek ? formatStrapBillingWeek(active.billingWeek) : null,
@@ -139,6 +139,11 @@ export function strapScopeLabel(active: Partial<StrapQuickFilter>): string {
     active.typeMeasure ? strapTypeMeasureLabel(active.typeMeasure) : null,
     active.napa,
   ].map((part) => (part || '').trim()).filter(Boolean);
+}
+
+/** Rótulo do total: pedido, cliente, semana, cor, tipo e napa que estão ativos. */
+export function strapScopeLabel(active: Partial<StrapQuickFilter>): string {
+  const parts = strapScopeParts(active);
   return parts.length ? parts.join(' · ') : 'Todas';
 }
 

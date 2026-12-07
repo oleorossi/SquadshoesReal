@@ -73,6 +73,18 @@ describe('OS automática de prestador', () => {
     expect(params).toContain('isClosedSaleOrder');
   });
 
+  it('o total quebra por filtro inteiro e o chip que não cabe vai para a linha de baixo', () => {
+    const chrome = read('src/components/artisanal-straps/StrapOperateChrome.tsx');
+    expect(chrome).toContain('whitespace-nowrap">Tira necessária');
+    expect(chrome).toContain('max-w-full min-w-0 truncate whitespace-nowrap');
+    expect(chrome).toContain('flex min-w-0 flex-1 flex-wrap gap-1');
+    expect(chrome).toContain('overflow-x-auto overscroll-x-contain');
+    expect(chrome).toContain('from-background to-transparent');
+    expect(board).toContain('scopeParts={strapScopeParts');
+    expect(batch).toContain('scopeParts={strapScopeParts');
+    expect(view).toContain('scopeParts={strapScopeParts');
+  });
+
   it('o lote no celular cabe numa linha e deixa os botões embaixo', () => {
     const card = batch.slice(batch.indexOf('function ProductionBatchCard'));
     expect(card).not.toContain('LOTE · SEMANA');

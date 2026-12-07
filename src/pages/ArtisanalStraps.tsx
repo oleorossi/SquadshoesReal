@@ -122,7 +122,7 @@ import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
 import { useStrapOperateFilter } from '@/hooks/useStrapOperateFilter';
 import { useStrapOrderMeta } from '@/hooks/useStrapOrderMeta';
 import { strapContextView, strapMeterSlices } from '@/lib/strapContextFilter';
-import { strapScopeLabel, summarizeStrapOperate } from '@/lib/strapOperateView';
+import { strapScopeLabel, strapScopeParts, summarizeStrapOperate } from '@/lib/strapOperateView';
 import StrapCalculator from './StrapCalculator';
 import StrapCorrectionQueue from '@/components/strap-viability/StrapCorrectionQueue';
 import { useStrapViabilityIssues } from '@/hooks/useStrapViability';
@@ -2408,6 +2408,7 @@ function ProductionTab({
       />
       <StrapMeterBreakdownView
         scopeLabel={strapScopeLabel(lotContext.active)}
+        scopeParts={strapScopeParts(lotContext.active)}
         breakdown={lotBreakdown}
       />
 

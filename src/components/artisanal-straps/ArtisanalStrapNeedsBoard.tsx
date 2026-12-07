@@ -36,6 +36,7 @@ import {
   EMPTY_STRAP_QUICK_FILTER,
   strapQuickFilterOptions,
   strapScopeLabel,
+  strapScopeParts,
   strapTypeMeasureLabel,
   type StrapQuickFilter,
 } from '@/lib/strapOperateView';
@@ -336,6 +337,7 @@ export function ArtisanalStrapNeedsBoard({
       </div>
       <StrapMeterBreakdownView
         scopeLabel={strapScopeLabel(quickView.active)}
+        scopeParts={strapScopeParts(quickView.active)}
         breakdown={breakdown}
       />
 
