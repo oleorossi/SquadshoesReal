@@ -5,13 +5,24 @@
 
 ## Três origens, padrão por tipo no catálogo (Q28)
 
-| Tipo de tira | Origem padrão | Estoque |
+Confirmado pelo dono em 07/12/2026: a OS de tira de prestador é **automática**.
+O motor artesanal abre a OS Pendente em `ensure_strap_production_contribution`
+quando a receita tem `executor_type = 'contractor'`. A overlock 5 mm mantém a
+OS interna do pseudo-prestador FÁBRICA, para custo. Rendimento oficial da meia
+cana: **52 m** de tira por metro de napa.
+
+| Tipo de tira | Origem padrão | OS e estoque |
 |---|---|---|
-| **TIRA OVERLOCK 5MM** | **Fábrica** | A napa sai do estoque **só** pelo botão "Debitar napa" no Ateliê |
-| Demais tiras de napa | **Prestador**: compra a napa e envia ao prestador | **Nenhum movimento**: nem napa, nem tira |
+| **TIRA OVERLOCK 5MM** | **Fábrica** | OS interna (FÁBRICA) para custo. No Ateliê: **Produzido** e **Reservar estoque**. A napa sai do estoque por esse lançamento. |
+| Demais tiras de napa | **Prestador** | A OS nasce no motor. O card mostra **OS automática: OS-xxxxx** e abre essa OS. Não gera uma segunda. |
 | Strass | **Comprar pronto** | OC da tira (Revisão 2, R9–R11) |
 
 O PV troca a origem só na exceção (R2 continua valendo).
+
+Prestador e preço das chatas ainda serão definidos. A trava nova da receita
+(fábrica só com `origem_padrao = sempre_fabrica`, contractor com custo maior
+que zero, prestador FÁBRICA só na overlock 5 mm) vale no INSERT da versão nova,
+para não derrubar a receita vigente.
 
 ## Decisões
 
@@ -26,10 +37,11 @@ O PV troca a origem só na exceção (R2 continua valendo).
 | Q33 | As reservas de napa de tiras nos PVs abertos são **liberadas** (a napa de prestador nunca sai do estoque, e a Overlock só sai pelo Ateliê). |
 | Q34 | As 38 OS de prestador antigas (mai–jul/2026) **já foram pagas**: viram **Concluída só como registro**, sem conta a pagar (pular `tg_create_ap_for_service_order`) e sem movimentar estoque. |
 
-### Assumido (confirmar com o dono)
-- Para respeitar "nenhum processo automático", a OC da napa e a OS do prestador
-  são geradas por um **botão no Ateliê** ("Gerar OC da napa e OS"), por PV, e
-  não sozinhas na aprovação do PV.
+### Confirmado em 07/12/2026
+- A OS de prestador **não** depende de botão no Ateliê. Nasce Pendente no motor.
+- O Ateliê deixa de oferecer "Gerar OS" para o prestador. Se o motor já criou a
+  OS, gerar outra é recusado.
+- A overlock continua com lançamento manual no Ateliê (Produzido / Reservar estoque).
 
 ## Fatias (substitui as da Revisão 2)
 2. **Aba Tiras no Ateliê:**

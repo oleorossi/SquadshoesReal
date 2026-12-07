@@ -60,6 +60,9 @@ export interface AtelierStrapShortage {
     demand_id: string;
     needed_m: number;
     shortage_m: number;
+    motor_os_m?: number;
+    service_order_id?: string | null;
+    service_order_number?: string | null;
   }>;
 }
 
@@ -152,6 +155,9 @@ function mapShortage(row: Record<string, unknown>): AtelierStrapShortage {
           demand_id: String(d.demand_id ?? ''),
           needed_m: num(d.needed_m),
           shortage_m: num(d.shortage_m),
+          motor_os_m: num(d.motor_os_m),
+          service_order_id: d.service_order_id != null ? String(d.service_order_id) : null,
+          service_order_number: d.service_order_number != null ? String(d.service_order_number) : null,
         }))
       : [],
   };

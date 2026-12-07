@@ -81,7 +81,8 @@ describe('Ateliê — aba Tiras', () => {
     ]) {
       expect(hook).toContain(rpc);
     }
-    expect(view).toContain('Gerar OS');
+    expect(view).toContain('OS automática');
+    expect(view).not.toContain('Gerar OS');
     expect(view).not.toContain('Gerar OC');
     expect(view).toContain('Recebido');
     expect(view).toContain('Produzido');
@@ -115,7 +116,9 @@ describe('Ateliê — produção interna na nova dinâmica', () => {
     expect(view).toContain('automática');
     expect(view).toContain('Produzido');
     expect(view).toContain('emEstoqueAProduzirLabel');
-    expect(view).toContain('Gerar OS');
+    expect(view).toContain('OS automática');
+    expect(view).toContain('Reservar estoque');
+    expect(view).not.toContain('Gerar OS');
     expect(view).toContain('Pedido de tiras');
 
     expect(mig).toContain('in_stock_m');

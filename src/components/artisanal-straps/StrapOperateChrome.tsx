@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DotsThree } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
@@ -58,6 +59,42 @@ export function StrapFocusLine({ text }: { text: string }) {
   );
 }
 
+function useScrollEdges(dep: unknown) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      setEdges({
+        left: el.scrollLeft > 2,
+        right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2,
+      });
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener('scroll', update);
+      observer.disconnect();
+    };
+  }, [dep]);
+  return { ref, edges };
+}
+
+function ScrollFade({ edge }: { edge: 'left' | 'right' }) {
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        'pointer-events-none absolute inset-y-0 w-8',
+        edge === 'left' ? 'left-0 bg-gradient-to-r from-background to-transparent' : 'right-0 bg-gradient-to-l from-background to-transparent',
+      )}
+    />
+  );
+}
+
 export function StrapDeskNav({
   value,
   items,
@@ -67,9 +104,11 @@ export function StrapDeskNav({
   items: StrapDeskDestination[];
   onChange: (value: string) => void;
 }) {
+  const { ref, edges } = useScrollEdges(items.map((item) => item.value).join('|'));
   return (
-    <div className="hidden overflow-x-auto overscroll-x-contain md:block" aria-label="Seções de Tiras">
-      <div className="inline-flex w-max gap-0.5 rounded-lg border border-border/50 bg-muted/40 p-1" role="tablist">
+    <div className="relative hidden w-full min-w-0 max-w-full md:block" aria-label="Seções de Tiras">
+      <div ref={ref} className="w-full overflow-x-auto overscroll-x-contain">
+      <div className="flex w-max min-w-full gap-0.5 rounded-lg border border-border/50 bg-muted/40 p-1" role="tablist">
         {items.map((item) => {
           const selected = item.value === value;
           return (
@@ -94,6 +133,9 @@ export function StrapDeskNav({
           );
         })}
       </div>
+      </div>
+      {edges.left && <ScrollFade edge="left" />}
+      {edges.right && <ScrollFade edge="right" />}
     </div>
   );
 }
@@ -299,7 +341,7 @@ function FilterChip({
       aria-selected={selected}
       onClick={onClick}
       className={cn(
-        'min-h-11 shrink-0 rounded-md px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'max-w-full min-w-0 min-h-11 shrink-0 truncate rounded-md px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-8',
         selected ? 'bg-foreground text-background' : 'border border-border bg-card text-foreground',
       )}
     >
@@ -324,10 +366,10 @@ export function StrapChipRow({
   if (options.length === 0) return null;
   const labelOf = formatOption ?? ((option: string) => option);
   return (
-    <div className="flex items-center gap-2">
-      <span className="w-11 shrink-0 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
+    <div className="flex w-full min-w-0 items-start gap-2">
+      <span className="w-14 shrink-0 pt-3.5 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
       <div
-        className="flex min-w-0 flex-1 gap-1 overflow-x-auto overscroll-x-contain"
+        className="flex min-w-0 flex-1 flex-wrap gap-1"
         role="listbox"
         aria-label={`Filtrar por ${label}`}
       >
@@ -348,16 +390,25 @@ export function StrapChipRow({
 
 export function StrapMeterBreakdownView({
   scopeLabel,
+  scopeParts,
   breakdown,
 }: {
   scopeLabel: string;
+  /** Cada filtro ativo. Quebra só entre segmentos, nunca no meio de um. */
+  scopeParts?: string[];
   breakdown: StrapMeterBreakdown;
 }) {
+  const parts = scopeParts ?? (scopeLabel === 'Todas' ? [] : [scopeLabel]);
   return (
     <section className="overflow-hidden rounded-lg border border-border bg-card" aria-label="Metragem de tira">
       <div className="border-l-4 border-primary px-3 py-3">
-        <p className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-          {scopeLabel === 'Todas' ? 'Tira necessária · todas' : `Tira necessária · ${scopeLabel}`}
+        <p className="flex flex-wrap gap-x-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          <span className="whitespace-nowrap">Tira necessária</span>
+          {parts.length === 0 ? (
+            <span className="whitespace-nowrap">· todas</span>
+          ) : parts.map((part, index) => (
+            <span key={`${index}-${part}`} className="max-w-full min-w-0 truncate whitespace-nowrap">· {part}</span>
+          ))}
         </p>
         <p className="font-display text-3xl leading-none tabular-nums text-foreground">
           {formatMeters(breakdown.totalM)}

@@ -5,6 +5,7 @@
  * existentes. Pedidos faturados, expedidos, concluídos, finalizados s/ NF,
  * cancelados ou na lixeira ficam de fora.
  */
+import { strapBillingWeek } from '@/lib/billingWeek';
 import { isClosedSaleOrder } from '@/lib/saleOrderStateMachine';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
 
@@ -17,6 +18,7 @@ export interface StrapNeedSaleOrder {
   order_number: string;
   client_name: string | null;
   delivery_deadline: string | null;
+  billing_week?: string | null;
   status: string | null;
   deleted_at?: string | null;
 }
@@ -143,6 +145,8 @@ export interface ArtisanalStrapNeedLine {
   orderNumber: string;
   clientName: string;
   deliveryDeadline: string | null;
+  /** Semana de faturamento do PV (`YYYY-MM-S#`), ou a da data de entrega. */
+  billingWeek?: string | null;
   orderStatus: string;
   referenceName: string;
   referenceCode: string | null;
@@ -581,6 +585,7 @@ interface DraftLine {
   orderNumber: string;
   clientName: string;
   deliveryDeadline: string | null;
+  billingWeek: string;
   orderStatus: string;
   referenceName: string;
   referenceCode: string | null;
@@ -694,6 +699,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
         orderNumber: order.order_number,
         clientName: text(order.client_name, '—'),
         deliveryDeadline: order.delivery_deadline,
+        billingWeek: strapBillingWeek({ billingWeek: order.billing_week, deliveryDeadline: order.delivery_deadline }),
         orderStatus: text(order.status, '—'),
         referenceName: text(sheet?.name || sheet?.code, '—'),
         referenceCode: text(sheet?.code) || null,
@@ -759,6 +765,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
       orderNumber: order.order_number,
       clientName: text(order.client_name, '—'),
       deliveryDeadline: order.delivery_deadline,
+      billingWeek: strapBillingWeek({ billingWeek: order.billing_week, deliveryDeadline: order.delivery_deadline }),
       orderStatus: text(order.status, '—'),
       referenceName: text(sheet?.name || sheet?.code, '—'),
       referenceCode: text(sheet?.code) || null,
@@ -967,6 +974,42 @@ export function formatDeadline(value: string | null): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (match) return `${match[3]}/${match[2]}/${match[1]}`;
   return value;
+}
+
+function looseStrapToken(value: string | null | undefined): string {
+  return normalizeFilterToken(value).replace(/\s+/g, '');
+}
+
+/** Medida sem prestador ativo e preço, quando a linha ainda não tem OS. */
+export function lineLacksDefaultContractor(
+  line: {
+    strapTypeName?: string | null;
+    measureName?: string | null;
+    strapName?: string | null;
+    serviceOrders: readonly unknown[];
+  },
+  pendencias: readonly {
+    kind?: string | null;
+    sheet_label?: string | null;
+    line_label?: string | null;
+  }[],
+): boolean {
+  if (line.serviceOrders.length > 0) return false;
+  const type = looseStrapToken(line.strapTypeName);
+  const measure = looseStrapToken(line.measureName);
+  const name = looseStrapToken(line.strapName);
+  return pendencias.some((row) => {
+    if (row.kind !== 'sem_prestador_padrao') return false;
+    const pendenciaType = looseStrapToken(row.sheet_label);
+    const pendenciaMeasure = looseStrapToken(row.line_label);
+    if (!pendenciaType) return false;
+    const typeHit = type === pendenciaType || (name.includes(pendenciaType) && pendenciaType.length > 3);
+    if (!typeHit) return false;
+    if (!measure || !pendenciaMeasure) return true;
+    return measure === pendenciaMeasure
+      || measure.includes(pendenciaMeasure)
+      || pendenciaMeasure.includes(measure);
+  });
 }
 
 export function coverageStatusLabel(status: StrapNeedCoverageStatus): string {

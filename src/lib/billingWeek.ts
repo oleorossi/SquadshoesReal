@@ -98,6 +98,20 @@ export function coerceToISODate(
  * Espelha o que `useCreateSaleOrder` já gravava; a edição precisava da mesma
  * regra pra não deixar a semana do header defasada do mês/semana do form.
  */
+/** Semana do PV: `billing_week` gravada, ou a semana do mês da data de entrega. */
+export function strapBillingWeek(input: {
+  billingWeek?: string | null;
+  deliveryDeadline?: string | null;
+}): string {
+  const stored = String(input.billingWeek ?? '').trim();
+  const token = stored.match(/^(\d{4}-\d{2})-S(\d{1,2})$/i);
+  if (token) return `${token[1]}-S${Number(token[2])}`;
+  const iso = String(input.deliveryDeadline ?? '').slice(0, 10);
+  const pair = isoToMonthWeek(iso);
+  if (!pair) return '';
+  return `${pair.month}-${pair.week}`;
+}
+
 export function billingWeekFromMonthWeek(
   month?: string | null,
   week?: string | null,

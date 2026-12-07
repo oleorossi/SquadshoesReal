@@ -116,8 +116,13 @@ import {
 import { printArtisanalStrapBatch } from '@/lib/printArtisanalStrapBatch';
 import { useUpdateGroup } from '@/hooks/useGroups';
 import { ArtisanalStrapNeedsBoard } from '@/components/artisanal-straps/ArtisanalStrapNeedsBoard';
+import { StrapContextFilters } from '@/components/artisanal-straps/StrapContextFilters';
+import { StrapMeterBreakdownView } from '@/components/artisanal-straps/StrapOperateChrome';
 import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
-import { summarizeStrapOperate } from '@/lib/strapOperateView';
+import { useStrapOperateFilter } from '@/hooks/useStrapOperateFilter';
+import { useStrapOrderMeta } from '@/hooks/useStrapOrderMeta';
+import { strapContextView, strapMeterSlices } from '@/lib/strapContextFilter';
+import { strapScopeLabel, strapScopeParts, summarizeStrapOperate } from '@/lib/strapOperateView';
 import StrapCalculator from './StrapCalculator';
 import StrapCorrectionQueue from '@/components/strap-viability/StrapCorrectionQueue';
 import { useStrapViabilityIssues } from '@/hooks/useStrapViability';
@@ -794,7 +799,7 @@ export default function ArtisanalStraps() {
   }
 
   return (
-    <div className="space-y-5 page-enter">
+    <div className="min-w-0 space-y-5 page-enter">
       <EditorialPageHeader
         sectionLabel="CENTRAL DE TIRAS"
         title="Tiras"
@@ -877,6 +882,7 @@ export default function ArtisanalStraps() {
               <ProductionTab
                 catalog={catalog}
                 query={productionQuery}
+                demands={demandsQuery.data?.demands ?? []}
                 externalQuery={externalOperationsQuery}
                 focusedServiceOrderNumber={focusedServiceOrderNumber}
                 onClearServiceOrderFocus={() => setSearchParams((previous) => {
@@ -2271,17 +2277,68 @@ function DemandCard({
 function ProductionTab({
   catalog,
   query,
+  demands,
   externalQuery,
   focusedServiceOrderNumber,
   onClearServiceOrderFocus,
 }: {
   catalog: ArtisanalStrapCatalog;
   query: ReturnType<typeof useArtisanalStrapProduction>;
+  demands: OperationalStrapDemand[];
   externalQuery: ReturnType<typeof useArtisanalStrapExternalOperations>;
   focusedServiceOrderNumber?: string | null;
   onClearServiceOrderFocus: () => void;
 }) {
   const [search, setSearch] = useState('');
+  const urlFilter = useStrapOperateFilter();
+  const demandById = useMemo(() => new Map(demands.map((demand) => [demand.id, demand])), [demands]);
+  const orderIds = useMemo(
+    () => [...new Set(demands.map((demand) => demand.sale_order_id).filter((id): id is string => Boolean(id)))],
+    [demands],
+  );
+  const metaQ = useStrapOrderMeta(orderIds);
+  const lotSlices = useMemo(() => {
+    const slices: Array<{
+      batchId: string;
+      label: string;
+      meters: number;
+      orderNumber: string;
+      clientName: string;
+      billingWeek: string;
+      orderStatus: string | null;
+    }> = [];
+    for (const item of query.data?.items ?? []) {
+      const variant = catalog.variants.find((candidate) => candidate.id === item.strap_variant_id);
+      const identity = identityForVariant(catalog, variant);
+      const label = [identity.typeName, identity.measureName].filter(Boolean).join(' ') || 'Tira';
+      for (const contribution of item.contributions ?? []) {
+        const demandId = contribution.sale_order_strap_demand_id;
+        const demand = demandId ? demandById.get(demandId) : undefined;
+        const order = demand?.sale_order_id ? metaQ.data?.byId.get(demand.sale_order_id) : undefined;
+        slices.push({
+          batchId: item.batch_id,
+          label,
+          meters: Number(contribution.planned_m) || 0,
+          orderNumber: order?.orderNumber || '',
+          clientName: order?.clientName || '',
+          billingWeek: order?.billingWeek || '',
+          orderStatus: order?.status ?? null,
+        });
+      }
+    }
+    return slices;
+  }, [catalog, demandById, metaQ.data, query.data?.items]);
+  const lotContext = useMemo(() => strapContextView(lotSlices, {
+    order: urlFilter.filter.order,
+    client: urlFilter.filter.client,
+    billingWeek: urlFilter.filter.billingWeek,
+  }, (slice) => slice), [lotSlices, urlFilter.filter.billingWeek, urlFilter.filter.client, urlFilter.filter.order]);
+  const lotFilterActive = Boolean(lotContext.active.order || lotContext.active.client || lotContext.active.billingWeek);
+  const visibleBatches = new Set(lotContext.rows.map((slice) => slice.batchId));
+  const lotBreakdown = useMemo(
+    () => strapMeterSlices(lotContext.rows.map((slice) => ({ label: slice.label, meters: slice.meters }))),
+    [lotContext.rows],
+  );
   const batches = (query.data?.batches || []).filter((batch) => includesSearch(
     search,
     batch.batch_id,
@@ -2290,7 +2347,7 @@ function ProductionTab({
     batch.executor_type,
     batch.status,
     batch.criticality,
-  ));
+  ) && (!lotFilterActive || visibleBatches.has(batch.batch_id)));
   const serviceOrderItems = externalQuery.data?.serviceItems || [];
   const matchingServiceOrders = new Set(serviceOrderItems
     .filter((item) => includesSearch(
@@ -2342,6 +2399,18 @@ function ProductionTab({
           totalCount={(query.data?.batches.length || 0) + totalServiceOrders}
         />
       </div>
+      <StrapContextFilters
+        orders={lotContext.orders}
+        clients={lotContext.clients}
+        weeks={lotContext.weeks}
+        value={lotContext.active}
+        onChange={(next) => urlFilter.setFilter({ ...urlFilter.filter, ...next })}
+      />
+      <StrapMeterBreakdownView
+        scopeLabel={strapScopeLabel(lotContext.active)}
+        scopeParts={strapScopeParts(lotContext.active)}
+        breakdown={lotBreakdown}
+      />
 
       {batches.length === 0 ? (
         <Panel><EmptyState icon={Factory} title="Nenhum lote encontrado" description="Demandas internas compatíveis aparecerão consolidadas por semana e executor." size="sm" /></Panel>
@@ -2426,52 +2495,63 @@ function ProductionBatchCard({
     }
   };
 
+  const executorLabel = batch.executor_type === 'factory' ? 'Fábrica' : 'Terceirizado';
+  const weekLabel = batch.target_week || 'a definir';
+
   return (
     <Panel
-      eyebrow={`LOTE · SEMANA ${batch.target_week || 'A DEFINIR'}`}
-      title={batch.executor_type === 'factory' ? 'Fábrica' : 'Terceirizado'}
-      subtitle={`Início ${formatDate(batch.production_start_date)} · Prazo ${formatDate(batch.deadline)} · Revisão ${batch.schedule_revision}`}
-      actions={
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handlePrint} className="gap-2">
-            <Printer className="h-4 w-4" /> Imprimir lote
-          </Button>
-          {catalog.capabilities.administer_strap_operations && (batch.status === 'suspended'
-            ? (
-              <Button variant="outline" size="sm" disabled={resumeOperation.isPending} onClick={() => resumeOperation.mutate({ entityType: 'batch', entityId: batch.batch_id })}>
-                Retomar
-              </Button>
-            ) : !['completed', 'cancelled'].includes(batch.status) ? (
-              <Button variant="outline" size="sm" onClick={() => setSuspendTarget({ entityType: 'batch', entityId: batch.batch_id, title: `Lote ${batch.batch_number}` })}>
-                Pausar
-              </Button>
-            ) : null)}
-          {catalog.capabilities.execute_strap_batch && ['planned', 'scheduled'].includes(batch.status) && (
-            <Button size="sm" disabled={startBatch.isPending} onClick={() => setOperationReasonDialog({
-              title: 'Iniciar lote de produção',
-              description: 'O início compromete capacidade e libera os fatos físicos do lote. Registre o motivo operacional.',
-              confirmLabel: 'Iniciar lote',
-              onConfirm: (reason) => startBatch.mutateAsync({ batchId: batch.batch_id, reason }),
-            })}>Iniciar</Button>
-          )}
-          {catalog.capabilities.execute_strap_batch && !['completed', 'cancelled', 'suspended'].includes(batch.status) && (
-            <Button variant="outline" size="sm" disabled={replanBatch.isPending} onClick={() => setOperationReasonDialog({
-              title: 'Replanejar lote inteiro',
-              description: 'A capacidade e o calendário vigentes serão reaplicados; o motivo fica na trilha operacional.',
-              confirmLabel: 'Replanejar lote',
-              onConfirm: (reason) => replanBatch.mutateAsync({ batchId: batch.batch_id, reason }),
-            })}>Replanejar lote</Button>
-          )}
-          {catalog.capabilities.administer_strap_operations && ['planned', 'scheduled'].includes(batch.status) && (
-            <Button variant="destructive" size="sm" onClick={() => setCancelTarget({ entityType: 'batch', entityId: batch.batch_id, title: `Lote ${batch.batch_number}` })}>Cancelar</Button>
-          )}
-          <Badge variant={String(criticality).toLowerCase() === 'normal' ? 'secondary' : 'outline'} className={String(criticality).toLowerCase() === 'normal' ? undefined : 'border-warning/50 bg-warning/10 text-warning-foreground'}>
-            {criticality}
-          </Badge>
-          <StrapStatusBadge status={batch.status} />
-        </div>
-      }
+      title={(
+        <span className="block w-full min-w-0 truncate">
+          {batch.batch_number || 'Lote'}
+          <span className="font-medium text-muted-foreground">{` · semana ${weekLabel} · ${executorLabel}`}</span>
+        </span>
+      )}
+      subtitle={(
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="flex flex-wrap items-center gap-1">
+            <Badge variant={String(criticality).toLowerCase() === 'normal' ? 'secondary' : 'outline'} className={String(criticality).toLowerCase() === 'normal' ? undefined : 'border-warning/50 bg-warning/10 text-warning-foreground'}>
+              {criticality}
+            </Badge>
+            <StrapStatusBadge status={batch.status} />
+          </span>
+          <span className="block truncate">{`Início ${formatDate(batch.production_start_date)} · Prazo ${formatDate(batch.deadline)} · Revisão ${batch.schedule_revision}`}</span>
+        </span>
+      )}
     >
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {catalog.capabilities.administer_strap_operations && (batch.status === 'suspended'
+          ? (
+            <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9" disabled={resumeOperation.isPending} onClick={() => resumeOperation.mutate({ entityType: 'batch', entityId: batch.batch_id })}>
+              Retomar
+            </Button>
+          ) : !['completed', 'cancelled'].includes(batch.status) ? (
+            <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9" onClick={() => setSuspendTarget({ entityType: 'batch', entityId: batch.batch_id, title: `Lote ${batch.batch_number}` })}>
+              Pausar
+            </Button>
+          ) : null)}
+        {catalog.capabilities.execute_strap_batch && ['planned', 'scheduled'].includes(batch.status) && (
+          <Button size="sm" className="min-h-11 sm:min-h-9" disabled={startBatch.isPending} onClick={() => setOperationReasonDialog({
+            title: 'Iniciar lote de produção',
+            description: 'O início compromete capacidade e libera os fatos físicos do lote. Registre o motivo operacional.',
+            confirmLabel: 'Iniciar lote',
+            onConfirm: (reason) => startBatch.mutateAsync({ batchId: batch.batch_id, reason }),
+          })}>Iniciar</Button>
+        )}
+        <Button variant="outline" size="sm" onClick={handlePrint} className="hidden gap-2 sm:inline-flex">
+          <Printer className="h-4 w-4" /> Imprimir lote
+        </Button>
+        {catalog.capabilities.execute_strap_batch && !['completed', 'cancelled', 'suspended'].includes(batch.status) && (
+          <Button variant="outline" size="sm" className="hidden sm:inline-flex" disabled={replanBatch.isPending} onClick={() => setOperationReasonDialog({
+            title: 'Replanejar lote inteiro',
+            description: 'A capacidade e o calendário vigentes serão reaplicados; o motivo fica na trilha operacional.',
+            confirmLabel: 'Replanejar lote',
+            onConfirm: (reason) => replanBatch.mutateAsync({ batchId: batch.batch_id, reason }),
+          })}>Replanejar lote</Button>
+        )}
+        {catalog.capabilities.administer_strap_operations && ['planned', 'scheduled'].includes(batch.status) && (
+          <Button variant="destructive" size="sm" className="hidden sm:inline-flex" onClick={() => setCancelTarget({ entityType: 'batch', entityId: batch.batch_id, title: `Lote ${batch.batch_number}` })}>Cancelar</Button>
+        )}
+      </div>
       <div className="grid grid-cols-3 gap-2">
         {[
           ['Planejado', planned],

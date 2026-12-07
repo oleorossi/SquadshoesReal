@@ -4,7 +4,6 @@ import {
   ArrowClockwise as RefreshCw,
   CaretDown,
   MagnifyingGlass,
-  Plus,
   Warning,
   X,
 } from '@phosphor-icons/react';
@@ -18,7 +17,9 @@ import { Panel } from '@/components/ui/panel';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StrapChipRow, StrapMeterBreakdownView, StrapShortageList } from '@/components/artisanal-straps/StrapOperateChrome';
-import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
+import { StrapContextFilters } from '@/components/artisanal-straps/StrapContextFilters';
+import { useArtisanalStrapNeeds, useStrapSetupPendencias } from '@/hooks/useArtisanalStrapNeeds';
+import { useStrapOperateFilter } from '@/hooks/useStrapOperateFilter';
 import {
   coverageStatusLabel,
   demandStatusLabel,
@@ -26,12 +27,16 @@ import {
   formatDeadline,
   formatMeters,
   formatPairs,
+  lineLacksDefaultContractor,
   type ArtisanalStrapNeedsBoard as ArtisanalStrapNeedsData,
   type StrapNeedCoverageStatus,
 } from '@/lib/artisanalStrapNeeds';
 import {
   strapMeterBreakdown,
+  EMPTY_STRAP_QUICK_FILTER,
   strapQuickFilterOptions,
+  strapScopeLabel,
+  strapScopeParts,
   strapTypeMeasureLabel,
   type StrapQuickFilter,
 } from '@/lib/strapOperateView';
@@ -135,12 +140,17 @@ export function ArtisanalStrapNeedsBoard({
   initialQuickFilter?: Partial<StrapQuickFilter> | null;
 }) {
   const query = useArtisanalStrapNeeds(fixture == null);
-  const [quick, setQuick] = useState<StrapQuickFilter>({
-    color: initialQuickFilter?.color ?? null,
-    typeMeasure: initialQuickFilter?.typeMeasure ?? null,
-    napa: initialQuickFilter?.napa ?? null,
-    order: initialQuickFilter?.order ?? null,
+  const pendenciasQ = useStrapSetupPendencias(fixture == null);
+  const pendencias = pendenciasQ.data ?? [];
+  const urlFilter = useStrapOperateFilter();
+  const [localQuick, setLocalQuick] = useState<StrapQuickFilter>({
+    ...EMPTY_STRAP_QUICK_FILTER,
+    ...initialQuickFilter,
   });
+  const quick = useMemo(
+    () => (fixture ? localQuick : { ...EMPTY_STRAP_QUICK_FILTER, ...urlFilter.filter }),
+    [fixture, localQuick, urlFilter.filter],
+  );
   const [search, setSearch] = useState('');
   const [straps, setStraps] = useState<string[]>([]);
   const [orders, setOrders] = useState<string[]>([]);
@@ -200,8 +210,20 @@ export function ArtisanalStrapNeedsBoard({
   const baseKnown = view.baseTotals.reduce((sum, row) => sum + row.neededM, 0);
   const missingConsumption = view.lines.filter((line) => line.baseConsumptionSource === 'missing').length;
   const orderCount = new Set(view.lines.map((line) => line.saleOrderId)).size;
-  const hasQuick = Boolean(quickView.active.color || quickView.active.typeMeasure || quickView.active.napa || quickView.active.order);
+  const hasQuick = Boolean(
+    quickView.active.color
+    || quickView.active.typeMeasure
+    || quickView.active.napa
+    || quickView.active.order
+    || quickView.active.client
+    || quickView.active.billingWeek,
+  );
   const hasFilters = Boolean(search.trim() || straps.length || orders.length || contractors.length || statuses.length || colors.length || types.length || hasQuick);
+
+  const setQuickField = (field: keyof StrapQuickFilter, value: string | null) => {
+    if (fixture) setLocalQuick((current) => ({ ...current, [field]: value }));
+    else urlFilter.setField(field, value);
+  };
 
   const clearFilters = () => {
     setSearch('');
@@ -211,11 +233,8 @@ export function ArtisanalStrapNeedsBoard({
     setStatuses([]);
     setColors([]);
     setTypes([]);
-    setQuick({ color: null, typeMeasure: null, napa: null, order: null });
-  };
-
-  const setQuickField = (field: keyof StrapQuickFilter, value: string | null) => {
-    setQuick((current) => ({ ...current, [field]: value }));
+    if (fixture) setLocalQuick(EMPTY_STRAP_QUICK_FILTER);
+    else urlFilter.clear();
   };
 
   const refresh = () => {
@@ -247,15 +266,38 @@ export function ArtisanalStrapNeedsBoard({
     );
   }
 
+  const kpiStrip = (
+    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+      <div className="rounded-lg border border-border bg-card px-3 py-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Pedidos</p>
+        <p className="font-mono text-lg font-bold tabular-nums">{orderCount}</p>
+      </div>
+      <div className="rounded-lg border border-border bg-card px-3 py-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Tira necessária</p>
+        <p className="font-mono text-lg font-bold tabular-nums">{formatMeters(neededTotal)} m</p>
+      </div>
+      <div className="rounded-lg border border-border bg-card px-3 py-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Na rua</p>
+        <p className="font-mono text-lg font-bold tabular-nums">{formatMeters(streetTotal)} m</p>
+      </div>
+      <div className="rounded-lg border border-border bg-card px-3 py-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Falta</p>
+        <p className="font-mono text-lg font-bold tabular-nums">{formatMeters(missingTotal)} m</p>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="space-y-4 pb-28 lg:pb-10">
+    <div className="min-w-0 space-y-3 pb-28 lg:space-y-3 lg:pb-10">
       {!embedded && (
         <p className="hidden text-sm text-muted-foreground md:block">
           Só entram pedidos ativos (não faturados, entregues ou cancelados). A quantidade vem da grade e da ficha técnica.
         </p>
       )}
 
-      <div className="space-y-2">
+      <div className="hidden md:block">{kpiStrip}</div>
+
+      <div className="grid min-w-0 gap-2 lg:grid-cols-2 lg:gap-x-4">
         <StrapChipRow
           label="Cor"
           value={quickView.active.color}
@@ -275,60 +317,32 @@ export function ArtisanalStrapNeedsBoard({
           options={quickView.napas}
           onChange={(value) => setQuickField('napa', value)}
         />
-        <div className="hidden md:block">
-          <StrapChipRow
-            label="Pedido"
-            value={quickView.active.order}
-            options={quickView.orders}
-            onChange={(value) => setQuickField('order', value)}
-          />
-        </div>
+        <StrapContextFilters
+          orders={quickView.orders}
+          clients={quickView.clients}
+          weeks={quickView.weeks}
+          value={{
+            order: quickView.active.order,
+            client: quickView.active.client,
+            billingWeek: quickView.active.billingWeek,
+          }}
+          onChange={(next) => {
+            if (fixture) {
+              setLocalQuick((current) => ({ ...current, ...next }));
+              return;
+            }
+            urlFilter.setFilter({ ...quick, ...next });
+          }}
+        />
       </div>
       <StrapMeterBreakdownView
-        scopeLabel={quickView.active.color ?? 'Todas'}
+        scopeLabel={strapScopeLabel(quickView.active)}
+        scopeParts={strapScopeParts(quickView.active)}
         breakdown={breakdown}
       />
 
       <div className="space-y-3 md:hidden">
         <StrapShortageList lines={view.lines} />
-        <details className="rounded-lg border border-border bg-card">
-          <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-semibold">Filtros</summary>
-          <div className="grid gap-2 px-3 pb-3">
-            <SearchInput
-              className="min-h-11 w-full"
-              value={search}
-              onChange={setSearch}
-              placeholder="Buscar pedido, cliente, tira, cor ou OS"
-              resultCount={view.lines.length}
-              totalCount={board?.lines.length || 0}
-            />
-            <MultiFilter label="Filtrar por cor / material base" emptyLabel="Todas as cores" values={colors} options={colorOptions} onChange={setColors} />
-            <MultiFilter label="Filtrar por tipo de tira" emptyLabel="Todos os tipos" values={types} options={typeOptions} onChange={setTypes} />
-            <MultiFilter label="Filtrar por tira" emptyLabel="Todas as tiras" values={straps} options={strapOptions} onChange={setStraps} />
-            <MultiFilter label="Filtrar por pedido" emptyLabel="Todos os pedidos" values={orders} options={orderOptions} onChange={setOrders} />
-            {contractorOptions.length > 0 && (
-              <MultiFilter label="Filtrar por prestador" emptyLabel="Todos os prestadores" values={contractors} options={contractorOptions} onChange={setContractors} />
-            )}
-            <MultiFilter
-              label="Filtrar por status"
-              emptyLabel="Todos os status"
-              values={statuses}
-              options={STATUS_OPTIONS.map((option) => option.value)}
-              optionLabels={Object.fromEntries(STATUS_OPTIONS.map((option) => [option.value, option.label]))}
-              onChange={(values) => setStatuses(values as StrapNeedCoverageStatus[])}
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" className="min-h-11 gap-2" onClick={refresh}>
-                <RefreshCw className="h-4 w-4" /> Atualizar
-              </Button>
-              {hasFilters && (
-                <Button size="sm" variant="ghost" className="min-h-11 gap-2" onClick={clearFilters}>
-                  <X className="h-4 w-4" /> Limpar filtros
-                </Button>
-              )}
-            </div>
-          </div>
-        </details>
       </div>
 
       <div className="hidden space-y-4 md:block">
@@ -353,24 +367,6 @@ export function ArtisanalStrapNeedsBoard({
       )}
 
       <div className="sticky top-0 z-20 -mx-1 space-y-2 rounded-lg border border-border bg-background/95 p-3 shadow-sm backdrop-blur">
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-          <div className="rounded-lg border border-border bg-card px-3 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Pedidos</p>
-            <p className="font-mono text-xl font-bold tabular-nums">{orderCount}</p>
-          </div>
-          <div className="rounded-lg border border-border bg-card px-3 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Tira necessária</p>
-            <p className="font-mono text-xl font-bold tabular-nums">{formatMeters(neededTotal)} m</p>
-          </div>
-          <div className="rounded-lg border border-border bg-card px-3 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Na rua</p>
-            <p className="font-mono text-xl font-bold tabular-nums">{formatMeters(streetTotal)} m</p>
-          </div>
-          <div className="rounded-lg border border-border bg-card px-3 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Falta</p>
-            <p className="font-mono text-xl font-bold tabular-nums">{formatMeters(missingTotal)} m</p>
-          </div>
-        </div>
         <div className="rounded-lg border border-border bg-card px-3 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Material base necessário (seleção)</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -564,21 +560,21 @@ export function ArtisanalStrapNeedsBoard({
                   </p>
 
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                    {line.serviceOrders.map((os) => (
-                      <Button key={os.osId} asChild variant="outline" size="sm" className="min-h-11 justify-center">
-                        <Link to={`/terceirizados?tab=orders&q=${encodeURIComponent(os.osNumber)}`}>
-                          Abrir {os.osNumber}
-                          {os.contractorName ? ` · ${os.contractorName}` : ''}
-                        </Link>
-                      </Button>
-                    ))}
-                    {line.coverageStatus !== 'completo' && (
-                      <Button asChild size="sm" className="min-h-11 justify-center gap-1">
-                        <Link to={`/terceirizados?tab=tiras`}>
-                          <Plus className="h-4 w-4" /> Gerar OS
-                        </Link>
-                      </Button>
-                    )}
+                    {line.serviceOrders.length > 0 ? (
+                      line.serviceOrders.map((os) => (
+                        <Button key={os.osId} asChild variant="outline" size="sm" className="min-h-11 justify-center">
+                          <Link
+                            to={`/terceirizados?tab=orders&q=${encodeURIComponent(os.osNumber)}`}
+                            aria-label={`Abrir OS ${os.osNumber}`}
+                          >
+                            Abrir OS
+                            {line.serviceOrders.length > 1 ? ` · ${os.osNumber}` : ''}
+                          </Link>
+                        </Button>
+                      ))
+                    ) : lineLacksDefaultContractor(line, pendencias) ? (
+                      <p className="text-sm font-medium text-amber-800 dark:text-amber-300">Falta prestador padrão</p>
+                    ) : null}
                   </div>
                 </article>
               ))}
