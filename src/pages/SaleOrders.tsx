@@ -149,7 +149,9 @@ import {
   executeSaleOrderCommand,
   formatSaleOrderSoftDeleteError,
   preflightSaleOrderCommand,
+  SALE_ORDER_PZ103_LIST_MESSAGE,
   SaleOrderReadinessBlockedError,
+  saleOrderMaterializationRetryBlocked,
   shouldOfferAdminCompensatoryCancel,
 } from '@/lib/saleOrderCommand';
 import { invalidateSaleOrders } from '@/lib/queryKeys';
@@ -2432,9 +2434,10 @@ export default function SaleOrders() {
                           const cmdError = (order as { command_error?: string | null }).command_error;
                           const isProcessing = phase === 'processing';
                           const isFailed = phase === 'failed';
+                          const blocksRetry = isFailed && saleOrderMaterializationRetryBlocked(cmdError);
                           if (isProcessing || isFailed) {
                             return (
-                              <div className="flex flex-col gap-1 max-w-[160px]">
+                              <div className="flex flex-col gap-1 max-w-[220px]">
                                 <Badge
                                   variant="outline"
                                   className={`text-xs gap-1 ${isFailed ? 'bg-destructive/10 text-destructive border-destructive/30' : 'bg-amber-500/10 text-amber-600 border-amber-500/30'}`}
@@ -2448,16 +2451,18 @@ export default function SaleOrders() {
                                 </Badge>
                                 {isFailed && (
                                   <div className="flex flex-wrap gap-1">
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-                                      className="h-6 px-1.5 text-[10px]"
-                                      disabled={retryMaterialization.isPending}
-                                      onClick={() => retryMaterialization.mutate(order.id)}
-                                    >
-                                      Tentar de novo
-                                    </Button>
+                                    {!blocksRetry && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-6 px-1.5 text-[10px]"
+                                        disabled={retryMaterialization.isPending}
+                                        onClick={() => retryMaterialization.mutate(order.id)}
+                                      >
+                                        Tentar de novo
+                                      </Button>
+                                    )}
                                     <Button
                                       type="button"
                                       size="sm"
@@ -2470,7 +2475,12 @@ export default function SaleOrders() {
                                     </Button>
                                   </div>
                                 )}
-                                {isFailed && cmdError && (
+                                {isFailed && blocksRetry && (
+                                  <span className="text-[10px] text-destructive" title={cmdError || undefined}>
+                                    {SALE_ORDER_PZ103_LIST_MESSAGE}
+                                  </span>
+                                )}
+                                {isFailed && !blocksRetry && cmdError && (
                                   <span className="text-[10px] text-destructive line-clamp-2" title={cmdError}>
                                     {cmdError}
                                   </span>

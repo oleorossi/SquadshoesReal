@@ -852,6 +852,25 @@ export async function enqueueSaleOrderMaterialization(input: {
   };
 }
 
+/**
+ * PZ103 é determinístico: o plano material já está comprometido e o consumo
+ * mudou. Repetir a promoção só enfileira outro job dead_letter e sobe a
+ * versão do PV. A lista não oferece "Tentar de novo" nesse caso.
+ */
+export function saleOrderMaterializationRetryBlocked(
+  error: string | null | undefined,
+): boolean {
+  const text = (error || '').toLowerCase();
+  return text.includes('pz103')
+    || text.includes('plano material já comprometido')
+    || text.includes('plano material ja comprometido')
+    || text.includes('mudança exige compensação')
+    || text.includes('mudanca exige compensacao');
+}
+
+export const SALE_ORDER_PZ103_LIST_MESSAGE =
+  'O plano de material já está comprometido na produção e o consumo mudou. Tentar de novo só repete o erro. Compense o fato físico (estorno ou ressincronização) antes de promover outra vez.';
+
 export async function retrySaleOrderMaterialization(
   saleOrderId: string,
 ): Promise<SaleOrderMaterializationEnqueueResult> {
