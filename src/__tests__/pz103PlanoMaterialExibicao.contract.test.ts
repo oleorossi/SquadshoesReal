@@ -64,8 +64,14 @@ describe('PZ103 — hash sem metadado de exibição da tira', () => {
     expect(proof).toContain('PZ103 disparou só com group_id derivado diferente');
     expect(proof).toContain('mudança real de consumo não disparou PZ103');
     expect(proof).toContain('group_id legado (não derivado) deveria mudar o hash');
-    expect(proof).toContain('group_id legado diferente não disparou PZ103');
-    expect(proof).toContain('troca de embalagem não disparou PZ103');
+    expect(proof).toContain('group_id de tira com as mesmas linhas disparou PZ103');
+    expect(proof).toContain(
+      'source_hash realinhado com algoritmo antigo + plan_json com strap_colors antigos disparou PZ103',
+    );
+    expect(proof).toContain('consumo real com hash realinhado e plan_json antigo não disparou PZ103');
+    expect(MIG).toContain('v_legacy_current');
+    expect(MIG).toContain('v_legacy_stored');
+    expect(MIG).toContain('material_plan_consumption_signature');
   });
 
   it('promote idempotente ajusta status e limpa fase sem rematerializar', () => {
@@ -73,14 +79,17 @@ describe('PZ103 — hash sem metadado de exibição da tira', () => {
     expect(promote).toContain('public.sale_order_promote_is_idempotent_noop(p_sale_order_id)');
     expect(promote).toContain("command_phase = 'idle'");
     expect(promote).toContain('command_error = NULL');
+    expect(promote).toContain("'ok', true");
     expect(promote).toContain("'idempotent_promote', true");
     expect(promote).toContain("'consumption_unchanged', true");
-    expect(promote).toContain("SET status = 'Em Produção'");
+    expect(promote).toContain("command_phase = 'idle'");
     const noopBranch = promote.slice(
       promote.indexOf('IF public.sale_order_promote_is_idempotent_noop'),
       promote.indexOf('v_plan_revision_id := public.persist_sale_order_material_plan_revision'),
     );
     expect(noopBranch).not.toContain('promote_sale_order_atomic_internal');
+    expect(noopBranch).not.toContain("SET status = 'Em Produção'");
+    expect(noopBranch).not.toContain('persist_sale_order_material_plan_revision');
   });
 
   it('estorno de faturamento reabre o plano só sem débito vivo', () => {

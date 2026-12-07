@@ -156,6 +156,58 @@ AS $$
   )::text);
 $$;
 
+-- Assinatura do consumo real: material, quantidade e unidade de cada linha.
+-- Rótulo e grupo da tira não entram. required é numérico para 15 e 15.0 baterem.
+CREATE OR REPLACE FUNCTION public.material_plan_consumption_signature(p_items jsonb)
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'item_id', i.value ->> 'item_id',
+        'lines', COALESCE((
+          SELECT jsonb_agg(
+                   jsonb_build_object(
+                     'material', COALESCE(
+                       NULLIF(l.value ->> 'product_id', ''),
+                       NULLIF(l.value ->> 'component', ''),
+                       NULLIF(l.value ->> 'product_name', ''),
+                       ''
+                     ),
+                     'required', CASE
+                       WHEN NULLIF(l.value ->> 'required', '') IS NULL THEN NULL
+                       WHEN btrim(l.value ->> 'required') ~ '^-?[0-9]+([.][0-9]+)?$'
+                         THEN btrim(l.value ->> 'required')::numeric
+                       ELSE NULL
+                     END,
+                     'unit', COALESCE(l.value ->> 'unit', '')
+                   )
+                   ORDER BY
+                     COALESCE(
+                       NULLIF(l.value ->> 'product_id', ''),
+                       NULLIF(l.value ->> 'component', ''),
+                       ''
+                     ),
+                     CASE
+                       WHEN NULLIF(l.value ->> 'required', '') IS NULL THEN 0
+                       WHEN btrim(l.value ->> 'required') ~ '^-?[0-9]+([.][0-9]+)?$'
+                         THEN btrim(l.value ->> 'required')::numeric
+                       ELSE 0
+                     END,
+                     COALESCE(l.value ->> 'unit', '')
+                 )
+            FROM jsonb_array_elements(COALESCE(i.value -> 'lines', '[]'::jsonb)) AS l(value)
+        ), '[]'::jsonb)
+      )
+      ORDER BY i.value ->> 'item_id'
+    ),
+    '[]'::jsonb
+  )
+  FROM jsonb_array_elements(COALESCE(p_items, '[]'::jsonb)) AS i(value);
+$$;
+
 -- true = a revisão comprometida não pode ser reescrita (PZ103).
 -- false = o consumo real não mudou (metadado de exibição, ou hash idêntico).
 CREATE OR REPLACE FUNCTION public.material_plan_change_requires_compensation(
@@ -174,10 +226,16 @@ IMMUTABLE
 AS $$
 DECLARE
   v_new_hash text;
-  v_legacy_hash text;
-  v_stored_norm jsonb;
-  v_new_norm jsonb;
+  v_legacy_current text;
+  v_legacy_stored text;
+  v_lines_same boolean;
 BEGIN
+  -- Três leituras do mesmo plano. Qualquer uma que bata com o hash gravado
+  -- descreve os itens de agora ou o snapshot, sem ser mudança de consumo:
+  --   hash novo (sem rótulos) dos itens atuais;
+  --   hash legado dos itens atuais (realinhamento manual do PV-00255);
+  --   hash legado do plan_json armazenado, e só se as linhas também baterem
+  --   (sozinho ele é verdadeiro em todo plano honesto e esconderia consumo).
   v_new_hash := public.sale_order_material_plan_source_hash(
     p_sale_order_id,
     p_packaging_mode,
@@ -186,20 +244,15 @@ BEGIN
     p_box_grouping,
     public.normalize_sale_order_material_plan_items(p_new_items, true)
   );
-  IF p_stored_hash IS NOT DISTINCT FROM v_new_hash THEN
-    RETURN false;
-  END IF;
-
-  v_stored_norm := public.normalize_sale_order_material_plan_items(p_stored_items, true);
-  v_new_norm := public.normalize_sale_order_material_plan_items(p_new_items, true);
-  IF v_stored_norm IS DISTINCT FROM v_new_norm THEN
-    RETURN true;
-  END IF;
-
-  -- Itens batem sem o rótulo. O hash gravado pode ser o algoritmo antigo
-  -- (group_name/group_id ainda dentro). Reproduz esse hash com a embalagem
-  -- ATUAL: se bater, a embalagem não mudou e a diferença é só exibição.
-  v_legacy_hash := public.sale_order_material_plan_source_hash(
+  v_legacy_current := public.sale_order_material_plan_source_hash(
+    p_sale_order_id,
+    p_packaging_mode,
+    p_packaging_product_id,
+    p_packaging_quantity,
+    p_box_grouping,
+    public.normalize_sale_order_material_plan_items(p_new_items, false)
+  );
+  v_legacy_stored := public.sale_order_material_plan_source_hash(
     p_sale_order_id,
     p_packaging_mode,
     p_packaging_product_id,
@@ -207,7 +260,22 @@ BEGIN
     p_box_grouping,
     public.normalize_sale_order_material_plan_items(p_stored_items, false)
   );
-  IF v_legacy_hash IS NOT DISTINCT FROM p_stored_hash THEN
+
+  IF p_stored_hash IS NOT DISTINCT FROM v_new_hash
+     OR p_stored_hash IS NOT DISTINCT FROM v_legacy_current THEN
+    RETURN false;
+  END IF;
+
+  v_lines_same := public.material_plan_consumption_signature(p_stored_items)
+    IS NOT DISTINCT FROM public.material_plan_consumption_signature(p_new_items);
+
+  IF p_stored_hash IS NOT DISTINCT FROM v_legacy_stored AND v_lines_same THEN
+    RETURN false;
+  END IF;
+
+  -- Hashes divergiram. Rótulo e grupo da tira não são consumo: material,
+  -- quantidade e unidade iguais não disparam PZ103.
+  IF v_lines_same THEN
     RETURN false;
   END IF;
 
@@ -375,6 +443,8 @@ REVOKE ALL ON FUNCTION public.normalize_material_plan_strap_colors(jsonb)
 REVOKE ALL ON FUNCTION public.normalize_sale_order_material_plan_items(jsonb, boolean)
   FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.sale_order_material_plan_source_hash(uuid, text, uuid, numeric, text, jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.material_plan_consumption_signature(jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.material_plan_change_requires_compensation(uuid, text, uuid, numeric, text, text, jsonb, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
@@ -556,20 +626,28 @@ DECLARE
         END IF;$old$;
   v_new text := $new$      WHEN 'promote' THEN
         -- pz103_exibicao_tira_20270109040000: OPs já existem e o consumo não
-        -- mudou. Não regrava o plano (evita PZ103 por rótulo de tira) e não
-        -- rematerializa. Só publica o status e limpa a fase falha.
+        -- mudou. Não regrava o plano (evita PZ103 por rótulo de tira), não
+        -- cria OP/OC/OS/CMV e não movimenta estoque. Só limpa a fase falha.
         IF public.sale_order_promote_is_idempotent_noop(p_sale_order_id) THEN
-          PERFORM set_config('app.promote_sale_order_to_production', '1', true);
+          -- Não grava status. UPDATE OF status dispara OP, OC, OS, CMV e
+          -- estoque mesmo quando o valor já é Em Produção. As OPs já existem
+          -- e o consumo não mudou: só limpa a fase falha.
           UPDATE public.sale_orders
-             SET status = 'Em Produção',
-                 command_phase = 'idle',
+             SET command_phase = 'idle',
                  command_error = NULL,
                  command_target_status = NULL,
                  command_job_id = NULL,
-                 command_started_at = NULL,
-                 updated_at = now()
-           WHERE id = p_sale_order_id;
+                 command_started_at = NULL
+           WHERE id = p_sale_order_id
+             AND (
+               command_phase IS DISTINCT FROM 'idle'
+               OR command_error IS NOT NULL
+               OR command_target_status IS NOT NULL
+               OR command_job_id IS NOT NULL
+               OR command_started_at IS NOT NULL
+             );
           v_result := jsonb_build_object(
+            'ok', true,
             'idempotent_promote', true,
             'consumption_unchanged', true,
             'target_status', 'Em Produção',
@@ -701,10 +779,11 @@ END;
 $patch_retry$;
 
 -- ---------------------------------------------------------------------------
--- Prova do caso PV-00255, sem gravar pedido.
--- Hash só com group_name (ou group_id derivado) diferente NÃO exige
--- compensação. Mudança de quantidade consumida exige. group_id legado exige.
--- Troca de embalagem com o mesmo item exige.
+-- Prova do caso PV-00255, sem gravar pedido e sem schema_migrations.
+-- Hash só com group_name (ou group_id) diferente NÃO exige compensação.
+-- source_hash realinhado no algoritmo antigo sobre os itens atuais, com
+-- plan_json ainda nas strap_colors antigas, também não exige.
+-- Mudança de quantidade consumida exige.
 -- ---------------------------------------------------------------------------
 DO $pz103_display_hash_proof$
 DECLARE
@@ -727,6 +806,8 @@ DECLARE
   v_hash_legacy_b text;
   v_hash_consumo text;
   v_legacy_stored text;
+  v_old_json jsonb;
+  v_realigned text;
   v_mode text := 'individual_amarrado';
 BEGIN
   v_base := jsonb_build_array(jsonb_build_object(
@@ -845,17 +926,52 @@ BEGIN
      ) THEN
     RAISE EXCEPTION 'mudança real de consumo não disparou PZ103';
   END IF;
-  IF NOT public.material_plan_change_requires_compensation(
+  -- Embalagem e group_id, com as mesmas linhas, não são consumo.
+  IF public.material_plan_change_requires_compensation(
        v_id, 'caixa_fechada', NULL, NULL, NULL,
        v_legacy_stored, v_base, v_base
      ) THEN
-    RAISE EXCEPTION 'troca de embalagem não disparou PZ103';
+    RAISE EXCEPTION 'embalagem sem mudar linhas disparou PZ103';
   END IF;
-  IF NOT public.material_plan_change_requires_compensation(
+  IF public.material_plan_change_requires_compensation(
        v_id, v_mode, NULL, NULL, NULL,
        v_hash_legacy_a, v_legacy_a, v_legacy_b
      ) THEN
-    RAISE EXCEPTION 'group_id legado diferente não disparou PZ103';
+    RAISE EXCEPTION 'group_id de tira com as mesmas linhas disparou PZ103';
+  END IF;
+
+  -- Correção manual de 07/12: source_hash da rev 2 foi regravado com o
+  -- algoritmo ANTIGO sobre os itens ATUAIS (63e9a00f -> c90c6d87), e o
+  -- plan_json ficou com strap_colors antigos (group_id nulo, group_name vazio).
+  v_old_json := jsonb_set(
+    jsonb_set(v_base, '{0,strap_colors,0,group_id}', 'null'::jsonb),
+    '{0,strap_colors,0,group_name}',
+    '""'::jsonb
+  );
+  v_realigned := public.sale_order_material_plan_source_hash(
+    v_id, v_mode, NULL, NULL, NULL,
+    public.normalize_sale_order_material_plan_items(v_base, false)
+  );
+  IF v_realigned IS DISTINCT FROM v_legacy_stored THEN
+    RAISE EXCEPTION 'hash realinhado não é o legado dos itens atuais';
+  END IF;
+  IF v_realigned IS NOT DISTINCT FROM public.sale_order_material_plan_source_hash(
+       v_id, v_mode, NULL, NULL, NULL,
+       public.normalize_sale_order_material_plan_items(v_old_json, false)
+     ) THEN
+    RAISE EXCEPTION 'fixture não separa hash realinhado do plan_json antigo';
+  END IF;
+  IF public.material_plan_change_requires_compensation(
+       v_id, v_mode, NULL, NULL, NULL,
+       v_realigned, v_old_json, v_base
+     ) THEN
+    RAISE EXCEPTION 'source_hash realinhado com algoritmo antigo + plan_json com strap_colors antigos disparou PZ103';
+  END IF;
+  IF NOT public.material_plan_change_requires_compensation(
+       v_id, v_mode, NULL, NULL, NULL,
+       v_realigned, v_old_json, v_consumo
+     ) THEN
+    RAISE EXCEPTION 'consumo real com hash realinhado e plan_json antigo não disparou PZ103';
   END IF;
 END;
 $pz103_display_hash_proof$;
