@@ -39,6 +39,59 @@ describe('ImageLightbox', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fechar ampliação' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it('cobre a tela inteira com fundo opaco, acima do chrome, e o X cabe no dedo', () => {
+    render(
+      <ImageLightbox
+        src="https://cdn.example.com/i100.jpg"
+        alt="I100"
+        open
+        onOpenChange={() => {}}
+      />,
+    );
+
+    const backdrop = document.querySelector('[data-lightbox-backdrop]') as HTMLElement;
+    const stage = document.querySelector('[data-lightbox-stage]') as HTMLElement;
+    for (const el of [backdrop, stage]) {
+      expect(el.className).toContain('fixed');
+      expect(el.className).toContain('inset-0');
+      expect(el.className).toContain('z-tooltip');
+      expect(el.className).toContain('bg-[hsl(var(--ink))]');
+      expect(el.className).not.toMatch(/bg-(?:black|foreground)\/\d+/);
+      expect(el.className).not.toContain('100dvh');
+    }
+
+    const fechar = screen.getByRole('button', { name: 'Fechar ampliação' });
+    expect(fechar.className).toContain('h-11');
+    expect(fechar.className).toContain('w-11');
+    expect(fechar.className).toContain('min-h-11');
+    expect(fechar.className).toContain('min-w-11');
+    expect(fechar.className).toContain('safe-area-inset-top');
+    expect(fechar.className).toContain('safe-area-inset-right');
+    expect(fechar.className).toContain('bg-[hsl(var(--paper))]');
+  });
+
+  it('fecha com Escape e com toque fora da foto, e não fecha ao tocar na foto', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <ImageLightbox
+        src="https://cdn.example.com/i100.jpg"
+        alt="I100"
+        open
+        onOpenChange={onOpenChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByAltText('I100'));
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    onOpenChange.mockClear();
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });
 
 describe('ZoomableImage', () => {

@@ -1,9 +1,17 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from '@phosphor-icons/react';
 
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogPortal, DialogTitle } from '@/components/ui/dialog';
 import { SignedImage } from '@/components/ui/signed-image';
 import { cn } from '@/lib/utils';
+
+/**
+ * Palco opaco. `--ink` não inverte no tema escuro (diferente de `bg-foreground`,
+ * que vira claro). Sem alfa: no iPhone um fundo /80 ou /92 deixa o cabeçalho,
+ * as abas e a BottomNav aparecerem por trás.
+ */
+const PALCO = 'bg-[hsl(var(--ink))]';
 
 interface ImageLightboxProps {
   src: string;
@@ -13,56 +21,78 @@ interface ImageLightboxProps {
 }
 
 /**
- * Stage fullscreen pra foto de sandália/referência.
- * Fundo escuro edge-to-edge; imagem em contain; fecha com Esc, X ou clique no fundo.
+ * Foto ampliada em tela cheia.
+ * O palco é `inset-0` opaco e fica em `z-tooltip` (acima do cabeçalho, das abas
+ * e da BottomNav). `100dvh` não entra: no iPhone ele para antes da barra fixa.
+ * Fecha com Esc, com o X, ou com toque fora da foto.
  */
 export function ImageLightbox({ src, alt, open, onOpenChange }: ImageLightboxProps) {
   if (!src) return null;
 
+  const fechar = () => onOpenChange(false);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        hideCloseButton
-        className={cn(
-          'fixed inset-0 left-0 top-0 z-modal flex h-[100dvh] w-screen max-h-[100dvh] max-w-none',
-          'translate-x-0 translate-y-0 gap-0 rounded-none border-0 bg-transparent p-0',
-          'overflow-hidden shadow-none duration-150',
-          'data-[state=open]:animate-in data-[state=closed]:animate-out',
-          'data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0',
-        )}
-        onClick={() => onOpenChange(false)}
-      >
-        <DialogTitle className="sr-only">{alt}</DialogTitle>
-        <DialogDescription className="sr-only">
-          Foto ampliada em tela cheia. Pressione Escape ou clique no fundo para fechar.
-        </DialogDescription>
-        <div
-          className="absolute inset-0 cursor-zoom-out bg-foreground/92"
-          aria-hidden="true"
+      <DialogPortal>
+        <DialogPrimitive.Overlay
+          data-lightbox-backdrop
+          className={cn('fixed inset-0 z-tooltip', PALCO)}
         />
-        <button
-          type="button"
-          className="absolute right-3 z-10 flex min-h-11 min-w-11 items-center justify-center rounded-full bg-background/15 text-background transition-colors hover:bg-background/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-background top-[max(0.75rem,env(safe-area-inset-top,0px))]"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenChange(false);
+        <DialogPrimitive.Content
+          data-lightbox-stage
+          className={cn(
+            'fixed inset-0 z-tooltip flex max-w-none',
+            'translate-x-0 translate-y-0 gap-0 rounded-none border-0 p-0 shadow-none outline-none',
+            PALCO,
+            'overflow-hidden duration-150',
+            'data-[state=open]:animate-in data-[state=closed]:animate-out',
+            'data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0',
+          )}
+          onClick={fechar}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') fechar();
           }}
-          aria-label="Fechar ampliação"
         >
-          <X className="h-5 w-5" weight="bold" aria-hidden="true" />
-        </button>
-        <div
-          className="relative z-[1] flex h-full w-full items-center justify-center p-4 sm:p-8"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <SignedImage
-            src={src}
-            alt={alt}
-            fit="contain"
-            className="max-h-full max-w-full bg-transparent"
-          />
-        </div>
-      </DialogContent>
+          <DialogTitle className="sr-only">{alt}</DialogTitle>
+          <DialogDescription className="sr-only">
+            Foto ampliada em tela cheia. Pressione Escape ou toque fora da foto para fechar.
+          </DialogDescription>
+          <div
+            className="flex h-full w-full items-center justify-center"
+            style={{
+              paddingTop: 'max(4.25rem, calc(env(safe-area-inset-top, 0px) + 3.5rem))',
+              paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
+              paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))',
+              paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
+            }}
+          >
+            <div className="max-h-full max-w-full" onClick={(e) => e.stopPropagation()}>
+              <SignedImage
+                src={src}
+                alt={alt}
+                fit="contain"
+                className="max-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-5.5rem)] max-w-full bg-transparent"
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            className={cn(
+              'absolute z-10 flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full',
+              'bg-[hsl(var(--paper))] text-[hsl(var(--ink))] shadow-sm ring-2 ring-[hsl(var(--ink))]',
+              'top-[max(0.75rem,env(safe-area-inset-top,0px))] right-[max(0.75rem,env(safe-area-inset-right,0px))]',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--paper))]',
+            )}
+            onClick={(e) => {
+              e.stopPropagation();
+              fechar();
+            }}
+            aria-label="Fechar ampliação"
+          >
+            <X className="h-5 w-5" weight="bold" aria-hidden="true" />
+          </button>
+        </DialogPrimitive.Content>
+      </DialogPortal>
     </Dialog>
   );
 }
