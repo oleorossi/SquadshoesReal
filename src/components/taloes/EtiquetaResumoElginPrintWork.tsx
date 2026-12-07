@@ -1,7 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { sortSizes } from '@/lib/taloes';
 import {
-  LAYOUT_RESUMO_ELGIN as L, colunasGrade, moduloQrMm, type EtiquetaResumoElgin,
+  LAYOUT_RESUMO_ELGIN as L, colunasGrade, medidasQr, type EtiquetaResumoElgin,
 } from '@/lib/etiquetaResumoTalaoElgin';
 
 /** Arte segura da etiqueta (48 × 28 mm) dentro da etiqueta de 50 × 30 mm. */
@@ -10,6 +10,7 @@ const MARGEM_MM = 1;
 /**
  * Prévia em tela de UMA etiqueta 50 × 30 mm do resumo para a Elgin (escala `px` por mm).
  * Espelha o PDF de `gerarPdfResumoElgin`: preto e branco, como sai na térmica.
+ * QR menor à esquerda (nível L, zona quieta); a grade vai de ponta a ponta embaixo.
  */
 export function EtiquetaResumoElginPreview({ label, px = 5 }: { label: EtiquetaResumoElgin | null; px?: number }) {
   const w = 50 * px;
@@ -18,11 +19,13 @@ export function EtiquetaResumoElginPreview({ label, px = 5 }: { label: EtiquetaR
   const mm = (v: number) => v * px;
   const sizes = sortSizes(Object.keys(label.grade));
   const { total: colTotal, cada: cw } = colunasGrade(sizes.length);
-  const larguraSizes = L.colW - colTotal;
+  const larguraSizes = 48 - colTotal;
+  const q = medidasQr(25);
+  const colX = L.qrX + q.bloco + 1.0;
+  const colW = 48 - colX;
+  const tabelaY = L.qrY + q.bloco + 0.5;
   // Fonte que cabe na célula (aprox. como o PDF encolhe o texto): largura do dígito ≈ 0,56 em.
   const ptCabe = (chars: number, largura: number, max: number, min: number) => Math.max(min, Math.min(max, (largura * 0.92) / (chars * 0.56 * 0.3528)));
-  const modulos = 25;
-  const lado = moduloQrMm(modulos) * modulos;
   const caixa = (x: number, y: number, ww: number, hh: number, fundo: string, cor: string, conteudo: React.ReactNode, tam: number, peso = 700) => (
     <div style={{ position: 'absolute', left: mm(x), top: mm(y), width: mm(ww), height: mm(hh), background: fundo, color: cor, fontSize: tam * px * 0.3528, fontWeight: peso, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', whiteSpace: 'nowrap' }}>
       {conteudo}
@@ -40,23 +43,29 @@ export function EtiquetaResumoElginPreview({ label, px = 5 }: { label: EtiquetaR
           <span>OP {label.op}</span>
           <span>TALÃO {label.n}/{label.total}</span>
         </div>
-        <QRCodeSVG value={label.qr} level="M" marginSize={0} size={mm(lado)} style={{ position: 'absolute', left: mm(L.qrX), top: mm(L.qrY), display: 'block' }} />
-        <div style={{ position: 'absolute', left: mm(L.colX), top: mm(L.codigoY), width: mm(L.colW), fontSize: 14.5 * px * 0.3528, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap' }}>{label.talao}</div>
-        <div style={{ position: 'absolute', left: mm(L.colX), top: mm(L.refCorY), width: mm(L.colW), fontSize: 8.5 * px * 0.3528, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <QRCodeSVG
+          value={label.qr}
+          level="L"
+          marginSize={0}
+          size={mm(q.corpo)}
+          style={{ position: 'absolute', left: mm(L.qrX + q.quiet), top: mm(L.qrY + q.quiet), display: 'block' }}
+        />
+        <div style={{ position: 'absolute', left: mm(colX), top: mm(L.qrY + 0.4), width: mm(colW), fontSize: 14.5 * px * 0.3528, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap' }}>{label.talao}</div>
+        <div style={{ position: 'absolute', left: mm(colX), top: mm(L.qrY + 6.4), width: mm(colW), fontSize: 8.5 * px * 0.3528, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {[label.ref, label.cor].filter(Boolean).join(' · ')}
+        </div>
+        <div style={{ position: 'absolute', left: mm(colX), top: mm(L.qrY + q.bloco - 3.2), width: mm(colW), fontSize: 7 * px * 0.3528, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+          {label.pares} pares · {label.pv}
         </div>
         {sizes.map((s, i) => (
           <div key={s}>
-            {caixa(L.colX + i * cw, L.tabelaY, cw, L.tabelaH1, '#fff', '#000', s, ptCabe(s.length, cw, 6, 4), 400)}
-            {caixa(L.colX + i * cw, L.tabelaY + L.tabelaH1, cw, L.tabelaH2, '#fff', '#000', label.grade[s] ?? 0, ptCabe(String(label.grade[s] ?? 0).length, cw, 9, 4.5))}
-            <div style={{ position: 'absolute', left: mm(L.colX + i * cw), top: mm(L.tabelaY), width: mm(cw), height: mm(L.tabelaH1 + L.tabelaH2), border: '0.5px solid #000', boxSizing: 'border-box' }} />
+            {caixa(i * cw, tabelaY, cw, L.tabelaH1, '#fff', '#000', s, ptCabe(s.length, cw, 8, 6.5), 400)}
+            {caixa(i * cw, tabelaY + L.tabelaH1, cw, L.tabelaH2, '#fff', '#000', label.grade[s] ?? 0, ptCabe(String(label.grade[s] ?? 0).length, cw, 10, 6.5))}
+            <div style={{ position: 'absolute', left: mm(i * cw), top: mm(tabelaY), width: mm(cw), height: mm(L.tabelaH1 + L.tabelaH2), border: '0.5px solid #000', boxSizing: 'border-box' }} />
           </div>
         ))}
-        {caixa(L.colX + larguraSizes, L.tabelaY, colTotal, L.tabelaH1, '#000', '#fff', 'T', 6)}
-        {caixa(L.colX + larguraSizes, L.tabelaY + L.tabelaH1, colTotal, L.tabelaH2, '#000', '#fff', label.pares, ptCabe(String(label.pares).length, colTotal, 9, 5))}
-        <div style={{ position: 'absolute', left: mm(L.colX), top: mm(L.rodapeY), width: mm(L.colW), fontSize: 7 * px * 0.3528, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-          {label.pares} pares · {label.pv}
-        </div>
+        {caixa(larguraSizes, tabelaY, colTotal, L.tabelaH1, '#000', '#fff', 'T', 8)}
+        {caixa(larguraSizes, tabelaY + L.tabelaH1, colTotal, L.tabelaH2, '#000', '#fff', label.pares, ptCabe(String(label.pares).length, colTotal, 11, 7))}
       </div>
     </div>
   );
