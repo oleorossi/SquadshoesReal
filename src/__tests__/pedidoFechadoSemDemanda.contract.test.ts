@@ -91,7 +91,7 @@ describe('pedido fechado não tem demanda', () => {
       + '  IF EXISTS (SELECT 1) THEN\n    RETURN NULL;\n  END IF;\n';
     const corrected = '  END IF;\n' + guard + tail;
     const duplicated = '  END IF;\n' + guard + anchor;
-    expect(duplicated).toMatch(/END IF;\n  END IF;/);
+    expect(duplicated).toMatch(/END IF;\n {2}END IF;/);
     expect(corrected).not.toMatch(/END IF;\s*END IF;/);
   });
 
