@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModoCorte } from '@/components/taloes/ModoCorte';
+import type { TalaoOp } from '@/lib/taloes';
 import { opsPrevia } from '@/lib/taloesPrevia';
 
 
@@ -29,7 +30,7 @@ describe('ModoCorte', () => {
     expect(within(grupo).getAllByRole('button').length).toBeGreaterThan(4);
     expect(within(grupo).getByRole('button', { name: /Costura Cabedal/ })).toBeTruthy();
     expect((document.querySelector('[data-setor-corte="Corte Cabedal"]') as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     expect(screen.getByRole('tab', { name: 'Fichas' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Número a número' })).toBeTruthy();
   });
@@ -38,7 +39,7 @@ describe('ModoCorte', () => {
     const onLancarLote = vi.fn();
     render(<ModoCorte ops={opsPrevia()} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
     const n34 = screen.getByLabelText('Nº 34 · pares') as HTMLInputElement;
     expect(n34.inputMode).toBe('numeric');
@@ -59,7 +60,7 @@ describe('ModoCorte', () => {
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
     fireEvent.click(document.querySelector('[data-setor-corte="Corte de Tiras"]') as HTMLElement);
-    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE|PV-00255"]') as HTMLElement);
     expect(screen.getByRole('tab', { name: 'Número a número' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
     expect(document.querySelector('[data-numero="34"]')).toBeTruthy();
@@ -79,7 +80,7 @@ describe('ModoCorte', () => {
     );
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
     fireEvent.click(document.querySelector('[data-setor-corte="Corte de Tiras"]') as HTMLElement);
-    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE|PV-00255"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Por navalha (P/G)' }));
     expect(document.querySelector('[data-faca="P"]')).toBeTruthy();
     expect(document.querySelector('[data-faca="G"]')).toBeTruthy();
@@ -97,8 +98,8 @@ describe('ModoCorte', () => {
   it('ref concluída depois de lançar volta para a lista (não some tudo no celular)', () => {
     const ops = opsPrevia();
     const { rerender } = render(<ModoCorte ops={ops} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
-    expect(document.querySelector('[data-painel-ref="INL01|ROSADO"]')).toBeTruthy();
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
+    expect(document.querySelector('[data-painel-ref="INL01|ROSADO|PV-00252"]')).toBeTruthy();
     // OP-06199 inteira lançada: a ref/cor sai do saldo do setor
     rerender(<ModoCorte ops={ops.filter((o) => o.op !== 'OP-2026-06199')} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
     expect(document.querySelector('[data-painel-ref]')).toBeNull();
@@ -164,7 +165,7 @@ describe('ModoCorte', () => {
     fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
     fireEvent.click(within(grupo).getByRole('button', { name: /Aviamento/ }));
     fireEvent.click(within(grupo).getByRole('button', { name: /Silk/ }));
-    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE|PV-00255"]') as HTMLElement);
     const campo = screen.getByLabelText('Fichas') as HTMLInputElement;
     expect(campo.tagName).toBe('INPUT');
     expect(campo.inputMode).toBe('numeric');
@@ -184,7 +185,7 @@ describe('ModoCorte', () => {
 
   it('no setor de corte o rótulo continua Fichas cortadas e o campo é um input numérico, sem overlay', () => {
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     const campo = screen.getByLabelText('Fichas cortadas') as HTMLInputElement;
     expect(campo.tagName).toBe('INPUT');
     expect(campo.inputMode).toBe('numeric');
@@ -217,7 +218,7 @@ describe('ModoCorte', () => {
     const grupo = screen.getByRole('group', { name: 'Setores' });
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
     fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
-    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE|PV-00255"]') as HTMLElement);
     expect(screen.getByRole('tab', { name: 'Fichas' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Por faixa (P/M/G)' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Por faixa (P/M/G)' }));
@@ -238,7 +239,7 @@ describe('ModoCorte', () => {
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
     fireEvent.click(within(grupo).getByRole('button', { name: /Costura Cabedal/ }));
     fireEvent.click(within(grupo).getByRole('button', { name: /Aviamento/ }));
-    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="SP143|OFF WHITE|PV-00255"]') as HTMLElement);
     expect(screen.queryByRole('tab', { name: 'Número a número' })).toBeNull();
     expect(document.querySelector('[data-modo-fichas]')).toBeTruthy();
   });
@@ -248,7 +249,7 @@ describe('ModoCorte', () => {
     const grupo = screen.getByRole('group', { name: 'Setores' });
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Fibra"]') as HTMLElement);
     fireEvent.click(within(grupo).getByRole('button', { name: /Acabamento Palmilha/ }));
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
     expect(screen.getByText('Lancei')).toBeTruthy();
     expect(screen.queryByText('Cortei')).toBeNull();
@@ -257,7 +258,7 @@ describe('ModoCorte', () => {
 
   it('setor de corte continua com Número a número e a coluna Cortei', () => {
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
     expect(screen.getByText('Cortei')).toBeTruthy();
     expect(document.querySelector('[data-modo-numeros]')).toBeTruthy();
@@ -291,7 +292,7 @@ describe('ModoCorte', () => {
 
   it('no preenchimento o rodapé mostra o botão Lançar e não despeja o texto dos setores', () => {
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} onDesfazer={vi.fn()} ultimo={ultimoVariosSetores} facaPadrao={PADRAO} />);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     expect(screen.getByRole('button', { name: /Lançar/ })).toBeTruthy();
     expect(document.querySelector('[data-ultimo-lancamento]')).toBeNull();
     expect(document.body.textContent).not.toMatch(/agora \(já salvo\)/);
@@ -301,7 +302,7 @@ describe('ModoCorte', () => {
   it('no iPhone o resumo antes de gravar esconde a lista longa de talões', () => {
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
     fireEvent.change(screen.getByLabelText('Nº 34 · pares') as HTMLInputElement, { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: /Lançar 60 pares/ }));
@@ -316,7 +317,7 @@ describe('ModoCorte', () => {
     stubLargura(true);
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
     fireEvent.change(screen.getByLabelText('Nº 34 · pares') as HTMLInputElement, { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: /Lançar 60 pares/ }));
@@ -329,7 +330,7 @@ describe('ModoCorte', () => {
     const onLancarLote = vi.fn().mockRejectedValue(new Error('Este lançamento (120 pares) passa o saldo do setor (60).'));
     render(<ModoCorte ops={opsPrevia()} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Número a número' }));
     fireEvent.change(screen.getByLabelText('Nº 34 · pares') as HTMLInputElement, { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: /Lançar 60 pares/ }));
@@ -349,7 +350,7 @@ describe('ModoCorte', () => {
     render(<ModoCorte ops={ops} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
     // Fibra já vem marcada; marca a Forração também.
     fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Fichas' }));
     const campo = document.querySelector('input[inputmode="numeric"]') as HTMLInputElement;
     fireEvent.change(campo, { target: { value: '75' } });
@@ -370,7 +371,7 @@ describe('ModoCorte', () => {
       : op));
     const onLancarLote = vi.fn();
     render(<ModoCorte ops={ops} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
-    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
     fireEvent.click(screen.getByRole('tab', { name: 'Fichas' }));
     const campo = document.querySelector('input[inputmode="numeric"]') as HTMLInputElement;
     fireEvent.change(campo, { target: { value: '10' } });
@@ -391,12 +392,80 @@ describe('ModoCorte', () => {
 
   it('mostra a razão social no cartão e inclui o cliente na busca', () => {
     render(<ModoCorte ops={opsPrevia()} onLancarLote={vi.fn()} facaPadrao={PADRAO} />);
-    const card = document.querySelector('[data-refcor="INL01|ROSADO"]') as HTMLElement;
+    const card = document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement;
     const linha = card.querySelector('[data-razao-social]') as HTMLElement;
     expect(linha).toBeTruthy();
     expect(linha.textContent).toBe('LNG 10 CONFECCOES LTDA');
     expect(linha.className).toContain('truncate');
     fireEvent.change(screen.getByLabelText('Buscar ref, cor, OP, pedido ou cliente'), { target: { value: 'DAKOTOON' } });
-    expect(document.querySelector('[data-refcor="I90|OFF WHITE"]')).toBeTruthy();
-    expect(document.querySelector('[data-refcor="INL01|ROSADO"]')).toBeNull();
+    expect(document.querySelector('[data-refcor="I90|OFF WHITE|PV-00250"]')).toBeTruthy();
+    expect(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]')).toBeNull();
   });
+
+function clonarOp(op: TalaoOp, patch: Partial<TalaoOp> & { order_id: string; op: string; pv: string }): TalaoOp {
+  return {
+    ...op,
+    ...patch,
+    grade: op.grade ? { ...op.grade } : null,
+    stages: op.stages.map((s) => ({ ...s })),
+    lots: op.lots.map((l) => ({ ...l, id: `${patch.order_id}-T${l.n}`, grade: { ...l.grade }, done: {} })),
+  };
+}
+
+describe('Modo corte no iPhone · um cartão por pedido', () => {
+  beforeEach(() => { localStorage.clear(); stubLargura(false); });
+
+  it('NL02 de dois clientes vira dois cartões e +10/Lançar não alcança a OP do outro', () => {
+    const base = opsPrevia().find((o) => o.op === 'OP-2026-06199')!;
+    const outro = clonarOp(base, {
+      order_id: 'op-06292',
+      op: 'OP-2026-06292',
+      pv: 'PV-00269',
+      client: 'DAKOTOON CD',
+      pedido_cliente: '1',
+    });
+    const onLancarLote = vi.fn();
+    render(<ModoCorte ops={[base, outro]} onLancarLote={onLancarLote} facaPadrao={PADRAO} />);
+
+    const cards = [...document.querySelectorAll('[data-refcor^="INL01|ROSADO|"]')];
+    expect(cards).toHaveLength(2);
+    const textos = cards.map((el) => el.textContent ?? '');
+    expect(textos.some((t) => t.includes('LNG 10 CONFECCOES LTDA') && t.includes('PV-00252') && !t.includes('DAKOTOON'))).toBe(true);
+    expect(textos.some((t) => t.includes('DAKOTOON CD') && t.includes('PV-00269') && !t.includes('LNG'))).toBe(true);
+
+    fireEvent.click(document.querySelector('[data-setor-corte="Palmilha · Forração"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement);
+    const painel = document.querySelector('[data-painel-ref="INL01|ROSADO|PV-00252"]') as HTMLElement;
+    expect(painel.textContent).toContain('LNG 10 CONFECCOES LTDA');
+    expect(painel.textContent).toContain('PV-00252');
+    expect(painel.textContent).toContain('OP 06199');
+    expect(painel.textContent).toContain('faltam 75 fichas');
+    expect(painel.textContent).toContain('faltam 900 pares');
+    expect(painel.textContent).not.toContain('DAKOTOON');
+    expect(painel.textContent).not.toContain('PV-00269');
+
+    fireEvent.click(within(painel).getByRole('button', { name: '+10 (1 talão)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lançar 120 pares · 2 setores' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar e lançar' }));
+
+    expect(onLancarLote).toHaveBeenCalledTimes(1);
+    const [planos, rotulo, , opcoes] = onLancarLote.mock.calls[0];
+    expect(rotulo).toContain('INL01 · ROSADO');
+    expect(rotulo).toContain('PV-00252');
+    expect(rotulo).toContain('LNG 10 CONFECCOES LTDA');
+    expect(rotulo).not.toContain('DAKOTOON');
+    expect(rotulo).not.toContain('PV-00269');
+    expect(opcoes).toEqual({ limitarAoSaldo: true, fecharJaLancado: true });
+    const idsOutro = new Set(outro.lots.map((l) => l.id));
+    expect(planos).toHaveLength(2);
+    for (const plano of planos) {
+      expect(plano.erro).toBeNull();
+      expect(plano.partes.length).toBeGreaterThan(0);
+      for (const parte of plano.partes) {
+        expect(parte.op.op).toBe('OP-2026-06199');
+        expect(parte.op.pv).toBe('PV-00252');
+        expect(idsOutro.has(parte.talao.id)).toBe(false);
+      }
+    }
+  });
+});

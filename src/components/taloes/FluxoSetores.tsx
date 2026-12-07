@@ -7,7 +7,8 @@ import { GradePedido } from '@/components/taloes/GradePedido';
 import { useMinWidth } from '@/hooks/useMinWidth';
 import { useOrderPointings } from '@/hooks/useOrderPointings';
 import { diasAtraso } from '@/lib/gestaoLancamento';
-import { chaveRefCor, gradeDaFichaOp, gradeRefCor, progressoOp, comUnidade } from '@/lib/gestaoProgresso';
+import { gradeDaFichaOp, gradeRefCor, progressoOp, comUnidade } from '@/lib/gestaoProgresso';
+import { chaveLancamento } from '@/lib/gestaoLancamento';
 import { montarFluxo, opsParaFluxo, setorAtualDaOp, type PassoFluxo } from '@/lib/fluxoSetores';
 import { sortSizes, type Grade, type TalaoOp } from '@/lib/taloes';
 
@@ -107,7 +108,7 @@ function DetalheFluxo({ op }: { op: TalaoOp }) {
   const passos = useMemo(() => montarFluxo(op, pointings, talaoId), [op, pointings, talaoId]);
   const atual = passos.find((p) => p.estado === 'andamento') ?? passos[passos.length - 1];
   const opRecorte = useMemo(() => ({ ...op, lots: talaoId ? op.lots.filter((l) => l.id === talaoId) : op.lots }), [op, talaoId]);
-  const celulas = atual ? gradeRefCor([opRecorte], atual.setor, chaveRefCor(op)) : [];
+  const celulas = atual ? gradeRefCor([opRecorte], atual.setor, chaveLancamento(opRecorte)) : [];
   const atraso = diasAtraso(op.deadline);
   const lotes = op.lots.filter((l) => l.status !== 'cancelled');
   return (

@@ -1,6 +1,6 @@
 import { canonicalStage, doneFor, faltaOp, faltaTotal, sortSizes, type Grade, type TalaoOp } from '@/lib/taloes';
 import {
-  distribuirFichas, distribuirPorTaloes, fichasFaltando, opPassaPeloSetor, saldoPorRefCor,
+  chaveLancamento, distribuirFichas, distribuirPorTaloes, fichasFaltando, opPassaPeloSetor, saldoPorRefCor,
   type ParteLancamento, type SaldoRefCor,
 } from '@/lib/gestaoLancamento';
 import { resolveSheetFacas, type FacaBoundary, type KnifeBucket } from '@/lib/knifeFacas';
@@ -151,7 +151,7 @@ export interface PlanoSetor {
   partes: ParteLancamento[];
   pares: number;
   erro: string | null;
-  /** Setor marcado, mas esta ref/cor não passa por ele: não entra no lote. */
+  /** Setor marcado, mas este pedido não passa por ele: não entra no lote. */
   pulado?: boolean;
   aviso?: string;
   /** Os talões passavam do saldo do setor no banco: só o saldo restante entra. */
@@ -167,14 +167,6 @@ export interface PlanoSetor {
   };
 }
 
-function chaveRefOp(op: TalaoOp): string {
-  const ref = (op.ref ?? '—').trim() || '—';
-  const color = (op.color ?? '—').trim().toUpperCase() || '—';
-  return `${ref}|${color}`;
-}
-
-/** Planeja o mesmo lançamento em cada setor marcado, validando o saldo de cada um separadamente.
- *  Setor fora do roteiro desta ref/cor é pulado (aviso), sem bloquear os demais. */
 /** Setores por faixa (navalha/Costura): o banco aplica a regra própria de faixas e NÃO limita ao saldo. */
 function setorPorFaixaNoBanco(setor: string): boolean {
   const k = canonicalStage(setor);
@@ -271,6 +263,9 @@ export function ajustarAoSaldoDoBanco(partes: ParteLancamento[], setor: string):
   return cortou ? { partes: final, fechar, pedido, lanca, antigos } : null;
 }
 
+/** Planeja o mesmo lançamento em cada setor marcado, validando o saldo de cada um separadamente.
+ *  Só entram as OPs do cartão (ref+cor+pedido). Setor fora do roteiro desse pedido é pulado
+ *  (aviso), sem bloquear os demais e sem alcançar OP de outro cliente. */
 export function planejarLote(args: {
   ops: TalaoOp[];
   refKey: string;
@@ -281,7 +276,7 @@ export function planejarLote(args: {
   /** Pares de 1 ficha (só para escrever "20 fichas" no resumo). */
   paresPorFicha?: number;
 }): PlanoSetor[] {
-  const opsDaRef = args.ops.filter((op) => chaveRefOp(op) === args.refKey);
+  const opsDaRef = args.ops.filter((op) => chaveLancamento(op) === args.refKey);
   return args.setores.map((setor) => {
     const linha = saldoPorRefCor(args.ops, setor).find((l) => l.key === args.refKey) ?? null;
     if (!linha) {
@@ -289,10 +284,10 @@ export function planejarLote(args: {
       if (noRoteiro) {
         return {
           setor, linha: null, partes: [], pares: 0, erro: null, pulado: true,
-          aviso: `Fora do roteiro nesta ref — não entra neste lançamento.`,
+          aviso: `Fora do roteiro neste pedido — não entra neste lançamento.`,
         };
       }
-      return { setor, linha: null, partes: [], pares: 0, erro: `Nada pendente em ${setor} para esta ref/cor.` };
+      return { setor, linha: null, partes: [], pares: 0, erro: `Nada pendente em ${setor} para este pedido.` };
     }
     try {
       const partes = args.modo === 'fichas'

@@ -1,5 +1,5 @@
 import { canonicalStage, doneFor, sortSizes, type Grade, type TalaoOp } from '@/lib/taloes';
-import { gradeFicha, opPassaPeloSetor } from '@/lib/gestaoLancamento';
+import { chaveLancamento, gradeFicha, opPassaPeloSetor } from '@/lib/gestaoLancamento';
 
 /**
  * Feito × falta do lançamento por FICHAS (Gestão › Lançar produção).
@@ -76,16 +76,21 @@ export function progressoOp(op: TalaoOp, setor: string): ProgressoFichasPares {
     .reduce((acc, l) => somarProgresso(acc, progressoTalao(op, l, setor)), vazio());
 }
 
+/** Identidade só de ref+cor. O cartão de lançamento usa `chaveLancamento` (inclui o pedido). */
 export function chaveRefCor(op: Pick<TalaoOp, 'ref' | 'color'>): string {
   const ref = (op.ref ?? '—').trim() || '—';
   const color = (op.color ?? '—').trim().toUpperCase() || '—';
   return `${ref}|${color}`;
 }
 
-/** Progresso de uma ref+cor (todas as OPs abertas dela) no setor. Inclui talões já concluídos. */
+function doCartao(op: TalaoOp, key: string): boolean {
+  return chaveLancamento(op) === key;
+}
+
+/** Progresso de um cartão (ref+cor+pedido) no setor. Inclui talões já concluídos. */
 export function progressoRefCor(ops: TalaoOp[], setor: string, key: string): ProgressoFichasPares {
   return ops
-    .filter((o) => chaveRefCor(o) === key)
+    .filter((o) => doCartao(o, key))
     .reduce((acc, o) => somarProgresso(acc, progressoOp(o, setor)), vazio());
 }
 
@@ -94,12 +99,12 @@ export function progressoSetor(ops: TalaoOp[], setor: string): ProgressoFichasPa
   return ops.reduce((acc, o) => somarProgresso(acc, progressoOp(o, setor)), vazio());
 }
 
-/** Grade do pedido (tamanho × total/feito/falta) de uma ref+cor no setor. */
+/** Grade (tamanho × total/feito/falta) de um cartão ref+cor+pedido no setor. */
 export function gradeRefCor(ops: TalaoOp[], setor: string, key: string): CelulaGrade[] {
   const tot: Grade = {};
   const fei: Grade = {};
   for (const op of ops) {
-    if (chaveRefCor(op) !== key || !opPassaPeloSetor(op, setor)) continue;
+    if (!doCartao(op, key) || !opPassaPeloSetor(op, setor)) continue;
     for (const talao of op.lots) {
       if (talao.status === 'cancelled') continue;
       const done = doneFor(talao, setor);
@@ -127,7 +132,7 @@ export function gradeRefCor(ops: TalaoOp[], setor: string, key: string): CelulaG
 export function feitoSemNumero(ops: TalaoOp[], setor: string, key: string): number {
   let resto = 0;
   for (const op of ops) {
-    if (chaveRefCor(op) !== key || !opPassaPeloSetor(op, setor)) continue;
+    if (!doCartao(op, key) || !opPassaPeloSetor(op, setor)) continue;
     const st = op.stages.find((x) => canonicalStage(x.name) === canonicalStage(setor));
     if (!st) continue;
     const p = progressoOp(op, setor).pares;
@@ -139,7 +144,7 @@ export function feitoSemNumero(ops: TalaoOp[], setor: string, key: string): numb
 
 /** Grade de UMA OP no setor (para o Fluxo). */
 export function gradeOpNoSetor(op: TalaoOp, setor: string): CelulaGrade[] {
-  return gradeRefCor([op], setor, chaveRefCor(op));
+  return gradeRefCor([op], setor, chaveLancamento(op));
 }
 
 /** "20/60" — feito/falta. */
@@ -164,12 +169,12 @@ export function setorCanonicoIgual(a: string, b: string): boolean {
 export interface GradeDaFicha {
   grade: Grade;
   pares: number;
-  /** false quando as OPs da ref/cor têm fichas com grades diferentes (mostra a da primeira OP). */
+  /** false quando as OPs deste pedido e ref/cor têm fichas com grades diferentes (mostra a da primeira OP). */
   uniforme: boolean;
 }
 
 export function gradeDaFichaRefCor(ops: TalaoOp[], key: string): GradeDaFicha | null {
-  const doGrupo = ops.filter((o) => chaveRefCor(o) === key);
+  const doGrupo = ops.filter((o) => doCartao(o, key));
   const grades = doGrupo.map((o) => gradeFicha(o)).filter((g) => Object.keys(g).length > 0);
   if (!grades.length) return null;
   const assinatura = (g: Grade) => sortSizes(Object.keys(g)).map((k) => `${k}:${g[k]}`).join('|');
@@ -178,5 +183,5 @@ export function gradeDaFichaRefCor(ops: TalaoOp[], key: string): GradeDaFicha | 
 }
 
 export function gradeDaFichaOp(op: TalaoOp): GradeDaFicha | null {
-  return gradeDaFichaRefCor([op], chaveRefCor(op));
+  return gradeDaFichaRefCor([op], chaveLancamento(op));
 }

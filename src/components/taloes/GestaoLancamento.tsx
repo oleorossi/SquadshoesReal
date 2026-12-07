@@ -24,6 +24,8 @@ import {
   distribuirPorTaloes,
   fichasFaltando,
   paresPorFicha,
+  rotuloLancamento,
+  rotuloPedidoOps,
   somaPorNumero,
   numerosDaLinha,
   saldoPorRefCor,
@@ -48,13 +50,9 @@ function somar(g: Grade): number {
   return Object.values(g).reduce((s, v) => s + (v > 0 ? v : 0), 0);
 }
 
-function opCurta(op: string): string {
-  return op.replace(/^OP-\d{4}-/, '');
-}
-
 /**
  * Gestão · lançar produção no sistema.
- * Setor → ref/cor → número → quantidade. A tela mostra só o saldo que falta.
+ * Setor → pedido + ref/cor → número → quantidade. A tela mostra só o saldo que falta deste pedido.
  */
 export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onSetor, onModoCorte }: GestaoLancamentoProps) {
   const setores = useMemo(() => setoresDaGestao(ops), [ops]);
@@ -240,6 +238,7 @@ interface CartaoProps {
 function CartaoRefCor({ linha, prog, aberta, lado, onToggle, children }: CartaoProps) {
   const atraso = diasAtraso(linha.prazo);
   const semFichas = prog.total === 0;
+  const pedido = rotuloPedidoOps(linha.ops);
   return (
     <article className={`rounded-lg border bg-card ${aberta ? 'border-primary' : 'border-border'}`} data-refcor={linha.key}>
       <button
@@ -251,10 +250,8 @@ function CartaoRefCor({ linha, prog, aberta, lado, onToggle, children }: CartaoP
         {!lado && (aberta ? <CaretDown className="h-5 w-5 shrink-0" aria-hidden /> : <CaretRight className="h-5 w-5 shrink-0" aria-hidden />)}
         <div className="min-w-0 flex-1">
           <div className="text-base font-bold leading-tight">{linha.ref} · {linha.color}</div>
-          <div className="truncate text-xs text-muted-foreground">
-            {linha.ops.map((o) => `${opCurta(o.op)} (${o.pv})`).join(' · ')}
-          </div>
-          <LinhaRazaoSocial ops={linha.ops} />
+          <LinhaRazaoSocial ops={linha.ops} className="text-sm font-semibold text-foreground" />
+          <div className="truncate text-xs text-muted-foreground" title={pedido}>{pedido}</div>
           {atraso > 0 && <div className="mt-0.5 text-[11px] font-semibold text-destructive">atrasado {atraso} d</div>}
         </div>
         <div className="w-32 shrink-0 text-right">
@@ -359,7 +356,8 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-[11rem] flex-1">
           <div className="text-lg font-bold leading-tight">{linha.ref} · {linha.color}</div>
-          <div className="text-xs text-muted-foreground">{linha.ops.map((o) => `${opCurta(o.op)} (${o.pv})`).join(' · ')} · {setor}</div>
+          <LinhaRazaoSocial ops={linha.ops} detalhe className="mt-0.5 text-sm font-semibold text-foreground" />
+          <div className="text-xs text-muted-foreground">{rotuloPedidoOps(linha.ops)} · {setor}</div>
         </div>
         {prog.fichas.total > 0 && <FeitoFalta prog={prog.fichas} size="lg" titulo={acrescimo ? 'agora' : undefined} className="w-44 shrink-0" />}
       </div>
@@ -431,7 +429,7 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
           </div>
         )}
         <p className="mt-2 text-[11px] text-muted-foreground">
-          As fichas entram nos talões desta ref/cor, da OP mais atrasada para a mais nova.
+          As fichas entram nos talões deste pedido, da OP mais atrasada para a mais nova.
         </p>
       </div>
 
@@ -512,7 +510,7 @@ function PainelLancamento({ linha, setor, ops, porNumeracao, busy, confirmacao, 
               className="h-12 shrink-0 sm:flex-1"
               disabled={busy || linha.total === 0}
               onClick={() => {
-                if (window.confirm(`Lançar tudo que falta de ${linha.ref} · ${linha.color} em ${setor} (${linha.total} pares)?`)) {
+                if (window.confirm(`Lançar tudo que falta de ${rotuloLancamento(linha)} em ${setor} (${linha.total} pares)?`)) {
                   void lancar({ ...linha.falta });
                 }
               }}

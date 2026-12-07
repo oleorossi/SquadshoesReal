@@ -9,10 +9,10 @@ import { FeitoFalta } from '@/components/taloes/FeitoFalta';
 import { LinhaRazaoSocial } from '@/components/taloes/LinhaRazaoSocial';
 import { GradePedido } from '@/components/taloes/GradePedido';
 import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
-import { chaveRefCor, feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta } from '@/lib/gestaoProgresso';
+import { feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta } from '@/lib/gestaoProgresso';
 import { canonicalStage, codigoTalao, setoresPermitemNumeroANumero, type Grade, type TalaoOp } from '@/lib/taloes';
 import {
-  diasAtraso, distribuirFichas, fichasFaltando, numerosDaLinha, paresPorFicha, saldoPorRefCor, setoresDaGestao, somaPorNumero,
+  chaveDoUltimoLancamento, diasAtraso, distribuirFichas, fichasFaltando, numerosDaLinha, paresPorFicha, rotuloLancamento, rotuloPedidoOps, saldoPorRefCor, setoresDaGestao, somaPorNumero,
 } from '@/lib/gestaoLancamento';
 import {
   distribuirFaca, ehCosturaCabedal, ehSetorCorte, facasComuns, lembrarSetores, planejarLote, rotuloQuantidadeLancamento, setorPorFaca, setoresLembrados,
@@ -251,7 +251,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
     try {
       // Sempre limita ao saldo: o banco lança o que cabe em cada talão/setor, pula com aviso o que não
       // cabe (talão já cheio, setor travado pela sequência) e não derruba os outros setores do lote.
-      await onLancarLote(efetivos, `${linha.ref} · ${linha.color}`, origem, { limitarAoSaldo: true, fecharJaLancado: true });
+      await onLancarLote(efetivos, rotuloLancamento(linha), origem, { limitarAoSaldo: true, fecharJaLancado: true });
     } catch (e) {
       // O banco recusou (ou a rede caiu): nada foi gravado. Mostra o motivo aqui, sem sair do resumo.
       setErroLancar(`Não lançou. ${(e as Error)?.message || 'Erro ao gravar.'}`);
@@ -281,6 +281,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
       {filtradas.map((l) => {
         const atraso = diasAtraso(l.prazo);
         const on = l.key === aberta;
+        const pedido = rotuloPedidoOps(l.ops);
         return (
           <button
             key={l.key}
@@ -292,8 +293,8 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           >
             <div className="min-w-0 flex-1">
               <div className="font-bold leading-tight">{l.ref} · {l.color}</div>
-              <div className="truncate text-xs text-muted-foreground">{l.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} (${o.pv})`).join(' · ')}</div>
-              <LinhaRazaoSocial ops={l.ops} />
+              <LinhaRazaoSocial ops={l.ops} className="text-sm font-semibold text-foreground" />
+              <div className="truncate text-xs text-muted-foreground" title={pedido}>{pedido}</div>
             </div>
             <div className="w-36 shrink-0">
               <FeitoFalta prog={progressoRefCor(ops, base, l.key).fichas} />
@@ -311,10 +312,10 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-[11rem] flex-1">
           <div className="text-lg font-bold leading-tight">{linha.ref} · {linha.color}</div>
+          <LinhaRazaoSocial ops={linha.ops} detalhe className="mt-0.5 text-sm font-semibold text-foreground" />
           <div className="text-xs text-muted-foreground">
-            {linha.ops.map((o) => `${o.op.replace(/^OP-\d{4}-/, '')} · ${o.pv}`).join(' · ')} · faltam {comUnidade(linha.total, 'pares')} em {curto(base)}
+            {rotuloPedidoOps(linha.ops)} · faltam {comUnidade(linha.total, 'pares')} em {curto(base)}
           </div>
-          <LinhaRazaoSocial ops={linha.ops} detalhe />
         </div>
         <div className="flex shrink-0 items-start gap-2">
           <FeitoFalta prog={progressoRefCor(ops, base, linha.key).fichas} size="lg" titulo={acrescimoGrade ? 'agora' : undefined} className="w-44" />
@@ -496,7 +497,7 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
               {p.erro
                 ? <div className="text-red-600">{p.erro}</div>
                 : p.pulado
-                  ? <div className="text-muted-foreground">{p.aviso ?? 'Fora do roteiro nesta ref — não entra neste lançamento.'}</div>
+                  ? <div className="text-muted-foreground">{p.aviso ?? 'Fora do roteiro neste pedido — não entra neste lançamento.'}</div>
                   : <>
                   {p.limitado && (
                     <div role="note" data-resumo-limitado className="mb-1 rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-[13px] font-medium text-amber-700 dark:text-amber-400">
@@ -607,10 +608,9 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
               <span className="min-w-0 flex-1" data-ultimo-lancamento>
                 <span className="block">Lançado: <b>{ultimo.refLabel}</b> · {comUnidade(ultimo.itens.reduce((s, i) => s + somar(i.sizes), 0), 'pares')} · {ultimo.quando}</span>
                 {(() => {
-                  const [ref, ...cor] = ultimo.refLabel.split(' · ');
-                  const key = chaveRefCor({ ref, color: cor.join(' · ') });
+                  const key = chaveDoUltimoLancamento(ops, ultimo);
                   const setoresUlt = [...new Set(ultimo.itens.map((i) => i.setor))];
-                  if (setoresUlt.length === 0) return null;
+                  if (!key || setoresUlt.length === 0) return null;
                   return (
                     <details className="mt-0.5" data-ultimo-por-setor>
                       <summary className="cursor-pointer select-none text-muted-foreground">Ver por setor</summary>

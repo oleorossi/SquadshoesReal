@@ -29,12 +29,12 @@ describe('Modo corte', () => {
 
   it('mesmas fichas em Fibra e Forração: valida o saldo de cada setor', () => {
     let ops = opsPrevia();
-    const ok = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 10, porNumero: {} });
+    const ok = planejarLote({ ops, refKey: 'INL01|ROSADO|PV-00252', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 10, porNumero: {} });
     expect(ok.every((p) => !p.erro && p.pares === 120)).toBe(true);
     // Fibra já cortada inteira → passa na Forração, erro na Fibra
-    const fibra = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra'], modo: 'fichas', fichas: 75, porNumero: {} })[0];
+    const fibra = planejarLote({ ops, refKey: 'INL01|ROSADO|PV-00252', setores: ['Palmilha · Fibra'], modo: 'fichas', fichas: 75, porNumero: {} })[0];
     ops = fibra.partes.reduce((acc, p) => aplicarLancamentoLocal(acc, p.talao.id, 'Palmilha · Fibra', p.sizes), ops);
-    const dois = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'numeros', fichas: 0, porNumero: { '34': 5 } });
+    const dois = planejarLote({ ops, refKey: 'INL01|ROSADO|PV-00252', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'numeros', fichas: 0, porNumero: { '34': 5 } });
     expect(dois[0].erro).toBeTruthy();
     expect(dois[1].erro).toBeNull();
   });
@@ -68,7 +68,7 @@ describe('Modo corte', () => {
     const ops = opsPrevia();
     // INL01 não tem Corte Cabedal nem Costura Cabedal no roteiro.
     const plano = planejarLote({
-      ops, refKey: 'INL01|ROSADO',
+      ops, refKey: 'INL01|ROSADO|PV-00252',
       setores: ['Palmilha · Fibra', 'Corte Cabedal', 'Costura Cabedal', 'Aviamento'],
       modo: 'fichas', fichas: 10, porNumero: {},
     });
@@ -86,7 +86,7 @@ describe('Modo corte', () => {
   it('Costura + Aviamento + Silk na mesma ref (SP143) entram no lote', () => {
     const ops = opsPrevia();
     const plano = planejarLote({
-      ops, refKey: 'SP143|OFF WHITE',
+      ops, refKey: 'SP143|OFF WHITE|PV-00255',
       setores: ['Costura Cabedal', 'Aviamento', 'Silk'],
       modo: 'fichas', fichas: 10, porNumero: {},
     });
@@ -116,13 +116,13 @@ describe('Modo corte', () => {
     const porG = distribuirFaca({ '34': 100, '35': 100, '36': 200, '37': 300, '38': 200, '39': 200, '40': 100 }, grande.sizes, 200);
     expect(Object.keys(porG).every((k) => grande.sizes.includes(k))).toBe(true);
     expect(Object.values(porG).reduce((s, n) => s + n, 0)).toBe(200);
-    const planoG = planejarLote({ ops, refKey: 'SP143|OFF WHITE', setores: ['Costura Cabedal'], modo: 'numeros', fichas: 0, porNumero: porG });
+    const planoG = planejarLote({ ops, refKey: 'SP143|OFF WHITE|PV-00255', setores: ['Costura Cabedal'], modo: 'numeros', fichas: 0, porNumero: porG });
     expect(planoG).toHaveLength(1);
     expect(planoG[0].erro).toBeNull();
     expect(planoG[0].pares).toBe(200);
     expect(planoG[0].partes.every((p) => Object.keys(p.sizes).every((k) => grande.sizes.includes(k)))).toBe(true);
     const porP = distribuirFaca({ '34': 100, '35': 100, '36': 200, '37': 300, '38': 200, '39': 200, '40': 100 }, pequeno.sizes, 50);
-    const planoP = planejarLote({ ops, refKey: 'SP143|OFF WHITE', setores: ['Costura Cabedal'], modo: 'numeros', fichas: 0, porNumero: porP });
+    const planoP = planejarLote({ ops, refKey: 'SP143|OFF WHITE|PV-00255', setores: ['Costura Cabedal'], modo: 'numeros', fichas: 0, porNumero: porP });
     expect(planoP[0].erro).toBeNull();
     expect(planoP[0].pares).toBe(50);
     expect(planoP[0].partes.every((p) => Object.keys(p.sizes).every((k) => pequeno.sizes.includes(k)))).toBe(true);
@@ -147,7 +147,7 @@ describe('Modo corte', () => {
 
   it('saldo da etapa menor que os talões: lança só o saldo (inteiros que couberem, o último parcial) e avisa', () => {
     const ops = comLegado(100); // 100 pares de Fibra foram lançados antes dos talões
-    const [fibra, forracao] = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 75, porNumero: {} });
+    const [fibra, forracao] = planejarLote({ ops, refKey: 'INL01|ROSADO|PV-00252', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 75, porNumero: {} });
     expect(forracao.erro).toBeNull();
     expect(forracao.limitado).toBeUndefined();
     expect(fibra.erro).toBeNull();
@@ -173,7 +173,7 @@ describe('Modo corte', () => {
 
   it('saldo 0 no banco: o setor não é pulado, só fecha os talões (já lançados antes dos talões)', () => {
     const ops = comLegado('zerar');
-    const [fibra, forracao] = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 10, porNumero: {}, paresPorFicha: 12 });
+    const [fibra, forracao] = planejarLote({ ops, refKey: 'INL01|ROSADO|PV-00252', setores: ['Palmilha · Fibra', 'Palmilha · Forração'], modo: 'fichas', fichas: 10, porNumero: {}, paresPorFicha: 12 });
     expect(fibra.pulado).toBeUndefined();
     expect(fibra.erro).toBeNull();
     expect(fibra.pares).toBe(120);
@@ -187,7 +187,7 @@ describe('Modo corte', () => {
 
   it('sem paresPorFicha ou fora do múltiplo, o resumo fala em pares', () => {
     const ops = comLegado('zerar');
-    const [fibra] = planejarLote({ ops, refKey: 'INL01|ROSADO', setores: ['Palmilha · Fibra'], modo: 'fichas', fichas: 10, porNumero: {} });
+    const [fibra] = planejarLote({ ops, refKey: 'INL01|ROSADO|PV-00252', setores: ['Palmilha · Fibra'], modo: 'fichas', fichas: 10, porNumero: {} });
     expect(fibra.aviso).toBe('Palmilha · Fibra: 120 pares fechados — pares já lançados antes dos talões. Nenhum par é somado ao setor.');
   });
 
