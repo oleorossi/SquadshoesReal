@@ -5,21 +5,25 @@
  */
 import { MATERIAL_BASE_SECTOR } from '@/lib/categoryFromGroup';
 import { supabase } from '@/integrations/supabase/client';
+import { STRAP_PARENT_GROUP_NAME, strapStockGroupName } from '@/lib/strapMeasureWizard';
+
+export { strapStockGroupName } from '@/lib/strapMeasureWizard';
 
 interface UntypedQueryResult {
   data: unknown;
   error: unknown;
 }
 
+interface GroupFilter {
+  limit: (n: number) => PromiseLike<UntypedQueryResult>;
+  maybeSingle: () => PromiseLike<UntypedQueryResult>;
+}
+
 interface UntypedSupabaseClient {
   from: (table: string) => {
     select: (columns: string) => {
-      ilike: (column: string, pattern: string) => {
-        limit: (n: number) => PromiseLike<UntypedQueryResult>;
-      };
-      eq: (column: string, value: string) => {
-        maybeSingle: () => PromiseLike<UntypedQueryResult>;
-      };
+      ilike: (column: string, pattern: string) => GroupFilter;
+      eq: (column: string, value: string) => GroupFilter;
     };
     insert: (values: Record<string, unknown>) => {
       select: (columns: string) => {
@@ -38,33 +42,50 @@ interface UntypedSupabaseClient {
 
 const db = supabase as unknown as UntypedSupabaseClient;
 
-/** `TIRA CHATA` + `20` → `TIRA CHATA 20MM`. */
-export function strapStockGroupName(typeName: string, finishedWidthMm: number): string {
-  const type = String(typeName || '')
-    .trim()
-    .toUpperCase()
-    .replace(/\s+/g, ' ');
-  const width = Number(finishedWidthMm);
-  if (!type) throw new Error('Informe o nome do tipo de tira.');
-  if (!(width > 0)) throw new Error('Informe a medida final (mm).');
-  const widthLabel = Number.isInteger(width)
-    ? String(width)
-    : String(Math.round(width * 10) / 10).replace(/\.0$/, '');
-  return `${type} ${widthLabel}MM`;
-}
-
 export interface EnsureStrapMeasureStockGroupResult {
   strapGroupId: string;
   groupName: string;
   created: boolean;
 }
 
-async function findGroupByName(name: string): Promise<{ id: string; name: string } | null> {
-  const { data, error } = await db.from('product_groups').select('id, name').ilike('name', name).limit(5);
+interface StockGroupRow {
+  id: string;
+  name: string;
+  parent_group_id?: string | null;
+  dimensions_width?: number | null;
+  sector?: string | null;
+  consumption_unit?: string | null;
+  shared_specs?: boolean | null;
+  is_color_agnostic?: boolean | null;
+}
+
+async function findGroupByName(name: string): Promise<StockGroupRow | null> {
+  const { data, error } = await db.from('product_groups')
+    .select('id, name, parent_group_id, dimensions_width')
+    .ilike('name', name)
+    .limit(5);
   if (error) throw error;
-  const rows = Array.isArray(data) ? data as Array<{ id: string; name: string }> : [];
+  const rows = Array.isArray(data) ? data as StockGroupRow[] : [];
   const exact = rows.find((row) => row.name.trim().toUpperCase() === name.toUpperCase());
   return exact || rows[0] || null;
+}
+
+async function requireTirasParent(): Promise<StockGroupRow> {
+  const parent = await findGroupByName(STRAP_PARENT_GROUP_NAME);
+  if (!parent?.id || parent.name.trim().toUpperCase() !== STRAP_PARENT_GROUP_NAME) {
+    throw new Error('Grupo pai TIRAS não encontrado. Crie a família TIRAS no estoque antes de cadastrar a medida.');
+  }
+  return parent;
+}
+
+async function siblingDefaults(parentId: string): Promise<Partial<StockGroupRow>> {
+  const { data, error } = await db.from('product_groups')
+    .select('sector, consumption_unit, shared_specs, is_color_agnostic')
+    .eq('parent_group_id', parentId)
+    .limit(1);
+  if (error) throw error;
+  const row = Array.isArray(data) ? (data[0] as StockGroupRow | undefined) : null;
+  return row || {};
 }
 
 /**
@@ -76,8 +97,13 @@ export async function ensureStrapMeasureStockGroup(input: {
   typeName: string;
   finishedWidthMm: number;
   cutBandWidthMm?: number | null;
+  /** Quando informado, grava a origem. Sem isso, grupo novo nasce prestador e grupo existente não muda a origem. */
+  strapOrigin?: 'fabrica' | 'prestador' | null;
+  contractorId?: string | null;
 }): Promise<EnsureStrapMeasureStockGroupResult> {
   const groupName = strapStockGroupName(input.typeName, input.finishedWidthMm);
+  const parent = await requireTirasParent();
+  const sibling = await siblingDefaults(parent.id);
   const existing = await findGroupByName(groupName);
 
   let strapGroupId: string;
@@ -90,26 +116,40 @@ export async function ensureStrapMeasureStockGroup(input: {
       strap_uses_napa: true,
       updated_at: new Date().toISOString(),
     };
+    if (!existing.parent_group_id) patch.parent_group_id = parent.id;
+    if (!(Number(existing.dimensions_width) > 0)) {
+      patch.dimensions_width = input.finishedWidthMm;
+      patch.dimensions_unit = 'mm';
+    }
     if (input.cutBandWidthMm != null && input.cutBandWidthMm > 0) {
       patch.strap_cut_band_width_mm = input.cutBandWidthMm;
     }
-    // Não sobrescreve strap_origin se o grupo já existir (pode ser fábrica).
+    if (input.strapOrigin) {
+      patch.strap_origin = input.strapOrigin;
+      patch.strap_default_contractor_id = input.strapOrigin === 'prestador'
+        ? (input.contractorId || null)
+        : null;
+    }
     const { error: updateError } = await db.from('product_groups').update(patch).eq('id', strapGroupId);
     if (updateError) throw updateError;
   } else {
+    const origin = input.strapOrigin || 'prestador';
     const insertPayload: Record<string, unknown> = {
       name: groupName,
       description: `Grupo de tira criado pelo Hub · ${groupName}`,
-      sector: MATERIAL_BASE_SECTOR,
+      sector: sibling.sector || MATERIAL_BASE_SECTOR,
       is_artisanal_strap: true,
       strap_uses_napa: true,
-      strap_origin: 'prestador',
-      consumption_unit: 'm',
-      shared_specs: true,
-      is_color_agnostic: false,
+      strap_origin: origin,
+      strap_default_contractor_id: origin === 'prestador' ? (input.contractorId || null) : null,
+      consumption_unit: sibling.consumption_unit || 'm',
+      shared_specs: sibling.shared_specs !== false,
+      is_color_agnostic: sibling.is_color_agnostic === true,
       is_family: false,
       auto_component_sheet: false,
-      parent_group_id: null,
+      parent_group_id: parent.id,
+      dimensions_width: input.finishedWidthMm,
+      dimensions_unit: 'mm',
     };
     if (input.cutBandWidthMm != null && input.cutBandWidthMm > 0) {
       insertPayload.strap_cut_band_width_mm = input.cutBandWidthMm;

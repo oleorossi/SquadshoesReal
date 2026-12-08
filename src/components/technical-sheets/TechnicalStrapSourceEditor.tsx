@@ -3,12 +3,15 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { applyTechnicalStrapIdentity, type TechnicalStrapLineLike } from '@/lib/technicalStrapLines';
 import { strapIdentityBasis } from '@/lib/strapIdentity';
-import { isTechnicalStrapSourceAllowed, technicalStrapSourcePolicy, type TechnicalStrapSourceCatalog } from '@/lib/technicalStrapSourcePolicy';
+import { Link } from 'react-router-dom';
+import { isTechnicalStrapSourceAllowed, technicalStrapSourceDecision, technicalStrapSourcePolicy, type TechnicalStrapSourceCatalog, type TechnicalStrapSourceContext } from '@/lib/technicalStrapSourcePolicy';
+import { STRAP_HUB_PATH } from '@/lib/strapMeasureWizard';
 
 interface Props<T extends TechnicalStrapLineLike> {
   line: T;
   label: string;
   catalog?: TechnicalStrapSourceCatalog | null;
+  sourceContext?: TechnicalStrapSourceContext | null;
   loading?: boolean;
   failed?: boolean;
   onChange: (line: T) => void;
@@ -20,11 +23,12 @@ interface Props<T extends TechnicalStrapLineLike> {
  * ainda há ponte. Buy-ready pinado no identity_group_id não exige Hub.
  */
 export default function TechnicalStrapSourceEditor<T extends TechnicalStrapLineLike>({
-  line, label, catalog, loading, failed, onChange, children,
+  line, label, catalog, sourceContext, loading, failed, onChange, children,
 }: Props<T>) {
   const stockPinned = strapIdentityBasis(line) === 'finished_product_group' && !!line.identity_group_id;
   const policy = technicalStrapSourcePolicy(catalog, line.measure_id);
-  const sourceAllowed = isTechnicalStrapSourceAllowed(line, policy);
+  const decision = technicalStrapSourceDecision(line, policy, sourceContext);
+  const sourceAllowed = isTechnicalStrapSourceAllowed(line, policy, sourceContext);
   const onlyFinished = (policy.loaded && !policy.allowsReferenceBase && policy.finishedGroups.length > 0)
     || (stockPinned && (!line.measure_id || !policy.allowsReferenceBase));
   const onlyFactory = policy.loaded && policy.allowsReferenceBase && policy.finishedGroups.length === 0 && !stockPinned;
@@ -51,10 +55,23 @@ export default function TechnicalStrapSourceEditor<T extends TechnicalStrapLineL
           {!loading && !failed && !stockPinned && !line.measure_id && !line.identity_group_id && (
             'Selecione o grupo de estoque da tira para ver a origem.'
           )}
-          {!loading && !failed && !!line.measure_id && policy.loaded && !policy.allowsReferenceBase && policy.finishedGroups.length === 0 && !stockPinned && (
+          {!loading && !failed && !!line.measure_id && policy.loaded && !policy.allowsReferenceBase && policy.finishedGroups.length === 0 && !stockPinned && !decision.warning && (
             'Esta medida ainda não tem origem ativa no Hub. Se for tira pronta, escolha o grupo de estoque acabado; se for artesanal, cadastre a receita de napa.'
           )}
         </div>
+        {decision.warning && !loading && !failed && (
+          <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
+            {decision.warning}{' '}
+            <Link
+              to={STRAP_HUB_PATH}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline"
+            >
+              Abrir Hub de Tiras
+            </Link>
+          </p>
+        )}
         {policy.loaded && !sourceAllowed && !loading && !failed && onlyFinished && !stockPinned && (
           <p className="text-xs text-destructive">
             Selecione o grupo do produto acabado abaixo.

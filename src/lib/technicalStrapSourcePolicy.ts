@@ -1,10 +1,14 @@
 import {
   applyCanonicalTechnicalStrapMeasure,
   applyTechnicalStrapIdentity,
+  hasCanonicalTechnicalStrapIdentity,
+  isUuid,
   type TechnicalStrapLineLike,
   type TechnicalStrapMeasureLike,
+  type TechnicalStrapTypeLike,
 } from '@/lib/technicalStrapLines';
 import { strapIdentityBasis, type StrapIdentityBasis } from '@/lib/strapIdentity';
+import { hasStrapFamilyGroup, hasTechnicalStrapLineIdentity } from '@/lib/strapInventorySelection';
 import { normalizeForSearch } from '@/lib/searchUtils';
 
 export interface TechnicalStrapSourceCatalog {
@@ -147,20 +151,175 @@ export function technicalStrapSourcePolicy(
   };
 }
 
+export interface TechnicalStrapStockGroupHint {
+  id?: string | null;
+  is_artisanal_strap?: boolean | null;
+  strap_origin?: string | null;
+}
+
+export interface TechnicalStrapSourceContext {
+  group?: TechnicalStrapStockGroupHint | null;
+  measure?: Pick<TechnicalStrapMeasureLike, 'origem_padrao' | 'finished_width_mm' | 'display_name'> | null;
+}
+
+export interface TechnicalStrapSourceDecision {
+  allowed: boolean;
+  blockMessage: string | null;
+  warning: string | null;
+}
+
+export function isArtisanalStrapStockGroup(
+  group: TechnicalStrapStockGroupHint | null | undefined,
+): boolean {
+  if (!group) return false;
+  if (group.is_artisanal_strap === true) return true;
+  const origin = String(group.strap_origin || '').trim().toLowerCase();
+  return origin === 'prestador' || origin === 'fabrica';
+}
+
+function lineStockGroupId(line: TechnicalStrapLineLike): string | null {
+  const extended = line as TechnicalStrapLineLike & { group_id?: string | null };
+  if (isUuid(extended.group_id)) return extended.group_id;
+  if (isUuid(line.identity_group_id)) return line.identity_group_id;
+  return null;
+}
+
+function measureWidthLabel(
+  measure: TechnicalStrapSourceContext['measure'],
+): string {
+  const width = Number(measure?.finished_width_mm);
+  if (width > 0) {
+    const label = Number.isInteger(width) ? String(width) : String(width).replace('.', ',');
+    return `${label} mm`;
+  }
+  const name = measure?.display_name?.trim();
+  return name || 'desta medida';
+}
+
+export function technicalStrapMissingOriginWarning(
+  measure: TechnicalStrapSourceContext['measure'],
+): string {
+  return `Medida ${measureWidthLabel(measure)} sem receita de napa no Hub — custo de material da tira não será calculado até cadastrar`;
+}
+
+/**
+ * reference_base sem receita/variante no Hub continua válido quando o grupo
+ * de estoque já é tira artesanal (R4: o grupo é a identidade; o Hub é ponte).
+ * O aviso não bloqueia o save. Tira pronta e linha sem grupo continuam bloqueadas.
+ */
+export function technicalStrapSourceDecision(
+  line: TechnicalStrapLineLike,
+  policy: TechnicalStrapSourcePolicy,
+  context?: TechnicalStrapSourceContext | null,
+): TechnicalStrapSourceDecision {
+  const label = line.label?.trim() || 'Tira';
+  const basis = strapIdentityBasis(line);
+  const stockGroupId = lineStockGroupId(line);
+
+  if (basis === 'finished_product_group' && line.identity_group_id) {
+    if (!policy.loaded || policy.finishedGroups.length === 0) {
+      return { allowed: true, blockMessage: null, warning: null };
+    }
+    const listed = policy.finishedGroups.some((group) => group.id === line.identity_group_id);
+    return listed
+      ? { allowed: true, blockMessage: null, warning: null }
+      : {
+        allowed: false,
+        blockMessage: `${label}: o grupo escolhido não é uma origem válida desta medida. Selecione o grupo acabado.`,
+        warning: null,
+      };
+  }
+
+  if (!policy.loaded) {
+    return {
+      allowed: false,
+      blockMessage: `${label}: o catálogo de tiras ainda não carregou. Atualize o catálogo e tente de novo.`,
+      warning: null,
+    };
+  }
+
+  if (basis === 'reference_base') {
+    if (policy.allowsReferenceBase) {
+      return { allowed: true, blockMessage: null, warning: null };
+    }
+    const buyReady = context?.measure?.origem_padrao === 'sempre_sku_acabado'
+      || policy.finishedGroups.length > 0;
+    if (buyReady) {
+      return {
+        allowed: false,
+        blockMessage: `${label}: esta medida é tira pronta. Escolha o grupo do produto acabado — ela não usa napa.`,
+        warning: null,
+      };
+    }
+    const group = context?.group;
+    const groupMatches = !!group?.id && !!stockGroupId && group.id === stockGroupId;
+    const artisanalGap = !!context?.measure
+      && groupMatches
+      && isArtisanalStrapStockGroup(group)
+      && hasStrapFamilyGroup(line);
+    if (artisanalGap) {
+      return {
+        allowed: true,
+        blockMessage: null,
+        warning: technicalStrapMissingOriginWarning(context?.measure),
+      };
+    }
+    if (!stockGroupId) {
+      return {
+        allowed: false,
+        blockMessage: `${label}: escolha o tipo/família da tira.`,
+        warning: null,
+      };
+    }
+    return {
+      allowed: false,
+      blockMessage: `${label}: o grupo escolhido não é tira de prestador nem de fábrica, e a medida não tem receita no Hub.`,
+      warning: null,
+    };
+  }
+
+  const listed = policy.finishedGroups.some((group) => group.id === line.identity_group_id);
+  if (listed) return { allowed: true, blockMessage: null, warning: null };
+  if (!line.identity_group_id) {
+    return {
+      allowed: false,
+      blockMessage: `${label}: selecione o grupo do produto acabado.`,
+      warning: null,
+    };
+  }
+  return {
+    allowed: false,
+    blockMessage: `${label}: o grupo escolhido não é uma origem válida desta medida. Selecione o grupo acabado.`,
+    warning: null,
+  };
+}
+
 export function isTechnicalStrapSourceAllowed(
   line: TechnicalStrapLineLike,
   policy: TechnicalStrapSourcePolicy,
+  context?: TechnicalStrapSourceContext | null,
 ): boolean {
-  // Buy-ready já pinado no grupo de estoque (R4): válido mesmo sem medida Hub.
-  if (strapIdentityBasis(line) === 'finished_product_group' && line.identity_group_id) {
-    if (!policy.loaded) return true;
-    if (policy.finishedGroups.length === 0) return true;
-    return policy.finishedGroups.some(group => group.id === line.identity_group_id);
+  return technicalStrapSourceDecision(line, policy, context).allowed;
+}
+
+/** Motivo real quando a família já está escolhida mas a identidade da linha não fecha. */
+export function technicalStrapIdentityGapMessage(
+  line: TechnicalStrapLineLike,
+  measures: TechnicalStrapMeasureLike[],
+  types: TechnicalStrapTypeLike[],
+): string | null {
+  if (hasTechnicalStrapLineIdentity(line, measures, types)) return null;
+  const label = line.label?.trim() || 'Tira';
+  if (!isUuid(line.measure_id)) {
+    return `${label}: o grupo está na ficha, mas não há medida correspondente no Hub. Cadastre a medida em Tiras artesanais ou atualize o catálogo.`;
   }
-  if (!policy.loaded) return false;
-  return strapIdentityBasis(line) === 'reference_base'
-    ? policy.allowsReferenceBase
-    : policy.finishedGroups.some(group => group.id === line.identity_group_id);
+  if (strapIdentityBasis(line) === 'finished_product_group' && !isUuid(line.identity_group_id)) {
+    return `${label}: selecione o grupo do produto acabado.`;
+  }
+  if (!hasCanonicalTechnicalStrapIdentity(line, measures, types)) {
+    return `${label}: a medida do Hub não confere com o tipo escolhido. Atualize o catálogo e selecione o grupo de novo.`;
+  }
+  return `${label}: a identidade da tira está incompleta. Selecione o grupo de novo.`;
 }
 
 /** Só a troca explícita de medida normaliza a origem; abrir ficha não a reescreve. */

@@ -38,16 +38,16 @@ describe('strap measure geometry yield (Hub Configuração)', () => {
     expect(hook).toContain("rpc('list_strap_measure_yield_board'");
   });
 
-  it('janela de preenchimento grava só rendimento — cores herdadas da napa', () => {
+  it('janela de preenchimento grava grupo, origem e receita — sem cadastrar cor', () => {
     const fill = read('src/components/artisanal-straps/MeasureGeometryFillSheet.tsx');
     const ensure = read('src/lib/ensureStrapMeasureStockGroup.ts');
     const bindMig = read('supabase/migrations/20270101044200_bind-strap-finished-product-group.sql');
 
-    expect(fill).toContain('Salvar rendimento');
-    expect(fill).toContain('As cores saem do material');
-    expect(fill).toContain('Napas que recebem este rendimento');
-    expect(fill).toContain('useSetStrapMeasureGeometryYield');
-    expect(fill).toContain('Sugestão teórica');
+    expect(fill).toContain('Criar medida e receita');
+    expect(fill).toContain('Criar medida sem receita');
+    expect(fill).toContain('register_strap_measure_hub_origin');
+    expect(fill).toContain('set_strap_measure_geometry_yield');
+    expect(fill).toContain('Novo tipo');
     expect(fill).toContain('DEFAULT_STRAP_NAPA_GEOMETRY');
     expect(fill).toContain('ensureStrapMeasureStockGroup');
     // Não força passo de cor / SKU por cor no cadastro da medida.

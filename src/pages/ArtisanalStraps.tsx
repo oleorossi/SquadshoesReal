@@ -23,6 +23,7 @@ import {
 import { ArtisanalStrapEditor, type ArtisanalStrapEditorMode, type ArtisanalStrapEditorOrigin } from '@/components/artisanal-straps/ArtisanalStrapEditor';
 import { ArtisanalStrapConversionEditor } from '@/components/artisanal-straps/ArtisanalStrapConversionEditor';
 import { MeasureGeometryFillSheet } from '@/components/artisanal-straps/MeasureGeometryFillSheet';
+import { STRAP_MEASURE_INCOMPLETE_LABEL, strapMeasureOriginIncomplete } from '@/lib/strapMeasureWizard';
 import { ArtisanalStrapBatchMatrix } from '@/components/artisanal-straps/ArtisanalStrapBatchMatrix';
 import { ArtisanalStrapMigrationResolutionDialog } from '@/components/artisanal-straps/ArtisanalStrapMigrationDialogs';
 import { ArtisanalStrapLegacyProductMigrationDialog } from '@/components/artisanal-straps/ArtisanalStrapLegacyProductMigrationDialog';
@@ -1357,6 +1358,14 @@ function CatalogMeasureCard({
     : null;
   const families = primary?.family_names
     ?? row.families.map((f) => f.napa_group_name);
+  const measure = catalog.measures.find((item) => item.id === row.measure_id);
+  const originIncomplete = strapMeasureOriginIncomplete({
+    measureId: row.measure_id,
+    origemPadrao: measure?.origem_padrao,
+    usesNapa: row.uses_napa,
+    recipes: catalog.recipes,
+    variants: catalog.variants,
+  });
 
   return (
     <article className="rounded-lg border border-border bg-card p-4">
@@ -1381,6 +1390,11 @@ function CatalogMeasureCard({
           {row.missing_yield && row.uses_napa && (
             <Badge variant="outline" className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-200">
               Falta rendimento
+            </Badge>
+          )}
+          {originIncomplete && (
+            <Badge variant="outline" className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-200">
+              {STRAP_MEASURE_INCOMPLETE_LABEL}
             </Badge>
           )}
           {row.has_yield && (

@@ -198,7 +198,7 @@
            type="button"
            onClick={handleReloadNow}
            disabled={reloading}
-           className="inline-flex items-center gap-1.5 rounded-md bg-amber-950 text-amber-50 px-3 py-1 text-xs font-semibold hover:bg-amber-900 transition-colors disabled:opacity-60"
+           className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-amber-950 px-4 text-sm font-semibold text-amber-50 transition-colors hover:bg-amber-900 disabled:opacity-60"
          >
            <RefreshCw className={`h-3.5 w-3.5 ${reloading ? "animate-spin" : ""}`} />
            {reloading ? "Atualizando…" : "Atualizar agora"}
@@ -207,7 +207,7 @@
            type="button"
            onClick={() => { setPendingVersion(null); setCdnStuck(false); }}
            aria-label="Dispensar"
-           className="text-amber-950/70 hover:text-amber-950 transition-colors"
+           className="inline-flex min-h-11 min-w-11 items-center justify-center text-amber-950/70 transition-colors hover:text-amber-950"
          >
            <X className="h-4 w-4" />
          </button>

@@ -106,6 +106,7 @@ import { useSoleColorMappings, useUpsertSoleColorMapping } from '@/hooks/useSole
  import { useLiningColorMappings, useUpsertLiningColorMapping, LINING_DEFAULT_KEY } from '@/hooks/useLiningColorMappings';
 import { useCostPolicies } from '@/hooks/useCostPolicies';
 import { useArtisanalStrapCatalog, useStrapBaseGroupCandidates } from '@/hooks/useArtisanalStraps';
+import { useTechnicalSheetLocalDraft } from '@/hooks/useTechnicalSheetLocalDraft';
 import { useProducts } from '@/hooks/useProducts';
 import { useReadyStock } from '@/hooks/useReadyStock';
 import { useCan } from '@/hooks/useAccessControl';
@@ -137,7 +138,7 @@ import {
   type StrapColorMode,
 } from '@/lib/technicalStrapLines';
 import { strapIdentityBasis } from '@/lib/strapIdentity';
-import { isTechnicalStrapSourceAllowed, technicalStrapSourcePolicy } from '@/lib/technicalStrapSourcePolicy';
+import { technicalStrapIdentityGapMessage, technicalStrapSourceDecision, technicalStrapSourcePolicy } from '@/lib/technicalStrapSourcePolicy';
 import {
   applyStockStrapGroupToLine,
   hasTechnicalStrapLineIdentity,
@@ -1647,12 +1648,32 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
       // consumption_unit ADICIONADO em 2026-05-31: sem ele, getUnitForGroupName
       // caía no fallback dimensions_unit (geralmente 'mm'), exibindo MM em
       // grupos cuja UoM canónica de BOM é 'm' (ex: ELÁSTICO SARJA).
+      // is_artisanal_strap / strap_origin existem no banco e não no types.ts
+      // gerado — o select tipado recusa a coluna. O cast fica só nesta leitura.
       const { data, error } = await supabase.from('product_groups').select('id, name, parent_group_id, consumption_unit, dimensions_length, dimensions_width, dimensions_unit').order('name');
       if (error) {
         console.error('[TechnicalSheets] Falha ao carregar product_groups:', error);
         return [];
       }
-      return data ?? [];
+      // Colunas fora do types.ts gerado. Falha aqui não pode zerar a lista.
+      const flags = await (supabase as unknown as {
+        from: (table: string) => {
+          select: (columns: string) => Promise<{
+            data: Array<{
+              id: string;
+              is_artisanal_strap: boolean | null;
+              strap_origin: 'comprar_pronto' | 'fabrica' | 'prestador' | null;
+            }> | null;
+            error: { message?: string } | null;
+          }>;
+        };
+      }).from('product_groups').select('id, is_artisanal_strap, strap_origin');
+      const byId = new Map((flags.error ? [] : flags.data ?? []).map((row) => [row.id, row]));
+      return (data ?? []).map((row) => ({
+        ...row,
+        is_artisanal_strap: byId.get(row.id)?.is_artisanal_strap ?? null,
+        strap_origin: byId.get(row.id)?.strap_origin ?? null,
+      }));
     },
   });
   const { data: strapPeelLayers = [] } = useQuery({
@@ -1766,6 +1787,12 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
     strapPeelLayers,
   ]);
   const [dirty, setDirty] = useState(false);
+  const localDraft = useTechnicalSheetLocalDraft({
+    sheetId: sheet.id,
+    updatedAt: sheet.updated_at,
+    form,
+    dirty,
+  });
 
   // Quando o sheet prop muda (após re-fetch pós-save), sincroniza form pra
   // refletir os dados frescos do banco — antes o useState init só rodava
@@ -2287,25 +2314,35 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
           setAbaAtiva('range-aviamento');
           return;
         }
-        const invalidLines = normalizedStraps.filter((line) => (
-          !hasTechnicalStrapLineIdentity(line, measures, types)
-        ));
-        if (invalidLines.length > 0) {
-          const labels = invalidLines.map((line, index) => line.label || `Tira ${index + 1}`).join(', ');
-          toast.error(
-            `${labels}: selecione o tipo/família da tira antes de salvar. Tira pronta (ex.: Strass) não usa napa — escolha o grupo acabado. Remova as linhas que não for usar.`,
-            { duration: 9000 },
-          );
+        const identityGap = normalizedStraps
+          .map((line) => technicalStrapIdentityGapMessage(line, measures, types))
+          .find((message): message is string => !!message);
+        if (identityGap) {
+          toast.error(identityGap, { duration: 9000 });
           setAbaAtiva('range-aviamento');
           return;
         }
-        const unsupportedSource = normalizedStraps.find(line => !isTechnicalStrapSourceAllowed(
-          line, technicalStrapSourcePolicy(strapCatalog, line.measure_id),
-        ));
-        if (unsupportedSource) {
-          toast.error(`${unsupportedSource.label || 'Tira'}: escolha o tipo/família da tira.`, { duration: 8000 });
+        const sourceDecisions = normalizedStraps.map((line) => {
+          const groupId = (line as { group_id?: string | null }).group_id || line.identity_group_id;
+          const group = (groups || []).find((entry) => entry.id === groupId) || null;
+          const measure = measures.find((entry) => entry.id === line.measure_id) || null;
+          return technicalStrapSourceDecision(line, technicalStrapSourcePolicy(strapCatalog, line.measure_id), {
+            group,
+            measure,
+          });
+        });
+        const blockedSource = sourceDecisions.find((decision) => !decision.allowed);
+        if (blockedSource?.blockMessage) {
+          toast.error(blockedSource.blockMessage, { duration: 9000 });
           setAbaAtiva('range-aviamento');
           return;
+        }
+        const originWarning = sourceDecisions.find((decision) => decision.warning)?.warning;
+        if (originWarning) {
+          toast.message(originWarning, {
+            description: 'A ficha será salva. O custo da tira entra quando houver receita no Hub.',
+            duration: 8000,
+          });
         }
       }
       payload.strap_colors = normalizedStraps;
@@ -2319,6 +2356,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
       // estava dirty, mas não existe alteração persistível — não há motivo
       // para emitir UPDATE nem acionar os gatilhos da ficha.
       if (Object.keys(patch).length === 0) {
+        localDraft.clear();
         setDirty(false);
         onSaveSuccess();
         return;
@@ -2388,10 +2426,12 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
           persistedFormRef.current = cloneTechnicalSheetSnapshot(savedPayload);
           setForm(savedPayload);
           void queryClient.invalidateQueries({ queryKey: ['sheet_variant_cascade', sheet.id] });
+          localDraft.clear();
           onSaveSuccess();
         } else {
           setForm((current) => ({ ...current, status_ficha: persistedStatus }));
         }
+        localDraft.clear();
         setDirty(false);
         toast.error(blockedMessage, { duration: 10000 });
         setAbaAtiva('costs');
@@ -2403,6 +2443,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
       // segundo plano sem manter a ação "Salvar" presa a outra ida à rede.
       void queryClient.invalidateQueries({ queryKey: ['sheet_variant_cascade', sheet.id] });
       persistedFormRef.current = cloneTechnicalSheetSnapshot(payload as SheetFormData);
+      localDraft.clear();
       setDirty(false);
       onSaveSuccess();
     } catch (err) {
@@ -2430,7 +2471,36 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
   const formStatusFicha = normalizeStatusFicha(form.status_ficha);
 
   return (
-    <div className="space-y-4">
+      <div className="space-y-4">
+      {localDraft.offer && (
+        <div
+          role="status"
+          className="flex flex-col gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="text-sm text-foreground">
+            Há alterações não salvas neste aparelho, mais recentes que a ficha gravada.
+            Restaurar devolve o formulário. Descartar apaga só esta cópia local.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              type="button"
+              className="min-h-11"
+              onClick={() => {
+                const restored = localDraft.restore();
+                if (!restored) return;
+                setForm(restored);
+                setDirty(true);
+                toast.message('Alterações não salvas restauradas. Salve a ficha para gravar.');
+              }}
+            >
+              Restaurar alterações não salvas
+            </Button>
+            <Button type="button" variant="outline" className="min-h-11" onClick={localDraft.discard}>
+              Descartar
+            </Button>
+          </div>
+        </div>
+      )}
       {/* Sticky toolbar: identidade da ficha + ações sempre visíveis */}
       <div className="sticky top-2 z-30 bg-background/95 backdrop-blur-md border rounded-lg shadow-md">
         <div className="flex items-center justify-between gap-3 px-4 py-2.5">
@@ -4415,15 +4485,27 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
 
         {/* TAB: Range Aviamento — faixas P/M/G próprias do setor de Aviamento */}
         <TabsContent value="range-aviamento" className="mt-4 space-y-4">
-          <div className="rounded-lg border bg-muted/20 px-4 py-2.5 flex items-center gap-3">
-            <Paperclip className="h-4 w-4 text-primary shrink-0" />
-            <div>
+          <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center">
+            <Paperclip className="h-4 w-4 shrink-0 text-primary" />
+            <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">Range Aviamento</div>
               <div className="text-xs text-muted-foreground">
                 Define as faixas P/M/G do setor de Aviamento. A ficha de operador de Aviamento agrupa as numerações
                 por faixa (segmento próprio, independente das facas de Corte Cabedal).
               </div>
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 shrink-0 gap-2"
+              onClick={() => {
+                void queryClient.invalidateQueries({ queryKey: ['artisanal-strap-catalog'] });
+                toast.success('Catálogo de tiras atualizado.');
+              }}
+            >
+              <RefreshCw className="h-4 w-4" />
+              Atualizar catálogo de tiras
+            </Button>
           </div>
             {form.has_straps && (
               <div className="space-y-3">
@@ -4589,6 +4671,12 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                         line={strap}
                         label={strap.label || `Tira ${idx + 1}`}
                         catalog={strapCatalog}
+                        sourceContext={{
+                          group: (groups || []).find((entry) => entry.id === (
+                            strap.group_id || strap.identity_group_id
+                          )) || null,
+                          measure: (strapCatalog?.measures || []).find((entry) => entry.id === strap.measure_id) || null,
+                        }}
                         loading={strapCatalogQuery.isLoading}
                         failed={strapCatalogQuery.isError}
                         onChange={nextLine => {

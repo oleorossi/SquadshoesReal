@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   applyTechnicalStrapMeasureWithSource,
   isTechnicalStrapSourceAllowed,
+  technicalStrapIdentityGapMessage,
+  technicalStrapSourceDecision,
   technicalStrapSourcePolicy,
 } from '@/lib/technicalStrapSourcePolicy';
 
@@ -229,5 +231,74 @@ describe('technicalStrapSourcePolicy', () => {
       color_mode: 'select_on_order',
       internal_production_enabled: false,
     });
+  });
+
+  it('aceita reference_base de grupo artesanal quando a medida ainda não tem origem no Hub', () => {
+    const fifteen = 'medida-chata-15';
+    const groupId = '0198f35c-7f4d-7000-8000-000000000015';
+    const bare = {
+      ...catalog,
+      types: [...catalog.types, { id: 'chata', name: 'TIRA CHATA', active: true }],
+      measures: [
+        ...catalog.measures,
+        { id: fifteen, strap_type_id: 'chata', active: true, finished_width_mm: 15, display_name: '15 mm' },
+      ],
+      variants: catalog.variants.filter((variant) => variant.measure_id !== fifteen),
+      recipes: [],
+    };
+    const policy = technicalStrapSourcePolicy(bare, fifteen);
+    expect(policy.allowsReferenceBase).toBe(false);
+    expect(policy.finishedGroups).toEqual([]);
+    const line = {
+      label: 'TIRA 1',
+      identity_basis: 'reference_base' as const,
+      identity_group_id: null,
+      group_id: groupId,
+      measure_id: fifteen,
+    } as Parameters<typeof technicalStrapSourceDecision>[0] & { group_id: string };
+    const group = { id: groupId, is_artisanal_strap: true, strap_origin: 'prestador' as const };
+    const measure = bare.measures[3];
+    expect(isTechnicalStrapSourceAllowed(line, policy)).toBe(false);
+    const decision = technicalStrapSourceDecision(line, policy, { group, measure });
+    expect(decision.allowed).toBe(true);
+    expect(decision.blockMessage).toBeNull();
+    expect(decision.warning).toBe(
+      'Medida 15 mm sem receita de napa no Hub — custo de material da tira não será calculado até cadastrar',
+    );
+    expect(isTechnicalStrapSourceAllowed(line, policy, { group, measure })).toBe(true);
+  });
+
+  it('não libera reference_base de tira pronta nem de linha sem grupo', () => {
+    const policy = technicalStrapSourcePolicy(catalog, STRASS);
+    const line = {
+      label: 'TIRA 1',
+      identity_basis: 'reference_base' as const,
+      group_id: 'grupo-qualquer',
+    };
+    const decision = technicalStrapSourceDecision(line, policy, {
+      group: { id: 'grupo-qualquer', is_artisanal_strap: true, strap_origin: 'prestador' },
+      measure: catalog.measures[1],
+    });
+    expect(decision.allowed).toBe(false);
+    expect(decision.blockMessage).toMatch(/tira pronta/i);
+    expect(decision.blockMessage).not.toMatch(/tipo\/família/);
+
+    const missing = technicalStrapSourceDecision(
+      { label: 'TIRA 2', identity_basis: 'reference_base' },
+      technicalStrapSourcePolicy({ ...catalog, variants: [], recipes: [] }, OVERLOCK),
+      { measure: catalog.measures[0] },
+    );
+    expect(missing.allowed).toBe(false);
+    expect(missing.blockMessage).toMatch(/tipo\/família/);
+  });
+
+  it('identidade incompleta não pede tipo quando o grupo já está na linha', () => {
+    const message = technicalStrapIdentityGapMessage(
+      { label: 'TIRA 3', technical_strap_line_id: '0198f35c-7f4d-7000-8000-000000000009' },
+      [...catalog.measures],
+      [...catalog.types],
+    );
+    expect(message).toMatch(/não há medida correspondente no Hub/);
+    expect(message).not.toMatch(/tipo\/família/);
   });
 });
