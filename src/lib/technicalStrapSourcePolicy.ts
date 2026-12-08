@@ -216,7 +216,8 @@ export function technicalStrapSourceDecision(
   const basis = strapIdentityBasis(line);
   const stockGroupId = lineStockGroupId(line);
 
-  if (basis === 'finished_product_group' && line.identity_group_id) {
+  // Buy-ready já pinado no grupo de estoque (R4): válido mesmo sem medida Hub.
+  if (strapIdentityBasis(line) === 'finished_product_group' && line.identity_group_id) {
     if (!policy.loaded || policy.finishedGroups.length === 0) {
       return { allowed: true, blockMessage: null, warning: null };
     }

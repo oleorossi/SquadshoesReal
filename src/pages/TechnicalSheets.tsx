@@ -4511,7 +4511,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
               <div className="space-y-3">
                 <p className="text-xs text-muted-foreground">
                   Defina quantas tiras este modelo possui e o <strong>grupo de estoque</strong> de cada uma
-                  e o consumo por numeração <strong>por pé</strong> (em cm). Tira pronta (Strass, elástico acabado) não usa napa
+                  e o consumo por numeração <strong>por pé</strong> (em cm). Tira pronta (ex.: Strass) não usa napa
                   nem Ateliê — a cor é escolhida no pedido. Tira artesanal segue o material da referência
                   ou um material fixo/escolhido no pedido.
                   O sistema multiplica por <strong>2</strong> (par = 2 pés) ao calcular o consumo.
