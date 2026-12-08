@@ -1,7 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { Check, CaretUpDown as ChevronsUpDown, CircleNotch as Loader2, Warning as AlertTriangle, Plus } from '@phosphor-icons/react';
+import { Check, CaretUpDown as ChevronsUpDown, Warning as AlertTriangle, Plus } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +12,8 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { SearchableSelect, SearchLocatorStrip } from '@/components/ui/searchable-select';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { cn, getSoleModelName } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { useSoleModels } from '@/hooks/useSoleModels';
 import { normalizeForSearch, searchMatchesAllTerms, SEARCH_RENDER_CAP, capSearchResults, searchRefineHint, rankBySearchScore } from '@/lib/searchUtils';
 import { HighlightMatch } from '@/components/ui/highlight-match';
 import { useGroups, type ProductGroup } from '@/hooks/useGroups';
@@ -37,6 +39,60 @@ import GroupEditDialog from '@/components/groups/GroupEditDialog';
  * dependem de estado e helpers do escopo da pagina. Extrai-los exige DESENHAR
  * a fronteira antes — enfiar 20 props num componente e pior que o monolito.
  */
+
+/** Largura do popover = o gatilho, sem estourar o iPhone. */
+const SELECTOR_POPOVER_CLASS =
+  'w-[var(--radix-popover-trigger-width)] min-w-[min(18rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] p-0';
+
+const SELECTOR_LIST_CLASS = 'max-h-[min(20rem,50dvh)]';
+
+function locatorCountText(pending: boolean, failed: boolean): string | undefined {
+  if (pending) return '…';
+  if (failed) return '—';
+  return undefined;
+}
+
+const SKELETON_NAME = ['w-[78%]', 'w-[62%]', 'w-[70%]', 'w-[54%]'] as const;
+const SKELETON_META = ['w-[48%]', 'w-[40%]', 'w-[52%]', 'w-[36%]'] as const;
+
+function SelectorPending({ label }: { label: string }) {
+  return (
+    <div role="status" aria-live="polite" className="px-2 py-2">
+      <p className="px-2 pb-1.5 text-sm text-muted-foreground">{label}</p>
+      <div className="space-y-0.5" aria-hidden="true">
+        {SKELETON_NAME.map((nameWidth, index) => (
+          <div key={index} className="flex min-h-11 items-center gap-2 rounded-sm px-2">
+            <Skeleton className="h-4 w-4 shrink-0 rounded-sm" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Skeleton className={cn('h-3.5', nameWidth)} />
+              <Skeleton className={cn('h-2.5', SKELETON_META[index])} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SelectorFailed({ label, onRetry }: { label: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col gap-3 px-3 py-4">
+      <p className="text-sm leading-snug text-foreground">{label}</p>
+      <Button type="button" variant="outline" className="min-h-11 w-full" onClick={onRetry}>
+        Tentar de novo
+      </Button>
+    </div>
+  );
+}
+
+function SearchMiss({ term, onClear }: { term: string; onClear: () => void }) {
+  return (
+    <span className="flex flex-col items-center gap-2">
+      <span>Nenhum resultado para "{term}"</span>
+      <Button type="button" variant="outline" className="min-h-11" onClick={onClear}>Limpar busca</Button>
+    </span>
+  );
+}
 
 /* ===== Component Group Select (for Cores tab — selects group and shows available colors) ===== */
 
@@ -152,8 +208,18 @@ export function GroupMaterialSelect({
   triggerClassName,
   allowEmptyGroups = false,
 }: GroupMaterialSelectProps) {
-  const { data: groups = [] } = useGroups();
-  const { data: allProducts = [] } = useProducts();
+  const groupsQuery = useGroups();
+  const productsQuery = useProducts();
+  const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
+  const allProducts = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
+  // Sem dado ainda não é lista vazia: o default `[]` fazia o combobox dizer
+  // "Nenhum grupo-folha encontrado" enquanto grupos e produtos carregavam.
+  const catalogPending = (groupsQuery.isPending && groupsQuery.data == null)
+    || (productsQuery.isPending && productsQuery.data == null);
+  const catalogFailed = !catalogPending && (
+    (groupsQuery.isError && groupsQuery.data == null)
+    || (productsQuery.isError && productsQuery.data == null)
+  );
   // Produtos ativos (SKU/cor) permitem localizar o material por sua identidade
   // comercial e mostram a paleta REAL do grupo, não um catálogo desacoplado.
   const groupProducts = useMemo(
@@ -441,7 +507,7 @@ export function GroupMaterialSelect({
         }
       }}>
         <PopoverTrigger asChild>
-          <Button variant="outline" role="combobox" aria-expanded={open} className={cn('mt-1 h-9 w-full justify-between text-sm font-normal', triggerClassName)}>
+          <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-busy={catalogPending} className={cn('mt-1 h-auto min-h-11 w-full justify-between text-sm font-normal', triggerClassName)}>
             <span className={cn('min-w-0 truncate text-left', !value && !selectedGroupId && 'text-muted-foreground')}>
               {selectedPathLabel || value || 'Selecionar material...'}
             </span>
@@ -453,18 +519,19 @@ export function GroupMaterialSelect({
             <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[320px] max-w-[calc(100vw-2rem)] p-0" align="start">
+        <PopoverContent className={SELECTOR_POPOVER_CLASS} align="start">
           <Command shouldFilter={false} label="Buscar família, grupo, SKU ou cor...">
             <SearchLocatorStrip
               label="Localizar material"
               matchedCount={browseFamilyId ? totalMatched : (search.trim() ? totalMatched : familyRoots.length + orphanLeaves.length)}
               totalCount={selectableGroups.length}
               hasQuery={!!search.trim()}
+              countText={locatorCountText(catalogPending, catalogFailed)}
             />
-            {browseFamily && (
+            {browseFamily && !catalogPending && !catalogFailed && (
               <button
                 type="button"
-                className="flex w-full items-center gap-2 border-b border-foreground/10 px-3 py-2 text-left text-xs font-semibold hover:bg-muted/40"
+                className="flex min-h-11 w-full items-center gap-2 border-b border-foreground/10 px-3 py-2 text-left text-xs font-semibold hover:bg-muted/40"
                 onClick={() => { setBrowseFamilyId(null); setSearch(''); }}
               >
                 <ChevronsUpDown className="h-3.5 w-3.5 rotate-90 opacity-60" />
@@ -472,14 +539,23 @@ export function GroupMaterialSelect({
                 <span className="ml-auto font-normal text-muted-foreground">voltar · escolher largura</span>
               </button>
             )}
-            <CommandInput placeholder="Buscar família, grupo, SKU ou cor..." value={search} onValueChange={setSearch} />
-            <CommandList>
+            <CommandInput placeholder="Buscar família, grupo, SKU ou cor..." value={search} onValueChange={setSearch} disabled={catalogPending || catalogFailed} />
+            <CommandList className={SELECTOR_LIST_CLASS}>
+              {catalogPending ? (
+                <SelectorPending label="Carregando materiais…" />
+              ) : catalogFailed ? (
+                <SelectorFailed
+                  label="Não foi possível carregar os materiais"
+                  onRetry={() => {
+                    void groupsQuery.refetch();
+                    void productsQuery.refetch();
+                  }}
+                />
+              ) : (
+              <>
               <CommandEmpty>
                 {search ? (
-                  <span className="flex flex-col items-center gap-2">
-                    <span>Nenhum resultado para "{search}"</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => setSearch('')}>Limpar busca</Button>
-                  </span>
+                  <SearchMiss term={search} onClear={() => setSearch('')} />
                 ) : browseFamilyId ? (
                   'Nenhuma largura/grupo com itens nesta família'
                 ) : (
@@ -496,7 +572,7 @@ export function GroupMaterialSelect({
                         key={family.id}
                         value={`__familia__${family.id}`}
                         onSelect={() => { setBrowseFamilyId(family.id); setSearch(''); }}
-                        className="items-start py-2"
+                        className="min-h-11 items-start py-2"
                       >
                         <ChevronsUpDown className="mr-2 mt-0.5 h-4 w-4 shrink-0 -rotate-90 opacity-50" />
                         <div className="min-w-0 flex-1 space-y-0.5">
@@ -529,7 +605,7 @@ export function GroupMaterialSelect({
                         key={group.id}
                         value={pathLabel}
                         onSelect={() => chooseGroup(group)}
-                        className="items-start py-2"
+                        className="min-h-11 items-start py-2"
                       >
                         <Check className={cn('mr-2 mt-0.5 h-4 w-4 shrink-0', selected ? 'opacity-100' : 'opacity-0')} />
                         <div className="min-w-0 flex-1 space-y-1">
@@ -588,7 +664,7 @@ export function GroupMaterialSelect({
                         setBrowseFamilyId(null);
                         setGroupToFill(group);
                       }}
-                      className="items-start py-2 text-muted-foreground"
+                      className="min-h-11 items-start py-2 text-muted-foreground"
                     >
                       <Plus className="mr-2 mt-0.5 h-4 w-4 shrink-0 opacity-60" />
                       <div className="min-w-0 flex-1 space-y-0.5">
@@ -600,6 +676,8 @@ export function GroupMaterialSelect({
                     </CommandItem>
                   ))}
                 </CommandGroup>
+              )}
+              </>
               )}
             </CommandList>
           </Command>
@@ -739,63 +817,9 @@ export function StrapGroupCombobox({ value, groups, onChange }: {
 }
 
 export function SoleProductSelect({ label, value, onChange }: { label: string; value: string; onChange: (productName: string, groupId: string | null, productId?: string) => void }) {
-  const { data: soleModels = [] } = useQuery({
-    queryKey: ['products_solado_groups_unified'],
-    queryFn: async () => {
-      // Antes filtrava product_groups por nome ILIKE '%solado%' — perdia grupos
-      // como "SALTINHO BLOCO" cujo nome não contém 'solado'. Filtra direto pela
-      // categoria do produto pra cobrir todos os saltos/solados, independente
-      // do nome do grupo.
-      // Qualificador explícito do FK (products_group_id_fkey) evita
-      // "more than one relationship was found" se o schema cache do
-      // PostgREST estiver stale ou alguma FK secundária for adicionada.
-      const { data, error } = await supabase
-        .from('products')
-        .select('id, name, sku, color, group_id, unit_price, quantity, product_groups!products_group_id_fkey(id, name)')
-        .ilike('category', '%solado%')
-        .eq('active', true)
-        .order('name');
-      if (error) throw error;
-
-      // Deduplicate by base model — sole is color-independent
-      const normalizeBaseName = (name: string, color?: string | null): string => {
-        return getSoleModelName(name, color).toLowerCase();
-      };
-
-      const modelMap = new Map<string, { id: string; name: string; group_id: string; groupName: string; totalStock: number; primaryStock: number; variantCount: number; sku: string | null }>();
-      (data || []).forEach((p: any) => {
-        const key = normalizeBaseName(p.name, p.color);
-        const groupName = (p.product_groups?.name as string | undefined) || '';
-        const displayName = getSoleModelName(p.name, p.color);
-        const existing = modelMap.get(key);
-        if (existing) {
-          const stock = Number(p.quantity || 0);
-          existing.totalStock += stock;
-          existing.variantCount += 1;
-          // O UUID salvo na ficha é o fallback do motor de consumo. Entre as
-          // variantes de cor do mesmo modelo, escolhe uma variante ativa e
-          // operacional, em vez de depender da ordem arbitrária do SELECT.
-          if (stock > existing.primaryStock) {
-            existing.id = p.id;
-            existing.sku = p.sku;
-            existing.primaryStock = stock;
-          }
-        } else {
-          modelMap.set(key, {
-            id: p.id,
-            name: displayName,
-            group_id: p.group_id,
-            groupName,
-            totalStock: Number(p.quantity || 0),
-            primaryStock: Number(p.quantity || 0),
-            variantCount: 1,
-            sku: p.sku,
-          });
-        }
-      });
-      return Array.from(modelMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-    },
-  });
+  const { data, isPending, isError, refetch } = useSoleModels();
+  const soleModels = useMemo(() => data ?? [], [data]);
+  const catalogFailed = isError && data == null;
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -814,49 +838,55 @@ export function SoleProductSelect({ label, value, onChange }: { label: string; v
       <Label className="text-xs text-muted-foreground">{label}</Label>
       <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setSearch(''); }}>
         <PopoverTrigger asChild>
-          <Button variant="outline" role="combobox" aria-expanded={open} className="mt-1 h-9 w-full justify-between text-sm font-normal">
-            {value || 'Selecionar solado...'}
+          <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-busy={isPending} className="mt-1 h-auto min-h-11 w-full justify-between text-left text-sm font-normal">
+            <span className={cn('min-w-0 flex-1 truncate', !value && 'text-muted-foreground')}>{value || 'Selecionar solado...'}</span>
             <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[350px] p-0" align="start">
+        <PopoverContent className={SELECTOR_POPOVER_CLASS} align="start">
           <Command shouldFilter={false} label="Buscar solado...">
             <SearchLocatorStrip
               label="Localizar solado"
               matchedCount={totalMatched}
               totalCount={soleModels.length}
               hasQuery={!!search.trim()}
+              countText={locatorCountText(isPending, catalogFailed)}
             />
-            <CommandInput placeholder="Buscar solado..." value={search} onValueChange={setSearch} />
-            <CommandList>
-              <CommandEmpty>
-                {search ? (
-                  <span className="flex flex-col items-center gap-2">
-                    <span>Nenhum resultado para "{search}"</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => setSearch('')}>Limpar busca</Button>
-                  </span>
-                ) : (
-                  'Nenhum solado encontrado nos grupos de solado.'
-                )}
-              </CommandEmpty>
-              <CommandGroup heading="Modelos de solado">
-                {visible.map((m) => (
-                  <CommandItem key={m.id} value={m.id} onSelect={() => { onChange(m.name, m.group_id, m.id); setOpen(false); setSearch(''); }}>
-                    <Check className={cn("mr-2 h-4 w-4", value === m.name ? "opacity-100" : "opacity-0")} />
-                    <div className="flex flex-col">
-                      <span className="text-sm font-medium"><HighlightMatch text={m.name} term={search} /></span>
-                      <span className="text-xs text-muted-foreground">
-                        {m.groupName} • {m.variantCount} cor{m.variantCount !== 1 ? 'es' : ''} • Estoque total: {m.totalStock.toLocaleString('pt-BR')}
-                      </span>
-                    </div>
-                  </CommandItem>
-                ))}
-                {capped && (
-                  <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                    {searchRefineHint(totalMatched, cap)}
-                  </div>
-                )}
-              </CommandGroup>
+            <CommandInput placeholder="Buscar solado..." value={search} onValueChange={setSearch} disabled={isPending || catalogFailed} />
+            <CommandList className={SELECTOR_LIST_CLASS}>
+              {isPending ? (
+                <SelectorPending label="Carregando solados…" />
+              ) : catalogFailed ? (
+                <SelectorFailed label="Não foi possível carregar os solados" onRetry={() => { void refetch(); }} />
+              ) : (
+                <>
+                  <CommandEmpty>
+                    {search ? (
+                      <SearchMiss term={search} onClear={() => setSearch('')} />
+                    ) : (
+                      'Nenhum solado encontrado nos grupos de solado.'
+                    )}
+                  </CommandEmpty>
+                  <CommandGroup heading="Modelos de solado">
+                    {visible.map((m) => (
+                      <CommandItem key={m.id} value={m.id} onSelect={() => { onChange(m.name, m.group_id, m.id); setOpen(false); setSearch(''); }} className="min-h-11 items-start py-2">
+                        <Check className={cn("mr-2 mt-0.5 h-4 w-4 shrink-0", value === m.name ? "opacity-100" : "opacity-0")} />
+                        <div className="flex min-w-0 flex-col">
+                          <span className="truncate text-sm font-medium"><HighlightMatch text={m.name} term={search} /></span>
+                          <span className="text-xs text-muted-foreground">
+                            {m.groupName} • {m.variantCount} cor{m.variantCount !== 1 ? 'es' : ''} • Estoque total: {m.totalStock.toLocaleString('pt-BR')}
+                          </span>
+                        </div>
+                      </CommandItem>
+                    ))}
+                    {capped && (
+                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                        {searchRefineHint(totalMatched, cap)}
+                      </div>
+                    )}
+                  </CommandGroup>
+                </>
+              )}
             </CommandList>
           </Command>
         </PopoverContent>
@@ -893,7 +923,7 @@ export function DirectComponentSelect({
   /** Snapshot `group_name` — subtítulo quando o produto vivo não resolve o grupo. */
   fallbackGroupLabel?: string;
 }) {
-  const { data: products = [] } = useQuery({
+  const { data, isPending, isError, refetch } = useQuery({
     // Inclui o value atual mesmo inativo: senão a ficha mostra "Selecionar item…"
     // em branco enquanto o SQL ainda debita o SKU (JOIN sem filtro active).
     queryKey: ['products_direct_components_all', value || null],
@@ -925,6 +955,8 @@ export function DirectComponentSelect({
       }));
     },
   });
+  const products = useMemo(() => data ?? [], [data]);
+  const catalogFailed = isError && data == null;
 
   // Um seletor só de SKU: débito já exige product_id; o grupo é metadado derivado.
   const activeItems = useMemo(
@@ -961,8 +993,12 @@ export function DirectComponentSelect({
     [filteredItems],
   );
 
-  const unresolved = resolve.status !== 'ok' && !!value;
-  const itemTitle = unresolved
+  // Enquanto a query não responde, o id gravado ainda não está na lista.
+  // Tratar isso como "removido" piscava o aviso de produto apagado.
+  const unresolved = !isPending && !catalogFailed && resolve.status !== 'ok' && !!value;
+  const itemTitle = isPending && !selected
+    ? (fallbackLabel || 'Carregando…')
+    : unresolved
     ? resolve.label
     : (selected && selected.active !== false
       ? `${selected.name}${selected.color ? ` (${selected.color})` : ''}`
@@ -987,11 +1023,13 @@ export function DirectComponentSelect({
       <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setSearch(''); }}>
         <PopoverTrigger asChild>
           <Button
+            type="button"
             variant="outline"
             role="combobox"
             aria-expanded={open}
+            aria-busy={isPending}
             className={cn(
-              'mt-1 h-auto min-h-9 w-full justify-between py-1.5 text-sm font-normal',
+              'mt-1 h-auto min-h-11 w-full justify-between py-1.5 text-sm font-normal',
               unresolved && 'border-amber-500/60 text-amber-800 dark:text-amber-300',
             )}
           >
@@ -1006,26 +1044,31 @@ export function DirectComponentSelect({
             <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[350px] p-0" align="start">
+        <PopoverContent className={SELECTOR_POPOVER_CLASS} align="start">
           <Command shouldFilter={false} label="Buscar item por nome, SKU, cor ou grupo...">
             <SearchLocatorStrip
               label="Localizar item"
               matchedCount={itemCap.totalMatched}
               totalCount={activeItems.length}
               hasQuery={!!search.trim()}
+              countText={locatorCountText(isPending, catalogFailed)}
             />
             <CommandInput
               placeholder="Buscar item por nome, SKU, cor ou grupo..."
               value={search}
               onValueChange={setSearch}
+              disabled={isPending || catalogFailed}
             />
-            <CommandList>
+            <CommandList className={SELECTOR_LIST_CLASS}>
+              {isPending ? (
+                <SelectorPending label="Carregando itens…" />
+              ) : catalogFailed ? (
+                <SelectorFailed label="Não foi possível carregar os itens" onRetry={() => { void refetch(); }} />
+              ) : (
+              <>
               <CommandEmpty>
                 {search ? (
-                  <span className="flex flex-col items-center gap-2">
-                    <span>Nenhum resultado para "{search}"</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => setSearch('')}>Limpar busca</Button>
-                  </span>
+                  <SearchMiss term={search} onClear={() => setSearch('')} />
                 ) : (
                   'Nenhum item ativo no estoque.'
                 )}
@@ -1035,6 +1078,7 @@ export function DirectComponentSelect({
                   <CommandItem
                     key={p.id}
                     value={p.id}
+                    className="min-h-11 items-start py-2"
                     onSelect={() => {
                       const unit = (p.unit || '').toString().trim();
                       onChange(p.id, p.name, Number(p.unit_price || 0), unit);
@@ -1069,6 +1113,8 @@ export function DirectComponentSelect({
                   </div>
                 )}
               </CommandGroup>
+              </>
+              )}
             </CommandList>
           </Command>
         </PopoverContent>
@@ -1092,7 +1138,7 @@ export function DirectComponentGroupSelect({
   groupName?: string | null;
   onChange: (groupId: string, groupName: string, unit: string) => void;
 }) {
-  const { data: groups = [], isLoading } = useQuery({
+  const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['direct_component_groups_active'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -1117,6 +1163,8 @@ export function DirectComponentGroupSelect({
     },
     staleTime: 60_000,
   });
+  const groups = useMemo(() => data ?? [], [data]);
+  const catalogFailed = isError && data == null;
 
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -1138,32 +1186,37 @@ export function DirectComponentGroupSelect({
       <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setSearch(''); }}>
         <PopoverTrigger asChild>
           <Button
+            type="button"
             variant="outline"
             role="combobox"
             aria-expanded={open}
-            className="mt-1 h-9 w-full justify-between text-sm font-normal"
-            disabled={isLoading}
+            aria-busy={isPending}
+            className="mt-1 h-auto min-h-11 w-full justify-between text-sm font-normal"
           >
-            <span className="truncate">{isLoading ? 'Carregando…' : trigger}</span>
+            <span className="truncate">{trigger}</span>
             <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[350px] p-0" align="start">
+        <PopoverContent className={SELECTOR_POPOVER_CLASS} align="start">
           <Command shouldFilter={false} label="Buscar grupo de componente…">
             <SearchLocatorStrip
               label="Localizar grupo"
               matchedCount={cap.totalMatched}
               totalCount={groups.length}
               hasQuery={!!search.trim()}
+              countText={locatorCountText(isPending, catalogFailed)}
             />
-            <CommandInput placeholder="Buscar grupo…" value={search} onValueChange={setSearch} />
-            <CommandList>
+            <CommandInput placeholder="Buscar grupo…" value={search} onValueChange={setSearch} disabled={isPending || catalogFailed} />
+            <CommandList className={SELECTOR_LIST_CLASS}>
+              {isPending ? (
+                <SelectorPending label="Carregando grupos…" />
+              ) : catalogFailed ? (
+                <SelectorFailed label="Não foi possível carregar os grupos" onRetry={() => { void refetch(); }} />
+              ) : (
+              <>
               <CommandEmpty>
                 {search ? (
-                  <span className="flex flex-col items-center gap-2">
-                    <span>Nenhum resultado para "{search}"</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => setSearch('')}>Limpar busca</Button>
-                  </span>
+                  <SearchMiss term={search} onClear={() => setSearch('')} />
                 ) : (
                   'Nenhum grupo com item ativo.'
                 )}
@@ -1173,6 +1226,7 @@ export function DirectComponentGroupSelect({
                   <CommandItem
                     key={g.id}
                     value={g.id}
+                    className="min-h-11"
                     onSelect={() => {
                       onChange(g.id, g.name, g.unit);
                       setOpen(false);
@@ -1189,6 +1243,8 @@ export function DirectComponentGroupSelect({
                   </div>
                 )}
               </CommandGroup>
+              </>
+              )}
             </CommandList>
           </Command>
         </PopoverContent>

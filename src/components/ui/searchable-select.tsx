@@ -47,18 +47,29 @@ export function SearchLocatorStrip({
   matchedCount,
   totalCount,
   hasQuery,
+  countText,
 }: {
   label?: string;
   matchedCount: number;
   totalCount: number;
   hasQuery: boolean;
+  /** Substitui o número enquanto a lista não é um resultado (carregando, erro). */
+  countText?: string;
 }) {
   return (
     <div className="flex items-center justify-between gap-3 border-b border-foreground/10 bg-muted-soft px-2.5 py-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
       <span>{label}</span>
-      <span aria-live="polite" className="shrink-0 tabular-nums">
-        {hasQuery ? `${matchedCount.toLocaleString('pt-BR')} de ` : ''}
-        {totalCount.toLocaleString('pt-BR')}
+      <span
+        aria-live="polite"
+        aria-label={countText === '…' ? 'Carregando' : undefined}
+        className="shrink-0 tabular-nums"
+      >
+        {countText ?? (
+          <>
+            {hasQuery ? `${matchedCount.toLocaleString('pt-BR')} de ` : ''}
+            {totalCount.toLocaleString('pt-BR')}
+          </>
+        )}
       </span>
     </div>
   );
