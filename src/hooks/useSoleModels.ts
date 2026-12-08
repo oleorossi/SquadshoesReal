@@ -5,11 +5,15 @@ import { getSoleModelName } from '@/lib/utils';
 /**
  * Catálogo de modelos de solado da ficha técnica.
  *
- * A chave é a mesma que o seletor já usava (`products_solado_groups_unified`),
- * pra o prefetch da página e o `useQuery` do combobox dividirem um cache só.
- * `unit_price` fica de fora: o seletor escolhe modelo, grupo e SKU, não preço.
+ * A chave fica sob `products` de propósito: `invalidateQueries({ queryKey:
+ * ['products'] })` — o que quase toda tela de estoque já faz — também marca
+ * esta lista. `unit_price` fica de fora: o seletor escolhe modelo, grupo e
+ * SKU, não preço.
  */
-export const SOLE_MODELS_QUERY_KEY = ['products_solado_groups_unified'] as const;
+export const SOLE_MODELS_QUERY_KEY = ['products', 'solado_groups_unified'] as const;
+
+/** Telas que não tocam em `products` e mesmo assim mudam o que o seletor mostra. */
+const SOLE_CATALOG_INVALIDATION_ROOTS = new Set(['product_groups', 'soles_hub_products']);
 
 /** A lista muda pouco e a ficha fica aberta por um bom tempo. */
 export const SOLE_MODELS_STALE_MS = 10 * 60 * 1000;
@@ -108,4 +112,18 @@ export function useSoleModels() {
 /** Produto ou grupo mudou: o catálogo de solados não pode esperar o staleTime. */
 export function invalidateSoleModels(qc: QueryClient) {
   return qc.invalidateQueries({ queryKey: SOLE_MODELS_QUERY_KEY });
+}
+
+/**
+ * Liga uma vez no QueryClient da aplicação. Invalidar `product_groups` ou
+ * `soles_hub_products` também invalida o catálogo de solados, sem cada tela
+ * precisar conhecer esta chave. `products` já cobre pelo prefixo da própria chave.
+ */
+export function subscribeSoleCatalogInvalidation(queryClient: QueryClient) {
+  return queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'invalidate') return;
+    const root = event.query.queryKey[0];
+    if (typeof root !== 'string' || !SOLE_CATALOG_INVALIDATION_ROOTS.has(root)) return;
+    void invalidateSoleModels(queryClient);
+  });
 }

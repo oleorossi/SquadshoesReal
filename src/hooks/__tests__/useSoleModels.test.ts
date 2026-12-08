@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import {
   SOLE_MODELS_QUERY_KEY,
@@ -6,6 +7,7 @@ import {
   SOLE_MODELS_STALE_MS,
   groupSoleProducts,
   soleModelsQueryOptions,
+  subscribeSoleCatalogInvalidation,
   type SoleProductRow,
 } from '@/hooks/useSoleModels';
 
@@ -59,7 +61,7 @@ describe('soleModelsQueryOptions', () => {
   it('compartilha chave, select sem preço e staleTime de 10 minutos', () => {
     const options = soleModelsQueryOptions();
     expect(options.queryKey).toEqual(SOLE_MODELS_QUERY_KEY);
-    expect(options.queryKey).toEqual(['products_solado_groups_unified']);
+    expect(options.queryKey).toEqual(['products', 'solado_groups_unified']);
     expect(options.staleTime).toBe(SOLE_MODELS_STALE_MS);
     expect(options.staleTime).toBe(10 * 60 * 1000);
     expect(SOLE_MODELS_SELECT).not.toContain('unit_price');
@@ -73,17 +75,28 @@ describe('soleModelsQueryOptions', () => {
     expect(page).toContain('prefetchQuery(soleModelsQueryOptions())');
   });
 
-  it('produto ou grupo novo invalida o catálogo na hora, sem esperar os 10 minutos', () => {
-    const keys = readFileSync('src/lib/queryKeys.ts', 'utf8');
-    const invalidateProducts = keys.split('export function invalidateProducts')[1]?.split('export function')[0] ?? '';
-    expect(invalidateProducts).toContain("['products_solado_groups_unified']");
+  it('invalidar products, product_groups ou soles_hub_products marca o catálogo de solados', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(SOLE_MODELS_QUERY_KEY, []);
+    await client.invalidateQueries({ queryKey: ['products'] });
+    expect(client.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(true);
 
-    const groups = readFileSync('src/hooks/useGroups.ts', 'utf8');
-    const add = groups.split('export function useAddGroup')[1]?.split('export function useUpdateGroup')[0] ?? '';
-    const update = groups.split('export function useUpdateGroup')[1]?.split('export function useDeleteGroup')[0] ?? '';
-    const remove = groups.split('export function useDeleteGroup')[1]?.split('export function')[0] ?? '';
-    for (const body of [add, update, remove]) {
-      expect(body).toContain('invalidateSoleModels');
+    const watched = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const unsubscribe = subscribeSoleCatalogInvalidation(watched);
+    try {
+      for (const root of ['product_groups', 'soles_hub_products'] as const) {
+        watched.setQueryData(SOLE_MODELS_QUERY_KEY, []);
+        watched.setQueryData([root], []);
+        expect(watched.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(false);
+        await watched.invalidateQueries({ queryKey: [root] });
+        expect(watched.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(true);
+      }
+      watched.setQueryData(SOLE_MODELS_QUERY_KEY, []);
+      watched.setQueryData(['clients'], []);
+      await watched.invalidateQueries({ queryKey: ['clients'] });
+      expect(watched.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(false);
+    } finally {
+      unsubscribe();
     }
   });
 });

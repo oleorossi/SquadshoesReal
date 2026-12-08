@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, type ReactNode } from 'react';
+import { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { Check, CaretUpDown as ChevronsUpDown, Warning as AlertTriangle, Plus } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
@@ -54,6 +54,21 @@ const SELECTOR_COMMAND_CLASS = 'h-auto [&_[cmdk-input-wrapper]]:shrink-0';
 // sobra na viewport (o Radix já desconta o teclado) e não passa de 20rem.
 const SELECTOR_LIST_CLASS =
   'max-h-[min(calc(var(--radix-popover-content-available-height)_-_6rem),20rem)] overflow-y-auto';
+
+/** O item escolhido pode ficar cortado no fim da lista curta (celular / iPad deitado). */
+function useScrollSelectedOption(open: boolean) {
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      listRef.current
+        ?.querySelector<HTMLElement>('[data-selector-selected="true"]')
+        ?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  return listRef;
+}
 
 function SelectorPopover({ children }: { children: ReactNode }) {
   return (
@@ -331,6 +346,7 @@ export function GroupMaterialSelect({
   const [groupToFill, setGroupToFill] = useState<ProductGroup | null>(null);
 
   const [open, setOpen] = useState(false);
+  const listRef = useScrollSelectedOption(open);
   const [search, setSearch] = useState('');
   /** Cascata: null = lista famílias + folhas soltas; uuid = filhos da família. */
   const [browseFamilyId, setBrowseFamilyId] = useState<string | null>(null);
@@ -563,7 +579,7 @@ export function GroupMaterialSelect({
               </button>
             )}
             <CommandInput placeholder="Buscar família, grupo, SKU ou cor..." value={search} onValueChange={setSearch} disabled={catalogPending || catalogFailed} />
-            <CommandList className={SELECTOR_LIST_CLASS}>
+            <CommandList ref={listRef} className={SELECTOR_LIST_CLASS}>
               {catalogPending ? (
                 <SelectorPending label="Carregando materiais…" />
               ) : catalogFailed ? (
@@ -629,6 +645,7 @@ export function GroupMaterialSelect({
                         value={pathLabel}
                         onSelect={() => chooseGroup(group)}
                         className="min-h-11 items-start py-2"
+                        data-selector-selected={selected ? 'true' : undefined}
                       >
                         <Check className={cn('mr-2 mt-0.5 h-4 w-4 shrink-0', selected ? 'opacity-100' : 'opacity-0')} />
                         <div className="min-w-0 flex-1 space-y-1">
@@ -844,6 +861,7 @@ export function SoleProductSelect({ label, value, onChange }: { label: string; v
   const soleModels = useMemo(() => data ?? [], [data]);
   const catalogFailed = isError && data == null;
   const [open, setOpen] = useState(false);
+  const listRef = useScrollSelectedOption(open);
   const [search, setSearch] = useState('');
 
   const filtered = useMemo(() => {
@@ -876,7 +894,7 @@ export function SoleProductSelect({ label, value, onChange }: { label: string; v
               countText={locatorCountText(isPending, catalogFailed)}
             />
             <CommandInput placeholder="Buscar solado..." value={search} onValueChange={setSearch} disabled={isPending || catalogFailed} />
-            <CommandList className={SELECTOR_LIST_CLASS}>
+            <CommandList ref={listRef} className={SELECTOR_LIST_CLASS}>
               {isPending ? (
                 <SelectorPending label="Carregando solados…" />
               ) : catalogFailed ? (
@@ -892,7 +910,7 @@ export function SoleProductSelect({ label, value, onChange }: { label: string; v
                   </CommandEmpty>
                   <CommandGroup heading="Modelos de solado">
                     {visible.map((m) => (
-                      <CommandItem key={m.id} value={m.id} onSelect={() => { onChange(m.name, m.group_id, m.id); setOpen(false); setSearch(''); }} className="min-h-11 items-start py-2">
+                      <CommandItem key={m.id} value={m.id} onSelect={() => { onChange(m.name, m.group_id, m.id); setOpen(false); setSearch(''); }} className="min-h-11 items-start py-2" data-selector-selected={value === m.name ? 'true' : undefined}>
                         <Check className={cn("mr-2 mt-0.5 h-4 w-4 shrink-0", value === m.name ? "opacity-100" : "opacity-0")} />
                         <div className="flex min-w-0 flex-col">
                           <span className="truncate text-sm font-medium"><HighlightMatch text={m.name} term={search} /></span>
@@ -995,6 +1013,7 @@ export function DirectComponentSelect({
   });
 
   const [open, setOpen] = useState(false);
+  const listRef = useScrollSelectedOption(open);
   const [search, setSearch] = useState('');
 
   const filteredItems = useMemo(() => {
@@ -1082,7 +1101,7 @@ export function DirectComponentSelect({
               onValueChange={setSearch}
               disabled={isPending || catalogFailed}
             />
-            <CommandList className={SELECTOR_LIST_CLASS}>
+            <CommandList ref={listRef} className={SELECTOR_LIST_CLASS}>
               {isPending ? (
                 <SelectorPending label="Carregando itens…" />
               ) : catalogFailed ? (
@@ -1102,6 +1121,7 @@ export function DirectComponentSelect({
                     key={p.id}
                     value={p.id}
                     className="min-h-11 items-start py-2"
+                    data-selector-selected={value === p.id ? 'true' : undefined}
                     onSelect={() => {
                       const unit = (p.unit || '').toString().trim();
                       onChange(p.id, p.name, Number(p.unit_price || 0), unit);
@@ -1190,6 +1210,7 @@ export function DirectComponentGroupSelect({
   const catalogFailed = isError && data == null;
 
   const [open, setOpen] = useState(false);
+  const listRef = useScrollSelectedOption(open);
   const [search, setSearch] = useState('');
   const filtered = useMemo(() => {
     if (!search.trim()) return groups;
@@ -1230,7 +1251,7 @@ export function DirectComponentGroupSelect({
               countText={locatorCountText(isPending, catalogFailed)}
             />
             <CommandInput placeholder="Buscar grupo…" value={search} onValueChange={setSearch} disabled={isPending || catalogFailed} />
-            <CommandList className={SELECTOR_LIST_CLASS}>
+            <CommandList ref={listRef} className={SELECTOR_LIST_CLASS}>
               {isPending ? (
                 <SelectorPending label="Carregando grupos…" />
               ) : catalogFailed ? (
@@ -1250,6 +1271,7 @@ export function DirectComponentGroupSelect({
                     key={g.id}
                     value={g.id}
                     className="min-h-11"
+                    data-selector-selected={groupId === g.id ? 'true' : undefined}
                     onSelect={() => {
                       onChange(g.id, g.name, g.unit);
                       setOpen(false);
