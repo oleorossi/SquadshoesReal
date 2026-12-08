@@ -32,6 +32,8 @@ export const saleOrdersKeys = {
 };
 
 export function invalidateProducts(qc: QueryClient) {
+  // O catálogo de solados da ficha é ['products', 'solado_groups_unified'],
+  // então este prefixo já o inclui.
   return qc.invalidateQueries({ queryKey: productsKeys.all });
 }
 
