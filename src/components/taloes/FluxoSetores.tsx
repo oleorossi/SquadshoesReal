@@ -15,6 +15,7 @@ import { sortSizes, type Grade, type TalaoOp } from '@/lib/taloes';
 interface Props {
   ops: TalaoOp[];
   carregando?: boolean;
+  acaoOp?: (op: TalaoOp) => React.ReactNode;
 }
 
 const quandoFmt = (iso: string) =>
@@ -28,7 +29,7 @@ const gradeTexto = (g: Grade | null | undefined) =>
  * já fez (feito/falta, com o total), o que o setor anterior liberou, o saldo, e cada lançamento
  * (quando, quem, quantidade por número). Só leitura; os dados são os mesmos do Lançar e do Kanban.
  */
-export function FluxoSetores({ ops, carregando }: Props) {
+export function FluxoSetores({ ops, carregando, acaoOp }: Props) {
   const lado = useMinWidth(1024);
   const [busca, setBusca] = useState('');
   const [selId, setSelId] = useState<string | null>(null);
@@ -67,7 +68,7 @@ export function FluxoSetores({ ops, carregando }: Props) {
                 <ArrowLeft className="h-4 w-4" aria-hidden /> Voltar às OPs
               </button>
             )}
-            <DetalheFluxo key={selecionada.order_id} op={selecionada} />
+            <DetalheFluxo key={selecionada.order_id} op={selecionada} acao={acaoOp?.(selecionada)} />
           </div>
         )}
       </div>
@@ -101,7 +102,7 @@ function CartaoOp({ op, ativa, onEscolher }: { op: TalaoOp; ativa: boolean; onEs
   );
 }
 
-function DetalheFluxo({ op }: { op: TalaoOp }) {
+function DetalheFluxo({ op, acao }: { op: TalaoOp; acao?: React.ReactNode }) {
   const [talaoId, setTalaoId] = useState<string | null>(null);
   const { data: pointings = [], isLoading } = useOrderPointings(op.order_id);
   useEffect(() => { setTalaoId(null); }, [op.order_id]);
@@ -118,6 +119,7 @@ function DetalheFluxo({ op }: { op: TalaoOp }) {
           <div className="min-w-0">
             <div className="font-mono text-xl font-bold leading-tight">{opCurta(op.op)} <span className="text-muted-foreground">· {op.pv}</span></div>
             <div className="text-base font-semibold">{op.ref} · {op.color}</div>
+            {acao ? <div className="mt-2">{acao}</div> : null}
             <div className="text-xs text-muted-foreground">
               {[op.client, op.pedido_cliente ? `pedido ${op.pedido_cliente}` : null, op.deadline ? `prazo ${op.deadline.split('-').reverse().join('/')}` : null].filter(Boolean).join(' · ')}
               {atraso > 0 ? ` · atrasada ${atraso} d` : ''}

@@ -16,6 +16,9 @@ import type { OrigemLancamento } from '@/lib/lancamentosHistorico';
 import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useOsTaloesPainel } from '@/hooks/useTaloesOs';
 import { useAccessControl } from '@/hooks/useAccessControl';
+import { useAuth } from '@/hooks/useAuth';
+import { LancamentosDaOp } from '@/components/taloes/LancamentosDaOp';
+import { Button } from '@/components/ui/button';
 import { completarComponentes, podeVerGerenciamentoTaloes } from '@/lib/taloesComponentes';
 import { montarRelatorioSemanal } from '@/lib/taloesRelatorio';
 import { weekStartISO } from '@/lib/purchaseProjectionWeekly';
@@ -51,11 +54,18 @@ export default function GestaoTaloes() {
   const [params, setParams] = useSearchParams();
   const previa = params.get('previa') === '1';
   const { isAdmin, roles, operadorCorte, canAccessRoute, permsLoading } = useAccessControl();
+  const { user } = useAuth();
+  const [opHist, setOpHist] = useState<TalaoOp | null>(null);
   // Prévia: ?previa=1&operador=Palmilha · Fibra,Palmilha · Forração simula o Operador de corte.
   const operadorPrevia = previa ? (params.get('operador') ?? '').split(',').map((x) => x.trim()).filter(Boolean) : [];
   const setoresOperador: string[] | null = operadorPrevia.length ? operadorPrevia : (previa ? null : operadorCorte);
   const ehOperador = !!setoresOperador?.length;
   const podeGerenciar = !ehOperador && podeVerGerenciamentoTaloes(roles, isAdmin);
+  const botaoHistorico = (op: TalaoOp) => (
+    <Button type="button" variant="outline" className="h-11" data-historico-op={op.order_id} onClick={() => setOpHist(op)}>
+      Histórico / Corrigir
+    </Button>
+  );
   const verHistorico = !ehOperador && (isAdmin || (previa && params.get('admin') === '1'));
   const setorUrl = params.get('setor') ?? '';
 
@@ -420,7 +430,7 @@ export default function GestaoTaloes() {
       )}
       {aba === 'fluxo' && (
         <Suspense fallback={<div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
-          <FluxoSetores ops={opsTodas} carregando={isLoading && !previa} />
+          <FluxoSetores ops={opsTodas} carregando={isLoading && !previa} acaoOp={podeGerenciar ? botaoHistorico : undefined} />
         </Suspense>
       )}
       {aba === 'lancar' && (
@@ -446,6 +456,7 @@ export default function GestaoTaloes() {
           onFecharAvisos={() => setAvisosLote(null)}
           setoresPermitidos={setoresOperador}
           setorInicial={setorLancar}
+          acaoOp={podeGerenciar ? botaoHistorico : undefined}
         />
       </div>
 
@@ -474,6 +485,31 @@ export default function GestaoTaloes() {
       </details>
       )}
         </>
+      )}
+      {podeGerenciar && (
+        <LancamentosDaOp
+          op={opHist}
+          aberto={!!opHist}
+          onFechar={() => setOpHist(null)}
+          admin={isAdmin || (previa && params.get('admin') === '1')}
+          userId={user?.id ?? null}
+          simular={previa}
+          linhas={previa && opHist ? opHist.stages.slice(0, 6).map((s, i) => ({
+            id: `${opHist.order_id}-${i}`,
+            batch_key: `previa-${opHist.order_id}`,
+            stage: s.name,
+            created_at: new Date(Date.now() - i * 3600_000).toISOString(),
+            user_id: user?.id ?? 'previa',
+            user_name: 'Você (prévia)',
+            origin: 'fichas',
+            quantity: Math.max(1, Math.round((opHist.quantity || 120) / Math.max(opHist.lots.length, 1))),
+            note: null,
+            taloes: opHist.lots.slice(0, 3).map((l) => ({ lot_id: l.id, n: l.n, pares: l.quantity })),
+            reversed: false,
+            reversed_at: null,
+            reversed_by_name: null,
+          })) : undefined}
+        />
       )}
     </div>
   );

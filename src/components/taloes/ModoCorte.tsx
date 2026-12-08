@@ -41,6 +41,8 @@ export interface ModoCorteProps {
   /** O que o banco não lançou (ou limitou) no último "Confirmar e lançar". */
   avisosLancamento?: ResumoAvisos | null;
   onFecharAvisos?: () => void;
+  /** Botão por OP do cartão aberto (histórico / corrigir). */
+  acaoOp?: (op: TalaoOp) => React.ReactNode;
 }
 
 const somar = (g: Grade) => Object.values(g).reduce((s, v) => s + (v > 0 ? v : 0), 0);
@@ -56,7 +58,7 @@ function rotuloProgresso(ops: TalaoOp[], setor: string, key: string): string {
 
 
 /** Lançar: qualquer combinação de setores de uma vez, fichas ou número a número (navalha só quando todos os marcados compartilham o mapeamento). */
-export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, onDesfazer, busy, aviso, setoresPermitidos, setorInicial, avisosLancamento, onFecharAvisos }: ModoCorteProps) {
+export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, onDesfazer, busy, aviso, setoresPermitidos, setorInicial, avisosLancamento, onFecharAvisos, acaoOp }: ModoCorteProps) {
   const noRoteiro = useMemo(() => new Set(setoresDaGestao(ops).map(canonicalStage)), [ops]);
   const lista: string[] = useMemo(() => {
     const vistos = new Set<string>();
@@ -316,6 +318,11 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
           <div className="text-xs text-muted-foreground">
             {rotuloPedidoOps(linha.ops)} · faltam {comUnidade(linha.total, 'pares')} em {curto(base)}
           </div>
+          {acaoOp && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {linha.ops.map((op) => <span key={op.order_id}>{acaoOp(op)}</span>)}
+            </div>
+          )}
         </div>
         <div className="flex shrink-0 items-start gap-2">
           <FeitoFalta prog={progressoRefCor(ops, base, linha.key).fichas} size="lg" titulo={acrescimoGrade ? 'agora' : undefined} className="w-44" />

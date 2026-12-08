@@ -16,9 +16,10 @@ import { useAccessControl } from '@/hooks/useAccessControl';
 import { SETORES_CORTE } from '@/lib/modoCorte';
 import { canonicalStage } from '@/lib/taloes';
 import {
-  agruparLancamentos, codigoOpTalao, dataHoraBrt, hojeBrt, inicioDiaBrtIso, papelDoUsuario, rotuloOrigem, somarDiasIso,
+  agruparLancamentos, codigoOpTalao, dataHoraBrt, hojeBrt, inicioDiaBrtIso, MOTIVO_SETOR_ENGANO, papelDoUsuario, rotuloOrigem, setoresDaMensagemCascata, somarDiasIso,
   type HistoricoResposta, type LancamentoAgrupado, type UsuarioOperador,
 } from '@/lib/lancamentosHistorico';
+import { Checkbox } from '@/components/ui/checkbox';
 import { historicoPrevia, operadoresPrevia } from '@/lib/lancamentosHistoricoPrevia';
 
 type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
@@ -105,6 +106,10 @@ function AbaHistorico({ previa }: { previa: boolean }) {
   }, [busca]);
   const [abertos, setAbertos] = useState<string[]>([]);
   const [estornar, setEstornar] = useState<LancamentoAgrupado | null>(null);
+  const [escolha, setEscolha] = useState<Record<string, string[]>>({});
+  const [motivo, setMotivo] = useState('');
+  const [cascata, setCascata] = useState<string[] | null>(null);
+  const [pedidoId, setPedidoId] = useState<string | null>(null);
   const [estornadosPrevia, setEstornadosPrevia] = useState<string[]>([]);
 
   const q = useQuery({
@@ -135,28 +140,46 @@ function AbaHistorico({ previa }: { previa: boolean }) {
         && (!usuario || r.user_id === usuario)
         && (!setor || canonicalStage(r.stage) === canonicalStage(setor))
         && (!b || [r.op, r.pv, r.ref, r.color, r.note].join(' ').toLowerCase().includes(b)));
-      rows = rows.map((r) => (estornadosPrevia.includes(r.batch_key) ? { ...r, reversed: true } : r));
+      rows = rows.map((r) => (estornadosPrevia.includes(`${r.batch_key}|${canonicalStage(r.stage)}`)
+        ? { ...r, reversed: true, reversed_by_name: 'Você (prévia)', reversed_at: new Date().toISOString() }
+        : r));
     }
     return agruparLancamentos(rows);
   }, [q.data, previa, de, ate, usuario, setor, buscaAplicada, estornadosPrevia]);
 
   const estorno = useMutation({
-    mutationFn: async (g: LancamentoAgrupado) => {
-      if (previa) { setEstornadosPrevia((x) => [...x, g.key]); return { pares: g.pares }; }
-      const { data, error } = await rpc('estornar_lancamento_admin', {
-        p_batch_key: g.key,
-        p_client_request_id: crypto.randomUUID(),
+    mutationFn: async (p: { g: LancamentoAgrupado; setores: string[]; motivo: string; cascata: boolean; requestId: string }) => {
+      const pares = p.g.linhas
+        .filter((l) => l.quantity > 0 && p.setores.some((s) => canonicalStage(s) === canonicalStage(l.stage)) && !l.reversed)
+        .reduce((s, l) => s + l.quantity, 0);
+      if (previa) {
+        setEstornadosPrevia((x) => [...x, ...p.setores.map((s) => `${p.g.key}|${canonicalStage(s)}`)]);
+        return { pares };
+      }
+      const { data, error } = await rpc('estornar_lancamento_setores', {
+        p_batch_key: p.g.key,
+        p_setores: p.setores,
+        p_client_request_id: p.requestId,
+        p_motivo: p.motivo,
+        p_confirmar_cascata: p.cascata,
       });
       if (error) throw new Error(error.message);
       return data as { pares: number };
     },
     onSuccess: (r) => {
-      toast.success(previa ? `Estornado na prévia: ${r.pares} pares (nada gravado)` : `Estornado: ${r.pares} pares. O que falta voltou para a Gestão.`);
+      toast.success(previa ? `Desfeito na prévia: ${r.pares} pares (nada gravado)` : `Desfeito: ${r.pares ?? 0} pares. O que falta voltou para a Gestão.`);
       qc.invalidateQueries({ queryKey: ['historico-lancamentos'] });
       qc.invalidateQueries({ queryKey: ['taloes-painel'] });
       setEstornar(null);
+      setCascata(null);
+      setMotivo('');
+      setPedidoId(null);
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => {
+      const seg = setoresDaMensagemCascata(e.message);
+      if (seg) { setCascata(seg); return; }
+      toast.error(e.message);
+    },
   });
 
   const totPos = grupos.filter((g) => !g.estorno).reduce((s, g) => s + g.pares, 0);
@@ -226,6 +249,7 @@ function AbaHistorico({ previa }: { previa: boolean }) {
                     <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold">{g.papel}</span>
                     <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${g.estorno ? 'bg-red-500/10 text-red-600' : 'bg-primary/10 text-primary'}`}>{rotuloOrigem(g.origin)}</span>
                     {g.reversed && <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-600">Estornado</span>}
+                    {!g.reversed && g.setoresEstornados.length > 0 && <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-600">Estorno parcial</span>}
                   </div>
                   <div className="mt-0.5 text-sm">{g.refs.join(' + ') || '—'} · {g.setores.map(curto).join(' + ')}</div>
                   <div className="truncate text-xs text-muted-foreground">{g.ops.map((o) => codigoOpTalao(o, null)).join(', ')} · {g.pvs.join(', ')}</div>
@@ -238,11 +262,39 @@ function AbaHistorico({ previa }: { previa: boolean }) {
               </button>
               {aberto && (
                 <div className="border-t border-border p-3 pt-2">
+                  <div className="mb-2 flex flex-col gap-1" role="group" aria-label={`Setores de ${g.user_name}`}>
+                    {[...new Map(g.linhas.filter((l) => l.quantity > 0).map((l) => [canonicalStage(l.stage), l])).values()].map((l) => {
+                      const marcado = (escolha[g.key] ?? []).some((s) => canonicalStage(s) === canonicalStage(l.stage));
+                      const abertoSetor = g.linhas.some((x) => canonicalStage(x.stage) === canonicalStage(l.stage) && x.quantity > 0 && !x.reversed && !!x.lot_id);
+                      const ja = g.linhas.find((x) => canonicalStage(x.stage) === canonicalStage(l.stage) && x.reversed);
+                      return (
+                        <label key={l.stage} className={`flex min-h-11 items-center gap-2 text-sm ${!abertoSetor ? 'text-muted-foreground line-through' : ''}`}>
+                          <Checkbox
+                            checked={marcado}
+                            disabled={!g.estornavel || !abertoSetor}
+                            onCheckedChange={() => setEscolha((m) => {
+                              const atual = m[g.key] ?? [];
+                              const tem = atual.some((s) => canonicalStage(s) === canonicalStage(l.stage));
+                              return { ...m, [g.key]: tem ? atual.filter((s) => canonicalStage(s) !== canonicalStage(l.stage)) : [...atual, l.stage] };
+                            })}
+                            aria-label={`Desfazer ${curto(l.stage)}`}
+                            className="h-11 w-11 shrink-0"
+                          />
+                          <span>{curto(l.stage)}</span>
+                          {ja && (
+                            <span className="text-xs font-semibold text-amber-600">
+                              estornado por {ja.reversed_by_name || 'alguém'} em {ja.reversed_at ? dataHoraBrt(ja.reversed_at) : '—'}
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
                   <table className="w-full text-left text-sm">
                     <thead><tr className="text-[11px] uppercase text-muted-foreground"><th className="py-1">Talão</th><th>Setor</th><th>Números</th><th className="text-right">Pares</th></tr></thead>
                     <tbody>
                       {g.linhas.map((l) => (
-                        <tr key={l.id} className="border-t border-border align-top">
+                        <tr key={l.id} className={`border-t border-border align-top ${l.reversed ? 'text-muted-foreground line-through' : ''}`}>
                           <td className="py-1.5 font-mono font-bold">{l.lot_id ? codigoOpTalao(l.op, l.lot_n) : `${codigoOpTalao(l.op, null)} (OP)`}</td>
                           <td>{curto(l.stage)}</td>
                           <td className="font-mono text-xs">{l.sizes && Object.keys(l.sizes).length ? Object.entries(l.sizes).map(([k, v]) => `${k}:${v}`).join(' ') : '—'}</td>
@@ -254,8 +306,15 @@ function AbaHistorico({ previa }: { previa: boolean }) {
                   {g.linhas[0]?.note && <div className="mt-1 text-xs text-muted-foreground">Obs.: {g.linhas[0].note}</div>}
                   <div className="mt-2 flex justify-end">
                     {g.estornavel ? (
-                      <Button type="button" variant="outline" className="h-11" onClick={() => setEstornar(g)} data-estornar={g.key}>
-                        <ArrowCounterClockwise className="mr-1 h-4 w-4" aria-hidden /> Estornar este lançamento
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11"
+                        disabled={!(escolha[g.key] ?? []).length}
+                        onClick={() => { setMotivo(''); setCascata(null); setEstornar(g); }}
+                        data-estornar={g.key}
+                      >
+                        <ArrowCounterClockwise className="mr-1 h-4 w-4" aria-hidden /> Desfazer
                       </Button>
                     ) : (
                       <span className="text-xs text-muted-foreground">
@@ -270,16 +329,32 @@ function AbaHistorico({ previa }: { previa: boolean }) {
         })}
       </ul>
 
-      <AlertDialog open={!!estornar} onOpenChange={(o) => { if (!o) setEstornar(null); }}>
+      <AlertDialog open={!!estornar} onOpenChange={(o) => { if (!o) { setEstornar(null); setCascata(null); } }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Estornar este lançamento?</AlertDialogTitle>
+            <AlertDialogTitle>Desfazer os setores marcados?</AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div className="text-sm">
+              <div className="space-y-2 text-sm">
                 {estornar && (
                   <>
-                    <p><b>{estornar.pares} pares</b> de {estornar.refs.join(' + ')} em {estornar.setores.map(curto).join(' + ')}, lançados por <b>{estornar.user_name}</b> ({estornar.papel}) em {dataHoraBrt(estornar.created_at)}.</p>
-                    <p className="mt-2">Os pares voltam a aparecer como faltando na Gestão. O estorno fica registrado no histórico com o seu nome.</p>
+                    <p>Volta: <b>{(escolha[estornar.key] ?? []).map(curto).join(', ')}</b> de {estornar.refs.join(' + ')}, lançados por <b>{estornar.user_name}</b> em {dataHoraBrt(estornar.created_at)}.</p>
+                    <p>Os pares voltam a aparecer como faltando na Gestão. O estorno fica no histórico com o seu nome.</p>
+                    {cascata && (
+                      <p className="rounded-md bg-amber-500/10 p-2 text-amber-600">
+                        Estes setores seguintes já lançaram mais do que o saldo novo e também serão desfeitos: <b>{cascata.map(curto).join(', ')}</b>.
+                      </p>
+                    )}
+                    <label className="block">Motivo
+                      <textarea
+                        aria-label="Motivo do estorno"
+                        className="mt-1 min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                        value={motivo}
+                        onChange={(e) => setMotivo(e.target.value)}
+                      />
+                    </label>
+                    <Button type="button" variant="outline" className="h-11" onClick={() => setMotivo(MOTIVO_SETOR_ENGANO)}>
+                      setor marcado por engano
+                    </Button>
                   </>
                 )}
               </div>
@@ -288,10 +363,17 @@ function AbaHistorico({ previa }: { previa: boolean }) {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={estorno.isPending}>Voltar</AlertDialogCancel>
             <AlertDialogAction
-              disabled={estorno.isPending}
-              onClick={(e) => { e.preventDefault(); if (estornar) estorno.mutate(estornar); }}
+              disabled={estorno.isPending || !motivo.trim() || !estornar || !(escolha[estornar.key] ?? []).length}
+              onClick={(e) => {
+                e.preventDefault();
+                if (!estornar) return;
+                const id = pedidoId ?? crypto.randomUUID();
+                setPedidoId(id);
+                const setores = [...(escolha[estornar.key] ?? []), ...(cascata ?? [])];
+                estorno.mutate({ g: estornar, setores, motivo: motivo.trim(), cascata: !!cascata, requestId: id });
+              }}
             >
-              {estorno.isPending ? 'Estornando…' : 'Confirmar estorno'}
+              {estorno.isPending ? 'Desfazendo…' : cascata ? 'Desfazer estes setores também' : 'Desfazer'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

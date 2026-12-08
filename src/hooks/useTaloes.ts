@@ -184,3 +184,105 @@ export function useMeuUltimoLancamento(enabled = true) {
     },
   });
 }
+
+export const LANCAMENTOS_OP_QUERY_KEY = ['lancamentos-da-op'] as const;
+
+/** Uma linha de get_lancamentos_da_op: um setor de um lançamento. */
+export interface LancamentoDaOp {
+  id: string;
+  batch_key: string;
+  stage: string;
+  created_at: string;
+  user_id: string | null;
+  user_name: string | null;
+  origin: string | null;
+  quantity: number;
+  note: string | null;
+  taloes: { lot_id: string | null; n: number | null; pares: number }[];
+  reversed: boolean;
+  reversed_at: string | null;
+  reversed_by_name: string | null;
+  solado_pendente?: number;
+}
+
+export interface LancamentosDaOpResposta {
+  order_id: string;
+  bloqueio: string | null;
+  rows: LancamentoDaOp[];
+}
+
+export function useLancamentosDaOp(orderId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: [...LANCAMENTOS_OP_QUERY_KEY, orderId],
+    enabled: enabled && !!orderId,
+    staleTime: 10_000,
+    queryFn: async () => {
+      const { data, error } = await rpc('get_lancamentos_da_op', { p_order_id: orderId });
+      if (error) throw new Error(error.message);
+      const body = (data ?? { order_id: orderId, bloqueio: null, rows: [] }) as LancamentosDaOpResposta;
+      return { ...body, rows: body.rows ?? [] };
+    },
+  });
+}
+
+export interface EstornoSetoresInput {
+  batchKey: string;
+  setores: string[];
+  motivo: string;
+  cascata?: boolean;
+  requestId: string;
+}
+
+export function useEstornarLancamentoSetores() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: EstornoSetoresInput) => {
+      const { data, error } = await rpc('estornar_lancamento_setores', {
+        p_batch_key: p.batchKey,
+        p_setores: p.setores,
+        p_client_request_id: p.requestId,
+        p_motivo: p.motivo,
+        p_confirmar_cascata: !!p.cascata,
+      });
+      if (error) throw new Error(error.message);
+      return data as { success?: boolean; pares?: number; solado?: unknown };
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: LANCAMENTOS_OP_QUERY_KEY });
+      qc.invalidateQueries({ queryKey: ['historico-lancamentos'] });
+      qc.invalidateQueries({ queryKey: TALOES_QUERY_KEY });
+    },
+  });
+}
+
+export interface CorrigirFichasInput {
+  orderId: string;
+  setor: string;
+  fichas: number;
+  motivo: string;
+  cascata?: boolean;
+  requestId: string;
+}
+
+export function useCorrigirFichasSetor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: CorrigirFichasInput) => {
+      const { data, error } = await rpc('corrigir_fichas_setor', {
+        p_order_id: p.orderId,
+        p_setor: p.setor,
+        p_fichas: p.fichas,
+        p_client_request_id: p.requestId,
+        p_motivo: p.motivo,
+        p_confirmar_cascata: !!p.cascata,
+      });
+      if (error) throw new Error(error.message);
+      return data as { success?: boolean; antes?: number; depois?: number; fichas?: number; pares?: number };
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: LANCAMENTOS_OP_QUERY_KEY });
+      qc.invalidateQueries({ queryKey: ['historico-lancamentos'] });
+      qc.invalidateQueries({ queryKey: TALOES_QUERY_KEY });
+    },
+  });
+}

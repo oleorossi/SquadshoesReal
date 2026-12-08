@@ -44,6 +44,8 @@ export interface GestaoLancamentoProps {
   onSetor?: (setor: string) => void;
   /** Ao tocar um setor de corte, volta ao Modo corte com esse setor marcado. */
   onModoCorte?: (setor: string) => void;
+  /** Abre o histórico da OP para desfazer ou corrigir um setor. */
+  onHistorico?: (op: TalaoOp) => void;
 }
 
 function somar(g: Grade): number {
@@ -54,7 +56,7 @@ function somar(g: Grade): number {
  * Gestão · lançar produção no sistema.
  * Setor → pedido + ref/cor → número → quantidade. A tela mostra só o saldo que falta deste pedido.
  */
-export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onSetor, onModoCorte }: GestaoLancamentoProps) {
+export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onSetor, onModoCorte, onHistorico }: GestaoLancamentoProps) {
   const setores = useMemo(() => setoresDaGestao(ops), [ops]);
   // Aviso de solado (Solagem): só OPs ainda abertas.
   const opsAbertasIds = useMemo(() => ops.filter((o) => o.status !== 'Finalizado').map((o) => o.order_id), [ops]);
@@ -199,6 +201,7 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
                   prog={progressoRefCor(ops, setorAtivo, linha.key).fichas}
                   aberta={chaveAberta === linha.key}
                   lado={lado}
+                  onHistorico={onHistorico}
                   onToggle={() => setAberta((k) => (lado ? linha.key : k === linha.key ? null : linha.key))}
                 >
                   {!lado && chaveAberta === linha.key ? painel(linha) : null}
@@ -231,11 +234,12 @@ interface CartaoProps {
   aberta: boolean;
   lado: boolean;
   onToggle: () => void;
+  onHistorico?: (op: TalaoOp) => void;
   children?: React.ReactNode;
 }
 
 /** Cabeçalho da ref/cor na lista: feito/falta (fichas) com o total visível. No iPhone/iPad retrato abre o painel embaixo; no paisagem seleciona o painel ao lado. */
-function CartaoRefCor({ linha, prog, aberta, lado, onToggle, children }: CartaoProps) {
+function CartaoRefCor({ linha, prog, aberta, lado, onToggle, onHistorico, children }: CartaoProps) {
   const atraso = diasAtraso(linha.prazo);
   const semFichas = prog.total === 0;
   const pedido = rotuloPedidoOps(linha.ops);
@@ -265,6 +269,22 @@ function CartaoRefCor({ linha, prog, aberta, lado, onToggle, children }: CartaoP
           )}
         </div>
       </button>
+      {onHistorico && (
+        <div className="flex flex-wrap gap-2 border-t border-border px-3 py-2">
+          {linha.ops.map((op) => (
+            <Button
+              key={op.order_id}
+              type="button"
+              variant="outline"
+              className="h-11"
+              data-historico-op={op.order_id}
+              onClick={() => onHistorico(op)}
+            >
+              Histórico / Corrigir
+            </Button>
+          ))}
+        </div>
+      )}
       {children ? <div className="border-t border-border">{children}</div> : null}
     </article>
   );
