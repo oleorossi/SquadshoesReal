@@ -190,6 +190,7 @@ export function MeasureGeometryFillSheet({
   const selectedNapa = napaFamilies.find((family) => family.id === napaGroupId);
   const selectedContractor = contractors.find((contractor) => contractor.id === contractorId);
 
+  const deferLabor = !skipOrigin && origin === 'prestador' && !canSeeFinancial;
   const canFinish = strapMeasureWizardCanFinish({
     typeName: effectiveTypeName,
     widthMm: effectiveWidth,
@@ -383,7 +384,6 @@ export function MeasureGeometryFillSheet({
         contractorId: origin === 'prestador' ? contractorId : null,
       });
 
-      const deferLabor = !skipOrigin && origin === 'prestador' && !canSeeFinancial;
       if (!skipOrigin && !deferLabor) {
         const originResult = await db.rpc('register_strap_measure_hub_origin', {
           p_measure_id: ensured.measureId,
@@ -915,7 +915,7 @@ export function MeasureGeometryFillSheet({
                 {isSaving ? 'Gravando…' : (
                   <>
                     <Check className="h-4 w-4" weight="bold" />
-                    {skipOrigin ? 'Criar medida sem receita' : 'Criar medida e receita'}
+                    {(skipOrigin || deferLabor) ? 'Criar medida sem receita' : 'Criar medida e receita'}
                   </>
                 )}
               </Button>

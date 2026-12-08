@@ -27,7 +27,9 @@ AS $f$
   SELECT p_msg ILIKE '%comprada pronta%'
       OR p_msg ILIKE '%producao interna cadastrada%'
       OR p_msg ILIKE '%não gera consumo%'
-      OR p_msg ILIKE '%nao gera consumo%';
+      OR p_msg ILIKE '%nao gera consumo%'
+      OR p_msg ILIKE '%selecione o tipo/família da tira%'
+      OR p_msg ILIKE '%selecione o tipo/familia da tira%';
 $f$;
 
 DO $$
