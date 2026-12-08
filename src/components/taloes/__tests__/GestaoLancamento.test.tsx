@@ -58,6 +58,18 @@ describe('GestaoLancamento · fichas', () => {
   });
 });
 
+describe('GestaoLancamento · histórico da OP', () => {
+  it('o cartão abre o histórico / corrigir daquela OP', () => {
+    const onHistorico = vi.fn();
+    wrap(<GestaoLancamento ops={opsPrevia()} onLancar={vi.fn()} setorInicial="Palmilha · Fibra" onHistorico={onHistorico} />);
+    const card = document.querySelector('[data-refcor="INL01|ROSADO|PV-00252"]') as HTMLElement;
+    fireEvent.click(within(card).getAllByRole('button', { name: 'Histórico / Corrigir' })[0]);
+    expect(onHistorico).toHaveBeenCalledTimes(1);
+    expect(onHistorico.mock.calls[0][0].op).toMatch(/^OP-/);
+    expect(onHistorico.mock.calls[0][0].order_id).toBeTruthy();
+  });
+});
+
 describe('GestaoLancamento · seletor compacto', () => {
   it('usa o seletor compacto e um setor de corte chama onModoCorte', () => {
     const onModoCorte = vi.fn();
