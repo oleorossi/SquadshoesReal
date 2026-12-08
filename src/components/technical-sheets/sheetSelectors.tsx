@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
+import { useState, useMemo, useEffect, useLayoutEffect, useCallback, type ReactNode } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { Check, CaretUpDown as ChevronsUpDown, Warning as AlertTriangle, Plus } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
@@ -59,48 +59,57 @@ const SELECTOR_LIST_CLASS =
  * `block: 'nearest'` só no miolo da lista. `scrollIntoView` também rola o
  * popover e a página, e some com a faixa "Localizar".
  */
-export function scrollSelectedWithinList(list: HTMLElement) {
-  if (list.clientHeight <= 0) return;
-  const selected = list.querySelector<HTMLElement>('[data-selector-selected="true"]');
-  if (!selected) return;
-  const listRect = list.getBoundingClientRect();
-  const itemRect = selected.getBoundingClientRect();
-  if (itemRect.height <= 0) return;
-  if (itemRect.bottom > listRect.bottom) {
-    list.scrollTop += itemRect.bottom - listRect.bottom;
-  } else if (itemRect.top < listRect.top) {
-    list.scrollTop -= listRect.top - itemRect.top;
-  }
-}
+export const selectorListScroll = {
+  scrollSelectedWithinList(list: HTMLElement) {
+    if (list.clientHeight <= 0) return;
+    const selected = list.querySelector<HTMLElement>('[data-selector-selected="true"]');
+    if (!selected) return;
+    const listRect = list.getBoundingClientRect();
+    const itemRect = selected.getBoundingClientRect();
+    if (itemRect.height <= 0) return;
+    if (itemRect.bottom > listRect.bottom) {
+      list.scrollTop += itemRect.bottom - listRect.bottom;
+    } else if (itemRect.top < listRect.top) {
+      list.scrollTop -= listRect.top - itemRect.top;
+    }
+  },
+};
 
-/** Espera a altura final do Radix (e o scroll do cmdk) antes de ajustar a lista. */
-function useScrollSelectedOption(open: boolean) {
-  const listRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const list = listRef.current;
-    if (!list) return;
+/**
+ * O conteúdo do Radix monta depois do efeito de `open`. O callback ref
+ * registra o observer quando a lista existe; o ResizeObserver espera a
+ * altura final antes de rolar de novo.
+ */
+function useScrollSelectedOption() {
+  const [listNode, setListNode] = useState<HTMLDivElement | null>(null);
+  const listRef = useCallback((node: HTMLDivElement | null) => {
+    setListNode((current) => (current === node ? current : node));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!listNode) return;
     let outer = 0;
     let inner = 0;
     const run = () => {
       cancelAnimationFrame(outer);
       cancelAnimationFrame(inner);
+      selectorListScroll.scrollSelectedWithinList(listNode);
       outer = requestAnimationFrame(() => {
         inner = requestAnimationFrame(() => {
-          const node = listRef.current;
-          if (node) scrollSelectedWithinList(node);
+          selectorListScroll.scrollSelectedWithinList(listNode);
         });
       });
     };
     const observer = new ResizeObserver(run);
-    observer.observe(list);
+    observer.observe(listNode);
     run();
     return () => {
       cancelAnimationFrame(outer);
       cancelAnimationFrame(inner);
       observer.disconnect();
     };
-  }, [open]);
+  }, [listNode]);
+
   return listRef;
 }
 
@@ -380,7 +389,7 @@ export function GroupMaterialSelect({
   const [groupToFill, setGroupToFill] = useState<ProductGroup | null>(null);
 
   const [open, setOpen] = useState(false);
-  const listRef = useScrollSelectedOption(open);
+  const listRef = useScrollSelectedOption();
   const [search, setSearch] = useState('');
   /** Cascata: null = lista famílias + folhas soltas; uuid = filhos da família. */
   const [browseFamilyId, setBrowseFamilyId] = useState<string | null>(null);
@@ -895,7 +904,7 @@ export function SoleProductSelect({ label, value, onChange }: { label: string; v
   const soleModels = useMemo(() => data ?? [], [data]);
   const catalogFailed = isError && data == null;
   const [open, setOpen] = useState(false);
-  const listRef = useScrollSelectedOption(open);
+  const listRef = useScrollSelectedOption();
   const [search, setSearch] = useState('');
 
   const filtered = useMemo(() => {
@@ -1047,7 +1056,7 @@ export function DirectComponentSelect({
   });
 
   const [open, setOpen] = useState(false);
-  const listRef = useScrollSelectedOption(open);
+  const listRef = useScrollSelectedOption();
   const [search, setSearch] = useState('');
 
   const filteredItems = useMemo(() => {
@@ -1244,7 +1253,7 @@ export function DirectComponentGroupSelect({
   const catalogFailed = isError && data == null;
 
   const [open, setOpen] = useState(false);
-  const listRef = useScrollSelectedOption(open);
+  const listRef = useScrollSelectedOption();
   const [search, setSearch] = useState('');
   const filtered = useMemo(() => {
     if (!search.trim()) return groups;

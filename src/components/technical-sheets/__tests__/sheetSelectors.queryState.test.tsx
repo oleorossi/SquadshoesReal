@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -7,7 +7,7 @@ import {
   DirectComponentSelect,
   GroupMaterialSelect,
   SoleProductSelect,
-  scrollSelectedWithinList,
+  selectorListScroll,
 } from '@/components/technical-sheets/sheetSelectors';
 
 type QueryResult = { data: unknown; error: { message: string } | null };
@@ -77,7 +77,7 @@ function openCombobox() {
   fireEvent.click(screen.getByRole('combobox'));
 }
 
-describe('scrollSelectedWithinList', () => {
+describe('selectorListScroll', () => {
   function box(top: number, bottom: number): DOMRect {
     return { top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON() { return {}; } } as DOMRect;
   }
@@ -95,7 +95,7 @@ describe('scrollSelectedWithinList', () => {
     let scrollTop = 0;
     Object.defineProperty(list, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = value; } });
 
-    scrollSelectedWithinList(list);
+    selectorListScroll.scrollSelectedWithinList(list);
 
     expect(scrollTop).toBe(96);
     expect(scrollIntoView).not.toHaveBeenCalled();
@@ -112,7 +112,7 @@ describe('scrollSelectedWithinList', () => {
     let scrollTop = 12;
     Object.defineProperty(list, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = value; } });
 
-    scrollSelectedWithinList(list);
+    selectorListScroll.scrollSelectedWithinList(list);
 
     expect(scrollTop).toBe(12);
   });
@@ -178,6 +178,45 @@ describe('SoleProductSelect', () => {
     expect(await screen.findByText('SOLADO 01')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('option', { name: /SOLADO 01/ }));
     expect(onChange).toHaveBeenCalledWith('SOLADO 01', 'g1', 'branco');
+  });
+
+  it('ao abrir, chama a rolagem com a lista já montada', async () => {
+    harness.state.next = () => Promise.resolve({
+      data: [
+        {
+          id: 'inf',
+          name: 'INFANTIL',
+          sku: 'INF',
+          color: null,
+          group_id: 'g-inf',
+          quantity: 4,
+          product_groups: { id: 'g-inf', name: 'INFANTIL' },
+        },
+        {
+          id: 's204',
+          name: 'SOLADO 204',
+          sku: 'S204',
+          color: null,
+          group_id: 'g-204',
+          quantity: 2,
+          product_groups: { id: 'g-204', name: 'SOLADO 204' },
+        },
+      ],
+      error: null,
+    });
+    const spy = vi.spyOn(selectorListScroll, 'scrollSelectedWithinList');
+    try {
+      renderSelect(<SoleProductSelect label="Solado" value="INFANTIL" onChange={() => undefined} />);
+      openCombobox();
+      expect(await screen.findByRole('option', { name: /INFANTIL/ })).toBeInTheDocument();
+      const list = screen.getByRole('dialog').querySelector('[cmdk-list]');
+      expect(list).toBeInstanceOf(HTMLElement);
+      await waitFor(() => {
+        expect(spy).toHaveBeenCalledWith(list);
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
