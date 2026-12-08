@@ -80,6 +80,26 @@ describe('migration 20270109080000 — estorno por setor', () => {
     expect(SQL).toContain('24 pares');
   });
 
+  it('o pulo da Solagem no command grava o teto antes da baixa, uma vez', () => {
+    expect(SQL).toContain("v_skip_canon = ''Solagem''");
+    expect(SQL).toContain('p_quantity::text, true');
+    expect(SQL).toContain('bloco do pulo da Solagem apareceu');
+  });
+
+  it('a baixa física aponta o apontamento pela coluna, e o estorno não lê a descrição', () => {
+    expect(SQL).toContain('ADD COLUMN IF NOT EXISTS production_pointing_id uuid');
+    expect(SQL).toContain('NEW.production_pointing_id := v_pid::uuid');
+    const estorno = (() => {
+      const i = SQL.indexOf('CREATE OR REPLACE FUNCTION public.estornar_efeito_solado_lancamento');
+      const resto = SQL.slice(i + 1);
+      const j = resto.indexOf('CREATE OR REPLACE FUNCTION');
+      return SQL.slice(i, i + 1 + j);
+    })();
+    expect(estorno).toContain('sm.production_pointing_id = ANY (p_pointing_ids)');
+    expect(estorno).not.toContain('[pointing:');
+    expect(estorno).toContain('v_out.production_pointing_id');
+  });
+
   it('a baixa da Solagem conta pendente e reservado e fica na quantidade do apontamento', () => {
     const ja = corpo('sole_grade_already_debited_pairs');
     expect(ja).toContain("'pending_reconciliation'");

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   agruparLancamentos,
+  baixaDoPuloSolagem,
   baixasDoLancamentoSolagem,
+  cicloBaixaEstornoSolado,
   cenarioEstornoOitoDeDez,
   ordenarLancamentos,
   ordemDoSetor,
@@ -81,6 +83,21 @@ describe('baixa da Solagem — 240 pares não viram 720', () => {
       alvoAcumulado: 720,
       jaNestaTransacao: 240,
     })).toBe(0);
+  });
+
+  it('pulo da Solagem baixa a quantidade do apontamento uma vez só', () => {
+    expect(baixaDoPuloSolagem(24, 0, 720)).toBe(24);
+    expect(baixaDoPuloSolagem(24, 24, 720)).toBe(0);
+    expect(baixaDoPuloSolagem(24, 0, 720) + baixaDoPuloSolagem(24, 24, 720)).toBe(24);
+  });
+
+  it('com estoque, a baixa sai e o estorno devolve o saldo daquele apontamento', () => {
+    const ciclo = cicloBaixaEstornoSolado(100, 24, 'apontamento-1');
+    expect(ciclo.saldoAposBaixa).toBe(76);
+    expect(ciclo.saldoAposEstorno).toBe(100);
+    expect(ciclo.pointingId).toBe('apontamento-1');
+    const outro = cicloBaixaEstornoSolado(100, 24, 'apontamento-2');
+    expect(outro.pointingId).not.toBe(ciclo.pointingId);
   });
 
   it('lançar X pares gera exatamente X, no primeiro lançamento e no relançamento depois do estorno', () => {

@@ -144,6 +144,35 @@ export function ordenarLancamentos<T extends { created_at: string; stage: string
  * Depois do estorno o que já estava pendente sai da conta, e o relançamento de X
  * gera de novo exatamente X.
  */
+/**
+ * Pulo da Solagem no command: o teto é a quantidade do apontamento que pulou.
+ * A segunda chamada na mesma transação não baixa de novo.
+ */
+export function baixaDoPuloSolagem(pares: number, jaNestaTransacao = 0, alvoAcumulado?: number): number {
+  const apontado = Math.max(0, pares);
+  return paresABaixarNaSolagem({
+    apontado,
+    jaConvertido: 0,
+    jaPendente: 0,
+    jaReservadoForaDaGrade: 0,
+    alvoAcumulado: alvoAcumulado ?? apontado,
+    jaNestaTransacao,
+  });
+}
+
+/** Baixa física ligada ao apontamento (não ao correlation_id compartilhado da reserva) e estorno que devolve o saldo. */
+export function cicloBaixaEstornoSolado(saldo: number, pares: number, pointingId: string): {
+  saldoAposBaixa: number;
+  saldoAposEstorno: number;
+  pointingId: string;
+} {
+  const q = Math.max(0, pares);
+  const movimento = { pointingId, quantity: q };
+  const saldoAposBaixa = saldo - movimento.quantity;
+  const devolve = movimento.pointingId === pointingId ? movimento.quantity : 0;
+  return { saldoAposBaixa, saldoAposEstorno: saldoAposBaixa + devolve, pointingId: movimento.pointingId };
+}
+
 export function baixasDoLancamentoSolagem(pares: number): { stage: number; pointing: number; total: number } {
   const stage = 0;
   const pointing = Math.max(0, pares);

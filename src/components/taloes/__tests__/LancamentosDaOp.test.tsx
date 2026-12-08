@@ -84,4 +84,20 @@ describe('ListaLancamentosDaOp', () => {
     const busca = screen.getByRole('textbox', { name: 'Buscar lançamento' });
     expect(busca.className).toMatch(/md:h-11/);
   });
+
+  it('os talões da mesma linha saem em ordem crescente', () => {
+    renderLista([
+      linha({
+        id: 'm',
+        stage: 'Costura Cabedal',
+        taloes: [
+          { lot_id: 'b', n: 2, pares: 12 },
+          { lot_id: 'a', n: 1, pares: 12 },
+        ],
+      }),
+    ]);
+    const texto = screen.getByRole('listitem').textContent ?? '';
+    expect(texto.indexOf('T01')).toBeGreaterThanOrEqual(0);
+    expect(texto.indexOf('T01')).toBeLessThan(texto.indexOf('T02'));
+  });
 });

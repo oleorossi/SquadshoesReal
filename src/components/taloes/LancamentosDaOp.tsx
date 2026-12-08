@@ -202,7 +202,10 @@ export function ListaLancamentosDaOp({
             quem,
           );
           const fichas = fichasDaLinha(l.quantity, op);
-          const taloes = (l.taloes ?? []).map((t) => (op ? codigoTalao(op.op, t.n) : `T${String(t.n ?? 0).padStart(2, '0')}`)).join(', ');
+          const taloes = [...(l.taloes ?? [])]
+            .sort((a, b) => (a.n ?? 9999) - (b.n ?? 9999))
+            .map((t) => (op ? codigoTalao(op.op, t.n ?? 0) : `T${String(t.n ?? 0).padStart(2, '0')}`))
+            .join(', ');
           return (
             <li
               key={l.id}

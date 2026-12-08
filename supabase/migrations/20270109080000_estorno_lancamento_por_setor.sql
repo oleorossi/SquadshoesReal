@@ -230,6 +230,79 @@ $function$;
 COMMENT ON FUNCTION public.tg_debit_sole_on_solagem_pointing() IS
   'Único caminho que baixa solado na Solagem: a quantidade do apontamento, descontando o que já está pendente ou baixado. Estornar cancela a fatia e credita o ledger; relançar X pares gera de novo exatamente X.';
 
+-- Pulo da Solagem no command: a chamada já existe (migration 65000) e baixa
+-- p_quantity, mas sem a trava app.solagem_pointing_pairs. Sem o teto, um alvo
+-- acumulado maior que o apontamento vira baixa a mais, e uma segunda chamada
+-- na mesma transação repete. O teto deixa uma baixa só, do tamanho do apontamento.
+DO $patch_skip_cap$
+DECLARE
+  v_oid oid;
+  v_def text;
+  v_old text;
+  v_new text;
+  v_count integer;
+BEGIN
+  SELECT p.oid INTO v_oid
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public'
+     AND p.proname = 'execute_production_pointing_command'
+     AND pg_get_function_identity_arguments(p.oid) LIKE '%p_skip_stage_names%';
+  IF v_oid IS NULL THEN
+    RAISE EXCEPTION 'execute_production_pointing_command(...p_skip_stage_names...) não encontrada';
+  END IF;
+
+  v_def := pg_get_functiondef(v_oid);
+  v_old := 'IF v_skip_canon = ''Solagem'' AND COALESCE(p_quantity, 0) > 0 THEN';
+  v_count := (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old);
+  IF v_count = 0 THEN
+    RAISE EXCEPTION 'bloco do pulo da Solagem não encontrado em execute_production_pointing_command';
+  END IF;
+  IF v_count > 1 THEN
+    RAISE EXCEPTION 'bloco do pulo da Solagem apareceu % vezes', v_count;
+  END IF;
+  IF position(v_old in v_def) > 0
+     AND position('app.solagem_pointing_pairs' in substring(v_def from position(v_old in v_def) for 400)) > 0 THEN
+    RAISE NOTICE 'pulo da Solagem já tem teto';
+    RETURN;
+  END IF;
+
+  v_new := v_old || E'\n          PERFORM set_config(''app.solagem_pointing_pairs'', p_quantity::text, true);';
+  v_def := replace(v_def, v_old, v_new);
+  IF v_def NOT LIKE '%app.solagem_pointing_pairs%' THEN
+    RAISE EXCEPTION 'teto do pulo da Solagem não aplicou';
+  END IF;
+  EXECUTE v_def;
+END;
+$patch_skip_cap$;
+
+-- O correlation_id do movimento é o da reserva (o mesmo em todo lançamento
+-- da OP, ex. md5 da reserva-mãe). A baixa física deste apontamento fica numa
+-- coluna própria, não no texto da descrição.
+ALTER TABLE public.stock_movements
+  ADD COLUMN IF NOT EXISTS production_pointing_id uuid;
+
+DO $fk_pointing$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'stock_movements_production_pointing_fkey'
+  ) THEN
+    ALTER TABLE public.stock_movements
+      ADD CONSTRAINT stock_movements_production_pointing_fkey
+      FOREIGN KEY (production_pointing_id)
+      REFERENCES public.production_pointings(id);
+  END IF;
+END;
+$fk_pointing$;
+
+CREATE INDEX IF NOT EXISTS stock_movements_production_pointing_idx
+  ON public.stock_movements (production_pointing_id)
+  WHERE production_pointing_id IS NOT NULL;
+
+COMMENT ON COLUMN public.stock_movements.production_pointing_id IS
+  'Apontamento de Solagem que gerou esta baixa física. O estorno devolve esta saída pelo id, não pela descrição.';
+
 -- Marca o teto antes da baixa (o INSERT do apontamento dispara o débito e, em seguida, o avanço da etapa).
 CREATE OR REPLACE FUNCTION public.tg_bi_solagem_cap_baixa()
 RETURNS trigger
@@ -296,14 +369,14 @@ AS $function$
 DECLARE
   v_pid text := NULLIF(current_setting('app.solagem_pointing_id', true), '');
 BEGIN
+  -- correlation_id já pode ser o da reserva (trg_a_trace_op_stock_movement
+  -- roda antes e grava o mesmo id em todo lançamento). O apontamento vai
+  -- na coluna, mesmo quando o correlation_id já está preenchido.
   IF NEW.movement_type = 'out'
      AND COALESCE(NEW.description, '') ILIKE 'Baixa Solagem%'
      AND v_pid IS NOT NULL
-     AND COALESCE(NEW.description, '') NOT LIKE '%[pointing:%' THEN
-    IF NEW.correlation_id IS NULL THEN
-      NEW.correlation_id := v_pid::uuid;
-    END IF;
-    NEW.description := NEW.description || ' [pointing:' || v_pid || ']';
+     AND NEW.production_pointing_id IS NULL THEN
+    NEW.production_pointing_id := v_pid::uuid;
   END IF;
   RETURN NEW;
 END;
@@ -520,21 +593,7 @@ BEGIN
       FROM public.stock_movements sm
      WHERE sm.order_id = p_order_id
        AND sm.movement_type = 'out'
-       AND COALESCE(sm.description, '') ILIKE 'Baixa Solagem%'
-       AND (
-         sm.correlation_id = ANY (p_pointing_ids)
-         OR EXISTS (
-           SELECT 1 FROM unnest(p_pointing_ids) pid
-            WHERE sm.description LIKE '%[pointing:' || pid::text || ']%'
-         )
-         OR (
-           sm.correlation_id IS NULL
-           AND COALESCE(sm.description, '') NOT LIKE '%[pointing:%'
-           AND p_desde IS NOT NULL
-           AND sm.created_at >= p_desde
-           AND sm.created_at < COALESCE(p_ate, p_desde + interval '15 seconds')
-         )
-       )
+       AND sm.production_pointing_id = ANY (p_pointing_ids)
        AND NOT EXISTS (
          SELECT 1 FROM public.stock_movements i
           WHERE i.correlation_id = sm.id
@@ -578,7 +637,7 @@ BEGIN
     INSERT INTO public.stock_movements (
       product_id, movement_type, quantity, previous_stock, new_stock,
       previous_grade, new_grade, description, movement_reason, order_id,
-      material_reservation_id, origin_type, correlation_id, user_id
+      material_reservation_id, origin_type, correlation_id, production_pointing_id, user_id
     ) VALUES (
       v_out.product_id,
       'in',
@@ -593,6 +652,7 @@ BEGIN
       v_out.material_reservation_id,
       NULL,
       v_out.id,
+      v_out.production_pointing_id,
       auth.uid()
     );
 
@@ -1380,7 +1440,7 @@ BEGIN
                    'note', (array_agg(b.note ORDER BY b.created_at DESC))[1],
                    'taloes', jsonb_agg(jsonb_build_object(
                      'lot_id', b.order_lot_id, 'n', b.lot_number, 'pares', b.quantity
-                   )),
+                   ) ORDER BY b.lot_number, b.order_lot_id),
                    'reversed', (
                      SELECT COALESCE(sum(z.quantity), 0) <= 0
                        FROM public.production_pointings z
