@@ -267,7 +267,9 @@ BEGIN
     RETURN;
   END IF;
 
-  v_new := v_old || E'\n          PERFORM set_config(''app.solagem_pointing_pairs'', p_quantity::text, true);';
+  -- Teto + o apontamento de origem (o que pulou a Solagem). Sem o id, a baixa
+  -- saía com production_pointing_id nulo e o estorno não achava o movimento.
+  v_new := v_old || E'\n          PERFORM set_config(''app.solagem_pointing_pairs'', p_quantity::text, true);\n          PERFORM set_config(''app.solagem_pointing_id'', COALESCE((SELECT pp.id::text FROM public.production_pointings pp WHERE pp.order_id = p_order_id AND public.canonical_stage_name(pp.stage_name) = public.canonical_stage_name(p_stage_name) AND pp.quantity = p_quantity ORDER BY pp.created_at DESC LIMIT 1), ''''), true);';
   v_def := replace(v_def, v_old, v_new);
   IF v_def NOT LIKE '%app.solagem_pointing_pairs%' THEN
     RAISE EXCEPTION 'teto do pulo da Solagem não aplicou';
@@ -598,17 +600,21 @@ BEGIN
          SELECT 1 FROM public.stock_movements i
           WHERE i.correlation_id = sm.id
             AND i.movement_type = 'in'
-            AND i.movement_reason = 'estorno_solagem'
+            AND i.movement_reason = 'estorno'
+            AND i.production_pointing_id IS NOT DISTINCT FROM sm.production_pointing_id
        )
      FOR UPDATE
   LOOP
-    BEGIN
     SELECT p.quantity, COALESCE(p.stock_grade, '{}'::jsonb)
       INTO v_prev, v_grade_stock
       FROM public.products p
      WHERE p.id = v_out.product_id
      FOR UPDATE;
-    IF NOT FOUND THEN CONTINUE; END IF;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Estorno do solado falhou: o produto % da baixa % não existe. Nada foi devolvido.',
+        v_out.product_id, v_out.id
+        USING ERRCODE = 'P0001';
+    END IF;
 
     v_new_grade := v_grade_stock;
     -- Devolve a grade que saiu: previous_grade - new_grade do movimento, ou a quantidade escalar.
@@ -647,7 +653,7 @@ BEGIN
       v_grade_stock,
       v_new_grade,
       'Estorno Solagem — devolução do solado',
-      'estorno_solagem',
+      'estorno',
       p_order_id,
       v_out.material_reservation_id,
       NULL,
@@ -661,9 +667,6 @@ BEGIN
     IF NOT (v_out.product_id = ANY (v_synced)) THEN
       v_synced := v_synced || v_out.product_id;
     END IF;
-    EXCEPTION WHEN OTHERS THEN
-      RAISE WARNING '[estornar_efeito_solado] crédito de estoque % não entrou: %', v_out.id, SQLERRM;
-    END;
   END LOOP;
 
   BEGIN
@@ -988,14 +991,18 @@ BEGIN
     ) r
    WHERE ol.id = r.order_lot_id;
 
-  -- Solado, só se a Solagem entrou no estorno.
-  IF 'Solagem' = ANY (COALESCE(v_nomes, ARRAY[]::text[])) THEN
-    SELECT COALESCE(array_agg(pp.id), '{}'), min(pp.created_at), max(pp.created_at) + interval '15 seconds'
-      INTO v_solagem_ids, v_desde, v_ate
-      FROM public.production_pointings pp
-     WHERE COALESCE(pp.launch_batch_id, pp.id) = p_batch_key
-       AND pp.quantity > 0
-       AND public.canonical_stage_name(pp.stage_name) = 'Solagem';
+  -- Solado de qualquer apontamento estornado: o da Solagem e o que pulou a
+  -- Solagem (a baixa ficou ligada ao apontamento de origem).
+  SELECT COALESCE(array_agg(DISTINCT pp.id), '{}'), min(pp.created_at), max(pp.created_at) + interval '15 seconds'
+    INTO v_solagem_ids, v_desde, v_ate
+    FROM public.production_pointings rev
+    JOIN public.production_pointings pp
+      ON COALESCE(pp.launch_batch_id, pp.id) = rev.reverses_batch_id
+     AND pp.order_lot_id IS NOT DISTINCT FROM rev.order_lot_id
+     AND public.canonical_stage_name(pp.stage_name) = public.canonical_stage_name(rev.stage_name)
+     AND pp.quantity > 0
+   WHERE rev.launch_batch_id = v_new_batch;
+  IF COALESCE(cardinality(v_solagem_ids), 0) > 0 THEN
     FOREACH v_order IN ARRAY COALESCE(v_orders, ARRAY[]::uuid[]) LOOP
       v_solado := v_solado || public.estornar_efeito_solado_lancamento(v_order, v_solagem_ids, v_desde, v_ate);
     END LOOP;

@@ -56,7 +56,10 @@ describe('migration 20270109080000 — estorno por setor', () => {
     expect(fn).toContain("status = 'cancelled'");
     expect(fn).not.toContain('DELETE FROM public.material_reservations');
     expect(fn).toContain("'in'");
-    expect(fn).toContain("'estorno_solagem'");
+    expect(fn).toContain("'estorno'");
+    expect(fn).not.toContain('estorno_solagem');
+    expect(fn).toContain('Estorno do solado falhou');
+    expect(fn).not.toContain('crédito de estoque');
     expect(fn).toContain('effective_grade');
   });
 
@@ -83,6 +86,7 @@ describe('migration 20270109080000 — estorno por setor', () => {
   it('o pulo da Solagem no command grava o teto antes da baixa, uma vez', () => {
     expect(SQL).toContain("v_skip_canon = ''Solagem''");
     expect(SQL).toContain('p_quantity::text, true');
+    expect(SQL).toContain('app.solagem_pointing_id');
     expect(SQL).toContain('bloco do pulo da Solagem apareceu');
   });
 
