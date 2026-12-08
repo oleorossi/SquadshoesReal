@@ -154,6 +154,82 @@ $function$;
 COMMENT ON FUNCTION public.debit_sole_grade_up_to(uuid, numeric) IS
   'Baixa solado até o acumulado, descontando converted, pending e o reservado que já saiu da grade. A quantidade desta chamada não passa da quantidade do apontamento (app.solagem_pointing_pairs). Solagem de 240 não gera fatia de 720.';
 
+-- Um caminho só. No schema atual os gatilhos são:
+--   trg_debit_sole_on_solagem_stage_progress (order_stages, função
+--     tg_debit_sole_on_solagem_stage_progress) — disparava primeiro, no UPDATE
+--     de quantity_processed, sem teto;
+--   trg_debit_sole_on_solagem_pointing (production_pointings, função
+--     tg_debit_sole_on_solagem_pointing) — disparava de novo no INSERT.
+-- Os dois juntos, num relançamento de 24 pares depois do estorno, geravam
+-- duas fatias pendentes de 24 (48) e, com estoque, dois stock_movements de saída.
+-- Quem baixa é o apontamento, que tem a quantidade exata. O do estágio não baixa.
+CREATE OR REPLACE FUNCTION public.tg_debit_sole_on_solagem_stage_progress()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+BEGIN
+  RETURN NEW;
+END;
+$function$;
+
+COMMENT ON FUNCTION public.tg_debit_sole_on_solagem_stage_progress() IS
+  'Não baixa solado. O caminho único é trg_debit_sole_on_solagem_pointing: este gatilho rodava antes, sem teto, e duplicava a fatia e o movimento de estoque.';
+
+CREATE OR REPLACE FUNCTION public.tg_debit_sole_on_solagem_pointing()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_stage text;
+BEGIN
+  IF NEW.order_id IS NULL OR COALESCE(NEW.quantity, 0) <= 0 THEN
+    RETURN NEW;
+  END IF;
+
+  v_stage := public.canonical_stage_name(NEW.stage_name);
+  IF v_stage IS DISTINCT FROM 'Solagem' THEN
+    RETURN NEW;
+  END IF;
+
+  -- Teto = a quantidade deste apontamento, não o acumulado da etapa.
+  PERFORM set_config('app.solagem_pointing_pairs', NEW.quantity::text, true);
+  PERFORM set_config('app.solagem_pointing_id', NEW.id::text, true);
+  PERFORM set_config('app.solagem_batch_id', COALESCE(NEW.launch_batch_id::text, ''), true);
+
+  BEGIN
+    PERFORM public.debit_sole_grade_up_to(
+      NEW.order_id,
+      public.sole_grade_already_debited_pairs(NEW.order_id) + NEW.quantity
+    );
+  EXCEPTION WHEN OTHERS THEN
+    BEGIN
+      PERFORM public.record_op_reserve_failure_alert(
+        NEW.order_id,
+        'Baixa de solado na Solagem falhou: ' || SQLERRM,
+        'solagem_sole_debit_falhou',
+        'critical'
+      );
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING
+        '[tg_debit_sole_on_solagem_pointing] alerta também falhou OP %: %',
+        NEW.order_id, SQLERRM;
+    END;
+    RAISE WARNING
+      '[tg_debit_sole_on_solagem_pointing] OP % Solagem qty=% falhou: %',
+      NEW.order_id, NEW.quantity, SQLERRM;
+  END;
+
+  RETURN NEW;
+END;
+$function$;
+
+COMMENT ON FUNCTION public.tg_debit_sole_on_solagem_pointing() IS
+  'Único caminho que baixa solado na Solagem: a quantidade do apontamento, descontando o que já está pendente ou baixado. Estornar cancela a fatia e credita o ledger; relançar X pares gera de novo exatamente X.';
+
 -- Marca o teto antes da baixa (o INSERT do apontamento dispara o débito e, em seguida, o avanço da etapa).
 CREATE OR REPLACE FUNCTION public.tg_bi_solagem_cap_baixa()
 RETURNS trigger

@@ -278,7 +278,7 @@ function AbaHistorico({ previa }: { previa: boolean }) {
                               return { ...m, [g.key]: tem ? atual.filter((s) => canonicalStage(s) !== canonicalStage(l.stage)) : [...atual, l.stage] };
                             })}
                             aria-label={`Desfazer ${curto(l.stage)}`}
-                            className="h-6 w-6"
+                            className="h-11 w-11 shrink-0"
                           />
                           <span>{curto(l.stage)}</span>
                           {ja && (

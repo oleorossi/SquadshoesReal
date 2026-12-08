@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   agruparLancamentos,
+  baixasDoLancamentoSolagem,
   cenarioEstornoOitoDeDez,
+  ordenarLancamentos,
   ordemDoSetor,
   paresABaixarNaSolagem,
   planejarEstornoSetores,
@@ -81,6 +83,18 @@ describe('baixa da Solagem — 240 pares não viram 720', () => {
     })).toBe(0);
   });
 
+  it('lançar X pares gera exatamente X, no primeiro lançamento e no relançamento depois do estorno', () => {
+    const primeiro = baixasDoLancamentoSolagem(24);
+    expect(primeiro.stage).toBe(0);
+    expect(primeiro.pointing).toBe(24);
+    expect(primeiro.total).toBe(24);
+    // O estorno cancela a fatia. O relançamento é outro apontamento de 24, não 48.
+    const deNovo = baixasDoLancamentoSolagem(24);
+    expect(deNovo.total).toBe(24);
+    expect(deNovo.pointing).toBe(24);
+    expect(deNovo.total).not.toBe(48);
+  });
+
   it('o que já estava pendente ou reservado fora da grade não é baixado de novo', () => {
     expect(paresABaixarNaSolagem({
       apontado: 240,
@@ -117,6 +131,21 @@ describe('cenário real: lote em 10 setores, estorno de 8', () => {
     expect(setoresDaMensagemCascata('SETORES_SEGUINTES: Palmilha · Forração, Solagem')).toEqual([
       'Palmilha · Forração', 'Solagem',
     ]);
+  });
+});
+
+describe('ordem no mesmo horário', () => {
+  it('desempata pelo fluxo (Fibra, Forração, Acabamento Palmilha) e depois pelo talão', () => {
+    const hora = '2026-12-08T15:00:00.000Z';
+    const ord = ordenarLancamentos([
+      { id: 's', created_at: hora, stage: 'Solagem', taloes: [{ n: 1 }] },
+      { id: 'f2', created_at: hora, stage: 'Palmilha · Fibra', taloes: [{ n: 2 }] },
+      { id: 'acab', created_at: hora, stage: 'Acabamento Palmilha', taloes: [{ n: 1 }] },
+      { id: 'f1', created_at: hora, stage: 'Palmilha · Fibra', taloes: [{ n: 1 }] },
+      { id: 'forr', created_at: hora, stage: 'Palmilha · Forração', taloes: [{ n: 1 }] },
+      { id: 'novo', created_at: '2026-12-08T16:00:00.000Z', stage: 'Expedição', taloes: [{ n: 9 }] },
+    ]);
+    expect(ord.map((l) => l.id)).toEqual(['novo', 'f1', 'f2', 'forr', 'acab', 's']);
   });
 });
 

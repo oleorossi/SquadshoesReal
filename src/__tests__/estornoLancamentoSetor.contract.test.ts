@@ -60,6 +60,26 @@ describe('migration 20270109080000 — estorno por setor', () => {
     expect(fn).toContain('effective_grade');
   });
 
+  it('só o apontamento baixa a Solagem; o gatilho do estágio não debita de novo', () => {
+    const ate = (nome: string) => {
+      const i = SQL.indexOf(`CREATE OR REPLACE FUNCTION public.${nome}`);
+      expect(i, nome).toBeGreaterThan(0);
+      const resto = SQL.slice(i + 1);
+      const j = resto.indexOf('CREATE OR REPLACE FUNCTION');
+      return SQL.slice(i, j < 0 ? undefined : i + 1 + j);
+    };
+    const stage = ate('tg_debit_sole_on_solagem_stage_progress');
+    const pointing = ate('tg_debit_sole_on_solagem_pointing');
+    expect(stage).not.toContain('debit_sole_grade_up_to');
+    expect(stage).toContain('RETURN NEW');
+    expect(pointing).toContain('debit_sole_grade_up_to');
+    expect(pointing).toContain('NEW.quantity');
+    expect(pointing).toContain('sole_grade_already_debited_pairs');
+    expect(SQL).toContain('trg_debit_sole_on_solagem_pointing');
+    expect(SQL).toContain('trg_debit_sole_on_solagem_stage_progress');
+    expect(SQL).toContain('24 pares');
+  });
+
   it('a baixa da Solagem conta pendente e reservado e fica na quantidade do apontamento', () => {
     const ja = corpo('sole_grade_already_debited_pairs');
     expect(ja).toContain("'pending_reconciliation'");

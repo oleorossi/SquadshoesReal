@@ -63,4 +63,25 @@ describe('ListaLancamentosDaOp', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Desfazer' }));
     expect(screen.getByText(/estornado por Você \(prévia\)/)).toBeTruthy();
   });
+
+  it('no mesmo horário segue Fibra, Forração e o talão, e a linha do desfazer tem 44px', () => {
+    const hora = '2026-12-08T15:00:00.000Z';
+    renderLista([
+      linha({ id: 's', stage: 'Solagem', created_at: hora, taloes: [{ lot_id: 'a', n: 1, pares: 24 }] }),
+      linha({ id: 'f2', stage: 'Palmilha · Fibra', created_at: hora, taloes: [{ lot_id: 'b', n: 2, pares: 24 }] }),
+      linha({ id: 'f1', stage: 'Palmilha · Fibra', created_at: hora, taloes: [{ lot_id: 'c', n: 1, pares: 24 }] }),
+    ]);
+    const itens = screen.getAllByRole('listitem');
+    expect(itens.map((el) => el.getAttribute('data-lancamento-setor'))).toEqual([
+      'Palmilha · Fibra', 'Palmilha · Fibra', 'Solagem',
+    ]);
+    expect(itens[0].textContent).toMatch(/T01/);
+    expect(itens[1].textContent).toMatch(/T02/);
+    const caixa = screen.getAllByRole('checkbox', { name: /Desfazer Fibra/ })[0];
+    expect(caixa.className).toMatch(/h-11/);
+    expect(caixa.className).toMatch(/w-11/);
+    expect(caixa.closest('label')?.className).toMatch(/min-h-11/);
+    const busca = screen.getByRole('textbox', { name: 'Buscar lançamento' });
+    expect(busca.className).toMatch(/md:h-11/);
+  });
 });

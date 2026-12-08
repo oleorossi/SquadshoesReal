@@ -2,7 +2,7 @@
  * Histórico de lançamentos (só administrador) e perfil Operador de corte.
  * Regras puras — o banco é quem trava de verdade (migration 20270101071500).
  */
-import { nomeSetorCanonico, type Grade } from '@/lib/taloes';
+import { FLUXO_SETORES, nomeSetorCanonico, type Grade } from '@/lib/taloes';
 
 /** Como o lançamento foi feito (coluna production_pointings.launch_origin). */
 export type OrigemLancamento = 'fichas' | 'numero' | 'navalha' | 'setor' | 'desfazer' | 'estorno_admin';
@@ -111,6 +111,43 @@ export const ORDEM_ROTA_SETOR: Record<string, number> = {
 
 export function ordemDoSetor(setor: string): number {
   return ORDEM_ROTA_SETOR[nomeSetorCanonico(setor)] ?? 99;
+}
+
+/** Posição na ordem que o chão lê: Fibra, Forração, Acabamento Palmilha, …, Expedição. */
+export function ordemFluxoSetor(setor: string): number {
+  const nome = nomeSetorCanonico(setor);
+  const i = (FLUXO_SETORES as readonly string[]).indexOf(nome);
+  return i < 0 ? 99 : i;
+}
+
+/**
+ * Mais novo primeiro. No mesmo horário, segue o fluxo (Fibra antes de Forração
+ * antes de Solagem) e, no mesmo setor, o talão de menor número.
+ */
+export function ordenarLancamentos<T extends { created_at: string; stage: string; taloes?: readonly { n: number | null }[] | null }>(linhas: readonly T[]): T[] {
+  const talao = (l: T) => {
+    const ns = (l.taloes ?? []).map((t) => t.n).filter((n): n is number => n != null);
+    return ns.length ? Math.min(...ns) : 9999;
+  };
+  return [...linhas].sort((a, b) => {
+    if (a.created_at !== b.created_at) return a.created_at < b.created_at ? 1 : -1;
+    const fluxo = ordemFluxoSetor(a.stage) - ordemFluxoSetor(b.stage);
+    if (fluxo !== 0) return fluxo;
+    return talao(a) - talao(b);
+  });
+}
+
+/**
+ * Baixa de um lançamento de Solagem. Só o apontamento debita, a quantidade exata.
+ * O gatilho do estágio não entra: ele disparava antes, sem teto, e o apontamento
+ * baixava de novo (24 pares viravam duas fatias de 24).
+ * Depois do estorno o que já estava pendente sai da conta, e o relançamento de X
+ * gera de novo exatamente X.
+ */
+export function baixasDoLancamentoSolagem(pares: number): { stage: number; pointing: number; total: number } {
+  const stage = 0;
+  const pointing = Math.max(0, pares);
+  return { stage, pointing, total: stage + pointing };
 }
 
 /** Os 10 setores do cenário real (Fibra e Forração ficam; os outros 8 voltam). */

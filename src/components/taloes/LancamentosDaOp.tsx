@@ -21,7 +21,7 @@ import {
 } from '@/hooks/useTaloes';
 import { paresPorFicha } from '@/lib/gestaoLancamento';
 import {
-  MOTIVO_SETOR_ENGANO, dataHoraBrt, planejarEstornoSetores, podeEstornarLinha, previaCorrecaoFichas,
+  MOTIVO_SETOR_ENGANO, dataHoraBrt, ordenarLancamentos, planejarEstornoSetores, podeEstornarLinha, previaCorrecaoFichas,
   rotuloOrigem, setoresDaMensagemCascata, type MovimentoSetor,
 } from '@/lib/lancamentosHistorico';
 import { codigoTalao, type TalaoOp } from '@/lib/taloes';
@@ -93,7 +93,7 @@ export function ListaLancamentosDaOp({
 
   const visiveis = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    const ord = [...efetivas].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    const ord = ordenarLancamentos(efetivas);
     if (!q) return ord;
     return ord.filter((l) => [l.stage, l.user_name, l.note, ...(l.taloes ?? []).map((t) => String(t.n))].join(' ').toLowerCase().includes(q));
   }, [efetivas, busca]);
@@ -188,7 +188,7 @@ export function ListaLancamentosDaOp({
         placeholder="Buscar setor, talão ou quem lançou"
         aria-label="Buscar lançamento"
         hideHint
-        inputClassName="h-11"
+        inputClassName="h-11 md:h-11 lg:h-11"
       />
       {visiveis.length === 0 && (
         <div className="rounded-md border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
@@ -209,13 +209,13 @@ export function ListaLancamentosDaOp({
               data-lancamento-setor={l.stage}
               className={`rounded-lg border bg-card p-3 ${l.reversed ? 'border-border opacity-80' : 'border-border'}`}
             >
-              <div className={`flex items-start gap-3 ${l.reversed ? 'line-through decoration-muted-foreground' : ''}`}>
+              <label className={`flex min-h-11 items-center gap-3 ${pode ? 'cursor-pointer' : 'cursor-default'} ${l.reversed ? 'line-through decoration-muted-foreground' : ''}`}>
                 <Checkbox
                   checked={marcados.includes(l.id)}
                   disabled={!pode}
                   onCheckedChange={() => toggle(l.id)}
                   aria-label={`Desfazer ${curto(l.stage)}`}
-                  className="mt-1 h-6 w-6"
+                  className="h-11 w-11 shrink-0"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2">
@@ -229,7 +229,7 @@ export function ListaLancamentosDaOp({
                     {l.quantity.toLocaleString('pt-BR')} pares
                   </div>
                 </div>
-              </div>
+              </label>
               {l.reversed && (
                 <div className="mt-1 pl-9 text-sm font-semibold text-amber-600">
                   estornado por {l.reversed_by_name || 'alguém'} em {l.reversed_at ? dataHoraBrt(l.reversed_at) : '—'}
