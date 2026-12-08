@@ -4,6 +4,7 @@ import {
   baixaDoPuloSolagem,
   baixasDoLancamentoSolagem,
   cicloBaixaEstornoSolado,
+  jaConvertidoAposEstornoFisico,
   cenarioEstornoOitoDeDez,
   ordenarLancamentos,
   ordemDoSetor,
@@ -98,6 +99,30 @@ describe('baixa da Solagem — 240 pares não viram 720', () => {
     expect(ciclo.pointingId).toBe('apontamento-1');
     const outro = cicloBaixaEstornoSolado(100, 24, 'apontamento-2');
     expect(outro.pointingId).not.toBe(ciclo.pointingId);
+  });
+
+  it('desfazer Solagem zera o convertido, senão o relançamento não debita de novo', () => {
+    const convertido = jaConvertidoAposEstornoFisico(24, 24);
+    expect(convertido).toBe(0);
+    expect(paresABaixarNaSolagem({
+      apontado: 24,
+      jaConvertido: convertido,
+      jaPendente: 0,
+      jaReservadoForaDaGrade: 0,
+      alvoAcumulado: 24,
+    })).toBe(24);
+  });
+
+  it('corrigir 20→12 fichas só devolve 96 pares, não os 240 do apontamento', () => {
+    const convertido = jaConvertidoAposEstornoFisico(240, 96);
+    expect(convertido).toBe(144);
+    expect(paresABaixarNaSolagem({
+      apontado: 96,
+      jaConvertido: convertido,
+      jaPendente: 0,
+      jaReservadoForaDaGrade: 0,
+      alvoAcumulado: 240,
+    })).toBe(96);
   });
 
   it('lançar X pares gera exatamente X, no primeiro lançamento e no relançamento depois do estorno', () => {

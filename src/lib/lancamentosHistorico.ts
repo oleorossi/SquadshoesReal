@@ -173,6 +173,15 @@ export function cicloBaixaEstornoSolado(saldo: number, pares: number, pointingId
   return { saldoAposBaixa, saldoAposEstorno: saldoAposBaixa + devolve, pointingId: movimento.pointingId };
 }
 
+/**
+ * Depois de creditar a saída física, a reserva convertida deixa de contar
+ * como já baixada — senão o relançamento acha already_debited e não debita.
+ * Correção parcial (20→12 fichas) só devolve a diferença, não o apontamento inteiro.
+ */
+export function jaConvertidoAposEstornoFisico(convertidoAntes: number, creditado: number): number {
+  return Math.max(0, Math.max(0, convertidoAntes) - Math.max(0, creditado));
+}
+
 export function baixasDoLancamentoSolagem(pares: number): { stage: number; pointing: number; total: number } {
   const stage = 0;
   const pointing = Math.max(0, pares);
