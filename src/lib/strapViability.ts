@@ -405,7 +405,13 @@ export function technicalSheetVerdict(args: {
   const changed = changedStrapLineIds(args.beforeStraps, args.afterStraps);
   const context = { kind: 'ficha' as const, sheet_id: args.sheet.id, ref: args.sheet.ref ?? null, version: args.sheet.version ?? null };
   for (const line of args.result.straps ?? []) {
-    if (line.viable) continue;
+    if (line.viable) {
+      const soft = (line.warnings ?? []).filter((warning) => warning.code === 'sem_receita_sem_os');
+      if (soft.length > 0) {
+        verdict.warnings.push(issueFromLine({ ...line, reasons: soft }, context));
+      }
+      continue;
+    }
     const issue = issueFromLine(line, context);
     (line.line_id && !changed.has(line.line_id) ? verdict.warnings : verdict.blocking).push(issue);
   }

@@ -49,6 +49,7 @@ export interface StrapMeasureYieldBoardRow {
   cut_band_width_mm: number | null;
   strap_origin: string | null;
   strap_labor_cost_per_m: number | null;
+  strap_has_contractor: boolean;
   has_yield: boolean;
   sample_yield_m_per_m: number | null;
   missing_yield: boolean;
@@ -87,6 +88,7 @@ function parseBoard(data: unknown): StrapMeasureYieldBoardRow[] {
       strap_labor_cost_per_m: r.strap_labor_cost_per_m != null
         ? Number(r.strap_labor_cost_per_m)
         : null,
+      strap_has_contractor: r.strap_has_contractor === true,
       has_yield: r.has_yield === true,
       sample_yield_m_per_m: r.sample_yield_m_per_m != null
         ? Number(r.sample_yield_m_per_m)
