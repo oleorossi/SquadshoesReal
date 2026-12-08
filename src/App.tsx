@@ -20,7 +20,6 @@ import PageSkeleton, { DashboardSkeleton } from "@/components/layout/PageSkeleto
 import { tryReserveReload, reloadFreshPage } from "@/lib/recoveryReload";
 import { publicVitrineRoute } from "./router.public";
 import { isSchemaCacheTransientError } from "@/lib/postgrestErrors";
-import { subscribeSoleCatalogInvalidation } from "@/hooks/useSoleModels";
 
 // Eager-loaded (auth flow)
 import Auth from "./pages/Auth";
@@ -222,7 +221,6 @@ const queryClient = new QueryClient({
     },
   },
 });
-subscribeSoleCatalogInvalidation(queryClient);
 
  const PageLoader = () => {
   const [showRetry, setShowRetry] = useState(false);

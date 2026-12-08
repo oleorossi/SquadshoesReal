@@ -7,6 +7,7 @@ import {
   DirectComponentSelect,
   GroupMaterialSelect,
   SoleProductSelect,
+  scrollSelectedWithinList,
 } from '@/components/technical-sheets/sheetSelectors';
 
 type QueryResult = { data: unknown; error: { message: string } | null };
@@ -75,6 +76,47 @@ function renderSelect(ui: ReactNode) {
 function openCombobox() {
   fireEvent.click(screen.getByRole('combobox'));
 }
+
+describe('scrollSelectedWithinList', () => {
+  function box(top: number, bottom: number): DOMRect {
+    return { top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON() { return {}; } } as DOMRect;
+  }
+
+  it('aproxima o item cortado só na lista e não chama scrollIntoView', () => {
+    const list = document.createElement('div');
+    const item = document.createElement('div');
+    item.setAttribute('data-selector-selected', 'true');
+    list.appendChild(item);
+    const scrollIntoView = vi.fn();
+    item.scrollIntoView = scrollIntoView;
+    list.getBoundingClientRect = () => box(100, 200);
+    item.getBoundingClientRect = () => box(250, 296);
+    Object.defineProperty(list, 'clientHeight', { value: 100 });
+    let scrollTop = 0;
+    Object.defineProperty(list, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = value; } });
+
+    scrollSelectedWithinList(list);
+
+    expect(scrollTop).toBe(96);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('não mexe na lista quando o item já está visível', () => {
+    const list = document.createElement('div');
+    const item = document.createElement('div');
+    item.setAttribute('data-selector-selected', 'true');
+    list.appendChild(item);
+    list.getBoundingClientRect = () => box(100, 200);
+    item.getBoundingClientRect = () => box(120, 160);
+    Object.defineProperty(list, 'clientHeight', { value: 100 });
+    let scrollTop = 12;
+    Object.defineProperty(list, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = value; } });
+
+    scrollSelectedWithinList(list);
+
+    expect(scrollTop).toBe(12);
+  });
+});
 
 describe('SoleProductSelect', () => {
   beforeEach(() => {

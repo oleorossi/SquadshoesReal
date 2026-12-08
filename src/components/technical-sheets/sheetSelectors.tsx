@@ -55,17 +55,51 @@ const SELECTOR_COMMAND_CLASS = 'h-auto [&_[cmdk-input-wrapper]]:shrink-0';
 const SELECTOR_LIST_CLASS =
   'max-h-[min(calc(var(--radix-popover-content-available-height)_-_6rem),20rem)] overflow-y-auto';
 
-/** O item escolhido pode ficar cortado no fim da lista curta (celular / iPad deitado). */
+/**
+ * `block: 'nearest'` só no miolo da lista. `scrollIntoView` também rola o
+ * popover e a página, e some com a faixa "Localizar".
+ */
+export function scrollSelectedWithinList(list: HTMLElement) {
+  if (list.clientHeight <= 0) return;
+  const selected = list.querySelector<HTMLElement>('[data-selector-selected="true"]');
+  if (!selected) return;
+  const listRect = list.getBoundingClientRect();
+  const itemRect = selected.getBoundingClientRect();
+  if (itemRect.height <= 0) return;
+  if (itemRect.bottom > listRect.bottom) {
+    list.scrollTop += itemRect.bottom - listRect.bottom;
+  } else if (itemRect.top < listRect.top) {
+    list.scrollTop -= listRect.top - itemRect.top;
+  }
+}
+
+/** Espera a altura final do Radix (e o scroll do cmdk) antes de ajustar a lista. */
 function useScrollSelectedOption(open: boolean) {
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => {
-      listRef.current
-        ?.querySelector<HTMLElement>('[data-selector-selected="true"]')
-        ?.scrollIntoView({ block: 'nearest' });
-    });
-    return () => cancelAnimationFrame(frame);
+    const list = listRef.current;
+    if (!list) return;
+    let outer = 0;
+    let inner = 0;
+    const run = () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+      outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => {
+          const node = listRef.current;
+          if (node) scrollSelectedWithinList(node);
+        });
+      });
+    };
+    const observer = new ResizeObserver(run);
+    observer.observe(list);
+    run();
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+      observer.disconnect();
+    };
   }, [open]);
   return listRef;
 }

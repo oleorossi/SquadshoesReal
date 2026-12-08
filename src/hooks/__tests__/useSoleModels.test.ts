@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
+import { invalidateProducts } from '@/lib/queryKeys';
 import {
   SOLE_MODELS_QUERY_KEY,
   SOLE_MODELS_SELECT,
   SOLE_MODELS_STALE_MS,
   groupSoleProducts,
   soleModelsQueryOptions,
-  subscribeSoleCatalogInvalidation,
   type SoleProductRow,
 } from '@/hooks/useSoleModels';
 
@@ -75,28 +75,24 @@ describe('soleModelsQueryOptions', () => {
     expect(page).toContain('prefetchQuery(soleModelsQueryOptions())');
   });
 
-  it('invalidar products, product_groups ou soles_hub_products marca o catálogo de solados', async () => {
+  it('gravar solado ou grupo atualiza a lista pelo prefixo products', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(SOLE_MODELS_QUERY_KEY, []);
+    const fresh = () => {
+      client.setQueryData(SOLE_MODELS_QUERY_KEY, [{ name: 'INFANTIL' }]);
+      expect(client.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(false);
+    };
+
+    fresh();
+    await invalidateProducts(client);
+    expect(client.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(true);
+
+    fresh();
     await client.invalidateQueries({ queryKey: ['products'] });
     expect(client.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(true);
 
-    const watched = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const unsubscribe = subscribeSoleCatalogInvalidation(watched);
-    try {
-      for (const root of ['product_groups', 'soles_hub_products'] as const) {
-        watched.setQueryData(SOLE_MODELS_QUERY_KEY, []);
-        watched.setQueryData([root], []);
-        expect(watched.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(false);
-        await watched.invalidateQueries({ queryKey: [root] });
-        expect(watched.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(true);
-      }
-      watched.setQueryData(SOLE_MODELS_QUERY_KEY, []);
-      watched.setQueryData(['clients'], []);
-      await watched.invalidateQueries({ queryKey: ['clients'] });
-      expect(watched.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(false);
-    } finally {
-      unsubscribe();
-    }
+    fresh();
+    client.setQueryData(['product_groups'], []);
+    await client.invalidateQueries({ queryKey: ['product_groups'] });
+    expect(client.getQueryState(SOLE_MODELS_QUERY_KEY)?.isInvalidated).toBe(false);
   });
 });
