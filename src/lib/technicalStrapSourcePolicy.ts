@@ -179,8 +179,9 @@ export function isArtisanalStrapStockGroup(
 
 function lineStockGroupId(line: TechnicalStrapLineLike): string | null {
   const extended = line as TechnicalStrapLineLike & { group_id?: string | null };
-  if (isUuid(extended.group_id)) return extended.group_id;
+  // Mesma ordem do banco: identity_group_id e, só se faltar, group_id.
   if (isUuid(line.identity_group_id)) return line.identity_group_id;
+  if (isUuid(extended.group_id)) return extended.group_id;
   return null;
 }
 

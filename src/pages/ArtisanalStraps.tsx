@@ -23,7 +23,7 @@ import {
 import { ArtisanalStrapEditor, type ArtisanalStrapEditorMode, type ArtisanalStrapEditorOrigin } from '@/components/artisanal-straps/ArtisanalStrapEditor';
 import { ArtisanalStrapConversionEditor } from '@/components/artisanal-straps/ArtisanalStrapConversionEditor';
 import { MeasureGeometryFillSheet } from '@/components/artisanal-straps/MeasureGeometryFillSheet';
-import { STRAP_MEASURE_INCOMPLETE_LABEL, strapMeasureOriginIncomplete } from '@/lib/strapMeasureWizard';
+import { STRAP_MEASURE_INCOMPLETE_LABEL, STRAP_MEASURE_LABOR_INCOMPLETE_LABEL, strapMeasureLaborIncomplete, strapMeasureOriginIncomplete } from '@/lib/strapMeasureWizard';
 import { ArtisanalStrapBatchMatrix } from '@/components/artisanal-straps/ArtisanalStrapBatchMatrix';
 import { ArtisanalStrapMigrationResolutionDialog } from '@/components/artisanal-straps/ArtisanalStrapMigrationDialogs';
 import { ArtisanalStrapLegacyProductMigrationDialog } from '@/components/artisanal-straps/ArtisanalStrapLegacyProductMigrationDialog';
@@ -1366,6 +1366,16 @@ function CatalogMeasureCard({
     recipes: catalog.recipes,
     variants: catalog.variants,
   });
+  const laborIncomplete = strapMeasureLaborIncomplete({
+    measureId: row.measure_id,
+    origemPadrao: measure?.origem_padrao,
+    usesNapa: row.uses_napa,
+    strapOrigin: row.strap_origin,
+    hasContractor: row.strap_has_contractor,
+    laborCostPerM: row.strap_labor_cost_per_m,
+    recipes: catalog.recipes,
+    variants: catalog.variants,
+  });
 
   return (
     <article className="rounded-lg border border-border bg-card p-4">
@@ -1392,11 +1402,15 @@ function CatalogMeasureCard({
               Falta rendimento
             </Badge>
           )}
-          {originIncomplete && (
+          {laborIncomplete ? (
+            <Badge variant="outline" className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-200">
+              {STRAP_MEASURE_LABOR_INCOMPLETE_LABEL}
+            </Badge>
+          ) : originIncomplete ? (
             <Badge variant="outline" className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-200">
               {STRAP_MEASURE_INCOMPLETE_LABEL}
             </Badge>
-          )}
+          ) : null}
           {row.has_yield && (
             <span className="font-mono text-sm font-bold text-primary">
               {Number(row.sample_yield_m_per_m || 0).toLocaleString('pt-BR')} m/m

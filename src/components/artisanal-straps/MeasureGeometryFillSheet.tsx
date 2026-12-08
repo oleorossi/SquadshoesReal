@@ -46,6 +46,7 @@ import { saveArtisanalStrapMeasureHubFields } from '@/lib/saveArtisanalStrapMeas
 import { ensureStrapMeasureStockGroup } from '@/lib/ensureStrapMeasureStockGroup';
 import {
   STRAP_MEASURE_INCOMPLETE_LABEL,
+  STRAP_MEASURE_LABOR_INCOMPLETE_LABEL,
   STRAP_PARENT_GROUP_NAME,
   assessNewStrapTypeName,
   defaultStrapOrigin,
@@ -201,6 +202,7 @@ export function MeasureGeometryFillSheet({
     yieldMPerM,
     bandMm,
     laborCostPerM,
+    canPriceLabor: canSeeFinancial,
   }) && (skipOrigin || canApprove);
 
   useEffect(() => {
@@ -381,7 +383,8 @@ export function MeasureGeometryFillSheet({
         contractorId: origin === 'prestador' ? contractorId : null,
       });
 
-      if (!skipOrigin) {
+      const deferLabor = !skipOrigin && origin === 'prestador' && !canSeeFinancial;
+      if (!skipOrigin && !deferLabor) {
         const originResult = await db.rpc('register_strap_measure_hub_origin', {
           p_measure_id: ensured.measureId,
           p_napa_group_id: napaGroupId,
@@ -416,8 +419,18 @@ export function MeasureGeometryFillSheet({
       await queryClient.invalidateQueries({ queryKey: ['artisanal-strap-catalog'] });
       await queryClient.invalidateQueries({ queryKey: ['product_groups'] });
 
-      if (skipOrigin) {
-        toast.warning(`${STRAP_MEASURE_INCOMPLETE_LABEL}. O grupo ${group.groupName} foi criado; a ficha avisa, mas não bloqueia, até cadastrar a receita.`);
+      if (deferLabor) {
+        const yieldResult = await db.rpc('set_strap_measure_geometry_yield', {
+          p_measure_id: ensured.measureId,
+          p_yield_m_per_m: yieldMPerM,
+          p_cut_band_width_mm: bandMm,
+          p_geometry_width_mm: DEFAULT_STRAP_NAPA_GEOMETRY.widthMm,
+          p_geometry_length_mm: DEFAULT_STRAP_NAPA_GEOMETRY.lengthMm,
+        });
+        if (yieldResult.error) throw yieldResult.error;
+        toast.warning(`${STRAP_MEASURE_LABOR_INCOMPLETE_LABEL}. A ficha salva com aviso. Esta tira não gera OC nem OS até cadastrar a receita e a mão de obra.`);
+      } else if (skipOrigin) {
+        toast.warning(`${STRAP_MEASURE_INCOMPLETE_LABEL}. A ficha salva com aviso. Esta tira não gera OC nem OS até ter receita e prestador.`);
       } else {
         toast.success(
           group.created
@@ -452,7 +465,7 @@ export function MeasureGeometryFillSheet({
           <SheetTitle>Cadastrar medida e rendimento</SheetTitle>
           <SheetDescription>
             O tipo é a família. A medida vira o grupo {STRAP_PARENT_GROUP_NAME} › TIPO NMM, com a largura em mm.
-            Sem receita, a medida fica incompleta e a ficha só avisa.
+            Sem receita e sem prestador, a ficha salva com aviso. Essa tira não gera ordem de compra nem OS até cadastrar a receita e o prestador.
           </SheetDescription>
         </SheetHeader>
 
@@ -812,7 +825,7 @@ export function MeasureGeometryFillSheet({
               </ul>
               {skipOrigin && (
                 <p className="text-sm text-muted-foreground">
-                  A ficha salva a tira. Na linha aparece o aviso de que o custo do material não entra até cadastrar a receita. O selo fica neste Hub.
+                  A ficha salva com aviso. Esta tira não gera ordem de compra nem OS até ter receita e prestador. O selo fica neste Hub.
                 </p>
               )}
             </section>
@@ -873,10 +886,11 @@ export function MeasureGeometryFillSheet({
                     yieldMPerM,
                     bandMm,
                     laborCostPerM,
+                    canPriceLabor: canSeeFinancial,
                   });
                   if (!originReady) {
                     setValidationError(
-                      origin === 'prestador' && contractorId && !(laborCostPerM > 0)
+                      canSeeFinancial && origin === 'prestador' && contractorId && !(laborCostPerM > 0)
                         ? 'Informe a mão de obra do prestador (R$/m), maior que zero.'
                         : factoryAllowed
                           ? 'Informe a napa, o rendimento e a banda. No prestador, escolha quem executa e a mão de obra.'

@@ -2323,7 +2323,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
           return;
         }
         const sourceDecisions = normalizedStraps.map((line) => {
-          const groupId = (line as { group_id?: string | null }).group_id || line.identity_group_id;
+          const groupId = line.identity_group_id || (line as { group_id?: string | null }).group_id;
           const group = (groups || []).find((entry) => entry.id === groupId) || null;
           const measure = measures.find((entry) => entry.id === line.measure_id) || null;
           return technicalStrapSourceDecision(line, technicalStrapSourcePolicy(strapCatalog, line.measure_id), {
@@ -2340,7 +2340,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
         const originWarning = sourceDecisions.find((decision) => decision.warning)?.warning;
         if (originWarning) {
           toast.message(originWarning, {
-            description: 'A ficha será salva. O custo da tira entra quando houver receita no Hub.',
+            description: 'A ficha salva com aviso. Esta tira não gera ordem de compra nem OS até ter receita e prestador.',
             duration: 8000,
           });
         }
@@ -4673,7 +4673,7 @@ function SheetDetail({ sheet, onSaveSuccess }: { sheet: any; onSaveSuccess: () =
                         catalog={strapCatalog}
                         sourceContext={{
                           group: (groups || []).find((entry) => entry.id === (
-                            strap.group_id || strap.identity_group_id
+                            strap.identity_group_id || strap.group_id
                           )) || null,
                           measure: (strapCatalog?.measures || []).find((entry) => entry.id === strap.measure_id) || null,
                         }}

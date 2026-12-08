@@ -65,6 +65,7 @@ describe('assistente de medida de tira', () => {
     };
     expect(strapMeasureWizardCanFinish(base)).toBe(true);
     expect(strapMeasureWizardCanFinish({ ...base, laborCostPerM: 0 })).toBe(false);
+    expect(strapMeasureWizardCanFinish({ ...base, laborCostPerM: 0, canPriceLabor: false })).toBe(true);
     expect(strapMeasureWizardCanFinish({ ...base, contractorId: null })).toBe(false);
     expect(strapMeasureWizardCanFinish({ ...base, napaGroupId: null })).toBe(false);
     expect(strapMeasureWizardCanFinish({ ...base, origin: 'fabrica' })).toBe(false);

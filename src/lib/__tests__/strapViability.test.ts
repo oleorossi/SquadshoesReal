@@ -124,6 +124,28 @@ describe('changedStrapLineIds / technicalSheetVerdict', () => {
     expect(verdict.warnings.map((i) => i.line_id)).toEqual(['a']);
     expect(verdict.blocking.map((i) => i.line_id)).toEqual(['b']);
   });
+  it('tira artesanal sem receita na ficha é aviso, não bloqueio', () => {
+    const verdict = technicalSheetVerdict({
+      result: {
+        viable: true,
+        straps: [{
+          line_id: 'c', label: 'TIRA 1', group_name: 'TIRA CHATA 15MM', color: null, scope: 'ficha',
+          identity_basis: 'reference_base', origin: 'prestador', default_origin: 'prestador', viable: true,
+          options: { prestador: no('sem_variante_producao'), comprar_pronto: no('sem_item_pronto') },
+          reasons: [],
+          warnings: [{ code: 'sem_receita_sem_os', message: 'não gera OC nem OS' }],
+        }],
+        components: [],
+      },
+      sheet: { id: 's1' },
+      beforeStraps: [],
+      afterStraps: [{ id: 'c' }],
+      beforeComponents: [],
+      afterComponents: [],
+    });
+    expect(verdict.blocking).toEqual([]);
+    expect(verdict.warnings.map((item) => item.line_id)).toEqual(['c']);
+  });
   it('sem RPC (migration não aplicada) não trava', () => {
     expect(technicalSheetVerdict({ result: null, sheet: { id: 's' }, beforeStraps: [], afterStraps: [{ id: 'x' }], beforeComponents: [], afterComponents: [] }))
       .toEqual({ blocking: [], warnings: [] });

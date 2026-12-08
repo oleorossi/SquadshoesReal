@@ -60,31 +60,18 @@ export default function TechnicalStrapSourceEditor<T extends TechnicalStrapLineL
           )}
           {!loading && !failed && decision.warning && (
             <span className="text-foreground">
-              Sem receita de napa no Hub.{' '}
+              Sem receita de napa no Hub. A ficha salva, mas esta tira não gera OC nem OS até cadastrar a receita e o prestador.{' '}
               <Link
                 to={STRAP_HUB_PATH}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline"
               >
-                Cadastrar receita
+                Cadastrar no Hub
               </Link>
             </span>
           )}
         </div>
-        {decision.warning && !loading && !failed && (
-          <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
-            {decision.warning}{' '}
-            <Link
-              to={STRAP_HUB_PATH}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline"
-            >
-              Abrir Hub de Tiras
-            </Link>
-          </p>
-        )}
         {policy.loaded && !sourceAllowed && !loading && !failed && onlyFinished && !stockPinned && (
           <p className="text-xs text-destructive">
             Selecione o grupo do produto acabado abaixo.

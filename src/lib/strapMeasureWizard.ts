@@ -8,6 +8,7 @@ import { normalizeForSearch } from '@/lib/searchUtils';
 
 export const STRAP_TYPE_MEASURE_SUFFIX = /\d+\s*mm$/i;
 export const STRAP_MEASURE_INCOMPLETE_LABEL = 'Incompleta: falta receita/prestador';
+export const STRAP_MEASURE_LABOR_INCOMPLETE_LABEL = 'Incompleta: falta mão de obra';
 export const STRAP_HUB_PATH = '/tiras-artesanais';
 export const STRAP_PARENT_GROUP_NAME = 'TIRAS';
 
@@ -198,6 +199,8 @@ export function strapMeasureWizardCanFinish(input: {
   yieldMPerM: number;
   bandMm: number;
   laborCostPerM?: number | null;
+  /** Quem não vê valor financeiro não informa mão de obra; a medida fica incompleta. */
+  canPriceLabor?: boolean;
 }): boolean {
   if (!String(input.typeName || '').trim() || !(Number(input.widthMm) > 0)) return false;
   if (input.creatingType && !input.typeAccepted) return false;
@@ -205,7 +208,12 @@ export function strapMeasureWizardCanFinish(input: {
   if (!input.napaGroupId) return false;
   if (!(Number(input.yieldMPerM) > 0) || !(Number(input.bandMm) > 0)) return false;
   if (input.origin === 'prestador' && !input.contractorId) return false;
-  if (input.origin === 'prestador' && input.contractorId && !(Number(input.laborCostPerM) > 0)) return false;
+  if (
+    input.origin === 'prestador'
+    && input.contractorId
+    && input.canPriceLabor !== false
+    && !(Number(input.laborCostPerM) > 0)
+  ) return false;
   if (input.origin === 'fabrica' && defaultStrapOrigin(input.typeName, input.widthMm) !== 'fabrica') {
     return false;
   }
@@ -261,4 +269,21 @@ export function strapMeasureOriginIncomplete(input: {
     && variant.internal_production_enabled === true
   ));
   return !hasVariant;
+}
+
+/** Prestador escolhido, sem mão de obra e sem receita: quem não vê preço deixa a medida incompleta. */
+export function strapMeasureLaborIncomplete(input: {
+  measureId: string;
+  origemPadrao?: string | null;
+  usesNapa?: boolean;
+  strapOrigin?: string | null;
+  hasContractor?: boolean;
+  laborCostPerM?: number | null;
+  recipes: readonly OriginRecipeLike[];
+  variants: readonly OriginVariantLike[];
+  now?: number;
+}): boolean {
+  if (!input.hasContractor || input.strapOrigin !== 'prestador') return false;
+  if (Number(input.laborCostPerM) > 0) return false;
+  return strapMeasureOriginIncomplete(input);
 }

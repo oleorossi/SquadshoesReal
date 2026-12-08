@@ -11,6 +11,14 @@ const identity = readFileSync(
   resolve(ROOT, 'supabase/migrations/20270109100000_ficha_tira_artesanal_sem_origem_hub.sql'),
   'utf8',
 );
+const viability = readFileSync(
+  resolve(ROOT, 'supabase/migrations/20270109110000_ficha_tira_viabilidade_aviso.sql'),
+  'utf8',
+);
+const ensaio = readFileSync(
+  resolve(ROOT, 'scripts/teste-ficha-tira-sem-origem-hub.sql'),
+  'utf8',
+);
 
 describe('origem da medida no assistente do Hub', () => {
   it('aprova a receita desta medida e não reescreve o catálogo existente', () => {
@@ -39,5 +47,27 @@ describe('ficha aceita tira artesanal sem origem no Hub', () => {
     expect(identity).not.toMatch(/\bUPDATE\s+public\./);
     expect(identity).not.toContain('INSERT INTO');
     expect(identity).not.toContain('CREATE TABLE');
+  });
+});
+
+describe('viabilidade da ficha vira aviso sem receita', () => {
+  it('mantém SECURITY, search_path e o GRANT só para service_role', () => {
+    expect(viability).toContain('SECURITY DEFINER');
+    expect(viability).toContain("SET search_path TO 'public'");
+    expect(viability).toContain('sem_receita_sem_os');
+    expect(viability).toContain("p_scope = 'ficha' AND v_sheet_warning");
+    expect(viability).toContain('v_identity_group');
+    expect(viability).toMatch(/REVOKE ALL ON FUNCTION public\.strap_line_viability\(jsonb, text, jsonb, uuid\) FROM PUBLIC, anon/);
+    expect(viability).toContain('GRANT EXECUTE ON FUNCTION public.strap_line_viability(jsonb, text, jsonb, uuid) TO service_role');
+    expect(viability).not.toContain('TO authenticated');
+  });
+
+  it('o ensaio cobre os casos que precisam falhar', () => {
+    expect(ensaio).toContain('BEGIN;');
+    expect(ensaio).toContain('ROLLBACK;');
+    expect(ensaio).toContain('Strass 15mm reference_base');
+    expect(ensaio).toContain('15mm sem grupo');
+    expect(ensaio).toContain('chata 16mm pronta');
+    expect(ensaio).toContain('medida 15mm com grupo Strass');
   });
 });
