@@ -58,6 +58,19 @@ export default function TechnicalStrapSourceEditor<T extends TechnicalStrapLineL
           {!loading && !failed && !!line.measure_id && policy.loaded && !policy.allowsReferenceBase && policy.finishedGroups.length === 0 && !stockPinned && !decision.warning && (
             'Esta medida ainda não tem origem ativa no Hub. Se for tira pronta, escolha o grupo de estoque acabado; se for artesanal, cadastre a receita de napa.'
           )}
+          {!loading && !failed && decision.warning && (
+            <span className="text-foreground">
+              Sem receita de napa no Hub.{' '}
+              <Link
+                to={STRAP_HUB_PATH}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                Cadastrar receita
+              </Link>
+            </span>
+          )}
         </div>
         {decision.warning && !loading && !failed && (
           <p className="text-xs font-medium text-amber-800 dark:text-amber-200">

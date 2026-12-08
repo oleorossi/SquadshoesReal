@@ -197,6 +197,7 @@ export function strapMeasureWizardCanFinish(input: {
   napaGroupId?: string | null;
   yieldMPerM: number;
   bandMm: number;
+  laborCostPerM?: number | null;
 }): boolean {
   if (!String(input.typeName || '').trim() || !(Number(input.widthMm) > 0)) return false;
   if (input.creatingType && !input.typeAccepted) return false;
@@ -204,6 +205,7 @@ export function strapMeasureWizardCanFinish(input: {
   if (!input.napaGroupId) return false;
   if (!(Number(input.yieldMPerM) > 0) || !(Number(input.bandMm) > 0)) return false;
   if (input.origin === 'prestador' && !input.contractorId) return false;
+  if (input.origin === 'prestador' && input.contractorId && !(Number(input.laborCostPerM) > 0)) return false;
   if (input.origin === 'fabrica' && defaultStrapOrigin(input.typeName, input.widthMm) !== 'fabrica') {
     return false;
   }

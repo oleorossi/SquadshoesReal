@@ -200,6 +200,7 @@ export function MeasureGeometryFillSheet({
     napaGroupId,
     yieldMPerM,
     bandMm,
+    laborCostPerM,
   }) && (skipOrigin || canApprove);
 
   useEffect(() => {
@@ -748,6 +749,11 @@ export function MeasureGeometryFillSheet({
                     className="min-h-11"
                     disabled={!canWrite || isSaving}
                   />
+                  {contractorId && !(laborCostPerM > 0) && (
+                    <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
+                      Informe a mão de obra do prestador (R$/m), maior que zero. Sem isso a receita não grava.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -806,7 +812,7 @@ export function MeasureGeometryFillSheet({
               </ul>
               {skipOrigin && (
                 <p className="text-sm text-muted-foreground">
-                  A ficha técnica aceita a tira e mostra o aviso de custo. O selo fica neste Hub até a receita existir.
+                  A ficha salva a tira. Na linha aparece o aviso de que o custo do material não entra até cadastrar a receita. O selo fica neste Hub.
                 </p>
               )}
             </section>
@@ -866,11 +872,16 @@ export function MeasureGeometryFillSheet({
                     napaGroupId,
                     yieldMPerM,
                     bandMm,
+                    laborCostPerM,
                   });
                   if (!originReady) {
-                    setValidationError(factoryAllowed
-                      ? 'Informe a napa, o rendimento e a banda. No prestador, escolha quem executa.'
-                      : 'Esta medida vai para prestador. Informe quem executa, a napa, o rendimento e a banda. Ou pule a origem.');
+                    setValidationError(
+                      origin === 'prestador' && contractorId && !(laborCostPerM > 0)
+                        ? 'Informe a mão de obra do prestador (R$/m), maior que zero.'
+                        : factoryAllowed
+                          ? 'Informe a napa, o rendimento e a banda. No prestador, escolha quem executa e a mão de obra.'
+                          : 'Esta medida vai para prestador. Informe quem executa, a mão de obra, a napa, o rendimento e a banda. Ou pule a origem.',
+                    );
                     return;
                   }
                   setSkipOrigin(false);
