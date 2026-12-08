@@ -57,7 +57,7 @@ export function SearchLocatorStrip({
   countText?: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-foreground/10 bg-muted-soft px-2.5 py-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-foreground/10 bg-muted-soft px-2.5 py-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
       <span>{label}</span>
       <span
         aria-live="polite"

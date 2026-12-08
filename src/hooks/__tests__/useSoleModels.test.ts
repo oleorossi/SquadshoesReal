@@ -72,4 +72,18 @@ describe('soleModelsQueryOptions', () => {
     const page = readFileSync('src/pages/TechnicalSheets.tsx', 'utf8');
     expect(page).toContain('prefetchQuery(soleModelsQueryOptions())');
   });
+
+  it('produto ou grupo novo invalida o catálogo na hora, sem esperar os 10 minutos', () => {
+    const keys = readFileSync('src/lib/queryKeys.ts', 'utf8');
+    const invalidateProducts = keys.split('export function invalidateProducts')[1]?.split('export function')[0] ?? '';
+    expect(invalidateProducts).toContain("['products_solado_groups_unified']");
+
+    const groups = readFileSync('src/hooks/useGroups.ts', 'utf8');
+    const add = groups.split('export function useAddGroup')[1]?.split('export function useUpdateGroup')[0] ?? '';
+    const update = groups.split('export function useUpdateGroup')[1]?.split('export function useDeleteGroup')[0] ?? '';
+    const remove = groups.split('export function useDeleteGroup')[1]?.split('export function')[0] ?? '';
+    for (const body of [add, update, remove]) {
+      expect(body).toContain('invalidateSoleModels');
+    }
+  });
 });

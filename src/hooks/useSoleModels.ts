@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { getSoleModelName } from '@/lib/utils';
 
@@ -103,4 +103,9 @@ export function soleModelsQueryOptions() {
 
 export function useSoleModels() {
   return useQuery(soleModelsQueryOptions());
+}
+
+/** Produto ou grupo mudou: o catálogo de solados não pode esperar o staleTime. */
+export function invalidateSoleModels(qc: QueryClient) {
+  return qc.invalidateQueries({ queryKey: SOLE_MODELS_QUERY_KEY });
 }

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, type ReactNode } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { Check, CaretUpDown as ChevronsUpDown, Warning as AlertTriangle, Plus } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
@@ -40,11 +40,34 @@ import GroupEditDialog from '@/components/groups/GroupEditDialog';
  * a fronteira antes — enfiar 20 props num componente e pior que o monolito.
  */
 
-/** Largura do popover = o gatilho, sem estourar o iPhone. */
+/**
+ * O popover cabe no espaço que o Radix mede (viewport, teclado incluso).
+ * A lista rola por dentro; o teto de 20rem evita um painel gigante no desktop.
+ * Itens seguem com min-h-11 (44px).
+ */
 const SELECTOR_POPOVER_CLASS =
-  'w-[var(--radix-popover-trigger-width)] min-w-[min(18rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] p-0';
+  'flex w-[var(--radix-popover-trigger-width)] min-w-[min(18rem,calc(100vw-1.5rem))] max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-1.5rem)] flex-col overflow-y-auto p-0';
 
-const SELECTOR_LIST_CLASS = 'max-h-[min(20rem,50dvh)]';
+const SELECTOR_COMMAND_CLASS = 'h-auto [&_[cmdk-input-wrapper]]:shrink-0';
+
+// 6rem reserva a faixa "Localizar" e o campo de busca. A lista usa o que
+// sobra na viewport (o Radix já desconta o teclado) e não passa de 20rem.
+const SELECTOR_LIST_CLASS =
+  'max-h-[min(calc(var(--radix-popover-content-available-height)_-_6rem),20rem)] overflow-y-auto';
+
+function SelectorPopover({ children }: { children: ReactNode }) {
+  return (
+    <PopoverContent
+      side="bottom"
+      align="start"
+      avoidCollisions
+      collisionPadding={8}
+      className={SELECTOR_POPOVER_CLASS}
+    >
+      {children}
+    </PopoverContent>
+  );
+}
 
 function locatorCountText(pending: boolean, failed: boolean): string | undefined {
   if (pending) return '…';
@@ -519,8 +542,8 @@ export function GroupMaterialSelect({
             <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className={SELECTOR_POPOVER_CLASS} align="start">
-          <Command shouldFilter={false} label="Buscar família, grupo, SKU ou cor...">
+        <SelectorPopover>
+          <Command shouldFilter={false} label="Buscar família, grupo, SKU ou cor..." className={SELECTOR_COMMAND_CLASS}>
             <SearchLocatorStrip
               label="Localizar material"
               matchedCount={browseFamilyId ? totalMatched : (search.trim() ? totalMatched : familyRoots.length + orphanLeaves.length)}
@@ -531,7 +554,7 @@ export function GroupMaterialSelect({
             {browseFamily && !catalogPending && !catalogFailed && (
               <button
                 type="button"
-                className="flex min-h-11 w-full items-center gap-2 border-b border-foreground/10 px-3 py-2 text-left text-xs font-semibold hover:bg-muted/40"
+                className="flex min-h-11 w-full shrink-0 items-center gap-2 border-b border-foreground/10 px-3 py-2 text-left text-xs font-semibold hover:bg-muted/40"
                 onClick={() => { setBrowseFamilyId(null); setSearch(''); }}
               >
                 <ChevronsUpDown className="h-3.5 w-3.5 rotate-90 opacity-60" />
@@ -681,7 +704,7 @@ export function GroupMaterialSelect({
               )}
             </CommandList>
           </Command>
-        </PopoverContent>
+        </SelectorPopover>
       </Popover>
       {groupToFill && (
         <GroupEditDialog
@@ -843,8 +866,8 @@ export function SoleProductSelect({ label, value, onChange }: { label: string; v
             <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className={SELECTOR_POPOVER_CLASS} align="start">
-          <Command shouldFilter={false} label="Buscar solado...">
+        <SelectorPopover>
+          <Command shouldFilter={false} label="Buscar solado..." className={SELECTOR_COMMAND_CLASS}>
             <SearchLocatorStrip
               label="Localizar solado"
               matchedCount={totalMatched}
@@ -889,7 +912,7 @@ export function SoleProductSelect({ label, value, onChange }: { label: string; v
               )}
             </CommandList>
           </Command>
-        </PopoverContent>
+        </SelectorPopover>
       </Popover>
     </div>
   );
@@ -1044,8 +1067,8 @@ export function DirectComponentSelect({
             <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className={SELECTOR_POPOVER_CLASS} align="start">
-          <Command shouldFilter={false} label="Buscar item por nome, SKU, cor ou grupo...">
+        <SelectorPopover>
+          <Command shouldFilter={false} label="Buscar item por nome, SKU, cor ou grupo..." className={SELECTOR_COMMAND_CLASS}>
             <SearchLocatorStrip
               label="Localizar item"
               matchedCount={itemCap.totalMatched}
@@ -1117,7 +1140,7 @@ export function DirectComponentSelect({
               )}
             </CommandList>
           </Command>
-        </PopoverContent>
+        </SelectorPopover>
       </Popover>
     </div>
   );
@@ -1197,8 +1220,8 @@ export function DirectComponentGroupSelect({
             <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className={SELECTOR_POPOVER_CLASS} align="start">
-          <Command shouldFilter={false} label="Buscar grupo de componente…">
+        <SelectorPopover>
+          <Command shouldFilter={false} label="Buscar grupo de componente…" className={SELECTOR_COMMAND_CLASS}>
             <SearchLocatorStrip
               label="Localizar grupo"
               matchedCount={cap.totalMatched}
@@ -1247,7 +1270,7 @@ export function DirectComponentGroupSelect({
               )}
             </CommandList>
           </Command>
-        </PopoverContent>
+        </SelectorPopover>
       </Popover>
     </div>
   );

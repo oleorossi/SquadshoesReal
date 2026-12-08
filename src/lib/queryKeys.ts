@@ -32,6 +32,9 @@ export const saleOrdersKeys = {
 };
 
 export function invalidateProducts(qc: QueryClient) {
+  // O seletor de solado da ficha usa outra chave, com staleTime de 10 min.
+  // Sem isto, um solado criado ou editado some da lista até o cache expirar.
+  void qc.invalidateQueries({ queryKey: ['products_solado_groups_unified'] });
   return qc.invalidateQueries({ queryKey: productsKeys.all });
 }
 

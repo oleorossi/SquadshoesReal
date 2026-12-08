@@ -90,6 +90,10 @@ describe('SoleProductSelect', () => {
     expect(await screen.findByText('Carregando solados…')).toBeInTheDocument();
     expect(screen.getByLabelText('Carregando')).toHaveTextContent('…');
     expect(screen.queryByText(/Nenhum solado encontrado/)).toBeNull();
+    const popover = screen.getByRole('dialog');
+    expect(popover).toHaveAttribute('data-side', 'bottom');
+    expect(popover.className).toContain('max-h-[var(--radix-popover-content-available-height)]');
+    expect(popover.querySelector('[cmdk-list]')?.className).toContain('var(--radix-popover-content-available-height)');
   });
 
   it('mostra o vazio só depois de uma resposta sem solados', async () => {
