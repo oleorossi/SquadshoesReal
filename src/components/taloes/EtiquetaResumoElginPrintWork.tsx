@@ -8,7 +8,7 @@ import {
 const MARGEM_MM = 1;
 
 /**
- * Prévia em tela de UMA etiqueta 50 × 30 mm do resumo para a Elgin (escala `px` por mm).
+ * Prévia em tela de UMA etiqueta 50 × 30 mm da ficha (OP) para a Elgin (escala `px` por mm).
  * Espelha o PDF de `gerarPdfResumoElgin`: preto e branco, como sai na térmica.
  * QR menor à esquerda (nível L, zona quieta); a grade vai de ponta a ponta embaixo.
  */
@@ -33,15 +33,14 @@ export function EtiquetaResumoElginPreview({ label, px = 5 }: { label: EtiquetaR
   );
   return (
     <div
-      data-etiqueta-resumo={label.talao}
-      aria-label={`Etiqueta do talão ${label.talao}`}
+      data-etiqueta-resumo={label.op}
+      aria-label={`Etiqueta da OP ${label.op}`}
       className="relative overflow-hidden rounded-sm border border-black bg-white"
       style={{ width: w, height: h, fontFamily: 'Arial, Helvetica, sans-serif', color: '#000' }}
     >
       <div style={{ position: 'absolute', left: mm(MARGEM_MM), top: mm(MARGEM_MM), width: mm(48), height: mm(28) }}>
-        <div style={{ position: 'absolute', left: 0, top: 0, width: mm(48), height: mm(L.faixa), background: '#000', color: '#fff', fontSize: 8 * px * 0.3528, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `0 ${mm(0.8)}px`, lineHeight: 1 }}>
+        <div style={{ position: 'absolute', left: 0, top: 0, width: mm(48), height: mm(L.faixa), background: '#000', color: '#fff', fontSize: 10 * px * 0.3528, fontWeight: 700, display: 'flex', alignItems: 'center', padding: `0 ${mm(0.8)}px`, lineHeight: 1 }}>
           <span>OP {label.op}</span>
-          <span>TALÃO {label.n}/{label.total}</span>
         </div>
         <QRCodeSVG
           value={label.qr}
@@ -50,11 +49,10 @@ export function EtiquetaResumoElginPreview({ label, px = 5 }: { label: EtiquetaR
           size={mm(q.corpo)}
           style={{ position: 'absolute', left: mm(L.qrX + q.quiet), top: mm(L.qrY + q.quiet), display: 'block' }}
         />
-        <div style={{ position: 'absolute', left: mm(colX), top: mm(L.qrY + 0.4), width: mm(colW), fontSize: 14.5 * px * 0.3528, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap' }}>{label.talao}</div>
-        <div style={{ position: 'absolute', left: mm(colX), top: mm(L.qrY + 6.4), width: mm(colW), fontSize: 8.5 * px * 0.3528, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <div style={{ position: 'absolute', left: mm(colX), top: mm(L.qrY + 1.6), width: mm(colW - 0.4), fontSize: 11 * px * 0.3528, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {[label.ref, label.cor].filter(Boolean).join(' · ')}
         </div>
-        <div style={{ position: 'absolute', left: mm(colX), top: mm(L.qrY + q.bloco - 3.2), width: mm(colW), fontSize: 7 * px * 0.3528, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', left: mm(colX), top: mm(L.qrY + 7.2), width: mm(colW), fontSize: 8 * px * 0.3528, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
           {label.pares} pares · {label.pv}
         </div>
         {sizes.map((s, i) => (
@@ -71,7 +69,7 @@ export function EtiquetaResumoElginPreview({ label, px = 5 }: { label: EtiquetaR
   );
 }
 
-/** Uma linha da mídia 106 × 30 mm: talão k à esquerda, k+1 à direita. */
+/** Uma linha da mídia 106 × 30 mm: OP k à esquerda, k+1 à direita. */
 export function AvancoResumoElgin({ par, px = 5 }: { par: [EtiquetaResumoElgin, EtiquetaResumoElgin | null]; px?: number }) {
   return (
     <div className="flex" style={{ gap: 6 * px }}>

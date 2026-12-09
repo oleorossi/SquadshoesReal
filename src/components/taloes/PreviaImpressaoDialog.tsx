@@ -177,7 +177,7 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
           <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-2" data-previa-elgin>
             <div className="flex flex-col items-center gap-1.5 overflow-x-auto rounded-md bg-muted p-2">
               {avancos.slice(0, 2).map((par) => (
-                <div key={par[0].talao}>
+                <div key={`${par[0].op}-${par[0].pv}`}>
                   <div className="sm:hidden"><AvancoResumoElgin par={par} px={2.7} /></div>
                   <div className="hidden sm:block"><AvancoResumoElgin par={par} px={3.6} /></div>
                 </div>
