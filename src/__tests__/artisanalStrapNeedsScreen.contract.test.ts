@@ -43,5 +43,10 @@ describe('tela Necessidade de tiras artesanais', () => {
     expect(board).toContain('Filtrar por tipo de tira');
     expect(board).toContain('Limpar filtros');
     expect(board).toContain('sem consumo cadastrado');
+    expect(board).toContain('Ver por pedido');
+    expect(board).toContain('Só com falta');
+    expect(board).toContain('StrapNeedsSummary');
+    expect(board).toContain('strapMeterBreakdown(summaryLines)');
+    expect(board).toContain('scopeParts={strapScopeParts(quickView.active).concat(summaryScopeExtras)');
   });
 });

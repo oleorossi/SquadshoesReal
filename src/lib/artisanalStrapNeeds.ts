@@ -13,6 +13,9 @@ export const CANCELLED_SALE_ORDER_ALIASES = ['Cancelado', 'Cancelada'] as const;
 
 export type StrapNeedCoverageStatus = 'completo' | 'na_rua' | 'falta';
 
+/** Origem da tira no pedido. Não entra na conta dos metros. */
+export type StrapProductionOrigin = 'fabrica' | 'prestador';
+
 export interface StrapNeedSaleOrder {
   id: string;
   order_number: string;
@@ -181,6 +184,8 @@ export interface ArtisanalStrapNeedLine {
   yieldPerM: number | null;
   baseNeededM: number | null;
   baseConsumptionSource: 'yield' | 'demand' | 'missing';
+  /** Fábrica ou prestador, lido do sourcing do item. Ausente quando o pedido não gravou. */
+  strapOrigin?: StrapProductionOrigin | null;
 }
 
 export interface ArtisanalStrapNeedTotal {
@@ -299,6 +304,16 @@ function asSourcingMap(value: unknown): Record<string, SourcingEntry> {
 function text(value: unknown, fallback = ''): string {
   const s = String(value ?? '').trim();
   return s || fallback;
+}
+
+/** Lê `origin` / `pv_origem` do sourcing ou do snapshot. Não inventa fábrica nem prestador. */
+export function readStrapProductionOrigin(...values: unknown[]): StrapProductionOrigin | null {
+  for (const value of values) {
+    const raw = text(value).toLocaleLowerCase('pt-BR');
+    if (raw === 'fabrica' || raw === 'fábrica') return 'fabrica';
+    if (raw === 'prestador') return 'prestador';
+  }
+  return null;
 }
 
 function nested(record: SourcingEntry | null | undefined, path: string[]): unknown {
@@ -613,6 +628,7 @@ interface DraftLine {
   yieldPerM: number | null;
   baseNeededM: number | null;
   baseConsumptionSource: 'yield' | 'demand' | 'missing';
+  strapOrigin?: StrapProductionOrigin | null;
 }
 
 function lineKey(itemId: string, lineId: string | null, variantId: string | null, finishedId: string | null, fallback: string): string {
@@ -665,6 +681,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
       prev.baseNeededM = prev.baseNeededM ?? draft.baseNeededM;
     }
     if (draft.baseConsumptionSource !== 'missing') prev.baseConsumptionSource = draft.baseConsumptionSource;
+    if (!prev.strapOrigin) prev.strapOrigin = draft.strapOrigin;
   };
 
   for (const item of items) {
@@ -727,6 +744,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
         yieldPerM: base.yieldPerM,
         baseNeededM: base.meters,
         baseConsumptionSource: base.source,
+        strapOrigin: readStrapProductionOrigin(entry.origin, entry.pv_origem, resolved.origin, resolved.pv_origem),
       });
     }
   }
@@ -793,6 +811,7 @@ export function buildArtisanalStrapNeeds(input: StrapNeedInputs): ArtisanalStrap
       yieldPerM: base.yieldPerM,
       baseNeededM: base.meters,
       baseConsumptionSource: base.source,
+      strapOrigin: readStrapProductionOrigin(resolved.origin, resolved.pv_origem),
     });
   }
 

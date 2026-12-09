@@ -11,6 +11,8 @@ interface Props {
   weeks: string[];
   value: StrapContextFilter;
   onChange: (next: StrapContextFilter) => void;
+  /** Só as linhas, para embutir numa folha que já tem o botão Filtros. */
+  rowsOnly?: boolean;
 }
 
 function activeChips(value: StrapContextFilter): Array<{ key: keyof StrapContextFilter; label: string }> {
@@ -56,6 +58,7 @@ function Rows({
 /** Pedido, cliente e semana de faturamento. No iPhone, uma folha. No iPad, visível. */
 export function StrapContextFilters(props: Props) {
   const [open, setOpen] = useState(false);
+  if (props.rowsOnly) return <Rows {...props} />;
   const chips = activeChips(props.value);
   const clear = () => props.onChange({ order: null, client: null, billingWeek: null });
 
