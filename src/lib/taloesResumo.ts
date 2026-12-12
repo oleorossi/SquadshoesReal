@@ -7,12 +7,13 @@ import {
   canonicalStage, codigoTalao, faltaTotal, gradeTotal, nomeSetorCanonico, qrTalao, setorAtual, sortSizes,
   type Grade, type Talao, type TalaoOp,
 } from '@/lib/taloes';
+import { etiquetasResumoDosItens } from '@/lib/etiquetaResumoTalaoElgin';
 import { folhasDoTalao } from '@/lib/taloesLayout';
 import type { TalaoParaImprimir } from '@/lib/taloesImpressao';
 
 /**
  * O que sai: folha de cada talão (com os tickets), o resumo do lote, os dois, ou as etiquetas
- * do resumo para a térmica Elgin (1 por talão; só esta não abre a janela de impressão A4).
+ * do resumo para a térmica Elgin (1 por ficha/OP; só esta não abre a janela de impressão A4).
  */
 export type FormatoImpressao = 'folhas' | 'resumo' | 'ambos' | 'elgin';
 /** Ordem dos talões: fila do motor (como na tela), referência e cor, ou setor em que o talão está. */
@@ -22,7 +23,7 @@ export const FORMATOS: { id: FormatoImpressao; label: string; detalhe: string }[
   { id: 'folhas', label: 'Folha de cada talão', detalhe: 'com os tickets de setor' },
   { id: 'resumo', label: 'Resumo do lote', detalhe: 'vários talões por folha, com visto por setor' },
   { id: 'ambos', label: 'Resumo + folhas', detalhe: 'resumo na frente, depois as folhas' },
-  { id: 'elgin', label: 'Resumo na Elgin', detalhe: '1 etiqueta 50 × 30 mm por talão, com QR' },
+  { id: 'elgin', label: 'Resumo na Elgin', detalhe: '1 etiqueta 50 × 30 mm por ficha (grade de 12 pares), com QR' },
 ];
 
 /** Formatos que abrem a janela de impressão A4 (a Elgin gera o PDF das etiquetas na prévia). */
@@ -224,12 +225,12 @@ export function folhasResumo(itens: TalaoParaImprimir[]): number {
 
 /**
  * Folhas da impressão inteira, por formato A4. Na Elgin a contagem é de etiquetas
- * (1 por talão); cada avanço de 106 × 30 mm leva 2.
+ * (1 por grade de ficha); cada avanço de 106 × 30 mm leva 2.
  */
 export function folhasPorFormato(itens: TalaoParaImprimir[]): Record<FormatoImpressao, number> {
   const folhas = itens.reduce((s, i) => s + folhasDoTalao(i.op.stages.length), 0);
   const resumo = folhasResumo(itens);
-  return { folhas, resumo, ambos: folhas + resumo, elgin: itens.length };
+  return { folhas, resumo, ambos: folhas + resumo, elgin: etiquetasResumoDosItens(itens).length };
 }
 
 export function totalPares(itens: TalaoParaImprimir[]): number {
