@@ -1,8 +1,9 @@
 /**
- * Etiqueta da ficha (OP) para a térmica Elgin L42 Pro: 1 etiqueta 50 × 30 mm por OP,
- * com o número da OP, referência/cor, PV, total de pares, a grade somada de todos
- * os talões e o QR. Não há código próprio da OP: o QR é o do primeiro talão
- * (SQ:TALAO:…), o mesmo que a Gestão já lê.
+ * Etiqueta da ficha para a Elgin L42 Pro: 1 etiqueta 50 × 30 mm por grade
+ * (12 pares, ou 15/18 quando a ficha do pedido é essa). Cabeçalho
+ * "OP 06293 · Ficha 1/30", referência/cor, PV, a composição da grade e o QR
+ * do talão a que ela pertence. A curva vem de `resolveFicha`; sem curva exata,
+ * a OP fica de fora.
  *
  * Usa a mesma mídia que já imprime bem na L42 Pro (padrão das etiquetas do talão e do fardo):
  * página 106 × 30 mm com 2 etiquetas 50 × 30 mm e vão de 6 mm, arte segura de 48 × 28 mm,
@@ -18,7 +19,8 @@ import {
   STANDARD_TEXT_LABEL_SAFE_INSET_MM as INSET,
   STANDARD_TEXT_LABEL_WIDTH_MM as LABEL_W,
 } from '@/lib/standardTextLabels';
-import { gradeTotal, qrTalao, sortSizes, type Grade, type Talao } from '@/lib/taloes';
+import { resolveFicha } from '@/components/production/worksheet/fichaSize';
+import { qrTalao, sortSizes, type Grade, type Talao, type TalaoOp } from '@/lib/taloes';
 import type { TalaoParaImprimir } from '@/lib/taloesImpressao';
 import { paresDeEtiquetas, texto } from '@/lib/etiquetaTalaoElgin';
 
@@ -34,55 +36,110 @@ export const FONTE_GRADE_MIN_PT = 6.5;
 export interface EtiquetaResumoElgin {
   /** Final da OP (06293). */
   op: string;
+  /** Número desta grade na OP. */
+  ficha: number;
+  /** Total de grades da OP (pares ÷ pares da grade). */
+  fichas: number;
   pv: string;
-  /** Pares da OP inteira. */
+  /** Pares desta grade (12, 15 ou 18). */
   pares: number;
-  /** Grade somada de todos os talões da OP. */
   grade: Grade;
   ref: string;
   cor: string;
-  /** QR do primeiro talão. A OP não tem código próprio. */
+  /** QR do talão desta grade. */
   qr: string;
 }
 
-function gradeDosTaloes(lots: readonly Pick<Talao, 'grade'>[]): Grade {
-  const grade: Grade = {};
-  for (const lot of lots) {
-    for (const [k, raw] of Object.entries(lot.grade ?? {})) {
-      if (k.startsWith('_')) continue;
-      const n = Math.trunc(Number(raw) || 0);
-      if (n > 0) grade[k] = (grade[k] ?? 0) + n;
-    }
+export interface AvisoElgin {
+  op: string;
+  texto: string;
+}
+
+export interface PlanoElgin {
+  etiquetas: EtiquetaResumoElgin[];
+  avisos: AvisoElgin[];
+}
+
+function gradeLimpa(grade: Grade | null | undefined): Grade {
+  const out: Grade = {};
+  for (const [k, raw] of Object.entries(grade ?? {})) {
+    if (k.startsWith('_')) continue;
+    const n = Math.trunc(Number(raw) || 0);
+    if (n > 0) out[k] = n;
   }
-  return grade;
+  return out;
+}
+
+/** Talão de cada ficha, em ordem. Sem conta exata, todas ficam no primeiro talão. */
+function donosDasFichas(op: TalaoOp, corrugado: number, fichas: number): { lots: Array<Talao | null>; mapeou: boolean } {
+  const lots = op.lots.slice().sort((a, b) => a.n - b.n);
+  const primeiro = lots[0] ?? null;
+  const fallback = () => ({ lots: Array.from({ length: fichas }, () => primeiro), mapeou: false });
+  const caps: number[] = [];
+  for (const lot of lots) {
+    const q = Math.trunc(Number(lot.quantity) || 0);
+    if (q <= 0 || q % corrugado !== 0) return fallback();
+    caps.push(q / corrugado);
+  }
+  if (caps.reduce((s, n) => s + n, 0) !== fichas) return fallback();
+  const out: Talao[] = [];
+  lots.forEach((lot, i) => { for (let k = 0; k < caps[i]; k++) out.push(lot); });
+  return { lots: out, mapeou: true };
 }
 
 /**
- * Uma etiqueta por OP, na ordem em que as OPs aparecem na impressão.
- * A grade e os pares são da OP inteira (`op.lots` / `op.quantity`), mesmo
- * quando a seleção traz só parte dos talões. O QR é o do talão de menor número.
+ * Uma etiqueta por grade, na ordem OP → talão → ficha.
+ * OP sem curva exata de ficha vai para `avisos` e não gera etiqueta.
  */
-export function etiquetasResumoDosItens(itens: readonly TalaoParaImprimir[]): EtiquetaResumoElgin[] {
-  const out: EtiquetaResumoElgin[] = [];
-  const vistas = new Set<string>();
+export function planejarEtiquetasElgin(itens: readonly TalaoParaImprimir[]): PlanoElgin {
+  const escolhidos = new Map<string, Set<string>>();
+  const ordem: TalaoOp[] = [];
   for (const { op, talao } of itens) {
-    if (vistas.has(op.order_id)) continue;
-    vistas.add(op.order_id);
-    const lots = (op.lots.length ? op.lots : [talao]).slice().sort((a, b) => a.n - b.n);
-    const grade = gradeDosTaloes(lots);
-    const paresOp = Math.trunc(Number(op.quantity) || 0);
-    const primeiro = lots[0];
-    out.push({
-      op: op.op.replace(/^OP-\d{4}-/, ''),
-      pv: op.pv,
-      pares: paresOp > 0 ? paresOp : gradeTotal(grade),
-      grade,
-      ref: op.ref ?? '',
-      cor: op.color ?? '',
-      qr: qrTalao(op.op, primeiro?.n ?? talao.n),
-    });
+    let ids = escolhidos.get(op.order_id);
+    if (!ids) {
+      ids = new Set();
+      escolhidos.set(op.order_id, ids);
+      ordem.push(op);
+    }
+    ids.add(talao.id);
   }
-  return out;
+  const etiquetas: EtiquetaResumoElgin[] = [];
+  const avisos: AvisoElgin[] = [];
+  for (const op of ordem) {
+    const curva = resolveFicha(Math.trunc(Number(op.quantity) || 0), gradeLimpa(op.grade));
+    const opCurta = op.op.replace(/^OP-\d{4}-/, '');
+    const nome = [op.ref, op.color].filter(Boolean).join(' ');
+    if (!curva.exact || !curva.baseCurve || curva.fichas < 1) {
+      avisos.push({
+        op: opCurta,
+        texto: `OP ${opCurta}${nome ? ` (${nome})` : ''} não tem grade de ficha definida. Nenhuma etiqueta desta OP foi gerada.`,
+      });
+      continue;
+    }
+    const pares = Object.values(curva.baseCurve).reduce((s, n) => s + n, 0);
+    const donos = donosDasFichas(op, curva.corrugado, curva.fichas);
+    const ids = escolhidos.get(op.order_id) ?? new Set<string>();
+    for (let i = 0; i < curva.fichas; i++) {
+      const lot = donos.lots[i];
+      if (donos.mapeou && lot && !ids.has(lot.id)) continue;
+      etiquetas.push({
+        op: opCurta,
+        ficha: i + 1,
+        fichas: curva.fichas,
+        pv: op.pv,
+        pares,
+        grade: { ...curva.baseCurve },
+        ref: op.ref ?? '',
+        cor: op.color ?? '',
+        qr: qrTalao(op.op, lot?.n ?? 1),
+      });
+    }
+  }
+  return { etiquetas, avisos };
+}
+
+export function etiquetasResumoDosItens(itens: readonly TalaoParaImprimir[]): EtiquetaResumoElgin[] {
+  return planejarEtiquetasElgin(itens).etiquetas;
 }
 
 /**
@@ -162,7 +219,7 @@ function desenharEtiquetaResumo(doc: PdfDoc, l: EtiquetaResumoElgin, qr: { n: nu
   // Faixa preta: só a OP. A etiqueta identifica a ficha, não um talão.
   doc.rect(x0, y0, ART_W, L.faixa, 'F');
   doc.setTextColor(255, 255, 255);
-  texto(doc, `OP ${l.op}`, x0 + 0.8, y0 + 0.5, ART_W - 1.6, 10, 7, 'bold', 'left');
+  texto(doc, `OP ${l.op} · Ficha ${l.ficha}/${l.fichas}`, x0 + 0.6, y0 + 0.55, ART_W - 1.2, 8, 6.5, 'bold', 'left');
   doc.setTextColor(0, 0, 0);
   // QR para lançar (vetor; módulo em pontos inteiros; zona quieta em branco ao redor).
   // O jsPDF reaproveita a cor do último texto (branco da faixa) nas formas: refaz o preto.
@@ -172,7 +229,7 @@ function desenharEtiquetaResumo(doc: PdfDoc, l: EtiquetaResumoElgin, qr: { n: nu
   for (const [cx, cy, w] of qr.runs) doc.rect(ox + cx * q.modulo, oy + cy * q.modulo, w * q.modulo, q.modulo, 'F');
   // Ao lado do QR: referência/cor e o pedido com o total de pares da OP.
   texto(doc, [l.ref, l.cor].filter(Boolean).join(' · '), x0 + colX, y0 + L.qrY + 1.6, colW - 0.4, 11, 7, 'bold', 'left');
-  texto(doc, `${l.pares} pares · ${l.pv}`, x0 + colX, y0 + L.qrY + 7.2, colW, 8, 6, 'bold', 'left');
+  texto(doc, l.pv, x0 + colX, y0 + L.qrY + 7.2, colW, 9, 6.5, 'bold', 'left');
   // Grade na largura inteira da arte, embaixo do QR.
   const sizes = sortSizes(Object.keys(l.grade));
   const { total: colTotal, cada: cw } = colunasGrade(sizes.length);
@@ -197,19 +254,21 @@ function desenharEtiquetaResumo(doc: PdfDoc, l: EtiquetaResumoElgin, qr: { n: nu
 
 /** PDF vetorial 106 × 30 mm: OP k à esquerda, k+1 à direita; 1 página por avanço da bobina. */
 export async function gerarPdfResumoElgin(labels: readonly EtiquetaResumoElgin[], opts: { compress?: boolean } = {}): Promise<PdfDoc> {
-  if (!labels.length) throw new Error('Nenhuma OP para gerar.');
-  const [{ jsPDF }, ...qrs] = await Promise.all([import('jspdf'), ...labels.map((l) => matrizQr(l.qr))]);
+  if (!labels.length) throw new Error('Nenhuma ficha para gerar.');
+  const unicos = [...new Set(labels.map((l) => l.qr))];
+  const [{ jsPDF }, ...matrizes] = await Promise.all([import('jspdf'), ...unicos.map((q) => matrizQr(q))]);
+  const porQr = new Map(unicos.map((q, i) => [q, matrizes[i]]));
   const doc = new jsPDF({ unit: 'mm', format: [PAGE_W, PAGE_H], orientation: 'landscape', compress: opts.compress ?? true });
   doc.setProperties({
-    title: `Etiqueta da OP (Elgin) · OP ${labels[0].op}${labels.length > 1 ? ' …' : ''} · 106 × 30 mm`,
-    subject: '1 etiqueta por ficha (OP), com QR (2 × 50 × 30 mm)',
+    title: `Etiquetas de ficha (Elgin) · OP ${labels[0].op}${labels.length > 1 ? ' …' : ''} · 106 × 30 mm`,
+    subject: '1 etiqueta por ficha (grade de 12 pares), com QR (2 × 50 × 30 mm)',
     creator: 'Squad Shoes',
   });
-  const idx = new Map(labels.map((l, i) => [l, i]));
+  const idx = new Map(labels.map((l) => [l, porQr.get(l.qr)!]));
   paresDeEtiquetas(labels).forEach(([esq, dir], i) => {
     if (i > 0) doc.addPage([PAGE_W, PAGE_H], 'landscape');
-    desenharEtiquetaResumo(doc, esq, qrs[idx.get(esq)!], INSET, INSET);
-    if (dir) desenharEtiquetaResumo(doc, dir, qrs[idx.get(dir)!], LABEL_W + GAP + INSET, INSET);
+    desenharEtiquetaResumo(doc, esq, idx.get(esq)!, INSET, INSET);
+    if (dir) desenharEtiquetaResumo(doc, dir, idx.get(dir)!, LABEL_W + GAP + INSET, INSET);
   });
   return doc;
 }

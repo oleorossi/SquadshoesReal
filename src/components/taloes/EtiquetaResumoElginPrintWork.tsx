@@ -33,14 +33,14 @@ export function EtiquetaResumoElginPreview({ label, px = 5 }: { label: EtiquetaR
   );
   return (
     <div
-      data-etiqueta-resumo={label.op}
-      aria-label={`Etiqueta da OP ${label.op}`}
+      data-etiqueta-resumo={`${label.op}-F${label.ficha}`}
+      aria-label={`Etiqueta da OP ${label.op}, ficha ${label.ficha} de ${label.fichas}`}
       className="relative overflow-hidden rounded-sm border border-black bg-white"
       style={{ width: w, height: h, fontFamily: 'Arial, Helvetica, sans-serif', color: '#000' }}
     >
       <div style={{ position: 'absolute', left: mm(MARGEM_MM), top: mm(MARGEM_MM), width: mm(48), height: mm(28) }}>
-        <div style={{ position: 'absolute', left: 0, top: 0, width: mm(48), height: mm(L.faixa), background: '#000', color: '#fff', fontSize: 10 * px * 0.3528, fontWeight: 700, display: 'flex', alignItems: 'center', padding: `0 ${mm(0.8)}px`, lineHeight: 1 }}>
-          <span>OP {label.op}</span>
+        <div style={{ position: 'absolute', left: 0, top: 0, width: mm(48), height: mm(L.faixa), background: '#000', color: '#fff', fontSize: 8 * px * 0.3528, fontWeight: 700, display: 'flex', alignItems: 'center', padding: `0 ${mm(0.6)}px`, lineHeight: 1, overflow: 'hidden', whiteSpace: 'nowrap' }}>
+          <span>OP {label.op} · Ficha {label.ficha}/{label.fichas}</span>
         </div>
         <QRCodeSVG
           value={label.qr}
@@ -53,7 +53,7 @@ export function EtiquetaResumoElginPreview({ label, px = 5 }: { label: EtiquetaR
           {[label.ref, label.cor].filter(Boolean).join(' · ')}
         </div>
         <div style={{ position: 'absolute', left: mm(colX), top: mm(L.qrY + 7.2), width: mm(colW), fontSize: 8 * px * 0.3528, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-          {label.pares} pares · {label.pv}
+          {label.pv}
         </div>
         {sizes.map((s, i) => (
           <div key={s}>

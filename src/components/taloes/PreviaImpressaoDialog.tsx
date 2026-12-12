@@ -7,7 +7,7 @@ import { codigoTalao, fotoTalao, type TalaoOp } from '@/lib/taloes';
 import { urlFotoImpressao } from '@/lib/fotoImpressao';
 import { AvancoResumoElgin } from '@/components/taloes/EtiquetaResumoElginPrintWork';
 import {
-  ETIQUETA_RESUMO_PAGINA_MM, etiquetasResumoDosItens, gerarPdfResumoElgin, nomeArquivoResumoElgin,
+  ETIQUETA_RESUMO_PAGINA_MM, gerarPdfResumoElgin, nomeArquivoResumoElgin, planejarEtiquetasElgin,
 } from '@/lib/etiquetaResumoTalaoElgin';
 import { paresDeEtiquetas } from '@/lib/etiquetaTalaoElgin';
 import type { TalaoParaImprimir } from '@/lib/taloesImpressao';
@@ -97,7 +97,8 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
     }
   }, [open, urlsFotos]);
 
-  const etiquetas = useMemo(() => etiquetasResumoDosItens(itens), [itens]);
+  const planoElgin = useMemo(() => planejarEtiquetasElgin(itens), [itens]);
+  const etiquetas = planoElgin.etiquetas;
   const avancos = useMemo(() => paresDeEtiquetas(etiquetas), [etiquetas]);
   const gerarElgin = async () => {
     if (!etiquetas.length) return;
@@ -175,15 +176,22 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
 
         {naElgin && !vazio && (
           <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-2" data-previa-elgin>
+            {planoElgin.avisos.length > 0 && (
+              <div role="alert" data-aviso-elgin className="rounded-md bg-amber-500/10 px-2 py-1.5 text-xs leading-relaxed text-amber-600">
+                {planoElgin.avisos.map((a) => <p key={a.op}>{a.texto}</p>)}
+              </div>
+            )}
+            {etiquetas.length > 0 && (
             <div className="flex flex-col items-center gap-1.5 overflow-x-auto rounded-md bg-muted p-2">
               {avancos.slice(0, 2).map((par) => (
-                <div key={`${par[0].op}-${par[0].pv}`}>
+                <div key={`${par[0].op}-${par[0].ficha}`}>
                   <div className="sm:hidden"><AvancoResumoElgin par={par} px={2.7} /></div>
                   <div className="hidden sm:block"><AvancoResumoElgin par={par} px={3.6} /></div>
                 </div>
               ))}
               {avancos.length > 2 && <p className="text-xs text-muted-foreground">… e mais {avancos.length - 2} avanço(s) no arquivo.</p>}
             </div>
+            )}
             <p className="hidden text-xs leading-relaxed text-muted-foreground sm:block">
               PDF de {ETIQUETA_RESUMO_PAGINA_MM.largura} × {ETIQUETA_RESUMO_PAGINA_MM.altura} mm (2 etiquetas 50 × 30 lado a lado), o mesmo padrão das etiquetas do talão.
               No Mac: abra o PDF › Imprimir › Elgin L42 Pro › papel {ETIQUETA_RESUMO_PAGINA_MM.largura} × {ETIQUETA_RESUMO_PAGINA_MM.altura} mm › escala 100%.
@@ -243,7 +251,7 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
           <Button
             type="button"
             className="h-12 flex-1 gap-1.5 sm:h-10 sm:flex-none"
-            disabled={vazio || gerandoElgin}
+            disabled={vazio || gerandoElgin || (naElgin && etiquetas.length === 0)}
             autoFocus
             onClick={() => (naElgin ? void gerarElgin() : onConfirmar(itens.map((i) => i.codigo), formatoA4(formato), ordem))}
             data-acao={naElgin ? 'gerar-elgin' : 'abrir-impressao'}
