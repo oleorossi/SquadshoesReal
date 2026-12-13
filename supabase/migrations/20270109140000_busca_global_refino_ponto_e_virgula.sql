@@ -334,7 +334,7 @@ END;
 $fn$;
 
 COMMENT ON FUNCTION public.busca_global(text, integer, text[]) IS
-  'Busca global (⌘K): um round-trip, ';' refina (AND), sem acento/caixa, número de documento sem zeros (6199 → OP-2026-06199, 250 → PV-00250), código de talão. SECURITY INVOKER (RLS vale), só leitura.';
+  'Busca global (⌘K): um round-trip, ponto e virgula refina (AND), sem acento/caixa, número de documento sem zeros (6199 → OP-2026-06199, 250 → PV-00250), código de talão. SECURITY INVOKER (RLS vale), só leitura.';
 
 REVOKE ALL ON FUNCTION public.busca_global(text, integer, text[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.busca_global(text, integer, text[]) TO authenticated, service_role;
