@@ -50,6 +50,20 @@ describe('Prévia de UX · telas', () => {
     expect(document.querySelector('[data-matriz-numeros]')).toBeTruthy();
   });
 
+  it('digitar os pares confirma no blur e não passa do total', () => {
+    renderUx('c', 'operador');
+    const campo = screen.getAllByLabelText('Pares cortados no 35')[0] as HTMLInputElement;
+    expect(campo.inputMode).toBe('numeric');
+    fireEvent.change(campo, { target: { value: '12' } });
+    expect(document.querySelector('[data-numero="35"]')?.getAttribute('data-cortado')).toBe('8');
+    fireEvent.blur(campo);
+    expect(document.querySelector('[data-numero="35"]')?.getAttribute('data-cortado')).toBe('12');
+    fireEvent.change(campo, { target: { value: '99' } });
+    fireEvent.blur(campo);
+    expect(document.querySelector('[data-numero="35"]')?.getAttribute('data-cortado')).toBe('20');
+    expect(document.querySelector('[data-numero="35"]')?.getAttribute('data-completo')).toBe('1');
+  });
+
   it('Tudo marca o número inteiro e o 34 da prévia já está completo', () => {
     renderUx('c', 'operador');
     const n34 = document.querySelector('[data-numero="34"]');

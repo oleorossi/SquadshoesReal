@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { fichasQueCabemNaOp, tetoRascunho, type CorteOp, type LinhaNumero, type TalaoCorte } from '@/lib/modoOperador';
 import { cortadoDoNumero, talaoEmCurso, type ModoUx } from '@/lib/gestaoUxPrevia';
 import { AlternarModo, FaixaAnalise, PassoFichas } from '@/components/taloes/ux/controles';
@@ -103,18 +103,12 @@ export function UxGrade({ ops, modo, alterna, podeCortar, hoje, onModo, onCorte,
                 <td className="py-2 pr-2 font-mono tabular-nums">{linha.porFicha}</td>
                 {op.taloes.map((t) => {
                   const n = t.numeros.find((x) => x.numero === linha.numero);
-                  const ativo = t.id === talao.id;
                   if (!n) return <td key={t.id} />;
                   const leitura = leituraNumero(n);
                   return (
-                    <td key={t.id} className="py-2 pr-2 align-middle" data-numero={n.numero} data-talao={t.n} data-cortado={leitura.cortado} data-total={leitura.total} data-completo={leitura.completo ? '1' : '0'} data-falta-numero={leitura.falta}>
-                      {ativo && cortar ? (
-                        <span className="inline-flex flex-wrap items-center gap-1">
-                          <button type="button" className="h-11 w-11 rounded-sm border border-border disabled:opacity-40" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(t.id, n.numero, n.rascunho - 1, tetoRascunho(n))}>−</button>
-                          <span className={`min-w-14 text-center font-display text-2xl tabular-nums ${leitura.completo ? 'text-emerald-600' : ''}`}>{leitura.cortado}/{leitura.total}</span>
-                          <button type="button" className="h-11 w-11 rounded-sm bg-primary text-primary-foreground disabled:opacity-40" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= tetoRascunho(n)} onClick={() => onCorte(t.id, n.numero, n.rascunho + 1, tetoRascunho(n))}>+</button>
-                          <button type="button" className={`h-11 rounded-sm px-2 text-sm font-semibold disabled:opacity-40 ${leitura.completo ? 'bg-emerald-500/15 text-emerald-600' : 'border border-border'}`} aria-label={`Tudo no ${n.numero}`} disabled={n.rascunho >= tetoRascunho(n)} onClick={() => onCorte(t.id, n.numero, tetoRascunho(n), tetoRascunho(n))}>Tudo</button>
-                        </span>
+                    <td key={t.id} className={`py-1.5 pr-2 align-middle ${leitura.completo ? 'bg-emerald-500/10' : ''}`} data-numero={n.numero} data-talao={t.n} data-cortado={leitura.cortado} data-total={leitura.total} data-completo={leitura.completo ? '1' : '0'} data-falta-numero={leitura.falta}>
+                      {cortar ? (
+                        <EditorNumero n={n} lotId={t.id} onCorte={onCorte} compacto />
                       ) : (
                         <button type="button" className={`h-11 min-w-14 rounded-sm px-2 font-display text-2xl tabular-nums ${leitura.completo ? 'text-emerald-600' : ''}`} onClick={() => setTalaoId(t.id)} aria-label={`Talão ${t.n}, número ${n.numero}, ${leitura.cortado} de ${leitura.total}`}>
                           {leitura.cortado}/{leitura.total}
@@ -161,7 +155,6 @@ function Celula({
   const n = talao.numeros.find((x) => x.numero === numero);
   if (!n) return null;
   const leitura = leituraNumero(n);
-  const teto = tetoRascunho(n);
   return (
     <div
       className={`rounded-md border p-2 ${leitura.completo ? 'border-emerald-500 bg-emerald-500/10' : 'border-border bg-card'}`}
@@ -172,16 +165,85 @@ function Celula({
       data-completo={leitura.completo ? '1' : '0'}
       data-rascunho-numero={n.rascunho}
     >
-      <div className="font-display text-2xl leading-none">{n.numero}</div>
-      <div className={`mt-1 font-display text-4xl leading-none tabular-nums ${leitura.completo ? 'text-emerald-600' : ''}`}>{leitura.cortado}/{leitura.total}</div>
-      <div className={`text-xs ${leitura.completo ? 'font-semibold text-emerald-600' : 'text-muted-foreground'}`}>{leitura.completo ? 'completo' : 'cortado'}</div>
-      {cortar && (
-        <div className="mt-2 grid grid-cols-2 gap-1">
-          <button type="button" className="h-11 rounded-sm border border-border bg-card text-xl disabled:opacity-40" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(talao.id, n.numero, n.rascunho - 1, teto)}>−</button>
-          <button type="button" className="h-11 rounded-sm bg-primary text-xl text-primary-foreground disabled:opacity-40" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= teto} onClick={() => onCorte(talao.id, n.numero, n.rascunho + 1, teto)}>+</button>
-          <button type="button" className={`col-span-2 h-11 rounded-sm text-sm font-semibold disabled:opacity-40 ${leitura.completo ? 'bg-emerald-500/15 text-emerald-600' : 'border border-border bg-card'}`} aria-label={`Tudo no ${n.numero}`} disabled={n.rascunho >= teto} onClick={() => onCorte(talao.id, n.numero, teto, teto)}>Tudo</button>
-        </div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-display text-2xl leading-none">{n.numero}</span>
+        <span className={`text-xs ${leitura.completo ? 'font-semibold text-emerald-600' : 'text-muted-foreground'}`}>{leitura.completo ? 'completo' : 'cortado'}</span>
+      </div>
+      {cortar ? (
+        <EditorNumero n={n} lotId={talao.id} onCorte={onCorte} />
+      ) : (
+        <div className={`mt-1 font-display text-4xl leading-none tabular-nums ${leitura.completo ? 'text-emerald-600' : ''}`}>{leitura.cortado}/{leitura.total}</div>
       )}
+    </div>
+  );
+}
+
+function EditorNumero({
+  n, lotId, onCorte, compacto,
+}: {
+  n: LinhaNumero;
+  lotId: string;
+  onCorte: Props['onCorte'];
+  compacto?: boolean;
+}) {
+  const leitura = leituraNumero(n);
+  const teto = tetoRascunho(n);
+  const [texto, setTexto] = useState<string | null>(null);
+  useEffect(() => { setTexto(null); }, [leitura.cortado]);
+  const confirmar = (bruto: string) => {
+    const digitos = bruto.replace(/\D/g, '');
+    const pedido = digitos === '' ? 0 : Math.min(leitura.total, Math.max(0, Number(digitos) || 0));
+    const lancado = Math.max(0, leitura.cortado - n.rascunho);
+    const rascunho = Math.max(0, Math.min(teto, pedido - lancado));
+    onCorte(lotId, n.numero, rascunho, teto);
+    setTexto(null);
+  };
+  const valor = texto ?? String(leitura.cortado);
+  const campo = (
+    <input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      autoComplete="off"
+      enterKeyHint="done"
+      aria-label={`Pares cortados no ${n.numero}`}
+      value={valor}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setTexto(e.target.value.replace(/\D/g, ''))}
+      onBlur={(e) => confirmar(e.currentTarget.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      className={`rounded-sm border border-border bg-background text-center font-display tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${leitura.completo ? 'text-emerald-600' : ''} ${compacto ? 'h-11 w-14 text-xl' : 'h-14 w-full text-4xl'}`}
+    />
+  );
+  const fino = (
+    <>
+      <button type="button" className="h-8 w-8 shrink-0 rounded-sm border border-border bg-card text-sm disabled:opacity-40" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(lotId, n.numero, n.rascunho - 1, teto)}>−</button>
+      <button type="button" className="h-8 w-8 shrink-0 rounded-sm border border-border bg-card text-sm disabled:opacity-40" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= teto} onClick={() => onCorte(lotId, n.numero, n.rascunho + 1, teto)}>+</button>
+    </>
+  );
+  const tudo = (
+    <button type="button" className={`rounded-sm px-2 text-sm font-semibold disabled:opacity-40 ${compacto ? 'h-8' : 'h-11 min-w-0 flex-1'} ${leitura.completo ? 'bg-emerald-500/15 text-emerald-600' : 'border border-border bg-card'}`} aria-label={`Tudo no ${n.numero}`} disabled={n.rascunho >= teto} onClick={() => onCorte(lotId, n.numero, teto, teto)}>Tudo</button>
+  );
+  if (compacto) {
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        {fino}
+        {campo}
+        <span className={`font-display text-lg tabular-nums ${leitura.completo ? 'text-emerald-600' : 'text-muted-foreground'}`}>/{leitura.total}</span>
+        {tudo}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-1">
+      <div className="flex items-center gap-1">
+        {campo}
+        <span className={`font-display text-2xl tabular-nums ${leitura.completo ? 'text-emerald-600' : 'text-muted-foreground'}`}>/{leitura.total}</span>
+      </div>
+      <div className="mt-1 flex items-center gap-1">
+        {fino}
+        {tudo}
+      </div>
     </div>
   );
 }
