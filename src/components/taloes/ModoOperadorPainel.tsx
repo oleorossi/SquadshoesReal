@@ -217,7 +217,7 @@ export function ModoOperadorPainel({
         <AlternadorDinamica papel={papel} dinamicas={dinamicas} atual={dinamica} onEscolher={(d) => { setDinamica(d); setConfirmacao(null); setErro(null); }} />
       )}
       {(aviso || erro || leitura.data?.ausente) && (
-        <div role={erro ? 'alert' : 'status'} className={`mb-3 rounded-md border p-3 text-sm ${erro ? 'border-red-500/40 bg-red-500/10 text-red-600' : 'border-amber-500/40 bg-amber-500/10 text-amber-700'}`}>
+        <div role={erro ? 'alert' : 'status'} className={`mb-3 rounded-md border p-3 text-sm ${erro ? 'border-red-500/40 bg-red-500/10 text-red-600' : 'border-amber-500/40 bg-amber-500/10 text-amber-600'}`}>
           {erro || aviso || 'A gravação do corte por número ainda não está no banco. Dá para ver a falta; guardar entra quando a atualização for aplicada.'}
         </div>
       )}
