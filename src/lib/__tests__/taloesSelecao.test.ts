@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alvoDeImpressao, indiceTaloes, resumoSelecao, termoEfetivoBusca } from '@/lib/taloesSelecao';
+import { alvoDeImpressao, fichasDaSelecao, indiceTaloes, resumoSelecao, termoEfetivoBusca } from '@/lib/taloesSelecao';
 import { buscarOps, lotesDaBusca, parseTermoTalao } from '@/lib/taloesBusca';
 import type { TalaoOp } from '@/lib/taloes';
 
@@ -122,6 +122,10 @@ describe('resumo da seleção', () => {
       lots: [lot(1)],
     });
     expect(resumoSelecao(['07000-T01'], indiceTaloes([grande])).folhas).toBe(2);
+  });
+  it('conta as fichas com a mesma divisão da folha', () => {
+    expect(fichasDaSelecao(['06199-T01', '06199-T02', '06199-T03'], idx)).toBe(30);
+    expect(fichasDaSelecao(['nao-existe'], idx)).toBe(0);
   });
 });
 

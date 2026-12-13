@@ -10,6 +10,7 @@ import {
   ETIQUETA_RESUMO_PAGINA_MM, gerarPdfResumoElgin, nomeArquivoResumoElgin, planejarEtiquetasElgin,
 } from '@/lib/etiquetaResumoTalaoElgin';
 import { paresDeEtiquetas } from '@/lib/etiquetaTalaoElgin';
+import { resumoFichasDoTalao } from '@/lib/talaoCorrugados';
 import type { TalaoParaImprimir } from '@/lib/taloesImpressao';
 import {
   FORMATOS, ORDENS, folhasPorFormato, formatoA4, lerOrdem, ordenarItens, totalPares,
@@ -72,6 +73,7 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
   }, [ops, codigos, ordem]);
   const folhas = useMemo(() => folhasPorFormato(itens), [itens]);
   const pares = totalPares(itens);
+  const fichas = useMemo(() => itens.reduce((s, i) => s + resumoFichasDoTalao(i.op, i.talao).fichas, 0), [itens]);
 
   const grupos = useMemo(() => {
     const out: { op: TalaoOp; itens: TalaoParaImprimir[] }[] = [];
@@ -128,9 +130,24 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
           <DialogDescription>
             {vazio
               ? 'Nenhum talão na impressão. Feche e marque os talões na lista.'
-              : `${itens.length} ${itens.length === 1 ? 'talão' : 'talões'} de ${grupos.length} ${grupos.length === 1 ? 'OP' : 'OPs'}, ${pares.toLocaleString('pt-BR')} pares.`}
+              : `${fichas} ${fichas === 1 ? 'ficha' : 'fichas'}, ${itens.length} ${itens.length === 1 ? 'talão' : 'talões'} de ${grupos.length} ${grupos.length === 1 ? 'OP' : 'OPs'}, ${pares.toLocaleString('pt-BR')} pares.`}
           </DialogDescription>
         </DialogHeader>
+
+        {!vazio && (
+          <div className="grid grid-cols-3 gap-2" data-resumo-previa>
+            {[
+              [String(fichas), fichas === 1 ? 'ficha' : 'fichas'],
+              [String(itens.length), itens.length === 1 ? 'talão' : 'talões'],
+              [String(naElgin ? folhas.elgin : folhas[formato]), naElgin ? (folhas.elgin === 1 ? 'etiqueta' : 'etiquetas') : (folhas[formato] === 1 ? 'página' : 'páginas')],
+            ].map(([n, rotulo]) => (
+              <div key={rotulo} className="rounded-md border border-border bg-muted/40 px-2 py-1.5 text-center">
+                <div className="font-mono text-2xl font-extrabold leading-none tabular-nums">{n}</div>
+                <div className="mt-0.5 text-xs text-muted-foreground">{rotulo}</div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-sm font-semibold">O que imprimir</legend>
@@ -149,7 +166,7 @@ export function PreviaImpressaoDialog({ open, onOpenChange, ops, codigos, onRemo
                   <span className="font-semibold">{f.label}</span>
                   <span className="font-mono text-sm">{unidade(f.id)}</span>
                 </span>
-                <span className={`hidden text-xs sm:block ${formato === f.id ? 'opacity-80' : 'text-muted-foreground'}`}>{f.detalhe}</span>
+                <span className={`text-xs ${formato === f.id ? 'opacity-80' : 'text-muted-foreground'}`}>{f.detalhe}</span>
               </button>
             ))}
           </div>

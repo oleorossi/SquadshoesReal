@@ -3,6 +3,7 @@
  * Só funções puras: índice dos talões, resumo da seleção (talões · folhas A4 · pares)
  * e o texto de busca "efetivo" (um QR bipado vira o código do talão).
  */
+import { resumoFichasDoTalao } from '@/lib/talaoCorrugados';
 import { codigoTalao, parseCodigoTalao, type Talao, type TalaoOp } from '@/lib/taloes';
 import { folhasDoTalao } from '@/lib/taloesLayout';
 
@@ -37,6 +38,17 @@ export function resumoSelecao(codigos: Iterable<string>, indice: Map<string, Ent
     pares += e.lot.quantity;
   }
   return { taloes, folhas, pares };
+}
+
+/** Fichas (corrugados) dos talões escolhidos. Só leitura, a mesma conta da folha. */
+export function fichasDaSelecao(codigos: Iterable<string>, indice: Map<string, EntradaTalao>): number {
+  let fichas = 0;
+  for (const c of codigos) {
+    const e = indice.get(c);
+    if (!e) continue;
+    fichas += resumoFichasDoTalao(e.op, e.lot).fichas;
+  }
+  return fichas;
 }
 
 /**
