@@ -37,6 +37,7 @@ import {
   rotuloCampoBusca,
   type FiltrosTaloes,
 } from '@/lib/taloesBusca';
+import { contarFichas } from '@/lib/marcacaoFichas';
 import { alvoDeImpressao, indiceTaloes, resumoSelecao, termoEfetivoBusca } from '@/lib/taloesSelecao';
 import { PreviaImpressaoDialog } from '@/components/taloes/PreviaImpressaoDialog';
 import type { FormatoA4, OrdemImpressao } from '@/lib/taloesResumo';
@@ -51,6 +52,8 @@ export interface TaloesViewProps {
   onImprimirCorte?: () => void;
   /** Imprime os talões marcados (checkbox) ou um conjunto (pedido/OP/talões). */
   onImprimirSelecao?: (sel: SelecaoImpressao) => void;
+  /** Folha A4 para riscar ficha a ficha. Não lança produção. */
+  onMarcacaoFichas?: (sel: SelecaoImpressao) => void;
   /** Abre a prévia da impressão do que está listado assim que a lista carrega (link "Fichas dos talões" do pedido). */
   abrirPreviaAoCarregar?: boolean;
   aviso?: string | null;
@@ -79,6 +82,7 @@ export function TaloesView({
   onFichaAcompanhamento,
   onImprimirCorte,
   onImprimirSelecao,
+  onMarcacaoFichas,
   abrirPreviaAoCarregar,
   aviso,
   atualizado,
@@ -230,6 +234,15 @@ export function TaloesView({
   const todosVisiveisMarcados = codigosVisiveis.length > 0 && codigosVisiveis.every((c) => marcados.has(c));
   const resumoMarcados = useMemo(() => resumoSelecao(marcados, indice), [marcados, indice]);
   const alvo = useMemo(() => alvoDeImpressao(marcados, codigosVisiveis, filtrando), [marcados, codigosVisiveis, filtrando]);
+  const fichasAlvo = useMemo(
+    () => (onMarcacaoFichas
+      ? contarFichas(alvo.flatMap((c) => {
+        const e = indice.get(c);
+        return e ? [{ op: e.op, talao: e.lot }] : [];
+      }))
+      : 0),
+    [alvo, indice, onMarcacaoFichas],
+  );
   const alvoResumo = useMemo(() => resumoSelecao(alvo, indice), [alvo, indice]);
 
   /** Gerar abre a prévia; de lá sai a impressão (Enter no campo → prévia → Enter imprime). */
@@ -534,6 +547,17 @@ export function TaloesView({
                   {selOp ? ` (${selOp.pv})` : ' — abra um talão'}
                 </DropdownMenuItem>
               )}
+              {onMarcacaoFichas && (
+                <DropdownMenuItem
+                  disabled={!selOp}
+                  onSelect={() => {
+                    if (selOp) onMarcacaoFichas({ ops: [selOp.op] });
+                  }}
+                >
+                  Marcação por ficha desta OP
+                  {selOp ? ` (${selOp.op.replace(/^OP-\d{4}-/, '')})` : ' — abra um talão'}
+                </DropdownMenuItem>
+              )}
               {onImprimirCorte && (
                 <DropdownMenuItem className="lg:hidden" onSelect={onImprimirCorte}>
                   Ficha de corte da semana
@@ -541,6 +565,19 @@ export function TaloesView({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+        )}
+        {onMarcacaoFichas && (
+          <Button
+            variant="outline"
+            className="h-11 gap-1 lg:h-9"
+            disabled={!alvo.length}
+            data-acao="marcacao-fichas"
+            title={alvo.length ? 'Folha para a operadora riscar ficha a ficha. Não lança produção.' : 'Busque uma OP ou marque os talões'}
+            onClick={() => onMarcacaoFichas(compactarSelecao(opsTodas, new Set(alvo)))}
+          >
+            <CheckSquare className="h-4 w-4" aria-hidden />
+            Marcação por ficha{fichasAlvo ? ` (${fichasAlvo.toLocaleString('pt-BR')})` : ''}
+          </Button>
         )}
         {onImprimirCorte && (
           <Button variant="outline" className="hidden h-11 lg:inline-flex lg:h-9" onClick={onImprimirCorte}>

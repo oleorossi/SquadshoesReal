@@ -209,6 +209,10 @@ export default function Taloes() {
               onFichaAcompanhamento={previa ? undefined : (pv, modo) => abrirJanelaImpressao(urlFichaAcompanhamento(pv, modo === 'pdf' ? { baixar: '1' } : {}))}
               onImprimirCorte={() => setImp({ tipo: 'corte' })}
               onImprimirSelecao={(sel) => setImp({ tipo: 'selecao', sel })}
+              onMarcacaoFichas={(sel) => {
+                const extra: Record<string, string> = { tipo: 'marcacao', ...(previa ? { previa: '1' } : {}) };
+                abrirJanelaImpressao(urlImpressao(sel, extra));
+              }}
               abrirPreviaAoCarregar={abrirPreviaAoCarregar}
             />
           )}

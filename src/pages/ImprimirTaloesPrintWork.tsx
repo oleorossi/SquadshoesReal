@@ -10,15 +10,21 @@ import { useTaloesTirasCorte } from '@/hooks/useCorteTiras';
 import { useTaloesNavalhas } from '@/hooks/useTaloesNavalhas';
 import { previaCompleta } from '@/lib/taloesPrevia';
 import { cssImpressaoTaloes, lerSelecaoDaUrl, resolverSelecao, type TalaoParaImprimir } from '@/lib/taloesImpressao';
-import type { TalaoOp } from '@/lib/taloes';
+import { canonicalStage, type TalaoOp } from '@/lib/taloes';
 import { FolhaCartoesA4 } from '@/components/taloes/CartaoTalaoA4PrintWork';
 import { cartoesA4, folhasDeCartoes } from '@/lib/talaoCorrugados';
 import { folhasDoTalao } from '@/lib/taloesLayout';
+import { FolhasMarcacaoFichas } from '@/components/taloes/MarcacaoFichasPrintWork';
+import { documentosMarcacao, setorPreferido, setoresDaSelecao } from '@/lib/marcacaoFichas';
 
 
 function nomeArquivo(params: URLSearchParams, itens: TalaoParaImprimir[]): string {
   const tipo = params.get('tipo');
   const base = nomeArquivoTaloes(params, itens);
+  if (tipo === 'marcacao') {
+    const ops = [...new Set(itens.map((i) => i.op.op.replace(/^OP-\d{4}-/, '')))];
+    return `marcacao-fichas-${ops.join('_') || 'op'}.pdf`.slice(0, 120);
+  }
   if (tipo === 'cartoes') return base.replace(/^talao|^taloes/, 'cartoes-a4');
   if (tipo === 'pacote') return base.replace(/^talao|^taloes/, 'pacote-talao');
   const formato = lerFormato(params.get('formato'));
@@ -108,16 +114,24 @@ function PacoteDoTalao({ item }: { item: TalaoParaImprimir }) {
  *   &tipo=corte → ficha de corte da semana · &auto=1 → abre o diálogo de impressão
  *   &tipo=cartoes → cartões A4 do talão (Costura Cabedal/Aviamento), 6 por folha
  *   &tipo=pacote → pacote do talão: folha do talão + cartões A4 dele
+ *   &tipo=marcacao → folha A4 para riscar ficha a ficha (não lança produção)
  */
 export default function ImprimirTaloes() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const previa = params.get('previa') === '1';
   const tipoUrl = params.get('tipo');
-  const tipo = tipoUrl === 'corte' || tipoUrl === 'cartoes' || tipoUrl === 'pacote' ? tipoUrl : 'taloes';
+  const tipo = tipoUrl === 'corte' || tipoUrl === 'cartoes' || tipoUrl === 'pacote' || tipoUrl === 'marcacao' ? tipoUrl : 'taloes';
   const auto = params.get('auto') === '1';
   const formato = lerFormato(params.get('formato'));
   const ordem = lerOrdem(params.get('ordem'));
+  const escolherSetor = useCallback((nome: string) => {
+    setParams((prev) => {
+      const n = new URLSearchParams(prev);
+      n.set('setor', nome);
+      return n;
+    }, { replace: true });
+  }, [setParams]);
   const mudarParam = useCallback((chave: 'formato' | 'ordem', valor: string, padrao: string) => {
     setParams((prev) => {
       const n = new URLSearchParams(prev);
@@ -135,6 +149,20 @@ export default function ImprimirTaloes() {
   const itens = useMemo(() => ordenarItens(resolverSelecao(ops, sel), ordem), [ops, sel, ordem]);
   const folhasFormato = useMemo(() => folhasPorFormato(itens), [itens]);
   const cartoes = useMemo(() => (tipo === 'cartoes' || tipo === 'pacote' ? cartoesA4(itens) : []), [tipo, itens]);
+  const opsMarcacao = useMemo(() => {
+    const vistas = new Map<string, TalaoOp>();
+    for (const item of itens) vistas.set(item.op.order_id, item.op);
+    return [...vistas.values()];
+  }, [itens]);
+  const setoresMarcacao = useMemo(() => setoresDaSelecao(opsMarcacao), [opsMarcacao]);
+  const setorMarcacao = useMemo(() => {
+    const preferido = setorPreferido(setoresMarcacao, params.get('setor'));
+    return setoresMarcacao.find((s) => canonicalStage(s) === canonicalStage(preferido)) ?? preferido;
+  }, [setoresMarcacao, params]);
+  const docsMarcacao = useMemo(
+    () => (tipo === 'marcacao' && setorMarcacao ? documentosMarcacao(itens, setorMarcacao) : []),
+    [tipo, itens, setorMarcacao],
+  );
   const opsCorte = useMemo(() => {
     if (!sel.pvs?.length && !sel.ops?.length && !sel.taloes?.length) return ops;
     const ids = new Set(itens.map((i) => i.op.order_id));
@@ -158,13 +186,16 @@ export default function ImprimirTaloes() {
   const [autoFeito, setAutoFeito] = useState(false);
   const carregando = !previa && isLoading;
   const vazio = !carregando && (tipo === 'corte' ? opsCorte.length === 0 : tipo === 'cartoes' ? cartoes.length === 0 : itens.length === 0);
+  const semFolha = tipo === 'marcacao' && !carregando && !vazio && docsMarcacao.length === 0;
 
   useEffect(() => {
-    const alvo = tipo === 'corte' ? 'Ficha de corte' : tipo === 'cartoes' ? 'Cartões A4' : (sel.pvs?.join(', ') || (itens.length === 1 ? itens[0].codigo : `${itens.length} talões`));
+    const alvo = tipo === 'marcacao'
+      ? `Marcação por ficha${setorMarcacao ? ` · ${setorMarcacao}` : ''}`
+      : tipo === 'corte' ? 'Ficha de corte' : tipo === 'cartoes' ? 'Cartões A4' : (sel.pvs?.join(', ') || (itens.length === 1 ? itens[0].codigo : `${itens.length} talões`));
     const antes = document.title;
-    document.title = `Talões · ${alvo}`;
+    document.title = tipo === 'marcacao' ? alvo : `Talões · ${alvo}`;
     return () => { document.title = antes; };
-  }, [tipo, sel.pvs, itens]);
+  }, [tipo, sel.pvs, itens, setorMarcacao, docsMarcacao]);
 
   useEffect(() => {
     if (carregando || vazio) return;
@@ -253,7 +284,11 @@ export default function ImprimirTaloes() {
   const folhasImpressao = folhasFormato[formato];
   const rotuloFolhas = formato === 'folhas' ? 'folha(s) A4 paisagem' : formato === 'resumo' ? 'folha(s) de resumo A4 paisagem' : 'folha(s) A4 paisagem (resumo + talões)';
   const pares = itens.reduce((s, i) => s + i.talao.quantity, 0).toLocaleString('pt-BR');
-  const resumo = tipo === 'corte'
+  const resumo = tipo === 'marcacao'
+    ? (docsMarcacao.length
+      ? `${docsMarcacao.reduce((s, d) => s + d.linhas.length, 0).toLocaleString('pt-BR')} fichas · ${setorMarcacao} · papel para riscar, sem lançar`
+      : `Nenhuma OP desta seleção passa por ${setorMarcacao ?? 'este setor'}`)
+    : tipo === 'corte'
     ? `Ficha de corte · ${opsCorte.length} OP(s)`
     : tipo === 'cartoes'
       ? `${cartoes.length} cartão(ões) A4 · ${folhasCartoes} folha(s) · 6 por folha`
@@ -281,7 +316,7 @@ export default function ImprimirTaloes() {
         </div>
         <button
           type="button"
-          disabled={carregando || vazio || !!gerandoPdf || !pronto}
+          disabled={carregando || vazio || semFolha || !!gerandoPdf || !pronto}
           onClick={() => window.print()}
           className="min-h-11 rounded-md bg-black px-4 text-sm font-semibold text-white disabled:opacity-40"
           data-acao="imprimir"
@@ -290,7 +325,7 @@ export default function ImprimirTaloes() {
         </button>
         <button
           type="button"
-          disabled={carregando || vazio || !!gerandoPdf || !pronto}
+          disabled={carregando || vazio || semFolha || !!gerandoPdf || !pronto}
           onClick={() => void baixarPdf()}
           className="min-h-11 rounded-md border border-black px-4 text-sm font-semibold disabled:opacity-40"
           data-acao="baixar-pdf"
@@ -298,6 +333,25 @@ export default function ImprimirTaloes() {
           {gerandoPdf ?? 'Baixar PDF'}
         </button>
       </div>
+      {tipo === 'marcacao' && !carregando && !vazio && (
+        <div className="impressao-barra flex flex-wrap items-center gap-1.5 border-b border-neutral-300 bg-neutral-50 px-3 py-2" role="group" aria-label="Setor da folha">
+          {setoresMarcacao.map((nome) => {
+            const ativo = canonicalStage(nome) === canonicalStage(setorMarcacao);
+            return (
+              <button
+                key={nome}
+                type="button"
+                aria-pressed={ativo}
+                onClick={() => escolherSetor(nome)}
+                className={`min-h-11 rounded-md border px-3 text-sm font-semibold ${ativo ? 'border-black bg-black text-white' : 'border-neutral-400 bg-white'}`}
+                data-setor-marcacao={nome}
+              >
+                {nome}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {tipo === 'taloes' && !carregando && !vazio && (
         <div className="impressao-barra flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-neutral-300 bg-neutral-50 px-3 py-2 text-sm" data-opcoes-impressao>
           <div role="radiogroup" aria-label="O que imprimir" className="flex flex-wrap gap-1.5">
@@ -348,6 +402,12 @@ export default function ImprimirTaloes() {
       )}
       {!carregando && !vazio && (
         <div className="impressao-folhas" style={{ '--escala-folha': escala } as CSSProperties}>
+          {tipo === 'marcacao' && semFolha && (
+            <div className="folha-impressao" style={{ width: '194mm', padding: '12mm', fontFamily: 'Inter, Arial, sans-serif' }}>
+              Nenhuma OP desta seleção passa por {setorMarcacao}. Escolha outro setor acima.
+            </div>
+          )}
+          {tipo === 'marcacao' && !semFolha && <FolhasMarcacaoFichas docs={docsMarcacao} />}
           {tipo === 'corte' && <div className="folha-impressao"><FichaCorteSemanaPrint ops={opsCorte} titulo="Corte · talões abertos" /></div>}
           {tipo === 'cartoes' && folhasDeCartoes(cartoes).map((f, i) => <FolhaCartoesA4 key={`cartoes-${i}`} cartoes={f} />)}
           {tipo === 'pacote' && itens.map((i) => (
