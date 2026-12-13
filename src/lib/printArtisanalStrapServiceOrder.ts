@@ -6,12 +6,23 @@ export interface PrintableStrapServiceOrderContribution {
   plannedM: number;
 }
 
+export interface PrintableStrapServiceOrderMaterialLine {
+  product: string;
+  meters: number;
+  unitPrice?: number | null;
+  total?: number | null;
+  provisionalPrice?: boolean;
+}
+
 export interface PrintableStrapServiceOrderLine {
   identity: string;
   baseProduct: string;
   plannedFinishedM: number;
   plannedBaseM: number;
   confirmedYield: number;
+  laborUnitPrice?: number | null;
+  laborTotal?: number | null;
+  material?: PrintableStrapServiceOrderMaterialLine | null;
   contributions: PrintableStrapServiceOrderContribution[];
 }
 
@@ -22,11 +33,20 @@ export interface PrintableStrapServiceOrder {
   status: string;
   sentAt?: string | null;
   deadline?: string | null;
+  materialSupplyMode?: 'company' | 'contractor' | null;
+  laborTotal?: number | null;
+  materialTotal?: number | null;
+  grandTotal?: number | null;
   lines: PrintableStrapServiceOrderLine[];
 }
 
 function meters(value: number) {
   return `${Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 4 })} m`;
+}
+
+function money(value: number | null | undefined) {
+  if (value == null || Number.isNaN(Number(value))) return '—';
+  return Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
 function displayDate(value: string | null | undefined) {
@@ -85,7 +105,14 @@ export async function renderArtisanalStrapServiceOrderPdf(order: PrintableStrapS
     doc.setFontSize(9);
     doc.text(`Terceirizado: ${order.contractor}`, left, y);
     y += 5;
-    doc.text(`Remessa: ${displayDate(order.sentAt)} · Prazo: ${displayDate(order.deadline)} · Status: ${order.status}`, left, y);
+    const contractorMode = order.materialSupplyMode === 'contractor';
+    doc.text(
+      contractorMode
+        ? `Prestador fornece a napa · Prazo: ${displayDate(order.deadline)} · Status: ${order.status}`
+        : `Remessa: ${displayDate(order.sentAt)} · Prazo: ${displayDate(order.deadline)} · Status: ${order.status}`,
+      left,
+      y,
+    );
     y += 5;
     doc.line(left, y, right, y);
     y += 7;
@@ -106,10 +133,31 @@ export async function renderArtisanalStrapServiceOrderPdf(order: PrintableStrapS
     y += 6;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
-    doc.text(`Produzir ${meters(line.plannedFinishedM)} · Enviar ${meters(line.plannedBaseM)} de napa`, left, y);
-    y += 5;
-    doc.text(`Produto-base: ${line.baseProduct} · Rendimento confirmado: ${meters(line.confirmedYield)}/m`, left, y, { maxWidth: right - left });
-    y += 6;
+    const contractorMode = order.materialSupplyMode === 'contractor';
+    if (contractorMode) {
+      doc.text(`Produzir ${meters(line.plannedFinishedM)} de tira`, left, y);
+      y += 5;
+      const laborTxt = line.laborUnitPrice != null
+        ? `Mão de obra: ${meters(line.plannedFinishedM)} × ${money(line.laborUnitPrice)} = ${money(line.laborTotal)}`
+        : `Mão de obra: ${meters(line.plannedFinishedM)}`;
+      doc.text(laborTxt, left, y);
+      y += 5;
+      if (line.material) {
+        const matPrice = line.material.unitPrice != null
+          ? ` × ${money(line.material.unitPrice)} = ${money(line.material.total)}`
+          : '';
+        const prov = line.material.provisionalPrice ? ' (preço provisório)' : '';
+        doc.text(`Material: ${meters(line.material.meters)} de ${line.material.product}${matPrice}${prov}`, left, y, { maxWidth: right - left });
+        y += 5;
+      }
+      doc.text(`Produto-base: ${line.baseProduct} · Rendimento: ${meters(line.confirmedYield)}/m`, left, y, { maxWidth: right - left });
+      y += 6;
+    } else {
+      doc.text(`Produzir ${meters(line.plannedFinishedM)} · Enviar ${meters(line.plannedBaseM)} de napa`, left, y);
+      y += 5;
+      doc.text(`Produto-base: ${line.baseProduct} · Rendimento confirmado: ${meters(line.confirmedYield)}/m`, left, y, { maxWidth: right - left });
+      y += 6;
+    }
     doc.setFont('helvetica', 'bold');
     doc.text('CONTRIBUIÇÕES', left + 3, y);
     y += 4;
@@ -128,6 +176,22 @@ export async function renderArtisanalStrapServiceOrderPdf(order: PrintableStrapS
     doc.line(left, y, right, y);
     y += 6;
   });
+
+  if (order.materialSupplyMode === 'contractor') {
+    ensureSpace(22);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text('TOTAL DA OS', left, y);
+    y += 6;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text(`Mão de obra: ${money(order.laborTotal)}`, left, y);
+    y += 5;
+    doc.text(`Material (napa do prestador): ${money(order.materialTotal)}`, left, y);
+    y += 5;
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Total: ${money(order.grandTotal)}`, left, y);
+  }
 
   return new Uint8Array(doc.output('arraybuffer'));
 }
