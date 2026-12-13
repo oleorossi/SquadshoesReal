@@ -37,13 +37,16 @@ describe('Limpar rascunho coberto pelo lançamento', () => {
     expect(SQL).not.toContain('CREATE OR REPLACE FUNCTION public.fechar_fichas_corte_operador');
   });
 
-  it('a Gestão atual não muda sem ?previa=ux-a|ux-b|ux-c, e o seletor é de dev', () => {
-    expect(GESTAO).toContain('opcaoUxFromParam');
-    expect(GESTAO).toContain('data-seletor-ux="dev"');
-    expect(GESTAO).toContain('import.meta.env.DEV');
-    expect(GESTAO).toContain("params.get('limpo') !== '1'");
+  it('a grade é o corte do operador e a Gestão não tem seletor de prévia', () => {
+    const painel = readFileSync(resolve(process.cwd(), 'src/components/taloes/ModoOperadorPainel.tsx'), 'utf8');
+    const hook = readFileSync(resolve(process.cwd(), 'src/hooks/useCorteOperador.ts'), 'utf8');
+    expect(painel).toContain('<UxGrade');
+    expect(painel).toContain('useGuardarCorte');
+    expect(hook).toContain('registrar_corte_numero_operador');
+    expect(hook).toContain('fechar_fichas_corte_operador');
+    expect(GESTAO).not.toContain('opcaoUxFromParam');
+    expect(GESTAO).not.toContain('data-seletor-ux');
     expect(GESTAO).not.toContain('papelFromParam');
     expect(APP).toContain('"/gestao-ux-preview"');
-    expect(APP).toContain('import.meta.env.DEV');
   });
 });

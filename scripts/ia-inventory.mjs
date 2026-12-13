@@ -470,7 +470,7 @@ const EXEMPT_FROM_MENU = [
   { re: /^\/corte-preview$/, reason: 'Prévia DEV do corte que gera OS — fora do shell autenticado, só em import.meta.env.DEV' },
   { re: /^\/tiras-layout-preview$/, reason: 'Prévia DEV do layout de Tiras com dados fictícios — fora do shell autenticado, só em import.meta.env.DEV' },
   { re: /^\/modo-operador-preview$/, reason: 'Prévia DEV do Modo Operador — fora do shell autenticado, só em import.meta.env.DEV' },
-  { re: /^\/gestao-ux-preview$/, reason: 'Prévia DEV das três UXs da Gestão — fora do shell autenticado, só em import.meta.env.DEV' },
+  { re: /^\/gestao-ux-preview$/, reason: 'Grade da Gestão com dados de exemplo — fora do shell autenticado, só em import.meta.env.DEV' },
   { re: /^\/navigation-audit$/, reason: 'Ferramenta de DEV, alcançada pelo banner de auditoria' },
   { re: /^\/imprimir-fichas$/, reason: 'Rota antiga: só redireciona para Talões, Cartões e etiquetas ou Expedição › Ficha de conferência' },
   {

@@ -32,10 +32,6 @@ import type { TalaoOp } from '@/lib/taloes';
 import type { OsTaloes } from '@/lib/taloesOs';
 import { CircleNotch as Loader2 } from '@phosphor-icons/react';
 import { resumirAvisosLote, textoAvisos, type ResumoAvisos, type ResultadoLoteAvisos } from '@/lib/lancamentoAvisos';
-import { GestaoUxPrevia } from '@/components/taloes/ux/GestaoUxPrevia';
-import { opcaoUxFromParam, papelUxFromParam, ROTULO_OPCAO } from '@/lib/gestaoUxPrevia';
-import type { PapelModoOperador } from '@/lib/modoOperador';
-import { SETOR_CORTE_EXEMPLO } from '@/lib/modoOperadorExemplo';
 
 // Apontar por setor (ex-Chão de Fábrica / Apontamento): uma aba por setor, com OPs e quantidade.
 // Fica num chunk à parte: quem só lança produção (e o Operador de corte) não baixa as 9 telas de setor.
@@ -356,22 +352,6 @@ export default function GestaoTaloes() {
   const remoto = useTaloesRelatorio(weekStart, opsTodas, filtroSetor, !previa && podeGerenciar && relAberto);
   const relatorio = relatorioPrevia ?? remoto.data ?? null;
 
-  const uxOpcao = opcaoUxFromParam(params.get('previa'));
-  if (uxOpcao) {
-    const papelUx = papelUxFromParam(params.get('papel')) ?? (ehOperador ? 'operador' : isAdmin ? 'admin' : 'encarregado');
-    const setoresUx = papelUx === 'operador' ? (setoresOperador?.length ? setoresOperador : [SETOR_CORTE_EXEMPLO]) : undefined;
-    return (
-      <div className="mx-auto max-w-[1600px] p-3 lg:p-5">
-        <GestaoUxPrevia
-          opcao={uxOpcao}
-          papel={papelUx}
-          mostrarSeletor={import.meta.env.DEV && params.get('limpo') !== '1'}
-          setores={setoresUx}
-        />
-      </div>
-    );
-  }
-
   if (permsLoading && !previa) {
     return (
       <div className="mx-auto max-w-[1600px] p-3 lg:p-5" role="status" aria-label="Carregando permissões">
@@ -408,19 +388,6 @@ export default function GestaoTaloes() {
                 ? 'O passo a passo de cada OP, de um setor ao outro: feito, falta, o que foi liberado e quem lançou.'
                 : 'Lance o que foi feito. A tela mostra o feito e o que falta, com o total.')}
       />
-      {import.meta.env.DEV && (
-        <nav aria-label="Prévia de UX" data-seletor-ux="dev" className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Prévia</span>
-          {(['a', 'b', 'c'] as const).map((id) => {
-            const papelDev: PapelModoOperador = ehOperador ? 'operador' : isAdmin ? 'admin' : 'encarregado';
-            return (
-              <Link key={id} to={`/producao/gestao?previa=ux-${id}&papel=${papelDev}`} className="font-semibold underline underline-offset-4">
-                {ROTULO_OPCAO[id].curto}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
       {(verHistorico || abasVisiveis.length > 1) && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {abasVisiveis.length > 1 && (

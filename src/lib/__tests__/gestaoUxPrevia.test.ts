@@ -11,19 +11,13 @@ import {
   lancarFichasEstado,
   modoInicial,
   numeroQueTrava,
-  opcaoUxFromParam,
   papelUxFromParam,
 } from '@/lib/gestaoUxPrevia';
 
 const hoje = new Date('2026-12-13T12:00:00');
 
 describe('Prévia de UX da Gestão', () => {
-  it('só reconhece ux-a, ux-b e ux-c', () => {
-    expect(opcaoUxFromParam('ux-a')).toBe('a');
-    expect(opcaoUxFromParam('ux-b')).toBe('b');
-    expect(opcaoUxFromParam('ux-c')).toBe('c');
-    expect(opcaoUxFromParam('1')).toBeNull();
-    expect(opcaoUxFromParam(null)).toBeNull();
+  it('reconhece o papel da prévia', () => {
     expect(papelUxFromParam('encarregado')).toBe('encarregado');
     expect(modoInicial('encarregado')).toBe('lancar');
     expect(modoInicial('operador')).toBe('cortar');

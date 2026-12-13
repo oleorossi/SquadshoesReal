@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { SeletorSetoresCompacto } from '@/components/taloes/SeletorSetoresCompacto';
-import { UxFila } from '@/components/taloes/ux/UxFila';
 import { UxGrade } from '@/components/taloes/ux/UxGrade';
-import { UxLista } from '@/components/taloes/ux/UxLista';
 import { FLUXO_SETORES } from '@/lib/taloes';
 import { SETOR_CORTE_EXEMPLO } from '@/lib/modoOperadorExemplo';
 import type { PapelModoOperador } from '@/lib/modoOperador';
@@ -13,21 +10,14 @@ import {
   estadoDaPrevia,
   lancarFichasEstado,
   modoInicial,
-  opcaoUxFromParam,
   podeAlternarModo,
-  ROTULO_OPCAO,
   textoLancamento,
   type EstadoUx,
   type ModoUx,
-  type OpcaoUx,
 } from '@/lib/gestaoUxPrevia';
 import { canonicalStage } from '@/lib/taloes';
 
-const FRASE: Record<OpcaoUx, string> = {
-  a: 'Cada OP numa linha. A ação fica na linha.',
-  b: 'O que fazer agora, e a fila do que vem depois.',
-  c: 'A grade é a tela. Cada número mostra o cortado e o total.',
-};
+const FRASE = 'A grade é a tela. Cada número mostra o cortado e o total.';
 
 const PAPEL: Record<PapelModoOperador, string> = {
   operador: 'Operador',
@@ -36,14 +26,12 @@ const PAPEL: Record<PapelModoOperador, string> = {
 };
 
 interface Props {
-  opcao: OpcaoUx;
   papel: PapelModoOperador;
   hoje?: Date;
-  mostrarSeletor?: boolean;
   setores?: readonly string[];
 }
 
-export function GestaoUxPrevia({ opcao, papel, hoje, mostrarSeletor, setores }: Props) {
+export function GestaoUxPrevia({ papel, hoje, setores }: Props) {
   const listaSetores = setores?.length ? [...setores] : [...FLUXO_SETORES];
   const [setor, setSetor] = useState(listaSetores.includes(SETOR_CORTE_EXEMPLO) ? SETOR_CORTE_EXEMPLO : listaSetores[0]);
   const [modo, setModo] = useState<ModoUx>(modoInicial(papel));
@@ -81,31 +69,13 @@ export function GestaoUxPrevia({ opcao, papel, hoje, mostrarSeletor, setores }: 
   };
 
   return (
-    <div data-ux-previa={opcao} data-papel-ux={papel} data-modo-ux={modoEfetivo}>
-      {mostrarSeletor && (
-        <nav aria-label="Prévia de UX" data-seletor-ux className="mb-3 flex flex-wrap items-center gap-1">
-          {(['a', 'b', 'c'] as const).map((id) => {
-            const on = id === opcao;
-            const q = `previa=ux-${id}&papel=${papel}`;
-            return (
-              <Link
-                key={id}
-                to={`?${q}`}
-                aria-current={on ? 'page' : undefined}
-                className={`inline-flex h-9 items-center rounded-md px-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-foreground text-background' : 'text-muted-foreground'}`}
-              >
-                {id.toUpperCase()} · {ROTULO_OPCAO[id].curto}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
+    <div data-ux-previa="c" data-papel-ux={papel} data-modo-ux={modoEfetivo}>
       <header className="mb-3">
         <h1 className="font-display text-2xl uppercase leading-none text-foreground md:text-3xl">Gestão</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {PAPEL[papel]} · {setor}
         </p>
-        <p className="mt-1 hidden text-sm text-muted-foreground md:block">{FRASE[opcao]} Exemplo da OP 06293. Nada é gravado.</p>
+        <p className="mt-1 hidden text-sm text-muted-foreground md:block">{FRASE} Exemplo da OP 06293. Nada é gravado.</p>
       </header>
       {listaSetores.length > 1 ? (
         <div className="mb-3">
@@ -122,9 +92,7 @@ export function GestaoUxPrevia({ opcao, papel, hoje, mostrarSeletor, setores }: 
           {erro || aviso}
         </div>
       )}
-      {opcao === 'a' && <UxLista {...comum} />}
-      {opcao === 'b' && <UxFila {...comum} />}
-      {opcao === 'c' && <UxGrade {...comum} />}
+      <UxGrade {...comum} />
     </div>
   );
 }
