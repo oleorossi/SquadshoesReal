@@ -824,6 +824,11 @@ const DESIGN_PREVIEW_ROUTES: RouteObject[] = import.meta.env.DEV
         lazy: () => import("./pages/TirasLayoutPreview").then(m => ({ Component: m.default })),
         errorElement: <RouteErrorFallback />,
       },
+      {
+        path: "/modo-operador-preview",
+        lazy: () => import("./pages/ModoOperadorPreview").then(m => ({ Component: m.default })),
+        errorElement: <RouteErrorFallback />,
+      },
     ]
   : [];
 

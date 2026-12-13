@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { ModoCorte } from '@/components/taloes/ModoCorte';
+import { ModoOperadorPainel } from '@/components/taloes/ModoOperadorPainel';
+import { papelFromParam, type DinamicaModoOperador } from '@/lib/modoOperador';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useKnifeFacasDefault } from '@/hooks/useKnifeFacasDefault';
@@ -53,6 +55,11 @@ type AbaGestao = 'lancar' | 'fluxo' | 'quadro' | 'setores';
 export default function GestaoTaloes() {
   const [params, setParams] = useSearchParams();
   const previa = params.get('previa') === '1';
+  // Prévia do Modo Operador: ?previa=1&papel=admin|encarregado|operador. Sem o parâmetro, a Gestão não muda.
+  const papelOperador = previa ? papelFromParam(params.get('papel')) : null;
+  const dinamicaParam = params.get('dinamica');
+  const dinamicaOperador: DinamicaModoOperador | null =
+    dinamicaParam === 'setor' || dinamicaParam === 'corte' || dinamicaParam === 'total' ? dinamicaParam : null;
   const { isAdmin, roles, operadorCorte, canAccessRoute, permsLoading } = useAccessControl();
   const { user } = useAuth();
   const [opHist, setOpHist] = useState<TalaoOp | null>(null);
@@ -443,6 +450,13 @@ export default function GestaoTaloes() {
       {isLoading && !previa && <div className="mb-3 text-sm text-muted-foreground">Carregando…</div>}
 
       <div id="lancar-producao" className="mb-6 scroll-mt-3">
+        {papelOperador ? (
+          <ModoOperadorPainel
+            papel={papelOperador}
+            dinamicaInicial={dinamicaOperador}
+            aberto={params.get('aberto') === '1'}
+          />
+        ) : (
         <ModoCorte
           ops={opsTodas}
           facasPorRef={facasPorRef}
@@ -458,9 +472,10 @@ export default function GestaoTaloes() {
           setorInicial={setorLancar}
           acaoOp={podeGerenciar ? botaoHistorico : undefined}
         />
+        )}
       </div>
 
-      {!ehOperador && isIpadOuDesktop && (
+      {!papelOperador && !ehOperador && isIpadOuDesktop && (
       <details className="rounded-lg border border-border bg-card p-3" open={relAberto} onToggle={(e) => setRelAberto((e.target as HTMLDetailsElement).open)}>
         <summary className="min-h-11 cursor-pointer select-none py-2 text-base font-semibold">Relatório semanal (por setor e por OP)</summary>
         {relAberto && (
