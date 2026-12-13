@@ -1,0 +1,176 @@
+import { useState } from 'react';
+import { fichasQueCabemNaOp, faltaLinha, tetoRascunho, type CorteOp, type TalaoCorte } from '@/lib/modoOperador';
+import { numeroQueTrava, talaoEmCurso, type ModoUx } from '@/lib/gestaoUxPrevia';
+import { AlternarModo, FaixaAnalise, PassoFichas } from '@/components/taloes/ux/controles';
+
+interface Props {
+  ops: CorteOp[];
+  modo: ModoUx;
+  alterna: boolean;
+  podeCortar: boolean;
+  hoje?: Date;
+  onModo: (m: ModoUx) => void;
+  onCorte: (lotId: string, numero: string, pares: number, teto: number) => void;
+  onLancar: (orderId: string, fichas: number) => void;
+}
+
+/** C — a tela é a grade. Cada quadrado é um número e a falta dele. */
+export function UxGrade({ ops, modo, alterna, podeCortar, hoje, onModo, onCorte, onLancar }: Props) {
+  const inicial = ops.find((o) => o.taloes.some((t) => t.numeros.some((n) => n.rascunho > 0))) ?? ops[0];
+  const [orderId, setOrderId] = useState(inicial?.orderId ?? '');
+  const [talaoId, setTalaoId] = useState<string | null>(null);
+  const [fichas, setFichas] = useState(1);
+  const op = ops.find((o) => o.orderId === orderId) ?? ops[0] ?? null;
+  const talao = op ? (op.taloes.find((t) => t.id === talaoId) ?? talaoEmCurso(op)) : null;
+  const cortar = modo === 'cortar' && podeCortar;
+  const trava = talao ? numeroQueTrava(talao) : null;
+
+  if (!op || !talao) return <p className="text-sm text-muted-foreground">Nenhuma OP neste setor.</p>;
+
+  return (
+    <div data-ux-grade>
+      {alterna && <AlternarModo modo={modo} onModo={onModo} />}
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="font-display text-3xl uppercase leading-none">OP {op.numeroOp}</h2>
+          <p className="mt-1 text-sm font-semibold">{op.ref} {op.color}</p>
+        </div>
+        {ops.length > 1 && (
+          <label className="shrink-0 text-sm">
+            <span className="sr-only">OP</span>
+            <select
+              className="h-11 rounded-md border border-border bg-card px-2"
+              value={op.orderId}
+              aria-label="Trocar OP"
+              onChange={(e) => { setOrderId(e.target.value); setTalaoId(null); }}
+            >
+              {ops.map((o) => <option key={o.orderId} value={o.orderId}>OP {o.numeroOp}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      <FaixaAnalise op={op} hoje={hoje} />
+      <div className="mb-3 grid grid-cols-3 gap-1" role="tablist" aria-label="Talão">
+        {op.taloes.map((t) => {
+          const on = t.id === talao.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              className={`h-11 rounded-md text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-foreground text-background' : 'border border-border bg-card'}`}
+              onClick={() => setTalaoId(t.id)}
+            >
+              Talão {t.n}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 md:hidden">
+        {talao.numeros.map((n) => (
+          <Celula
+            key={n.numero}
+            talao={talao}
+            numero={n.numero}
+            trava={trava}
+            cortar={cortar}
+            onCorte={onCorte}
+          />
+        ))}
+      </div>
+
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full border-collapse text-sm" data-matriz-numeros>
+          <caption className="sr-only">Falta por número e talão</caption>
+          <thead>
+            <tr className="text-left text-muted-foreground">
+              <th className="py-2 pr-2 font-medium">Número</th>
+              <th className="py-2 pr-2 font-medium">Por ficha</th>
+              {op.taloes.map((t) => (
+                <th key={t.id} className="py-2 pr-2 font-medium">Talão {t.n}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {talao.numeros.map((linha) => (
+              <tr key={linha.numero} className="border-t border-border">
+                <th className="py-2 pr-2 text-left font-display text-2xl font-normal">{linha.numero}</th>
+                <td className="py-2 pr-2 font-mono tabular-nums">{linha.porFicha}</td>
+                {op.taloes.map((t) => {
+                  const n = t.numeros.find((x) => x.numero === linha.numero);
+                  const ativo = t.id === talao.id;
+                  if (!n) return <td key={t.id} />;
+                  return (
+                    <td key={t.id} className="py-2 pr-2 align-middle" data-numero={n.numero} data-talao={t.n} data-falta-numero={faltaLinha(n)}>
+                      {ativo && cortar ? (
+                        <span className="inline-flex items-center gap-1">
+                          <button type="button" className="h-11 w-11 rounded-sm border border-border" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(t.id, n.numero, n.rascunho - 1, tetoRascunho(n))}>−</button>
+                          <span className="min-w-8 text-center font-display text-2xl">{faltaLinha(n)}</span>
+                          <button type="button" className="h-11 w-11 rounded-sm bg-primary text-primary-foreground" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= tetoRascunho(n)} onClick={() => onCorte(t.id, n.numero, n.rascunho + 1, tetoRascunho(n))}>+</button>
+                        </span>
+                      ) : (
+                        <button type="button" className="h-11 min-w-11 rounded-sm px-2 font-display text-2xl" onClick={() => setTalaoId(t.id)} aria-label={`Talão ${t.n}, número ${n.numero}, faltam ${faltaLinha(n)}`}>
+                          {faltaLinha(n)}
+                        </button>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {!cortar && (
+        <div className="mt-3">
+          {!podeCortar && modo === 'cortar' && <p className="mb-2 text-sm text-muted-foreground">O corte de exemplo está em Corte Cabedal.</p>}
+          <PassoFichas
+            valor={Math.min(fichas, Math.max(1, fichasQueCabemNaOp(op)))}
+            max={fichasQueCabemNaOp(op)}
+            onChange={setFichas}
+            onLancar={() => onLancar(op.orderId, Math.min(fichas, fichasQueCabemNaOp(op)))}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Celula({
+  talao, numero, trava, cortar, onCorte,
+}: {
+  talao: TalaoCorte;
+  numero: string;
+  trava: string | null;
+  cortar: boolean;
+  onCorte: Props['onCorte'];
+}) {
+  const n = talao.numeros.find((x) => x.numero === numero);
+  if (!n) return null;
+  const falta = faltaLinha(n);
+  const travaAqui = trava === n.numero;
+  return (
+    <div
+      className={`rounded-md border bg-card p-2 ${travaAqui ? 'border-primary ring-2 ring-primary' : 'border-border'}`}
+      data-numero={n.numero}
+      data-falta-numero={falta}
+      data-rascunho-numero={n.rascunho}
+    >
+      <div className="flex items-baseline justify-between">
+        <span className="font-display text-2xl leading-none">{n.numero}</span>
+        {n.rascunho > 0 && <span className="font-mono text-[11px] text-muted-foreground">{n.rascunho} cortados</span>}
+      </div>
+      <div className="mt-1 font-display text-4xl leading-none">{falta}</div>
+      <div className="text-xs text-muted-foreground">falta</div>
+      {cortar && (
+        <div className="mt-2 grid grid-cols-2 gap-1">
+          <button type="button" className="h-11 rounded-sm border border-border text-xl disabled:opacity-40" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(talao.id, n.numero, n.rascunho - 1, tetoRascunho(n))}>−</button>
+          <button type="button" className="h-11 rounded-sm bg-primary text-xl text-primary-foreground disabled:opacity-40" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= tetoRascunho(n)} onClick={() => onCorte(talao.id, n.numero, n.rascunho + 1, tetoRascunho(n))}>+</button>
+        </div>
+      )}
+    </div>
+  );
+}
