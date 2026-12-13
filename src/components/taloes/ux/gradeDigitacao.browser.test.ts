@@ -29,7 +29,7 @@ describe.skipIf(!chrome || !base)('Grade · digitação nos viewports', () => {
         await page.setViewport({ width: vista.width, height: vista.height, deviceScaleFactor: 1 });
         await page.goto(`${base}?papel=operador&limpo=1`, { waitUntil: 'networkidle0' });
         const campo = await campoVisivel(page, 'Pares cortados no 36');
-        await campo.click({ clickCount: 3 });
+        await campo.click({ count: 3 });
         await page.keyboard.type('7');
         await page.keyboard.press('Tab');
         await page.waitForFunction(() => document.querySelector('[data-numero="36"]')?.getAttribute('data-cortado') === '7');
