@@ -26,8 +26,10 @@ describe('Modo Operador · migration de prévia', () => {
   });
 
   it('a Gestão só entra na prévia quando o papel vem na URL', () => {
-    expect(GESTAO).toContain('papelFromParam');
-    expect(GESTAO).toContain('papelOperador ?');
-    expect(GESTAO).toContain('<ModoOperadorPainel');
+    expect(GESTAO).toContain('modoOperador');
+    expect(GESTAO).toContain("papel={ehOperador ? 'operador' : 'admin'}");
+    expect(GESTAO).toContain('ops={opsTodas}');
+    expect(GESTAO).not.toContain('papelFromParam');
+    expect(MIG).toContain('listar_corte_numero_operador');
   });
 });

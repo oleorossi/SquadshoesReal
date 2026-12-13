@@ -474,3 +474,26 @@ GRANT EXECUTE ON FUNCTION public.lancar_fichas_operador(uuid, text, integer) TO 
 
 COMMENT ON FUNCTION public.lancar_fichas_operador(uuid, text, integer) IS
   'Lança N fichas da OP de uma vez (talão mais antigo primeiro) por apontar_talao_registrado origem fichas, e consome o rascunho dos mesmos pares para não contar duas vezes.';
+
+CREATE OR REPLACE FUNCTION public.listar_corte_numero_operador(p_sector text)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'lot_id', n.order_lot_id,
+           'size', n.size_label,
+           'pairs', n.pairs
+         )), '[]'::jsonb)
+    FROM public.operador_corte_numeros n
+   WHERE public.canonical_stage_name(n.sector) = public.canonical_stage_name(p_sector)
+     AND public.operador_pode_cortar(p_sector);
+$$;
+
+REVOKE ALL ON FUNCTION public.listar_corte_numero_operador(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.listar_corte_numero_operador(text) TO authenticated, service_role;
+
+COMMENT ON FUNCTION public.listar_corte_numero_operador(text) IS
+  'Rascunho do operador neste setor. A policy restritiva impede o SELECT direto; a leitura passa por aqui.';

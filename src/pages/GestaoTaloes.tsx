@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { ModoCorte } from '@/components/taloes/ModoCorte';
 import { ModoOperadorPainel } from '@/components/taloes/ModoOperadorPainel';
-import { papelFromParam, type DinamicaModoOperador } from '@/lib/modoOperador';
+import { AlternadorDinamica } from '@/components/taloes/AlternadorDinamica';
+import { dinamicasDoPapel, type DinamicaModoOperador } from '@/lib/modoOperador';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useKnifeFacasDefault } from '@/hooks/useKnifeFacasDefault';
@@ -55,11 +56,6 @@ type AbaGestao = 'lancar' | 'fluxo' | 'quadro' | 'setores';
 export default function GestaoTaloes() {
   const [params, setParams] = useSearchParams();
   const previa = params.get('previa') === '1';
-  // Prévia do Modo Operador: ?previa=1&papel=admin|encarregado|operador. Sem o parâmetro, a Gestão não muda.
-  const papelOperador = previa ? papelFromParam(params.get('papel')) : null;
-  const dinamicaParam = params.get('dinamica');
-  const dinamicaOperador: DinamicaModoOperador | null =
-    dinamicaParam === 'setor' || dinamicaParam === 'corte' || dinamicaParam === 'total' ? dinamicaParam : null;
   const { isAdmin, roles, operadorCorte, canAccessRoute, permsLoading } = useAccessControl();
   const { user } = useAuth();
   const [opHist, setOpHist] = useState<TalaoOp | null>(null);
@@ -67,6 +63,11 @@ export default function GestaoTaloes() {
   const operadorPrevia = previa ? (params.get('operador') ?? '').split(',').map((x) => x.trim()).filter(Boolean) : [];
   const setoresOperador: string[] | null = operadorPrevia.length ? operadorPrevia : (previa ? null : operadorCorte);
   const ehOperador = !!setoresOperador?.length;
+  // Operador real (escopo no banco) vê Talão e Lançar. Admin alterna com o lançamento do setor.
+  // A prévia ?previa=1 continua no lançamento atual, sem o modo novo.
+  const modoOperador = !previa && (ehOperador || isAdmin);
+  const [dinamicaEscolhida, setDinamicaEscolhida] = useState<DinamicaModoOperador | null>(null);
+  const dinamicaModo: DinamicaModoOperador = dinamicaEscolhida ?? (ehOperador ? 'corte' : 'setor');
   const podeGerenciar = !ehOperador && podeVerGerenciamentoTaloes(roles, isAdmin);
   const botaoHistorico = (op: TalaoOp) => (
     <Button type="button" variant="outline" className="h-11" data-historico-op={op.order_id} onClick={() => setOpHist(op)}>
@@ -450,11 +451,21 @@ export default function GestaoTaloes() {
       {isLoading && !previa && <div className="mb-3 text-sm text-muted-foreground">Carregando…</div>}
 
       <div id="lancar-producao" className="mb-6 scroll-mt-3">
-        {papelOperador ? (
+        {modoOperador && (
+          <AlternadorDinamica
+            papel={ehOperador ? 'operador' : 'admin'}
+            dinamicas={dinamicasDoPapel(ehOperador ? 'operador' : 'admin')}
+            atual={dinamicaModo}
+            onEscolher={setDinamicaEscolhida}
+          />
+        )}
+        {modoOperador && dinamicaModo !== 'setor' ? (
           <ModoOperadorPainel
-            papel={papelOperador}
-            dinamicaInicial={dinamicaOperador}
-            aberto={params.get('aberto') === '1'}
+            papel={ehOperador ? 'operador' : 'admin'}
+            dinamicaControlada={dinamicaModo}
+            ops={opsTodas}
+            setores={ehOperador ? setoresOperador : undefined}
+            busy={!previa && (apontar.isPending || lancando)}
           />
         ) : (
         <ModoCorte
@@ -475,7 +486,7 @@ export default function GestaoTaloes() {
         )}
       </div>
 
-      {!papelOperador && !ehOperador && isIpadOuDesktop && (
+      {!ehOperador && isIpadOuDesktop && (
       <details className="rounded-lg border border-border bg-card p-3" open={relAberto} onToggle={(e) => setRelAberto((e.target as HTMLDetailsElement).open)}>
         <summary className="min-h-11 cursor-pointer select-none py-2 text-base font-semibold">Relatório semanal (por setor e por OP)</summary>
         {relAberto && (
