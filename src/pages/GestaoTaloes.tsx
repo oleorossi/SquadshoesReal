@@ -3,6 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { ModoCorte } from '@/components/taloes/ModoCorte';
+import { ModoOperadorPainel } from '@/components/taloes/ModoOperadorPainel';
+import { AlternadorDinamica } from '@/components/taloes/AlternadorDinamica';
+import { dinamicasDoPapel, type DinamicaModoOperador } from '@/lib/modoOperador';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useKnifeFacasDefault } from '@/hooks/useKnifeFacasDefault';
@@ -60,6 +63,11 @@ export default function GestaoTaloes() {
   const operadorPrevia = previa ? (params.get('operador') ?? '').split(',').map((x) => x.trim()).filter(Boolean) : [];
   const setoresOperador: string[] | null = operadorPrevia.length ? operadorPrevia : (previa ? null : operadorCorte);
   const ehOperador = !!setoresOperador?.length;
+  // Operador real (escopo no banco) vê Talão e Lançar. Admin alterna com o lançamento do setor.
+  // A prévia ?previa=1 continua no lançamento atual, sem o modo novo.
+  const modoOperador = !previa && (ehOperador || isAdmin);
+  const [dinamicaEscolhida, setDinamicaEscolhida] = useState<DinamicaModoOperador | null>(null);
+  const dinamicaModo: DinamicaModoOperador = dinamicaEscolhida ?? (ehOperador ? 'corte' : 'setor');
   const podeGerenciar = !ehOperador && podeVerGerenciamentoTaloes(roles, isAdmin);
   const botaoHistorico = (op: TalaoOp) => (
     <Button type="button" variant="outline" className="h-11" data-historico-op={op.order_id} onClick={() => setOpHist(op)}>
@@ -443,6 +451,23 @@ export default function GestaoTaloes() {
       {isLoading && !previa && <div className="mb-3 text-sm text-muted-foreground">Carregando…</div>}
 
       <div id="lancar-producao" className="mb-6 scroll-mt-3">
+        {modoOperador && (
+          <AlternadorDinamica
+            papel={ehOperador ? 'operador' : 'admin'}
+            dinamicas={dinamicasDoPapel(ehOperador ? 'operador' : 'admin')}
+            atual={dinamicaModo}
+            onEscolher={setDinamicaEscolhida}
+          />
+        )}
+        {modoOperador && dinamicaModo !== 'setor' ? (
+          <ModoOperadorPainel
+            papel={ehOperador ? 'operador' : 'admin'}
+            dinamicaControlada={dinamicaModo}
+            ops={opsTodas}
+            setores={ehOperador ? setoresOperador : undefined}
+            busy={!previa && (apontar.isPending || lancando)}
+          />
+        ) : (
         <ModoCorte
           ops={opsTodas}
           facasPorRef={facasPorRef}
@@ -458,6 +483,7 @@ export default function GestaoTaloes() {
           setorInicial={setorLancar}
           acaoOp={podeGerenciar ? botaoHistorico : undefined}
         />
+        )}
       </div>
 
       {!ehOperador && isIpadOuDesktop && (
