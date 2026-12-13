@@ -15,6 +15,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAccessControl } from '@/hooks/useAccessControl';
 import { SETORES_CORTE } from '@/lib/modoCorte';
 import { canonicalStage } from '@/lib/taloes';
+import { matchesAllTerms } from '@/lib/search';
 import {
   agruparLancamentos, codigoOpTalao, dataHoraBrt, hojeBrt, inicioDiaBrtIso, MOTIVO_SETOR_ENGANO, papelDoUsuario, rotuloOrigem, setoresDaMensagemCascata, somarDiasIso,
   type HistoricoResposta, type LancamentoAgrupado, type UsuarioOperador,
@@ -135,11 +136,10 @@ function AbaHistorico({ previa }: { previa: boolean }) {
     if (previa) {
       // Na prévia os filtros rodam aqui (no banco eles vão no RPC).
       const ini = inicioDiaBrtIso(de); const fim = inicioDiaBrtIso(somarDiasIso(ate, 1));
-      const b = buscaAplicada.toLowerCase();
       rows = rows.filter((r) => r.created_at >= ini && r.created_at < fim
         && (!usuario || r.user_id === usuario)
         && (!setor || canonicalStage(r.stage) === canonicalStage(setor))
-        && (!b || [r.op, r.pv, r.ref, r.color, r.note].join(' ').toLowerCase().includes(b)));
+        && matchesAllTerms([r.op, r.pv, r.ref, r.color, r.note], buscaAplicada));
       rows = rows.map((r) => (estornadosPrevia.includes(`${r.batch_key}|${canonicalStage(r.stage)}`)
         ? { ...r, reversed: true, reversed_by_name: 'Você (prévia)', reversed_at: new Date().toISOString() }
         : r));

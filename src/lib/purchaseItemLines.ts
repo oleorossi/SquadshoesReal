@@ -9,6 +9,7 @@
  * (ex.: Elástico 6MM = 216 m, enquanto o estoque é em cm). Só convertemos
  * quando a própria linha vem em cm/mm/g/ml, mantendo o total (qtd × preço).
  */
+import { matchesAllTerms } from '@/lib/search';
 
 export type RawPurchaseItemRow = {
   id: string;
@@ -210,15 +211,11 @@ export type ItemFilters = {
 
 export const EMPTY_FILTERS: ItemFilters = { pvs: [], fornecedores: [], cores: [], tipos: [], status: [], q: '' };
 
-function norm(s: string): string {
-  return (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-}
-
 export function lineMatchesQuery(l: PurchaseItemLine, q: string): boolean {
-  const terms = norm(q).split(/[\s/]+/).filter(Boolean);
-  if (terms.length === 0) return true;
-  const hay = norm([l.material, l.sku, l.color, l.supplier, l.ocNumber, l.tipo, l.pvLabels.join(' ')].join(' '));
-  return terms.every((t) => hay.includes(t));
+  return matchesAllTerms(
+    [l.material, l.sku, l.color, l.supplier, l.ocNumber, l.tipo, l.pvLabels.join(' ')],
+    q,
+  );
 }
 
 /** Tira de demanda automática só entra com o filtro Tipo = Tira; recebidas só se pedidas. */

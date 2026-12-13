@@ -470,7 +470,7 @@ export default function OrderPickingPage() {
       <OrderMultiSelectToolbar
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Buscar PV, cliente, ref/cor ou ref;cor…"
+        searchPlaceholder="Buscar PV, cliente… ; refina ou ref/cor"
         resultCount={byFaixa.length}
         totalCount={orders.length}
         clientOptions={clientOptions}

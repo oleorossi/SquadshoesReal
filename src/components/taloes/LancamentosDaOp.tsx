@@ -15,6 +15,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useMinWidth } from '@/hooks/useMinWidth';
+import { matchesAllTerms } from '@/lib/search';
 import {
   useCorrigirFichasSetor, useEstornarLancamentoSetores, useLancamentosDaOp,
   type LancamentoDaOp,
@@ -92,10 +93,12 @@ export function ListaLancamentosDaOp({
   )), [linhas, simulados]);
 
   const visiveis = useMemo(() => {
-    const q = busca.trim().toLowerCase();
     const ord = ordenarLancamentos(efetivas);
-    if (!q) return ord;
-    return ord.filter((l) => [l.stage, l.user_name, l.note, ...(l.taloes ?? []).map((t) => String(t.n))].join(' ').toLowerCase().includes(q));
+    if (!busca.trim()) return ord;
+    return ord.filter((l) => matchesAllTerms(
+      [l.stage, l.user_name, l.note, ...(l.taloes ?? []).map((t) => String(t.n))],
+      busca,
+    ));
   }, [efetivas, busca]);
 
   const selecionadas = efetivas.filter((l) => marcados.includes(l.id));

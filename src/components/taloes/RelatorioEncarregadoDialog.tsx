@@ -62,7 +62,7 @@ export function RelatorioEncarregadoDialog({ open, onOpenChange, ops }: Props) {
         <SearchInput
           value={busca}
           onChange={setBusca}
-          placeholder="Digite PV, cliente ou referência (ex.: 255, LNG, SP143)"
+          placeholder="PV, cliente, ref ou cor (; para refinar)"
           aria-label="Buscar pedido por PV, cliente ou referência"
           resultCount={lista.length}
           totalCount={todos.length}

@@ -40,7 +40,7 @@ export interface OrderMultiSelectToolbarProps {
 
 /**
  * Barra compartilhada de busca + seleção em listas de OP/PV.
- * Campo único: `ref/cor` ou `ref;cor`; colar ≥2 códigos OP/PV (heurística)
+ * Campo único: `ref/cor` posicional, `;` refina em qualquer campo; colar ≥2 códigos OP/PV (heurística)
  * ativa OR exato e o botão “Selecionar os que bateram”.
  *
  * iPhone (< md): busca + [Filtros (n)] + [Marcar visíveis] numa linha; cliente,
@@ -50,7 +50,7 @@ export interface OrderMultiSelectToolbarProps {
 export function OrderMultiSelectToolbar({
   search,
   onSearchChange,
-  searchPlaceholder = 'Buscar OP, PV, ref/cor ou ref;cor, cliente…',
+  searchPlaceholder = 'Buscar OP, PV, cliente… ; refina, ou ref/cor',
   resultCount,
   totalCount,
   clientOptions,

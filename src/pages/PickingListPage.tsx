@@ -754,7 +754,7 @@ export default function PickingListPage() {
           <OrderMultiSelectToolbar
             search={pvSearch}
             onSearchChange={setPvSearch}
-            searchPlaceholder="Buscar PV, OP, ref/cor ou ref;cor, cliente… ou cole códigos"
+            searchPlaceholder="Buscar PV, OP, cliente… ; refina, ref/cor ou cole códigos"
             resultCount={filteredPvGroups.length}
             totalCount={pvGroups.length}
             clientOptions={clientOptions}

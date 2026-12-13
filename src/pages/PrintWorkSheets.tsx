@@ -529,7 +529,7 @@ export default function PrintWorkSheets({ purpose = 'cartoes', embedded = false 
               className="flex flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap"
               search={search}
               onSearchChange={setSearch}
-              searchPlaceholder="Buscar OP, PV, ref/cor ou ref;cor, cliente…"
+              searchPlaceholder="Buscar OP, PV, cliente… ; refina ou ref/cor"
               resultCount={filtered.length}
               totalCount={rows.length}
               clientOptions={clientOptions}

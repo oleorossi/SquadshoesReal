@@ -326,7 +326,7 @@ export default function StockAdjustmentPage({ embedded = false }: { embedded?: b
       }
       if (statusFilter === "zero") q = q.lte("quantity", 0) as typeof q;
       else if (statusFilter === "ok") q = q.gt("quantity", 0) as typeof q;
-      const terms = debouncedSearch.trim().split(/\s+/).map((term) => term.replace(/[,()]/g, " ").trim()).filter(Boolean);
+      const terms = debouncedSearch.trim().replace(/;/g, " ").split(/\s+/).map((term) => term.replace(/[,()]/g, " ").trim()).filter(Boolean);
       for (const term of terms) {
         q = q.or(`name.ilike.%${term}%,sku.ilike.%${term}%,color.ilike.%${term}%,category.ilike.%${term}%`) as typeof q;
       }

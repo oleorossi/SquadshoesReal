@@ -12,6 +12,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { Stack as Layers, Truck, Package, Palette, CircleNotch as Loader2 } from '@phosphor-icons/react';
 import { useQueryClient } from "@tanstack/react-query";
 import { useAddGroup, useGroups, type ProductGroup } from "@/hooks/useGroups";
+import { matchesAllTerms } from "@/lib/search";
 import { useProducts } from "@/hooks/useProducts";
 import { flattenGroupTree } from "@/lib/groupHierarchy";
 import { organizationSectorOptions, MATERIAL_BASE_SECTOR } from "@/lib/categoryFromGroup";
@@ -343,7 +344,7 @@ export default function GroupCreateDialog({ open, onOpenChange, initialSector, i
                 <SearchInput value={colorSearch} onChange={setColorSearch} placeholder="Buscar subgrupo…" />
                 <div className="max-h-72 space-y-1 overflow-y-auto">
                   {leafGroups
-                    .filter((group) => !colorSearch.trim() || group.name.toLowerCase().includes(colorSearch.trim().toLowerCase()))
+                    .filter((group) => matchesAllTerms(group.name, colorSearch))
                     .map((group) => (
                       <button
                         key={group.id}

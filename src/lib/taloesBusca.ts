@@ -2,10 +2,15 @@
  * Busca e filtros do Chão de fábrica (talões). Tudo no client, sobre as OPs
  * já carregadas — sem RPC nova. "Rossdo" deve sugerir e achar ROSADO.
  */
+import { parseSearchTerms } from '@/lib/search';
 import {
   canonicalStage, codigoTalao, doneFor, faltaTotal, gradeTotal, setorAtual,
   type Talao, type TalaoOp,
 } from '@/lib/taloes';
+
+function termosBusca(termo: string): string[] {
+  return parseSearchTerms(termo).map((t) => normalizarBusca(t)).filter(Boolean);
+}
 
 export function normalizarBusca(s: string | null | undefined): string {
   return (s ?? '')
@@ -140,8 +145,7 @@ function opTemTalaoDoTermo(op: TalaoOp, p: { suffix: string; n: number | null })
 
 /** Talões da OP que a busca por código ("06199-T01") deixa de pé; sem código, todos. */
 export function lotesDaBusca(op: TalaoOp, lots: Talao[], termo: string): Talao[] {
-  const codigos = normalizarBusca(termo)
-    .split(/[\s,;]+/)
+  const codigos = termosBusca(termo)
     .map(parseTermoTalao)
     .filter((p): p is { suffix: string; n: number | null } => !!p);
   if (!codigos.length) return lots;
@@ -203,7 +207,7 @@ function opCasaTodos(op: TalaoOp, termos: string[], aceitarFuzzy: boolean): bool
 
 /** Sugestões de typo a partir dos valores carregados ("Rossdo" → ROSADO). */
 export function sugerirBusca(ops: TalaoOp[], termo: string, limite = 3): SugestaoBusca[] {
-  const termos = normalizarBusca(termo).split(/[\s,;]+/).filter(Boolean);
+  const termos = termosBusca(termo);
   if (!termos.length) return [];
   const seen = new Map<string, SugestaoBusca>();
   for (const t of termos) {
@@ -253,7 +257,7 @@ export interface ResultadoBuscaTaloes {
  * ("Você quis dizer ROSADO?").
  */
 export function buscarOps(ops: TalaoOp[], termo: string): ResultadoBuscaTaloes {
-  const termos = normalizarBusca(termo).split(/[\s,;]+/).filter(Boolean);
+  const termos = termosBusca(termo);
   if (!termos.length) return { ops, modo: 'livre', sugestoes: [] };
   const exatos = ops.filter((o) => opCasaTodos(o, termos, false));
   if (exatos.length) return { ops: exatos, modo: 'exato', sugestoes: [] };
@@ -265,7 +269,7 @@ export function buscarOps(ops: TalaoOp[], termo: string): ResultadoBuscaTaloes {
 
 /** Compatível com a busca antiga (só exato/parcial). */
 export function filtrarOpsPorBuscaExata(ops: TalaoOp[], termo: string): TalaoOp[] {
-  const termos = normalizarBusca(termo).split(/[\s,;]+/).filter(Boolean);
+  const termos = termosBusca(termo);
   if (!termos.length) return ops;
   return ops.filter((o) => opCasaTodos(o, termos, false));
 }
@@ -584,7 +588,7 @@ export function paresDoFiltroTamanho(talao: Talao, tamanhos: string[]): number {
 
 /** Substitui no termo o typo pela sugestão (Rossdo → ROSADO). */
 export function aplicarSugestaoNoTermo(termo: string, sugestao: string): string {
-  const partes = termo.trim().split(/(\s+)/);
+  const partes = termo.split(/(\s+|[/;]+)/);
   let melhorIdx = -1;
   let melhorD = Infinity;
   const alvo = normalizarBusca(sugestao);

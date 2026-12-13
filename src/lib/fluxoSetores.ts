@@ -1,3 +1,4 @@
+import { matchesAllTerms } from '@/lib/search';
 import { canonicalStage, doneFor, nomeSetorCanonico, type Grade, type TalaoOp } from '@/lib/taloes';
 import { gradeFicha } from '@/lib/gestaoLancamento';
 import { progressoOp, progressoTalao, type Progresso } from '@/lib/gestaoProgresso';
@@ -43,9 +44,11 @@ export interface PassoFluxo {
 
 /** OPs que já têm algum movimento ou ainda estão abertas, mais atrasadas primeiro. */
 export function opsParaFluxo(ops: TalaoOp[], busca: string): TalaoOp[] {
-  const q = busca.trim().toLowerCase();
-  const lista = q
-    ? ops.filter((o) => [o.op, o.pv, o.ref ?? '', o.color ?? '', o.client ?? '', o.pedido_cliente ?? ''].join(' ').toLowerCase().includes(q))
+  const lista = busca.trim()
+    ? ops.filter((o) => matchesAllTerms(
+      [o.op, o.pv, o.ref ?? '', o.color ?? '', o.client ?? '', o.pedido_cliente ?? ''],
+      busca,
+    ))
     : ops;
   return lista.slice().sort((a, b) => {
     const pa = a.deadline ?? '9999-12-31';

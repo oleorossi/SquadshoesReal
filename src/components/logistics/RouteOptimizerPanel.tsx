@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
 import { HighlightMatch } from '@/components/ui/highlight-match';
+import { matchesAllTerms } from '@/lib/search';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
@@ -348,14 +349,12 @@ export function RouteOptimizerPanel() {
   }, []);
 
   const filteredClients = useMemo(() => {
-    const normalizedSearch = normalizeText(searchTerm);
-    const filtered = !normalizedSearch
+    const filtered = !searchTerm.trim()
       ? clients
-      : clients.filter((client) =>
-          [client.label, client.address, client.cidade, client.bairro, client.estado].some((field) =>
-            normalizeText(field).includes(normalizedSearch)
-          )
-        );
+      : clients.filter((client) => matchesAllTerms(
+          [client.label, client.address, client.cidade, client.bairro, client.estado],
+          searchTerm,
+        ));
 
     return [...filtered].sort(
       (a, b) => Number(b.routeReady) - Number(a.routeReady) || a.label.localeCompare(b.label, 'pt-BR')

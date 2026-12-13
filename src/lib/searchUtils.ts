@@ -58,24 +58,24 @@ export function searchMatchesAny(query: string | null | undefined, ...haystacks:
 }
 
 /**
- * Divide a query em termos de refinamento AND — separados por "/", espaço OU
- * vírgula. "stx / alcineu" → ["stx", "alcineu"]; "napa tamara" → ["napa",
- * "tamara"]; "op-1,op-2" → ["op-1", "op-2"]. Faz trim e descarta vazios.
+ * Separadores de refinamento AND. ";" é o refino explícito (cor;cliente).
+ * Espaço, "/" e vírgula continuam como já estavam — busca sem ";" não muda.
  *
- * Espaço virou separador em 2026-07-11 (spec melhorias-busca-sistema) pra
- * alinhar com o comportamento server-side de searchNormOrFilter — antes
- * "napa tamara" era colado em "napatamara" e só achava a sequência exata.
- * Vírgula preservada porque telas antigas (WaveBuilder, Imprimir Fichas)
- * ensinavam "separe por vírgula" — sem ela, "op1,op2" colaria num termo só.
- *
- * ⚠ O split precisa acontecer ANTES de normalizar — normalizeForSearch remove
- * "/", espaço e vírgula (não-alfanuméricos), então normalizar primeiro juntaria
- * os termos.
- * ⚠ O "/" no INÍCIO (ex.: "/lng" = atalho de grupo econômico) é tratado à parte
+ * O split precisa acontecer ANTES de normalizar: normalizeForSearch remove
+ * esses caracteres, então normalizar primeiro juntaria os termos.
+ * O "/" no INÍCIO (ex.: "/lng" = atalho de grupo econômico) é tratado à parte
  * por quem chama, ANTES de usar este helper.
  */
+const SEARCH_TERM_SPLIT = /[/,\s;]+/;
+
+/**
+ * Divide a query em termos de refinamento AND — separados por ";", "/", espaço
+ * OU vírgula. "champagne;lng" → ["champagne", "lng"]; "stx / alcineu" →
+ * ["stx", "alcineu"]; "napa tamara" → ["napa", "tamara"]. Faz trim e descarta
+ * vazios. Cada termo casa em qualquer campo; o item precisa casar com TODOS.
+ */
 export function splitSearchTerms(query: string | null | undefined): string[] {
-  return (query ?? '').split(/[/,\s]+/).map(t => t.trim()).filter(Boolean);
+  return (query ?? '').split(SEARCH_TERM_SPLIT).map(t => t.trim()).filter(Boolean);
 }
 
 /**
@@ -120,10 +120,11 @@ export function stripSearchNorm<T>(payload: T): T {
  * lower + sem acento + só alfanumérico — ver migration
  * 20260613120000_accent-insensitive-search).
  *
- * Tokeniza por "/" E espaço, normaliza cada token e exige AND entre eles
- * (`and(col.ilike.%a%,col.ilike.%b%)`); 1 token → `col.ilike.%a%`. Assim
- * "napa tamara" e "tamara / napa" casam um registro que contém AMBAS as palavras,
- * e acento/caixa/espaço/pontuação são ignorados ("tamara" casa "TÂMARA", "sp10"
+ * Tokeniza por ";", "/", espaço e vírgula, normaliza cada token e exige AND
+ * entre eles (`and(col.ilike.%a%,col.ilike.%b%)`); 1 token → `col.ilike.%a%`.
+ * Assim "champagne;lng", "napa tamara" e "tamara / napa" casam um registro que
+ * contém TODOS os termos, e acento/caixa/espaço/pontuação são ignorados
+ * ("tamara" casa "TÂMARA", "sp10"
  * casa "SP 10"). Como normalizeForSearch só deixa [a-z0-9], os tokens não contêm
  * caractere especial do PostgREST (`,%()\\`) — seguro interpolar.
  *
@@ -131,8 +132,7 @@ export function stripSearchNorm<T>(payload: T): T {
  * (filtrar com `.filter(Boolean)` antes de `.or(parts.join(','))`).
  */
 export function searchNormOrFilter(query: string | null | undefined, column = 'search_norm'): string {
-  const tokens = (query ?? '')
-    .split(/[/,\s]+/)
+  const tokens = splitSearchTerms(query)
     .map(normalizeForSearch)
     .filter(Boolean);
   if (tokens.length === 0) return '';
@@ -145,6 +145,41 @@ export function searchNormOrFilter(query: string | null | undefined, column = 's
   };
   if (tokens.length === 1) return `${column}.ilike.%${pattern(tokens[0])}%`;
   return `and(${tokens.map(t => `${column}.ilike.%${pattern(t)}%`).join(',')})`;
+}
+
+/**
+ * Pedaços separados só por ";". Sem ";", devolve o texto inteiro — o ilike
+ * de uma frase ("napa tamara") continua uma frase, não vira dois termos.
+ */
+export function semicolonSegments(query: string | null | undefined): string[] {
+  const raw = String(query ?? '').trim();
+  if (!raw) return [];
+  if (!raw.includes(';')) return [raw];
+  return raw.split(';').map((t) => t.trim()).filter(Boolean);
+}
+
+/**
+ * Um filtro `.or()` do PostgREST por segmento de ";". O caller encadeia
+ * (AND entre segmentos). Dentro do segmento o texto vai cru no ilike das
+ * colunas — igual à busca que não tinha ";". `normColumn` (em geral
+ * `search_norm`) acrescenta o token normalizado, então acento também casa,
+ * sem tirar o acerto que o ilike cru já dava.
+ */
+export function andIlikeFilters(
+  query: string | null | undefined,
+  columns: string[],
+  normColumn?: string,
+): string[] {
+  return semicolonSegments(query)
+    .map((term) => {
+      const safe = term.replace(/[%,()\\]/g, '').trim();
+      const parts: string[] = [];
+      if (safe) parts.push(...columns.map((c) => `${c}.ilike.%${safe}%`));
+      const norm = normalizeForSearch(term);
+      if (normColumn && norm) parts.push(`${normColumn}.ilike.%${norm}%`);
+      return parts.join(',');
+    })
+    .filter(Boolean);
 }
 
 /**

@@ -177,6 +177,16 @@ describe('relatório do encarregado', () => {
     expect(filtrarPedidosRelatorio(lista, 'outro').map((p) => p.pv)).toEqual(['PV-00257']);
   });
 
+  it('champagne;lng exige a cor e o cliente ao mesmo tempo', () => {
+    const lista = pedidosParaRelatorio([
+      op('OP-1', 'CHAMPAGNE', 1, { pv: 'PV-00001', client: 'LNG 10' }),
+      op('OP-2', 'CHAMPAGNE', 1, { pv: 'PV-00002', client: 'DAKOTOON' }),
+      op('OP-3', 'ROSADO', 1, { pv: 'PV-00003', client: 'LNG 30' }),
+    ]);
+    expect(filtrarPedidosRelatorio(lista, 'champagne;lng').map((p) => p.pv)).toEqual(['PV-00001']);
+    expect(filtrarPedidosRelatorio(lista, 'CHAMPAGNÉ').map((p) => p.pv).sort()).toEqual(['PV-00001', 'PV-00002']);
+  });
+
   it('URL com vários PVs ou todos', () => {
     expect(urlFichaAcompanhamento(['PV-00255', 'PV-00257'])).toBe('/producao/taloes/acompanhamento?pv=PV-00255%2CPV-00257');
     expect(urlFichaAcompanhamento('todos')).toBe('/producao/taloes/acompanhamento?todos=1');

@@ -15,16 +15,14 @@ import { totalsFromLedger } from '@/lib/outsourcedPairLedger';
 import { useActiveServiceOrders, useServiceOrderRedistributions, type OsAtivaRow } from '@/hooks/useOsAtivas';
 import { gradeTotal } from '@/lib/atelierSplit';
 import { capacityAlert, formatGrade } from '@/lib/osRedistribuicao';
+import { matchesAllTerms } from '@/lib/search';
 
 type GroupMode = 'pedido' | 'prestador';
 
 function matches(row: OsAtivaRow, filters: { pv: string; reference: string; color: string; contractorId: string }) {
-  const pv = filters.pv.trim().toLowerCase();
-  const reference = filters.reference.trim().toLowerCase();
-  const color = filters.color.trim().toLowerCase();
-  if (pv && !`${row.saleOrderNumber ?? ''} ${row.lotNumber ?? ''}`.toLowerCase().includes(pv)) return false;
-  if (reference && !row.reference.toLowerCase().includes(reference)) return false;
-  if (color && !row.color.toLowerCase().includes(color)) return false;
+  if (filters.pv.trim() && !matchesAllTerms([row.saleOrderNumber, row.lotNumber], filters.pv)) return false;
+  if (filters.reference.trim() && !matchesAllTerms(row.reference, filters.reference)) return false;
+  if (filters.color.trim() && !matchesAllTerms(row.color, filters.color)) return false;
   if (filters.contractorId === 'interno') return row.internal;
   if (filters.contractorId && row.contractorId !== filters.contractorId) return false;
   return true;

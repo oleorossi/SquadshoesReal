@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { andIlikeFilters } from '@/lib/searchUtils';
 import { toast } from 'sonner';
 
 /**
@@ -52,13 +53,15 @@ export function useProductSearch(term: string) {
     queryKey: ['product_search_quality', term],
     enabled: term.trim().length >= 2,
     queryFn: async () => {
-      const t = `%${term.trim()}%`;
-      const { data, error } = await supabase
+      let q = supabase
         .from('products')
         .select('id, name, sku, quantity, quarantine_qty, blocked_qty')
-        .or(`name.ilike.${t},sku.ilike.${t}`)
         .order('name')
         .limit(20);
+      for (const filter of andIlikeFilters(term, ['name', 'sku'], 'search_norm')) {
+        q = q.or(filter);
+      }
+      const { data, error } = await q;
       if (error) throw error;
       return (data ?? []) as ProductSearchRow[];
     },

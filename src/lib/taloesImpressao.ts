@@ -8,6 +8,7 @@
  * Seleção na URL por código do talão (06199-T02), por OP ou por pedido (PV),
  * sempre só leitura: gerar a impressão não grava nada no banco.
  */
+import { matchesAllTerms } from '@/lib/search';
 import { codigoTalao, parseCodigoTalao, type Talao, type TalaoOp } from '@/lib/taloes';
 
 export const ROTA_IMPRIMIR_TALOES = '/producao/taloes/imprimir';
@@ -23,12 +24,11 @@ function norm(s: string | null | undefined): string {
  * (E), como no resto do sistema: "I90 rosado" → só a OP I90 ROSADO.
  */
 export function filtrarOpsPorBusca(ops: TalaoOp[], termo: string): TalaoOp[] {
-  const termos = norm(termo).split(/[\s,;]+/).filter(Boolean);
-  if (!termos.length) return ops;
-  return ops.filter((o) => {
-    const campos = [o.pv, o.pedido_cliente, o.op, o.ref, o.color, o.client].map(norm);
-    return termos.every((t) => campos.some((c) => c.includes(t)));
-  });
+  if (!termo.trim()) return ops;
+  return ops.filter((o) => matchesAllTerms(
+    [o.pv, o.pedido_cliente, o.op, o.ref, o.color, o.client],
+    termo,
+  ));
 }
 
 /** O texto digitado é um código de talão (06203-T01 / QR)? */

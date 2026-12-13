@@ -1063,7 +1063,7 @@ function getWeekOptions() {
           {/* Busca — ref/cor; lista colada (heurística); AND livre */}
           <SearchInput
             className="flex-1 min-w-[200px] max-w-[380px]"
-            placeholder="Buscar OP, ref/cor ou ref;cor, cliente… ou cole vários OP/PV"
+            placeholder="Buscar OP, cliente… ; refina, ref/cor ou cole vários OP/PV"
             value={searchTerm}
             onChange={setSearchTerm}
             resultCount={filteredOrders.length}

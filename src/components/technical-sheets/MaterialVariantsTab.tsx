@@ -1,4 +1,5 @@
  import { useState, useMemo, useId, type ReactNode } from 'react';
+import { matchesAllTerms } from '@/lib/search';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
   import { Plus, CircleNotch as Loader2, Package, Tag, Barcode, Trash as Trash2, DotsSixVertical as GripVertical, PencilSimple as Pencil, Check, X, ToggleLeft, ToggleRight, Hash, ShoppingCart, CurrencyDollar as DollarSign, Info, CaretUpDown as ChevronsUpDown, MagnifyingGlass as Search, Copy, CaretUp as ChevronUp, CaretDown as ChevronDown, Sparkle as Sparkles } from '@phosphor-icons/react';
  import { Button } from '@/components/ui/button';
@@ -191,11 +192,7 @@ function GroupCombobox({
       ? base
       : base.filter((g) => {
           const sub = describe?.(g.id);
-          const q = search.toLowerCase();
-          return g.pathLabel.toLowerCase().includes(q)
-            || g.name.toLowerCase().includes(q)
-            || (sub || '').toLowerCase().includes(q)
-            || (g.familyLabel || '').toLowerCase().includes(q);
+          return matchesAllTerms([g.pathLabel, g.name, sub, g.familyLabel], search);
         });
     const byFamily = new Map<string, {
       label: string;

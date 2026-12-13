@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { andIlikeFilters } from '@/lib/searchUtils';
 import {
   isMissingRpc,
   type MovePreview,
@@ -93,8 +94,9 @@ export async function listMoveTargets(input: {
     .order('created_at', { ascending: false })
     .limit(30);
   if (!input.otherClients && input.clientId) query = query.eq('client_id', input.clientId);
-  const term = (input.search || '').trim();
-  if (term) query = query.or(`order_number.ilike.%${term.replace(/[%,()]/g, '')}%,client_name.ilike.%${term.replace(/[%,()]/g, '')}%`);
+  for (const filter of andIlikeFilters(input.search, ['order_number', 'client_name'], 'search_norm')) {
+    query = query.or(filter);
+  }
   const { data, error } = await query;
   if (error) throw error;
   return (data || []) as MoveTargetOption[];

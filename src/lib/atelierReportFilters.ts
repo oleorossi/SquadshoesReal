@@ -1,6 +1,7 @@
 /**
  * Filtros do relatório operacional do Ateliê (cliente, prazo, semana, cor, material).
  */
+import { matchesAllTerms } from '@/lib/search';
 
 export interface AtelierReportFilterInput {
   clientName: string | null | undefined;
@@ -31,14 +32,6 @@ export const EMPTY_ATELIER_REPORT_FILTERS: AtelierReportFilters = {
   material: '',
 };
 
-function norm(s: string | null | undefined): string {
-  return String(s ?? '')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .trim()
-    .toLowerCase();
-}
-
 function dayKey(iso: string | null | undefined): string {
   return String(iso ?? '').slice(0, 10);
 }
@@ -65,24 +58,16 @@ export function matchesAtelierReportFilters(
   row: AtelierReportFilterInput,
   filters: AtelierReportFilters,
 ): boolean {
-  if (filters.client) {
-    if (!norm(row.clientName).includes(norm(filters.client))) return false;
-  }
+  if (filters.client && !matchesAllTerms(row.clientName, filters.client)) return false;
   const deadline = dayKey(row.deliveryDeadline);
   if (filters.dateFrom && (!deadline || deadline < filters.dateFrom)) return false;
   if (filters.dateTo && (!deadline || deadline > filters.dateTo)) return false;
   if (filters.week) {
     const week = String(row.billingWeek ?? '').trim() || weekKeyFromDeadline(row.deliveryDeadline);
-    if (!norm(week).includes(norm(filters.week))) return false;
+    if (!matchesAllTerms(week, filters.week)) return false;
   }
-  if (filters.color) {
-    if (!norm(row.color).includes(norm(filters.color))) return false;
-  }
-  if (filters.material) {
-    const needle = norm(filters.material);
-    const hit = row.materialLabels.some((m) => norm(m).includes(needle));
-    if (!hit) return false;
-  }
+  if (filters.color && !matchesAllTerms(row.color, filters.color)) return false;
+  if (filters.material && !matchesAllTerms(row.materialLabels, filters.material)) return false;
   return true;
 }
 
