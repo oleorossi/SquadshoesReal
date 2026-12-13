@@ -35,6 +35,7 @@ import { HubTabsList } from '@/components/layout/HubTabs';
 import AdvancesPanel from '@/components/hr/AdvancesPanel';
 import { useProductionSectors } from '@/hooks/useSectorRoster';
 import { normalizeEmployeeEmploymentState } from '@/lib/employeeEmployment';
+import { SensitiveValue } from '@/components/permissions/SensitiveValue';
 
 // Folha por hora: o que importa do cadastro é nome, matrícula, salário-referência
 // (220h/mês) e contato/PIX. HE/escala/mensalista-diarista foram aposentados (as
@@ -344,11 +345,11 @@ export default function Employees() {
 
             <div className="flex min-h-28 flex-col justify-between border-t border-border p-4 xl:border-l xl:border-t-0">
               <div className="flex items-center justify-between gap-2"><span className="eyebrow">Folha fixa</span><DollarSign className="h-4 w-4 text-muted-foreground" /></div>
-              <div><p className="ed-display text-2xl leading-none">{fmt(totalMonthlyPayroll)}</p><p className="mt-2 text-xs text-muted-foreground">salários dos vínculos ativos</p></div>
+              <div><p className="ed-display text-2xl leading-none"><SensitiveValue field="rh.salario">{fmt(totalMonthlyPayroll)}</SensitiveValue></p><p className="mt-2 text-xs text-muted-foreground">salários dos vínculos ativos</p></div>
             </div>
             <div className="flex min-h-28 flex-col justify-between border-l border-t border-border p-4 xl:border-t-0">
               <div className="flex items-center justify-between gap-2"><span className="eyebrow">Produção do mês</span><Wallet className="h-4 w-4 text-muted-foreground" /></div>
-              <div><p className="ed-display text-2xl leading-none">{fmt(variavelPorPar)}</p><p className="mt-2 text-xs text-muted-foreground">{producaoIds.size} pagos por par</p></div>
+              <div><p className="ed-display text-2xl leading-none"><SensitiveValue field="rh.salario">{fmt(variavelPorPar)}</SensitiveValue></p><p className="mt-2 text-xs text-muted-foreground">{producaoIds.size} pagos por par</p></div>
             </div>
             <div className="flex min-h-28 flex-col justify-between border-t border-border p-4 xl:border-l xl:border-t-0">
               <div className="flex items-center justify-between gap-2"><span className="eyebrow">A concluir</span><AlertTriangle className="h-4 w-4 text-warning" /></div>
@@ -500,10 +501,10 @@ export default function Employees() {
                       <TableCell className="font-mono text-sm text-right">
                         {(e as any).payment_type === 'producao'
                           ? <span className="font-sans text-xs text-muted-foreground">por par</span>
-                          : fmt(e.salary)}
+                          : <SensitiveValue field="rh.salario">{fmt(e.salary)}</SensitiveValue>}
                       </TableCell>
                       <TableCell className="font-mono text-sm text-right text-muted-foreground">
-                        {valorHora != null ? `${fmt(valorHora)}/h` : '—'}
+                        {valorHora != null ? <SensitiveValue field="rh.salario">{`${fmt(valorHora)}/h`}</SensitiveValue> : '—'}
                       </TableCell>
                       <TableCell>
                         {e.active
@@ -547,7 +548,7 @@ export default function Employees() {
             {filteredEmployees.length > 0 && (
               <div className="flex justify-end">
                 <div className="text-sm text-muted-foreground">
-                  Folha filtrada: <span className="font-semibold font-mono text-foreground">{fmt(filteredEmployees.reduce((s, e) => s + (e.salary || 0), 0))}</span>
+                  Folha filtrada: <span className="font-semibold font-mono text-foreground"><SensitiveValue field="rh.salario">{fmt(filteredEmployees.reduce((s, e) => s + (e.salary || 0), 0))}</SensitiveValue></span>
                 </div>
               </div>
             )}
