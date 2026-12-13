@@ -36,17 +36,22 @@ export function UxGrade({ ops, modo, alterna, podeCortar, hoje, onModo, onCorte,
           <p className="mt-1 text-sm font-semibold">{op.ref} {op.color}</p>
         </div>
         {ops.length > 1 && (
-          <label className="shrink-0 text-sm">
-            <span className="sr-only">OP</span>
-            <select
-              className="h-11 rounded-md border border-border bg-card px-2"
-              value={op.orderId}
-              aria-label="Trocar OP"
-              onChange={(e) => { setOrderId(e.target.value); setTalaoId(null); }}
-            >
-              {ops.map((o) => <option key={o.orderId} value={o.orderId}>OP {o.numeroOp}</option>)}
-            </select>
-          </label>
+          <div className="flex shrink-0 gap-1" role="group" aria-label="Trocar OP">
+            {ops.map((o) => {
+              const on = o.orderId === op.orderId;
+              return (
+                <button
+                  key={o.orderId}
+                  type="button"
+                  aria-pressed={on}
+                  className={`h-11 rounded-md px-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-foreground text-background' : 'border border-border bg-card'}`}
+                  onClick={() => { setOrderId(o.orderId); setTalaoId(null); }}
+                >
+                  OP {o.numeroOp}
+                </button>
+              );
+            })}
+          </div>
         )}
       </div>
       <FaixaAnalise op={op} hoje={hoje} />
