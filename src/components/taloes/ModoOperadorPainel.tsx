@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ModoCorte } from '@/components/taloes/ModoCorte';
 import { AlternadorDinamica } from '@/components/taloes/AlternadorDinamica';
-import { CortePorTalao } from '@/components/taloes/CortePorTalao';
+import { UxGrade } from '@/components/taloes/ux/UxGrade';
 import { LancamentoTotalOperador } from '@/components/taloes/LancamentoTotalOperador';
 import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
 import { aplicarLancamentoLocal } from '@/lib/taloesPrevia';
@@ -10,9 +10,9 @@ import { opPassaPeloSetor, setoresDaGestao } from '@/lib/gestaoLancamento';
 import { canonicalStage } from '@/lib/taloes';
 import { useCorteRascunho, useGuardarCorte, useLancarFichasOperador } from '@/hooks/useCorteOperador';
 import {
+  definirRascunho,
   dinamicasDoPapel,
   montarCorte,
-  planejarFechamentoTalao,
   planejarLancamentoTotal,
   type DinamicaModoOperador,
   type PapelModoOperador,
@@ -79,9 +79,45 @@ export function ModoOperadorPainel({
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => { setOps(opsBase); }, [opsProp]);
+  const filaCorte = useRef(new Map<string, Map<string, number>>());
+  const timerCorte = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gravandoCorte = useRef(0);
+
   useEffect(() => {
+    if (filaCorte.current.size > 0 || gravandoCorte.current > 0) return;
     if (leitura.data) setRascunho(leitura.data.rascunho);
   }, [setorAtivo, leitura.dataUpdatedAt]); // reidrata ao trocar de setor ou depois de gravar
+
+  const flushCorte = async () => {
+    const lotes = [...filaCorte.current.entries()];
+    filaCorte.current.clear();
+    if (!lotes.length) return;
+    gravandoCorte.current += 1;
+    setErro(null);
+    try {
+      for (const [lotId, nums] of lotes) {
+        const numeros = [...nums.entries()].map(([numero, pares]) => ({ numero, pares }));
+        if (onGuardar) {
+          await onGuardar({ lotId, setor: setorAtivo, numeros });
+        } else if (usandoBanco) {
+          await guardarMut.mutateAsync({ lotId, setor: setorAtivo, numeros });
+        }
+      }
+    } catch (e) {
+      setErro((e as Error).message || 'Não gravou o corte.');
+    } finally {
+      gravandoCorte.current = Math.max(0, gravandoCorte.current - 1);
+    }
+  };
+
+  const agendarCorte = (lotId: string, numero: string, pares: number) => {
+    if (!usandoBanco && !onGuardar) return;
+    const doLote = filaCorte.current.get(lotId) ?? new Map<string, number>();
+    doLote.set(numero, pares);
+    filaCorte.current.set(lotId, doLote);
+    if (timerCorte.current) clearTimeout(timerCorte.current);
+    timerCorte.current = setTimeout(() => { void flushCorte(); }, 400);
+  };
 
   const cortes = useMemo(
     () => ops.filter((op) => !setorAtivo || opPassaPeloSetor(op, setorAtivo)).map((op) => montarCorte(op, setorAtivo, rascunho)),
@@ -90,56 +126,6 @@ export function ModoOperadorPainel({
 
   const aplicarPartes = (partes: { lotId: string; sizes: Record<string, number> }[], setor: string) => {
     setOps((atual) => partes.reduce((acc, p) => aplicarLancamentoLocal(acc, p.lotId, setor, p.sizes), atual));
-  };
-
-  const guardar = async (lotId: string) => {
-    const op = cortes.find((o) => o.taloes.some((t) => t.id === lotId));
-    const talao = op?.taloes.find((t) => t.id === lotId);
-    if (!op || !talao) return;
-    setErro(null);
-    if (onGuardar) {
-      try {
-        const res = await onGuardar({
-          lotId,
-          setor: setorAtivo,
-          numeros: talao.numeros.map((n) => ({ numero: n.numero, pares: n.rascunho })),
-        });
-        const n = res.fichas;
-        setConfirmacao(n > 0
-          ? `${n.toLocaleString('pt-BR')} ${n === 1 ? 'ficha entrou' : 'fichas entraram'} no lançamento de ${setorAtivo}. Estes pares saíram do rascunho e não entram outra vez.`
-          : 'Corte guardado neste talão. Nenhuma ficha fechou, então o lançamento do setor não mudou.');
-      } catch (e) {
-        setErro((e as Error).message || 'Não gravou o corte.');
-      }
-      return;
-    }
-    if (usandoBanco) {
-      try {
-        const res = await guardarMut.mutateAsync({
-          lotId,
-          setor: setorAtivo,
-          numeros: talao.numeros.map((n) => ({ numero: n.numero, pares: n.rascunho })),
-        });
-        const n = res.fichas;
-        setConfirmacao(n > 0
-          ? `${n.toLocaleString('pt-BR')} ${n === 1 ? 'ficha entrou' : 'fichas entraram'} no lançamento de ${setorAtivo}. Estes pares saíram do rascunho e não entram outra vez.`
-          : 'Corte guardado neste talão. Nenhuma ficha fechou, então o lançamento do setor não mudou.');
-      } catch (e) {
-        setErro((e as Error).message || 'Não gravou o corte.');
-      }
-      return;
-    }
-    const efeito = planejarFechamentoTalao(op, rascunho, lotId);
-    if (efeito.fichas > 0) {
-      setOps((atual) => efeito.partes.reduce((acc, p) => aplicarLancamentoLocal(acc, p.lotId, setorAtivo, p.sizes), atual));
-      setRascunho(efeito.rascunho);
-      const n = efeito.fichas;
-      setConfirmacao(
-        `${n.toLocaleString('pt-BR')} ${n === 1 ? 'ficha entrou' : 'fichas entraram'} no lançamento de ${setorAtivo}. Estes pares saíram do rascunho e não entram outra vez.`,
-      );
-      return;
-    }
-    setConfirmacao('Corte guardado neste talão. Nenhuma ficha fechou, então o lançamento do setor não mudou.');
   };
 
   const lancarTotal = async (orderId: string, fichas: number) => {
@@ -241,23 +227,18 @@ export function ModoOperadorPainel({
         />
       )}
       {dinamica === 'corte' && (
-        <CortePorTalao
+        <UxGrade
           ops={cortes}
-          setor={setorAtivo}
-          abertaId={abertaId}
-          onAbrir={setAbertaId}
+          modo="cortar"
+          alterna={false}
+          podeCortar
+          onModo={() => {}}
           onCorte={(lotId, numero, pares, teto) => {
-            setRascunho((atual) => {
-              const n = Math.max(0, Math.min(Math.trunc(pares) || 0, teto));
-              const grade = { ...(atual[lotId] ?? {}) };
-              if (n <= 0) delete grade[numero];
-              else grade[numero] = n;
-              return { ...atual, [lotId]: grade };
-            });
+            setRascunho((atual) => definirRascunho(atual, lotId, numero, pares, teto));
             setConfirmacao(null);
+            agendarCorte(lotId, numero, Math.max(0, Math.min(Math.trunc(pares) || 0, teto)));
           }}
-          onGuardar={guardar}
-          confirmacao={confirmacao}
+          onLancar={() => {}}
         />
       )}
       {dinamica === 'total' && (

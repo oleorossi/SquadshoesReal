@@ -829,6 +829,11 @@ const DESIGN_PREVIEW_ROUTES: RouteObject[] = import.meta.env.DEV
         lazy: () => import("./pages/ModoOperadorPreview").then(m => ({ Component: m.default })),
         errorElement: <RouteErrorFallback />,
       },
+      {
+        path: "/gestao-ux-preview",
+        lazy: () => import("./pages/GestaoUxPreview").then(m => ({ Component: m.default })),
+        errorElement: <RouteErrorFallback />,
+      },
     ]
   : [];
 

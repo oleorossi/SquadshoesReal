@@ -20,30 +20,36 @@ describe('Modo Operador · telas', () => {
     expect(within(alt).getByRole('radio', { name: 'Lançamento do setor' })).toBeTruthy();
     expect(within(alt).getByRole('radio', { name: 'Corte por talão' })).toBeTruthy();
     expect(within(alt).getByRole('radio', { name: 'Total da OP' })).toBeTruthy();
-    expect(document.querySelector('[data-corte-por-talao]')).toBeTruthy();
-    expect(document.querySelector('[data-numero="34"]')?.getAttribute('data-falta-numero')).toBe('4');
+    expect(document.querySelector('[data-ux-grade]')).toBeTruthy();
+    expect(document.querySelector('[data-numero="34"]')?.getAttribute('data-cortado')).toBe('6');
+    expect(document.querySelector('[data-numero="34"]')?.getAttribute('data-total')).toBe('10');
   });
 
-  it('digitar no 34 atualiza a falta na hora', () => {
+  it('digitar no 34 confirma no blur e o + ajusta um par', () => {
     renderPainel(<ModoOperadorPainel papel="operador" dinamicaInicial="corte" aberto />);
-    const campo = screen.getByLabelText('Pares cortados no 34') as HTMLInputElement;
+    const campo = screen.getAllByLabelText('Pares cortados no 34')[0] as HTMLInputElement;
+    expect(campo.inputMode).toBe('numeric');
+    fireEvent.focus(campo);
     fireEvent.change(campo, { target: { value: '8' } });
-    expect(document.querySelector('[data-numero="34"]')?.getAttribute('data-falta-numero')).toBe('2');
-    fireEvent.click(screen.getByRole('button', { name: 'Aumentar pares do 34' }));
-    expect(document.querySelector('[data-numero="34"]')?.getAttribute('data-falta-numero')).toBe('1');
+    fireEvent.blur(campo);
+    expect(document.querySelector('[data-numero="34"]')?.getAttribute('data-cortado')).toBe('8');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Aumentar pares do 34' })[0]);
+    expect(document.querySelector('[data-numero="34"]')?.getAttribute('data-cortado')).toBe('9');
   });
 
-  it('guardar sem ficha fechada não mexe no lançamento do setor', () => {
+  it('Tudo preenche o total do número sem lançar ficha incompleta', () => {
     renderPainel(<ModoOperadorPainel papel="operador" dinamicaInicial="corte" aberto />);
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar corte' }));
-    expect(screen.getByRole('status').textContent).toMatch(/não mudou/);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Tudo no 39' })[0]);
+    expect(document.querySelector('[data-numero="39"]')?.getAttribute('data-cortado')).toBe('20');
+    expect(document.querySelector('[data-numero="39"]')?.getAttribute('data-completo')).toBe('1');
+    expect(screen.queryByText(/ficha entrou|fichas entraram/)).toBeNull();
   });
 
   it('encarregado não vê o alternador e fica no lançamento do setor', () => {
     renderPainel(<ModoOperadorPainel papel="encarregado" />);
     expect(screen.queryByRole('radiogroup', { name: 'Dinâmica' })).toBeNull();
     expect(document.querySelector('[data-modo-corte]')).toBeTruthy();
-    expect(document.querySelector('[data-corte-por-talao]')).toBeNull();
+    expect(document.querySelector('[data-ux-grade]')).toBeNull();
     expect(screen.getByRole('button', { name: /06293/ })).toBeTruthy();
   });
 

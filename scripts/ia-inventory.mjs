@@ -470,6 +470,7 @@ const EXEMPT_FROM_MENU = [
   { re: /^\/corte-preview$/, reason: 'Prévia DEV do corte que gera OS — fora do shell autenticado, só em import.meta.env.DEV' },
   { re: /^\/tiras-layout-preview$/, reason: 'Prévia DEV do layout de Tiras com dados fictícios — fora do shell autenticado, só em import.meta.env.DEV' },
   { re: /^\/modo-operador-preview$/, reason: 'Prévia DEV do Modo Operador — fora do shell autenticado, só em import.meta.env.DEV' },
+  { re: /^\/gestao-ux-preview$/, reason: 'Grade da Gestão com dados de exemplo — fora do shell autenticado, só em import.meta.env.DEV' },
   { re: /^\/navigation-audit$/, reason: 'Ferramenta de DEV, alcançada pelo banner de auditoria' },
   { re: /^\/imprimir-fichas$/, reason: 'Rota antiga: só redireciona para Talões, Cartões e etiquetas ou Expedição › Ficha de conferência' },
   {
@@ -693,7 +694,7 @@ const resolveOwner = (path) =>
  * guardado como as demais telas, então voltar a deixá-lo sem módulo tem que
  * quebrar o build igual a qualquer outra rota.
  */
-const OUTSIDE_ROUTE_GUARD = /^\/(auth|login|design-preview|density-audit|corte-preview|tiras-layout-preview|modo-operador-preview|producao\/kanban\/gestao)/;
+const OUTSIDE_ROUTE_GUARD = /^\/(auth|login|design-preview|density-audit|corte-preview|tiras-layout-preview|modo-operador-preview|gestao-ux-preview|producao\/kanban\/gestao)/;
 const routesWithoutModule = [...new Map(
   routes
     .filter((r) => r.path !== '/' && r.path !== '/*' && !OUTSIDE_ROUTE_GUARD.test(r.path))
