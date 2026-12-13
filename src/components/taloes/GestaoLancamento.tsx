@@ -7,6 +7,7 @@ import { LinhaRazaoSocial } from '@/components/taloes/LinhaRazaoSocial';
 import { GradePedido } from '@/components/taloes/GradePedido';
 import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
 import { ehSetorCorte, setorPorFaca } from '@/lib/modoCorte';
+import { matchesAllTerms } from '@/lib/search';
 import { useMinWidth } from '@/hooks/useMinWidth';
 import { SoleShortageAlert } from '@/components/production/SoleShortageAlert';
 import { feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta, type Progresso } from '@/lib/gestaoProgresso';
@@ -80,10 +81,11 @@ export function GestaoLancamento({ ops, onLancar, busy, aviso, setorInicial, onS
 
   const linhas = useMemo(() => (setorAtivo ? saldoPorRefCor(ops, setorAtivo) : []), [ops, setorAtivo]);
   const filtradas = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    if (!q) return linhas;
-    return linhas.filter((r) =>
-      [r.ref, r.color, ...r.ops.flatMap((o) => [o.op, o.pv, o.client ?? ''])].join(' ').toLowerCase().includes(q));
+    if (!busca.trim()) return linhas;
+    return linhas.filter((r) => matchesAllTerms(
+      [r.ref, r.color, ...r.ops.flatMap((o) => [o.op, o.pv, o.client ?? ''])],
+      busca,
+    ));
   }, [linhas, busca]);
 
   const escolher = (nome: string) => {

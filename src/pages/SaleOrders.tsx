@@ -2089,7 +2089,7 @@ export default function SaleOrders() {
                 onChange={setSearchTerm}
                 getSuggestions={searchSuggestions}
                 fieldLabels={{ name: 'Cliente', category: 'Representante', sku: 'Referência' }}
-                placeholder="Buscar PV, cliente, ref/cor ou ref;cor… /grupo, ou cole vários PVs"
+                placeholder="Buscar PV, cliente… ; refina, ref/cor, /grupo ou cole vários PVs"
               />
             </div>
             {looksLikeOrderCodeList(searchTerm, knownSaleOrderCodes) && (

@@ -18,6 +18,7 @@ import {
   type DayCellStatus,
 } from '@/lib/ponto/dayCellStatus';
 import DayAdjustDialog from '@/components/timesheet/DayAdjustDialog';
+import { matchesAllTerms } from '@/lib/search';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Panel } from '@/components/ui/panel';
 import { Button } from '@/components/ui/button';
@@ -254,9 +255,8 @@ export default function AdjustmentWorkspace() {
   const absenceList = absences as EmployeeAbsence[];
 
   const rowData = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return timesheetEmployees
-      .filter(emp => !q || emp.name.toLowerCase().includes(q) || (emp.department || '').toLowerCase().includes(q))
+      .filter(emp => matchesAllTerms([emp.name, emp.department], search))
       .map(employee => {
         const schedule = scheduleForEmployee(employee.id);
         const overnightDates = overnightByEmployee.get(employee.id) || new Set<string>();

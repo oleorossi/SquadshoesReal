@@ -10,6 +10,7 @@
  * Só leitura: montar/imprimir a ficha não grava nada.
  */
 import { ATELIER_PIPELINE_LABEL, ATELIER_SECTOR_STAGE, type AtelierPipelineStatus, type AtelierSector } from '@/lib/atelier';
+import { matchesAllTerms } from '@/lib/search';
 import {
   canonicalStage,
   codigoTalao,
@@ -636,14 +637,10 @@ export function pedidosParaRelatorio(ops: TalaoOp[]): PedidoParaRelatorio[] {
   return [...m.values()].sort((a, b) => a.pv.localeCompare(b.pv));
 }
 
-const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-/** Busca digitada (PV, cliente, referência ou cor). "255" acha PV-00255. */
+/** Busca digitada (PV, cliente, referência ou cor). "255" acha PV-00255. ";" refina (AND). */
 export function filtrarPedidosRelatorio(lista: PedidoParaRelatorio[], busca: string): PedidoParaRelatorio[] {
-  const termos = semAcento(busca).split(/\s+/).filter(Boolean);
-  if (!termos.length) return lista;
-  return lista.filter((p) => {
-    const alvo = semAcento([p.pv, p.pv.replace(/^PV-0*/, ''), p.client ?? '', ...p.refs].join(' '));
-    return termos.every((t) => alvo.includes(t.replace(/^pv-?0*/, '') || t));
-  });
+  return lista.filter((p) => matchesAllTerms(
+    [p.pv, p.pv.replace(/^PV-0*/, ''), p.client ?? '', ...p.refs],
+    busca,
+  ));
 }

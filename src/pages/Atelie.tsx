@@ -45,6 +45,7 @@ import { AtelierOperacao } from '@/components/atelier/AtelierOperacao';
 import { useMotorConfig } from '@/hooks/useMotorConfig';
 import { parseReferencePrepDays, prepSourceLabel } from '@/lib/motorConfig';
 import { toast } from 'sonner';
+import { matchesAllTerms } from '@/lib/search';
 
 function sheetLabel(s: {
   code?: string | null;
@@ -72,14 +73,10 @@ export function CadastroView() {
   );
 
   const filteredSheets = useMemo(() => {
-    const needle = q.trim().toLowerCase();
     const inSector = new Set(catalog.map((c) => c.reference_id));
     return sheets
       .filter((s) => !inSector.has(s.id))
-      .filter((s) => {
-        if (!needle) return true;
-        return sheetLabel(s).toLowerCase().includes(needle);
-      })
+      .filter((s) => matchesAllTerms([s.code, s.model, s.name], q))
       .slice(0, 40);
   }, [sheets, catalog, q]);
 

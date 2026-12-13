@@ -17,6 +17,7 @@ import {
   type OutsourcedGrain,
   type OutsourcedPairLine,
 } from '@/lib/outsourcedPairLedger';
+import { matchesAllTerms } from '@/lib/search';
 
 type StatusFilter = '' | 'a_enviar' | 'na_rua' | 'recebido';
 
@@ -86,9 +87,9 @@ export function OutsourcingPlanPanel() {
     return (query.data ?? []).filter((line) => {
       if (contractorId && line.contractorId !== contractorId) return false;
       if (sector && line.sectorKey !== sector) return false;
-      if (reference && !(line.referenceCode || '').toLowerCase().includes(reference.trim().toLowerCase())) return false;
-      if (color && !(line.color || '').toLowerCase().includes(color.trim().toLowerCase())) return false;
-      if (client && !(line.clientName || '').toLowerCase().includes(client.trim().toLowerCase())) return false;
+      if (reference && !matchesAllTerms(line.referenceCode, reference)) return false;
+      if (color && !matchesAllTerms(line.color, color)) return false;
+      if (client && !matchesAllTerms(line.clientName, client)) return false;
       return lineMatchesStatus(line, status);
     });
   }, [query.data, contractorId, sector, reference, color, client, status]);

@@ -10,6 +10,7 @@ import { LinhaRazaoSocial } from '@/components/taloes/LinhaRazaoSocial';
 import { GradePedido } from '@/components/taloes/GradePedido';
 import { SeletorSetoresCompacto, type ItemSetorCompacto } from '@/components/taloes/SeletorSetoresCompacto';
 import { feitoSemNumero, gradeDaFichaRefCor, gradeRefCor, progressoRefCor, progressoSetor, comUnidade, textoFeitoFalta } from '@/lib/gestaoProgresso';
+import { matchesAllTerms } from '@/lib/search';
 import { canonicalStage, codigoTalao, setoresPermitemNumeroANumero, type Grade, type TalaoOp } from '@/lib/taloes';
 import {
   chaveDoUltimoLancamento, diasAtraso, distribuirFichas, fichasFaltando, numerosDaLinha, paresPorFicha, rotuloLancamento, rotuloPedidoOps, saldoPorRefCor, setoresDaGestao, somaPorNumero,
@@ -155,10 +156,11 @@ export function ModoCorte({ ops, facasPorRef, facaPadrao, onLancarLote, ultimo, 
 
   const linhas = useMemo(() => (base ? saldoPorRefCor(ops, base) : []), [ops, base]);
   const filtradas = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    if (!q) return linhas;
-    return linhas.filter((r) => [r.ref, r.color, ...r.ops.flatMap((o) => [o.op, o.pv, o.pedido_cliente ?? '', o.client ?? ''])]
-      .join(' ').toLowerCase().includes(q));
+    if (!busca.trim()) return linhas;
+    return linhas.filter((r) => matchesAllTerms(
+      [r.ref, r.color, ...r.ops.flatMap((o) => [o.op, o.pv, o.pedido_cliente ?? '', o.client ?? ''])],
+      busca,
+    ));
   }, [linhas, busca]);
   const linha = aberta ? linhas.find((l) => l.key === aberta) ?? null : null;
   const exibeUltimo = !!ultimo && mostraConfirmacao && !linha;

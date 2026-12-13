@@ -22,6 +22,11 @@ describe('splitSearchTerms', () => {
     expect(splitSearchTerms('stx alcineu')).toEqual(['stx', 'alcineu']);
     expect(splitSearchTerms('SP 10')).toEqual(['SP', '10']);
   });
+  it('divide por ";" (refino AND: cada termo em qualquer campo)', () => {
+    expect(splitSearchTerms('champagne;lng')).toEqual(['champagne', 'lng']);
+    expect(splitSearchTerms(' champagne ; lng ; ')).toEqual(['champagne', 'lng']);
+    expect(splitSearchTerms('stx;;alcineu')).toEqual(['stx', 'alcineu']);
+  });
   it('divide por VÍRGULA (hábito ensinado por WaveBuilder/Imprimir Fichas)', () => {
     expect(splitSearchTerms('OP-00123,OP-00124')).toEqual(['OP-00123', 'OP-00124']);
     expect(splitSearchTerms('stx,alcineu')).toEqual(['stx', 'alcineu']);
@@ -47,6 +52,14 @@ describe('searchMatchesAllTerms', () => {
     expect(searchMatchesAllTerms('stx', ...campos)).toBe(true);
     expect(searchMatchesAllTerms('alcineu', ...campos)).toBe(true);
     expect(searchMatchesAllTerms('xyz', ...campos)).toBe(false);
+  });
+
+  it('"champagne;lng" exige os DOIS, cada um em qualquer campo', () => {
+    expect(searchMatchesAllTerms('champagne;lng', 'CHAMPAGNE', 'LNG 10 CONFECCOES')).toBe(true);
+    expect(searchMatchesAllTerms('lng;champagne', 'I701', 'CHAMPAGNE', 'LNG 10')).toBe(true);
+    expect(searchMatchesAllTerms('champagne;lng', 'CHAMPAGNE', 'DAKOTOON')).toBe(false);
+    expect(searchMatchesAllTerms('champagne;lng', 'ROSADO', 'LNG 10')).toBe(false);
+    expect(searchMatchesAllTerms('CHAMPAGNÉ;lng', 'Champagne', 'Lng')).toBe(true);
   });
 
   it('"stx / alcineu" exige os DOIS (AND entre termos)', () => {
@@ -175,6 +188,12 @@ describe('searchNormOrFilter (filtro .or do PostgREST sobre search_norm)', () =>
   });
   it('vírgula separa termos AND (paridade com splitSearchTerms)', () => {
     expect(searchNormOrFilter('op1,op2')).toBe('and(search_norm.ilike.%op1%,search_norm.ilike.%op2%)');
+  });
+  it('";" também é AND entre tokens', () => {
+    expect(searchNormOrFilter('champagne;lng')).toBe(
+      'and(search_norm.ilike.%champagne%,search_norm.ilike.%lng%)',
+    );
+    expect(searchNormOrFilter('champagne')).toBe('search_norm.ilike.%champagne%');
   });
 });
 

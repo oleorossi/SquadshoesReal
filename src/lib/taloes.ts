@@ -4,6 +4,7 @@
  * para a prévia e para os contadores do que falta.
  */
 import { resolveReferenceImageUrl } from '@/lib/referenceImage';
+import { matchesAllTerms } from '@/lib/search';
 
 export type Grade = Record<string, number>;
 
@@ -578,14 +579,9 @@ export function taloesPendentesDoSetor(ops: TalaoOp[], setor: string): TalaoPend
 
 /** Busca simples de pendentes (pedido, OP, ref, cor, cliente, código do talão). */
 export function filtrarPendentesBusca(itens: TalaoPendente[], busca: string): TalaoPendente[] {
-  const q = busca.trim().toLowerCase();
-  if (!q) return itens;
-  const compact = q.replace(/[\s.\-_/]/g, '');
-  return itens.filter(({ op, talao }) => {
-    const hay = [op.op, op.pv, op.pedido_cliente, op.client, op.ref, op.color, codigoTalao(op.op, talao.n)]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-    return hay.includes(q) || hay.replace(/[\s.\-_/]/g, '').includes(compact);
-  });
+  if (!busca.trim()) return itens;
+  return itens.filter(({ op, talao }) => matchesAllTerms(
+    [op.op, op.pv, op.pedido_cliente, op.client, op.ref, op.color, codigoTalao(op.op, talao.n)],
+    busca,
+  ));
 }

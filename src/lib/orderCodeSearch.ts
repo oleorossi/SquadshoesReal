@@ -6,11 +6,11 @@ import { normalizeForSearch, searchMatches, searchMatchesAllTerms } from '@/lib/
  * 1. **Lista colada** — separadores `\n , ; /`, ≥2 tokens, e **todos** os
  *    pedaços parecem código de OP/PV (padrão `OP`/`PV`/só dígitos **ou**
  *    existem em `knownCodes`) → OR exato no número.
- * 2. **Ref/cor posicional** — `;` ou `/` com ≥2 pedaços que NÃO passaram na
+ * 2. **Ref/cor posicional** — só `/` com ≥2 pedaços que NÃO passaram na
  *    heurística de lista → 1º = referência, 2º = cor (contains, mesmo item),
  *    demais = AND livre nos outros campos. Query começando com `/` NÃO entra
- *    aqui (atalho `/grupo` em Pedidos).
- * 3. **Texto livre** — AND clássico via `searchMatchesAllTerms` (espaço/`,`/`/`).
+ *    aqui (atalho `/grupo` em Pedidos). `;` NÃO é posicional: é AND livre.
+ * 3. **Texto livre** — AND via `searchMatchesAllTerms` (`;`, espaço, `,`, `/`).
  */
 
 const LIST_SPLIT = /[\n\r,;/]+/;
@@ -152,8 +152,13 @@ export function classifyOrderSearch(
   // Atalho "/grupo" (Pedidos): não interpretar como ref/cor.
   if (raw.startsWith('/')) return { mode: 'free', query: raw };
 
-  // Posicional só com ; ou / (vírgula/quebra ficam pra lista ou AND livre).
-  if (/[;/]/.test(raw)) {
+  // ";" refina em qualquer campo (champagne;lng = cor E cliente), não é
+  // ref/cor posicional. Lista OP-1;OP-2 já saiu acima. Sem ";", "/" continua
+  // ref/cor como hoje.
+  if (raw.includes(';')) return { mode: 'free', query: raw };
+
+  // Posicional só com / (vírgula/quebra ficam pra lista ou AND livre).
+  if (raw.includes('/')) {
     const parts = raw
       .split(REF_COLOR_SPLIT)
       .map((t) => t.trim())

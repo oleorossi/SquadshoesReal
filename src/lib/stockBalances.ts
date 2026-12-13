@@ -7,6 +7,7 @@
  * aqui. "Em OC" = compra em aberto (OC pendente/aprovada/parcial) na unidade
  * de estoque do material.
  */
+import { matchesAllTerms } from '@/lib/search';
 
 export interface BalanceInput {
   id: string;
@@ -168,19 +169,18 @@ export function filterFamilyBalances(
   families: ReadonlyArray<FamilyBalance>,
   opts: { search?: string; filter?: BalanceFilter },
 ): FamilyBalance[] {
-  const term = normalize(opts.search ?? '');
+  const busca = opts.search ?? '';
   const filter = opts.filter ?? 'all';
   const keep = (f: FamilyBalance, r: BalanceRow) => {
     if (filter === 'com_saldo' && r.fisico <= EPS) return false;
     if (filter === 'com_oc' && r.emOc <= EPS) return false;
     if (filter === 'reservado' && r.reservado <= EPS) return false;
     if (filter === 'sem_local' && (r.fisico <= EPS || r.location)) return false;
-    if (!term) return true;
-    return normalize(`${f.name} ${r.label} ${r.sku}`).includes(term);
+    return matchesAllTerms([f.name, r.label, r.sku], busca);
   };
   const out: FamilyBalance[] = [];
   for (const f of families) {
-    if (filter === 'all' && !term) { out.push(f); continue; }
+    if (filter === 'all' && !busca.trim()) { out.push(f); continue; }
     const rows = f.rows.filter((r) => keep(f, r));
     const zeradas = f.zeradas.filter((r) => keep(f, r));
     if (rows.length + zeradas.length > 0) out.push({ ...f, rows, zeradas });
@@ -188,6 +188,3 @@ export function filterFamilyBalances(
   return out;
 }
 
-function normalize(s: string) {
-  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-}

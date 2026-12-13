@@ -1,4 +1,5 @@
 import { FeitoFalta } from '@/components/taloes/FeitoFalta';
+import { matchesAllTerms } from '@/lib/search';
 import { SearchInput } from '@/components/ui/search-input';
 import { fichasDaOp, paresDaOp, rotuloAtraso, type CorteOp } from '@/lib/modoOperador';
 
@@ -13,9 +14,11 @@ interface Props {
 }
 
 export function filtrarOps(ops: CorteOp[], busca: string): CorteOp[] {
-  const q = busca.trim().toLowerCase();
-  if (!q) return ops;
-  return ops.filter((o) => [o.numeroOp, o.op, o.ref, o.color, o.pv, o.client ?? ''].join(' ').toLowerCase().includes(q));
+  if (!busca.trim()) return ops;
+  return ops.filter((o) => matchesAllTerms(
+    [o.numeroOp, o.op, o.ref, o.color, o.pv, o.client ?? ''],
+    busca,
+  ));
 }
 
 export function ListaOpsOperador({ ops, abertaId, busca, onBusca, onAbrir, compacta, hoje }: Props) {

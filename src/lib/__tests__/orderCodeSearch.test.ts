@@ -75,10 +75,8 @@ describe('classifyOrderSearch', () => {
       rest: [],
     });
     expect(classifyOrderSearch('g03;off;aline')).toEqual({
-      mode: 'refColor',
-      ref: 'g03',
-      color: 'off',
-      rest: ['aline'],
+      mode: 'free',
+      query: 'g03;off;aline',
     });
     expect(classifyOrderSearch('g03 prata').mode).toBe('free');
     expect(classifyOrderSearch('/lng').mode).toBe('free');
@@ -113,11 +111,26 @@ describe('matchesOrderSearch', () => {
     expect(matchesOrderSearch('g03 xyz', fields)).toBe(false);
   });
 
-  it('modo ref/cor: contains na ref e na cor', () => {
+  it('modo ref/cor: contains na ref e na cor (só com /)', () => {
     expect(matchesOrderSearch('g03/off', fields)).toBe(true);
     expect(matchesOrderSearch('g03;prata', fields)).toBe(false);
     expect(matchesOrderSearch('g03/off/aline', fields)).toBe(true);
     expect(matchesOrderSearch('g03/off/xyz', fields)).toBe(false);
+  });
+
+  it('";" é AND em qualquer campo: cor champagne e cliente lng', () => {
+    expect(matchesOrderSearch('champagne;lng', {
+      orderNumber: 'OP-1',
+      saleOrderNumber: 'PV-1',
+      clientName: 'LNG 10',
+      referenceName: 'I701',
+      color: 'CHAMPAGNE',
+    })).toBe(true);
+    expect(matchesOrderSearch('champagne;lng', {
+      ...fields,
+      color: 'CHAMPAGNE',
+    })).toBe(false);
+    expect(matchesOrderSearch('g03;off;aline', fields)).toBe(true);
   });
 
   it('modo ref/cor exige o mesmo item', () => {

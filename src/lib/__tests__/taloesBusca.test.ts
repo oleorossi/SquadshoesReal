@@ -53,6 +53,12 @@ describe('buscarOps', () => {
     expect(r.modo).toBe('exato');
     expect(r.ops.map((o) => o.op)).toEqual(['OP-2026-06227', 'OP-2026-06228', 'OP-2026-06203']);
   });
+  it('"champagne;lng" exige a cor e o cliente', () => {
+    expect(buscarOps(OPS, 'champagne;lng').ops).toEqual([]);
+    const com = op({ op: 'OP-2026-06999', color: 'CHAMPAGNE', client: 'LNG 10 CONFECCOES LTDA' });
+    expect(buscarOps([...OPS, com], 'champagne;lng').ops.map((o) => o.op)).toEqual(['OP-2026-06999']);
+    expect(buscarOps([...OPS, com], 'CHAMPAGNÉ;lng').ops.map((o) => o.op)).toEqual(['OP-2026-06999']);
+  });
   it('combina termos e o pedido do cliente', () => {
     expect(buscarOps(OPS, '306866').ops.map((o) => o.op)).toEqual(['OP-2026-06199']);
     expect(buscarOps(OPS, '250 i90').ops.map((o) => o.op)).toEqual(['OP-2026-06228']);

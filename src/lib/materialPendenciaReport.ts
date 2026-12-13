@@ -7,6 +7,7 @@
  * semana de faturamento (mais próxima em cima).
  */
 
+import { matchesAllTerms } from '@/lib/search';
 import {
   formatShortageGrade,
   formatShortageQuantity,
@@ -162,20 +163,17 @@ export function filterPendenciaRows(
   rows: PendenciaMaterialRow[],
   opts: { search?: string; coverage?: OcCoverageFilter },
 ): PendenciaMaterialRow[] {
-  const q = (opts.search || '').trim().toLowerCase();
   const coverage = opts.coverage || 'all';
   return rows.filter((row) => {
     if (coverage === 'sem_oc' && row.emCompra > 0.0001) return false;
     if (coverage === 'em_compra' && row.emCompra <= 0.0001) return false;
-    if (!q) return true;
-    const hay = [
+    return matchesAllTerms([
       row.productName,
       row.color,
       row.unit,
       ...row.pvs.map((p) => p.orderNumber),
       ...row.pvs.map((p) => p.clientName),
-    ].filter(Boolean).join(' ').toLowerCase();
-    return hay.includes(q);
+    ], opts.search);
   });
 }
 

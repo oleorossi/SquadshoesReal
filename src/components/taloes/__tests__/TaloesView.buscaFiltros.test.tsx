@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { RelatorioEncarregadoDialog } from '@/components/taloes/RelatorioEncarregadoDialog';
 import { TaloesView } from '@/components/taloes/TaloesView';
 import type { TalaoOp } from '@/lib/taloes';
 
@@ -41,6 +42,23 @@ function renderView(initial = '/producao/taloes') {
   return { ...r, onImprimirSelecao };
 }
 
+describe('Relatório do encarregado — busca com ;', () => {
+  it('champagne;lng lista só o PV que tem os dois e o botão conta os listados', async () => {
+    const user = userEvent.setup();
+    const ops = [
+      op({ op: 'OP-2026-06227', pv: 'PV-00251', ref: 'I701', color: 'CHAMPAGNE', client: 'LNG 10 CONFECCOES LTDA' }),
+      op({ op: 'OP-2026-06229', pv: 'PV-00253', ref: 'I80', color: 'CHAMPAGNE', client: 'DAKOTOON CD' }),
+      op({ op: 'OP-2026-06199', pv: 'PV-00252', ref: 'INL01', color: 'ROSADO', client: 'LNG 10 CONFECCOES LTDA' }),
+    ];
+    render(<RelatorioEncarregadoDialog open onOpenChange={() => {}} ops={ops} />);
+    await user.type(screen.getByLabelText(/buscar pedido por PV/i), 'champagne;lng');
+    expect(screen.getByRole('button', { name: /marcar os 1 listados/i })).toBeTruthy();
+    expect(document.body.textContent).toContain('PV-00251');
+    expect(document.body.textContent).not.toContain('PV-00253');
+    expect(document.body.textContent).not.toContain('PV-00252');
+  });
+});
+
 describe('TaloesView — busca e filtros', () => {
   it('digitar Rossdo sugere ROSADO e mostra as OPs da cor', async () => {
     const user = userEvent.setup();
@@ -60,6 +78,27 @@ describe('TaloesView — busca e filtros', () => {
     await user.click(screen.getByRole('button', { name: 'ROSADO' }));
     expect((screen.getByLabelText(/buscar por número da OP/i) as HTMLInputElement).value).toBe('ROSADO');
     expect(screen.queryByText(/nenhum resultado exato/i)).toBeNull();
+  });
+
+  it('champagne;lng deixa só a OP que tem a cor e o cliente', async () => {
+    const user = userEvent.setup();
+    const ops = [
+      ...OPS,
+      op({ op: 'OP-2026-06227', pv: 'PV-00251', ref: 'I701', color: 'CHAMPAGNE', client: 'LNG 10 CONFECCOES LTDA' }),
+      op({ op: 'OP-2026-06229', pv: 'PV-00253', ref: 'I80', color: 'CHAMPAGNE', client: 'DAKOTOON CD' }),
+    ];
+    render(
+      <MemoryRouter>
+        <TaloesView ops={ops} onImprimirSelecao={vi.fn()} />
+      </MemoryRouter>,
+    );
+    const input = screen.getByLabelText(/buscar por número da OP/i);
+    await user.type(input, 'champagne;lng');
+    const lista = document.querySelector('[aria-label="Talões por OP"]')!.textContent ?? '';
+    expect(lista).toContain('06227');
+    expect(lista).not.toContain('06229');
+    expect(lista).not.toContain('06199');
+    expect(screen.getByText(/de \d+/)).toBeTruthy();
   });
 
   it('filtro de cor e tamanho 37 restringe a lista e o Marcar os N listados', async () => {

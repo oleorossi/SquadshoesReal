@@ -20,8 +20,8 @@ import { registerSlashTarget } from '@/lib/slashFocus';
  */
 
 const HINT_TEXT =
-  'Espaço ou "/" combinam termos: "stx alcineu" acha o registro que contém os dois. ' +
-  'Acentos, maiúsculas e pontuação são ignorados.';
+  'Use ; para refinar: "champagne;lng" acha quem tem os dois, cada um em qualquer campo. ' +
+  'Espaço e "/" também combinam. Acentos e maiúsculas são ignorados.';
 
 export interface SearchInputProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange' | 'onKeyDown' | 'onFocus'> {
   value: string;

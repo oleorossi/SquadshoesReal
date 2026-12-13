@@ -384,9 +384,9 @@ export function useStockMovements(opts?: {
       }
       if (category) q = q.or(categoryOrFilter(category)) as typeof q;
       if (user) {
-        const safe = user.replace(/[,()]/g, ' ').trim();
-        if (safe) {
-          q = q.or(`user_email.ilike.%${safe}%,responsible.ilike.%${safe}%`) as typeof q;
+        for (const part of user.split(';')) {
+          const safe = part.replace(/[,()%\\]/g, ' ').trim();
+          if (safe) q = q.or(`user_email.ilike.%${safe}%,responsible.ilike.%${safe}%`) as typeof q;
         }
       }
       // Termo que normaliza pra vazio (só pontuação) ⇒ sem filtro — .or('')

@@ -3,6 +3,7 @@
  * Estorno (adjustment_kind reversal ou reverses_return_id) entra com sinal
  * negativo. Descarte (scrap) aparece no lançamento e não mexe no saldo físico.
  */
+import { matchesAllTerms } from '@/lib/search';
 
 export type OsMovementKind = 'envio' | 'retorno' | 'estorno' | 'retrabalho' | 'descarte' | 'devolucao_sem_producao';
 export type OsStreetStatus = 'na_rua' | 'recebido' | 'atrasado';
@@ -171,9 +172,9 @@ export function filterLedger(lines: readonly OsLedgerLine[], filters: OsFilters)
   return lines.filter((line) => {
     if (filters.from && line.at < filters.from) return false;
     if (filters.to && line.at > filters.to) return false;
-    if (order && !line.saleOrderNumber.toLowerCase().includes(order)) return false;
-    if (reference && !line.reference.toLowerCase().includes(reference)) return false;
-    if (color && !line.color.toLowerCase().includes(color)) return false;
+    if (order && !matchesAllTerms(line.saleOrderNumber, order)) return false;
+    if (reference && !matchesAllTerms(line.reference, reference)) return false;
+    if (color && !matchesAllTerms(line.color, color)) return false;
     if (filters.contractorId && line.contractorId !== filters.contractorId && !(filters.contractorId === 'interno' && line.internal)) return false;
     if (filters.status && line.status !== filters.status) return false;
     return true;

@@ -397,7 +397,7 @@ export function TaloesView({
             onKeyDown={aoTeclar}
             autoFocus={autoFoco}
             enterKeyHint="go"
-            placeholder="OP (6199), pedido, cliente, ref, cor ou talão (06199-T01)"
+            placeholder="OP, pedido, cliente, ref, cor ou talão (; refina)"
             aria-label="Buscar por número da OP, pedido, pedido do cliente, cliente, referência, cor ou código do talão"
             resultCount={filtrandoBusca ? opsVisiveis.length : undefined}
             totalCount={filtrandoBusca ? opsTodas.length : undefined}

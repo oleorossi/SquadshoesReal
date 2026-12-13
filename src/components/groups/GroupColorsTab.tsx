@@ -16,6 +16,7 @@ import { findDuplicate, levenshtein, type DuplicateHit } from '@/lib/duplicateDe
 import { DuplicateSuggestion } from '@/components/inventory/DuplicateSuggestion';
 import { ColorsMultiSelect } from '@/components/references/ColorsMultiSelect';
 import { createGroupColorProducts } from '@/lib/groupColorProducts';
+import { matchesAllTerms } from '@/lib/search';
 
 interface Props {
   groupId: string;
@@ -140,7 +141,7 @@ export default function GroupColorsTab({ groupId, groupName, products, groupWidt
 
   const visibleColored = useMemo(() => colored.filter((item) => {
     const available = Number(item.quantity || 0) - Number(item.reserved_stock || 0);
-    const matchesSearch = !search.trim() || [item.color, item.name, item.sku].some((value) => norm(value || '').includes(norm(search)));
+    const matchesSearch = matchesAllTerms([item.color, item.name, item.sku], search);
     if (!matchesSearch) return false;
     if (stockFilter === 'available') return available > 0;
     if (stockFilter === 'zero') return available <= 0;

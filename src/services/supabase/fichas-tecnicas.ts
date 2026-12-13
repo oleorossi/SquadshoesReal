@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { andIlikeFilters } from '@/lib/searchUtils';
 
 /**
  * Serviço de fichas técnicas — mapeia para `technical_sheets` + `sheet_materials`.
@@ -88,17 +89,14 @@ export const fichaTecnicaService = {
   },
 
   async buscar(termo: string) {
-    // A expressão .or() é uma gramática PostgREST, não um parâmetro SQL. Limita
-    // o termo a texto, números, espaço e hífen antes de interpolá-lo para que
-    // vírgulas, parênteses, curingas e operadores não alterem o filtro.
-    const termoSeguro = termo.trim().replace(/[^\p{L}\p{N}\s-]/gu, '');
-    if (!termoSeguro) return [];
+    // ";" vira um .or() por termo (AND). Sem ";", um filtro só — code ou name,
+    // mais search_norm pra acento. andIlikeFilters tira %,() do texto.
+    const filters = andIlikeFilters(termo, ['code', 'name'], 'search_norm');
+    if (!filters.length) return [];
 
-    const { data, error } = await supabase
-      .from('technical_sheets')
-      .select('*')
-      .or(`code.ilike.%${termoSeguro}%,name.ilike.%${termoSeguro}%`)
-      .eq('status', 'Ativo');
+    let q = supabase.from('technical_sheets').select('*').eq('status', 'Ativo');
+    for (const filter of filters) q = q.or(filter);
+    const { data, error } = await q;
     if (error) {
       console.error('Erro ao buscar fichas técnicas:', error);
       throw error;
