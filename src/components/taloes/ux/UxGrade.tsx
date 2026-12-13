@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { fichasQueCabemNaOp, faltaLinha, tetoRascunho, type CorteOp, type TalaoCorte } from '@/lib/modoOperador';
-import { numeroQueTrava, talaoEmCurso, type ModoUx } from '@/lib/gestaoUxPrevia';
+import { fichasQueCabemNaOp, tetoRascunho, type CorteOp, type LinhaNumero, type TalaoCorte } from '@/lib/modoOperador';
+import { cortadoDoNumero, talaoEmCurso, type ModoUx } from '@/lib/gestaoUxPrevia';
 import { AlternarModo, FaixaAnalise, PassoFichas } from '@/components/taloes/ux/controles';
 
 interface Props {
@@ -14,7 +14,7 @@ interface Props {
   onLancar: (orderId: string, fichas: number) => void;
 }
 
-/** C — a tela é a grade. Cada quadrado é um número e a falta dele. */
+/** C — a tela é a grade. Cada número mostra cortado/total. */
 export function UxGrade({ ops, modo, alterna, podeCortar, hoje, onModo, onCorte, onLancar }: Props) {
   const inicial = ops.find((o) => o.taloes.some((t) => t.numeros.some((n) => n.rascunho > 0))) ?? ops[0];
   const [orderId, setOrderId] = useState(inicial?.orderId ?? '');
@@ -23,7 +23,6 @@ export function UxGrade({ ops, modo, alterna, podeCortar, hoje, onModo, onCorte,
   const op = ops.find((o) => o.orderId === orderId) ?? ops[0] ?? null;
   const talao = op ? (op.taloes.find((t) => t.id === talaoId) ?? talaoEmCurso(op)) : null;
   const cortar = modo === 'cortar' && podeCortar;
-  const trava = talao ? numeroQueTrava(talao) : null;
 
   if (!op || !talao) return <p className="text-sm text-muted-foreground">Nenhuma OP neste setor.</p>;
 
@@ -79,7 +78,6 @@ export function UxGrade({ ops, modo, alterna, podeCortar, hoje, onModo, onCorte,
             key={n.numero}
             talao={talao}
             numero={n.numero}
-            trava={trava}
             cortar={cortar}
             onCorte={onCorte}
           />
@@ -88,7 +86,7 @@ export function UxGrade({ ops, modo, alterna, podeCortar, hoje, onModo, onCorte,
 
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full border-collapse text-sm" data-matriz-numeros>
-          <caption className="sr-only">Falta por número e talão</caption>
+          <caption className="sr-only">Cortado e total por número e talão</caption>
           <thead>
             <tr className="text-left text-muted-foreground">
               <th className="py-2 pr-2 font-medium">Número</th>
@@ -107,17 +105,19 @@ export function UxGrade({ ops, modo, alterna, podeCortar, hoje, onModo, onCorte,
                   const n = t.numeros.find((x) => x.numero === linha.numero);
                   const ativo = t.id === talao.id;
                   if (!n) return <td key={t.id} />;
+                  const leitura = leituraNumero(n);
                   return (
-                    <td key={t.id} className="py-2 pr-2 align-middle" data-numero={n.numero} data-talao={t.n} data-falta-numero={faltaLinha(n)}>
+                    <td key={t.id} className="py-2 pr-2 align-middle" data-numero={n.numero} data-talao={t.n} data-cortado={leitura.cortado} data-total={leitura.total} data-completo={leitura.completo ? '1' : '0'} data-falta-numero={leitura.falta}>
                       {ativo && cortar ? (
-                        <span className="inline-flex items-center gap-1">
-                          <button type="button" className="h-11 w-11 rounded-sm border border-border" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(t.id, n.numero, n.rascunho - 1, tetoRascunho(n))}>−</button>
-                          <span className="min-w-8 text-center font-display text-2xl">{faltaLinha(n)}</span>
-                          <button type="button" className="h-11 w-11 rounded-sm bg-primary text-primary-foreground" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= tetoRascunho(n)} onClick={() => onCorte(t.id, n.numero, n.rascunho + 1, tetoRascunho(n))}>+</button>
+                        <span className="inline-flex flex-wrap items-center gap-1">
+                          <button type="button" className="h-11 w-11 rounded-sm border border-border disabled:opacity-40" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(t.id, n.numero, n.rascunho - 1, tetoRascunho(n))}>−</button>
+                          <span className={`min-w-14 text-center font-display text-2xl tabular-nums ${leitura.completo ? 'text-emerald-600' : ''}`}>{leitura.cortado}/{leitura.total}</span>
+                          <button type="button" className="h-11 w-11 rounded-sm bg-primary text-primary-foreground disabled:opacity-40" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= tetoRascunho(n)} onClick={() => onCorte(t.id, n.numero, n.rascunho + 1, tetoRascunho(n))}>+</button>
+                          <button type="button" className={`h-11 rounded-sm px-2 text-sm font-semibold disabled:opacity-40 ${leitura.completo ? 'bg-emerald-500/15 text-emerald-600' : 'border border-border'}`} aria-label={`Tudo no ${n.numero}`} disabled={n.rascunho >= tetoRascunho(n)} onClick={() => onCorte(t.id, n.numero, tetoRascunho(n), tetoRascunho(n))}>Tudo</button>
                         </span>
                       ) : (
-                        <button type="button" className="h-11 min-w-11 rounded-sm px-2 font-display text-2xl" onClick={() => setTalaoId(t.id)} aria-label={`Talão ${t.n}, número ${n.numero}, faltam ${faltaLinha(n)}`}>
-                          {faltaLinha(n)}
+                        <button type="button" className={`h-11 min-w-14 rounded-sm px-2 font-display text-2xl tabular-nums ${leitura.completo ? 'text-emerald-600' : ''}`} onClick={() => setTalaoId(t.id)} aria-label={`Talão ${t.n}, número ${n.numero}, ${leitura.cortado} de ${leitura.total}`}>
+                          {leitura.cortado}/{leitura.total}
                         </button>
                       )}
                     </td>
@@ -144,36 +144,42 @@ export function UxGrade({ ops, modo, alterna, podeCortar, hoje, onModo, onCorte,
   );
 }
 
+function leituraNumero(n: LinhaNumero) {
+  const cortado = cortadoDoNumero(n);
+  const total = n.noTalao;
+  return { cortado, total, falta: Math.max(0, total - cortado), completo: total > 0 && cortado >= total };
+}
+
 function Celula({
-  talao, numero, trava, cortar, onCorte,
+  talao, numero, cortar, onCorte,
 }: {
   talao: TalaoCorte;
   numero: string;
-  trava: string | null;
   cortar: boolean;
   onCorte: Props['onCorte'];
 }) {
   const n = talao.numeros.find((x) => x.numero === numero);
   if (!n) return null;
-  const falta = faltaLinha(n);
-  const travaAqui = trava === n.numero;
+  const leitura = leituraNumero(n);
+  const teto = tetoRascunho(n);
   return (
     <div
-      className={`rounded-md border bg-card p-2 ${travaAqui ? 'border-primary ring-2 ring-primary' : 'border-border'}`}
+      className={`rounded-md border p-2 ${leitura.completo ? 'border-emerald-500 bg-emerald-500/10' : 'border-border bg-card'}`}
       data-numero={n.numero}
-      data-falta-numero={falta}
+      data-falta-numero={leitura.falta}
+      data-cortado={leitura.cortado}
+      data-total={leitura.total}
+      data-completo={leitura.completo ? '1' : '0'}
       data-rascunho-numero={n.rascunho}
     >
-      <div className="flex items-baseline justify-between">
-        <span className="font-display text-2xl leading-none">{n.numero}</span>
-        {n.rascunho > 0 && <span className="font-mono text-[11px] text-muted-foreground">{n.rascunho} cortados</span>}
-      </div>
-      <div className="mt-1 font-display text-4xl leading-none">{falta}</div>
-      <div className="text-xs text-muted-foreground">falta</div>
+      <div className="font-display text-2xl leading-none">{n.numero}</div>
+      <div className={`mt-1 font-display text-4xl leading-none tabular-nums ${leitura.completo ? 'text-emerald-600' : ''}`}>{leitura.cortado}/{leitura.total}</div>
+      <div className={`text-xs ${leitura.completo ? 'font-semibold text-emerald-600' : 'text-muted-foreground'}`}>{leitura.completo ? 'completo' : 'cortado'}</div>
       {cortar && (
         <div className="mt-2 grid grid-cols-2 gap-1">
-          <button type="button" className="h-11 rounded-sm border border-border text-xl disabled:opacity-40" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(talao.id, n.numero, n.rascunho - 1, tetoRascunho(n))}>−</button>
-          <button type="button" className="h-11 rounded-sm bg-primary text-xl text-primary-foreground disabled:opacity-40" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= tetoRascunho(n)} onClick={() => onCorte(talao.id, n.numero, n.rascunho + 1, tetoRascunho(n))}>+</button>
+          <button type="button" className="h-11 rounded-sm border border-border bg-card text-xl disabled:opacity-40" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(talao.id, n.numero, n.rascunho - 1, teto)}>−</button>
+          <button type="button" className="h-11 rounded-sm bg-primary text-xl text-primary-foreground disabled:opacity-40" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= teto} onClick={() => onCorte(talao.id, n.numero, n.rascunho + 1, teto)}>+</button>
+          <button type="button" className={`col-span-2 h-11 rounded-sm text-sm font-semibold disabled:opacity-40 ${leitura.completo ? 'bg-emerald-500/15 text-emerald-600' : 'border border-border bg-card'}`} aria-label={`Tudo no ${n.numero}`} disabled={n.rascunho >= teto} onClick={() => onCorte(talao.id, n.numero, teto, teto)}>Tudo</button>
         </div>
       )}
     </div>

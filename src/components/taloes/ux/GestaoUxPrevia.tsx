@@ -10,7 +10,7 @@ import type { PapelModoOperador } from '@/lib/modoOperador';
 import {
   ajustarCorte,
   cortesDoEstado,
-  estadoExemplo,
+  estadoDaPrevia,
   lancarFichasEstado,
   modoInicial,
   opcaoUxFromParam,
@@ -26,7 +26,7 @@ import { canonicalStage } from '@/lib/taloes';
 const FRASE: Record<OpcaoUx, string> = {
   a: 'Cada OP numa linha. A ação fica na linha.',
   b: 'O que fazer agora, e a fila do que vem depois.',
-  c: 'A grade é a tela. A falta de cada número está no quadrado.',
+  c: 'A grade é a tela. Cada número mostra o cortado e o total.',
 };
 
 const PAPEL: Record<PapelModoOperador, string> = {
@@ -47,7 +47,7 @@ export function GestaoUxPrevia({ opcao, papel, hoje, mostrarSeletor, setores }: 
   const listaSetores = setores?.length ? [...setores] : [...FLUXO_SETORES];
   const [setor, setSetor] = useState(listaSetores.includes(SETOR_CORTE_EXEMPLO) ? SETOR_CORTE_EXEMPLO : listaSetores[0]);
   const [modo, setModo] = useState<ModoUx>(modoInicial(papel));
-  const [estado, setEstado] = useState<EstadoUx>(() => estadoExemplo());
+  const [estado, setEstado] = useState<EstadoUx>(() => estadoDaPrevia());
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const modoEfetivo: ModoUx = papel === 'encarregado' ? 'lancar' : modo;

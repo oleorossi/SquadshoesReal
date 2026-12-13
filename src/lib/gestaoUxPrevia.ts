@@ -67,6 +67,20 @@ export function estadoExemplo(): EstadoUx {
   return { ops: opsExemploOperador(), rascunho: rascunhoExemplo() };
 }
 
+/** Prévia: o 34 do talão 1 já foi fechado pelo Tudo (10/10). O resto segue parcial. */
+export function estadoDaPrevia(): EstadoUx {
+  const base = estadoExemplo();
+  const id = 'op-06293::T1';
+  return {
+    ops: base.ops,
+    rascunho: { ...base.rascunho, [id]: { ...(base.rascunho[id] ?? {}), '34': 10 } },
+  };
+}
+
+export function cortadoDoNumero(n: { lancado: number; rascunho: number }): number {
+  return Math.max(0, n.lancado) + Math.max(0, n.rascunho);
+}
+
 export function cortesDoEstado(estado: EstadoUx, setor: string): CorteOp[] {
   const rascunho = rascunhoNoSetor(setor, estado.rascunho);
   return estado.ops

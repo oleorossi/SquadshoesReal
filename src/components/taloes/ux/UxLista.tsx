@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { fichasDaOp, fichasQueCabemNaOp, faltaLinha, paresDoTalao, tetoRascunho, type CorteOp } from '@/lib/modoOperador';
-import { numeroQueTrava, talaoEmCurso, type ModoUx } from '@/lib/gestaoUxPrevia';
+import { cortadoDoNumero, numeroQueTrava, talaoEmCurso, type ModoUx } from '@/lib/gestaoUxPrevia';
 import { AlternarModo, FaixaAnalise, PassoFichas, PassoPares } from '@/components/taloes/ux/controles';
 
 interface Props {
@@ -116,6 +116,8 @@ function CorteNaLinha({ op, onCorte }: { op: CorteOp; onCorte: Props['onCorte'] 
         numero={foco.numero}
         valor={foco.rascunho}
         falta={faltaLinha(foco)}
+        cortado={cortadoDoNumero(foco)}
+        total={foco.noTalao}
         teto={tetoRascunho(foco)}
         onChange={(pares) => onCorte(talao.id, foco.numero, pares, tetoRascunho(foco))}
       />

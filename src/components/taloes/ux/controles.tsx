@@ -3,42 +3,59 @@ import { fichasDaOp, paresDaOp, rotuloAtraso, type CorteOp } from '@/lib/modoOpe
 import type { ModoUx } from '@/lib/gestaoUxPrevia';
 
 export function PassoPares({
-  numero, valor, falta, teto, onChange, grande, invert,
+  numero, valor, falta, cortado, total, teto, onChange, grande, invert,
 }: {
   numero: string;
   valor: number;
   falta: number;
+  cortado: number;
+  total: number;
   teto: number;
   onChange: (pares: number) => void;
   grande?: boolean;
   /** Sobre fundo escuro (cartão "agora"). */
   invert?: boolean;
 }) {
-  const botao = grande ? 'h-16 text-3xl' : 'h-12 text-2xl';
+  const botao = grande ? 'h-16 text-2xl' : 'h-12 text-xl';
   const menos = invert ? 'bg-background text-foreground' : 'border border-border bg-card text-foreground';
+  const completo = total > 0 && cortado >= total;
+  const leitura = completo ? 'text-emerald-600' : invert ? 'text-background' : 'text-foreground';
   return (
-    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_4.5rem] items-center gap-2" data-numero={numero} data-falta-numero={falta} data-rascunho-numero={valor}>
-      <button
-        type="button"
-        className={`${botao} rounded-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 ${menos}`}
-        aria-label={`Diminuir pares do ${numero}`}
-        disabled={valor <= 0}
-        onClick={() => onChange(valor - 1)}
-      >
-        −
-      </button>
-      <div className="text-center">
-        <div className={`font-display leading-none ${grande ? 'text-6xl' : 'text-4xl'} ${invert ? 'text-background' : 'text-foreground'}`}>{falta}</div>
-        <div className={`mt-1 text-xs ${invert ? 'text-background/70' : 'text-muted-foreground'}`}>falta no {numero}</div>
+    <div data-numero={numero} data-falta-numero={falta} data-cortado={cortado} data-total={total} data-completo={completo ? '1' : '0'} data-rascunho-numero={valor}>
+      <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_4.5rem] items-center gap-2">
+        <button
+          type="button"
+          className={`${botao} rounded-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 ${menos}`}
+          aria-label={`Diminuir pares do ${numero}`}
+          disabled={valor <= 0}
+          onClick={() => onChange(valor - 1)}
+        >
+          −
+        </button>
+        <div className="text-center">
+          <div className={`font-display leading-none ${grande ? 'text-5xl' : 'text-4xl'} ${leitura}`}>{cortado}/{total}</div>
+          <div className={`mt-1 text-xs ${completo ? 'font-semibold text-emerald-600' : invert ? 'text-background/70' : 'text-muted-foreground'}`}>
+            {completo ? 'completo' : `cortado no ${numero}`}
+          </div>
+        </div>
+        <button
+          type="button"
+          className={`${botao} rounded-sm bg-primary font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40`}
+          aria-label={`Aumentar pares do ${numero}`}
+          disabled={valor >= teto}
+          onClick={() => onChange(valor + 1)}
+        >
+          +
+        </button>
       </div>
       <button
         type="button"
-        className={`${botao} rounded-sm bg-primary font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40`}
-        aria-label={`Aumentar pares do ${numero}`}
+        className={`mt-2 h-11 w-full rounded-sm text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 ${completo ? 'bg-emerald-500/15 text-emerald-600' : invert ? 'bg-background text-foreground' : 'border border-border bg-card text-foreground'}`}
+        aria-label={`Tudo no ${numero}`}
         disabled={valor >= teto}
-        onClick={() => onChange(valor + 1)}
+        onClick={() => onChange(teto)}
       >
-        +
+        Tudo
       </button>
     </div>
   );

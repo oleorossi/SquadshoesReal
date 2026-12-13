@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { fichasQueCabemNaOp, faltaLinha, rotuloAtraso, tetoRascunho, type CorteOp } from '@/lib/modoOperador';
-import { filaDeOps, filaDeTaloes, numeroQueTrava, type ColunaFila, type ItemFilaOp, type ModoUx } from '@/lib/gestaoUxPrevia';
+import { cortadoDoNumero, filaDeOps, filaDeTaloes, numeroQueTrava, type ColunaFila, type ItemFilaOp, type ModoUx } from '@/lib/gestaoUxPrevia';
 import { AlternarModo, PassoFichas, PassoPares } from '@/components/taloes/ux/controles';
 
 const COLUNAS: { id: ColunaFila; titulo: string }[] = [
@@ -157,6 +157,8 @@ function AgoraTalao({
           numero={foco.numero}
           valor={foco.rascunho}
           falta={faltaLinha(foco)}
+          cortado={cortadoDoNumero(foco)}
+          total={foco.noTalao}
           teto={tetoRascunho(foco)}
           onChange={(pares) => onCorte(talao.id, foco.numero, pares, tetoRascunho(foco))}
         />

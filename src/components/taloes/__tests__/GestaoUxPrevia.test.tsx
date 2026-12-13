@@ -45,7 +45,20 @@ describe('Prévia de UX · telas', () => {
     unmount();
     renderUx('c', 'admin');
     expect(document.querySelector('[data-ux-grade]')).toBeTruthy();
-    expect(document.querySelector('[data-numero="39"]')?.getAttribute('data-falta-numero')).toBe('20');
+    expect(document.querySelector('[data-numero="39"]')?.getAttribute('data-cortado')).toBe('0');
+    expect(document.querySelector('[data-numero="39"]')?.getAttribute('data-total')).toBe('20');
     expect(document.querySelector('[data-matriz-numeros]')).toBeTruthy();
+  });
+
+  it('Tudo marca o número inteiro e o 34 da prévia já está completo', () => {
+    renderUx('c', 'operador');
+    const n34 = document.querySelector('[data-numero="34"]');
+    expect(n34?.getAttribute('data-cortado')).toBe('10');
+    expect(n34?.getAttribute('data-total')).toBe('10');
+    expect(n34?.getAttribute('data-completo')).toBe('1');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Tudo no 39' })[0]);
+    const n39 = document.querySelector('[data-numero="39"]');
+    expect(n39?.getAttribute('data-cortado')).toBe('20');
+    expect(n39?.getAttribute('data-completo')).toBe('1');
   });
 });
