@@ -15,7 +15,7 @@ import { FolhaCartoesA4 } from '@/components/taloes/CartaoTalaoA4PrintWork';
 import { cartoesA4, folhasDeCartoes } from '@/lib/talaoCorrugados';
 import { folhasDoTalao } from '@/lib/taloesLayout';
 import { FolhasMarcacaoFichas } from '@/components/taloes/MarcacaoFichasPrintWork';
-import { documentosMarcacao, setorPreferido, setoresDaSelecao } from '@/lib/marcacaoFichas';
+import { documentoMarcacao, setorPreferido, setoresDaSelecao } from '@/lib/marcacaoFichas';
 
 
 function nomeArquivo(params: URLSearchParams, itens: TalaoParaImprimir[]): string {
@@ -159,8 +159,8 @@ export default function ImprimirTaloes() {
     const preferido = setorPreferido(setoresMarcacao, params.get('setor'));
     return setoresMarcacao.find((s) => canonicalStage(s) === canonicalStage(preferido)) ?? preferido;
   }, [setoresMarcacao, params]);
-  const docsMarcacao = useMemo(
-    () => (tipo === 'marcacao' && setorMarcacao ? documentosMarcacao(itens, setorMarcacao) : []),
+  const docMarcacao = useMemo(
+    () => (tipo === 'marcacao' && setorMarcacao ? documentoMarcacao(itens, setorMarcacao) : null),
     [tipo, itens, setorMarcacao],
   );
   const opsCorte = useMemo(() => {
@@ -186,7 +186,7 @@ export default function ImprimirTaloes() {
   const [autoFeito, setAutoFeito] = useState(false);
   const carregando = !previa && isLoading;
   const vazio = !carregando && (tipo === 'corte' ? opsCorte.length === 0 : tipo === 'cartoes' ? cartoes.length === 0 : itens.length === 0);
-  const semFolha = tipo === 'marcacao' && !carregando && !vazio && docsMarcacao.length === 0;
+  const semFolha = tipo === 'marcacao' && !carregando && !vazio && !docMarcacao;
 
   useEffect(() => {
     const alvo = tipo === 'marcacao'
@@ -195,7 +195,7 @@ export default function ImprimirTaloes() {
     const antes = document.title;
     document.title = tipo === 'marcacao' ? alvo : `Talões · ${alvo}`;
     return () => { document.title = antes; };
-  }, [tipo, sel.pvs, itens, setorMarcacao, docsMarcacao]);
+  }, [tipo, sel.pvs, itens, setorMarcacao, docMarcacao]);
 
   useEffect(() => {
     if (carregando || vazio) return;
@@ -285,8 +285,8 @@ export default function ImprimirTaloes() {
   const rotuloFolhas = formato === 'folhas' ? 'folha(s) A4 paisagem' : formato === 'resumo' ? 'folha(s) de resumo A4 paisagem' : 'folha(s) A4 paisagem (resumo + talões)';
   const pares = itens.reduce((s, i) => s + i.talao.quantity, 0).toLocaleString('pt-BR');
   const resumo = tipo === 'marcacao'
-    ? (docsMarcacao.length
-      ? `${docsMarcacao.reduce((s, d) => s + d.linhas.length, 0).toLocaleString('pt-BR')} fichas · ${setorMarcacao} · papel para riscar, sem lançar`
+    ? (docMarcacao
+      ? `${docMarcacao.fichas.toLocaleString('pt-BR')} fichas · ${docMarcacao.ops} OP(s) · ${docMarcacao.blocos.length} talões · ${setorMarcacao}`
       : `Nenhuma OP desta seleção passa por ${setorMarcacao ?? 'este setor'}`)
     : tipo === 'corte'
     ? `Ficha de corte · ${opsCorte.length} OP(s)`
@@ -407,7 +407,7 @@ export default function ImprimirTaloes() {
               Nenhuma OP desta seleção passa por {setorMarcacao}. Escolha outro setor acima.
             </div>
           )}
-          {tipo === 'marcacao' && !semFolha && <FolhasMarcacaoFichas docs={docsMarcacao} />}
+          {tipo === 'marcacao' && docMarcacao && <FolhasMarcacaoFichas doc={docMarcacao} />}
           {tipo === 'corte' && <div className="folha-impressao"><FichaCorteSemanaPrint ops={opsCorte} titulo="Corte · talões abertos" /></div>}
           {tipo === 'cartoes' && folhasDeCartoes(cartoes).map((f, i) => <FolhaCartoesA4 key={`cartoes-${i}`} cartoes={f} />)}
           {tipo === 'pacote' && itens.map((i) => (

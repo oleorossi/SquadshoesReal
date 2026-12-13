@@ -19,7 +19,8 @@ describe('impressão, abas reais e gerenciamento', () => {
     expect(PAGE).toContain("tipo: 'pedido'");
     expect(PAGE).toContain("tipo: 'selecao'");
     expect(VIEW).toContain('data-acao="marcacao-fichas"');
-    expect(VIEW).toContain('Marcação por ficha desta OP');
+    expect(VIEW).toContain('Marcação por ficha das OPs listadas');
+    expect(VIEW).toContain('ops: opsVisiveis.map((o) => o.op)');
     expect(PAGE).toContain("tipo: 'marcacao'");
     expect(read('src/pages/ImprimirTaloesPrintWork.tsx')).toContain('FolhasMarcacaoFichas');
     expect(read('src/pages/ImprimirTaloesPrintWork.tsx')).toContain('data-setor-marcacao');

@@ -1,34 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { FolhasMarcacaoFichas } from '@/components/taloes/MarcacaoFichasPrintWork';
-import { documentosMarcacao } from '@/lib/marcacaoFichas';
+import { documentoMarcacao } from '@/lib/marcacaoFichas';
 import type { TalaoOp } from '@/lib/taloes';
 
-const GRADE_TALAO = { '34': 10, '35': 10, '36': 20, '37': 30, '38': 20, '39': 20, '40': 10 };
+const GRADE = { '34': 10, '35': 10, '36': 20, '37': 30, '38': 20, '39': 20, '40': 10 };
 
-function opDeCemFichas(): TalaoOp {
+function op(id: string, numero: string, ref: string, color: string, taloes: number): TalaoOp {
   return {
-    order_id: 'op-06203',
-    op: 'OP-2026-06203',
-    pv: 'PV-00255',
+    order_id: id,
+    op: numero,
+    pv: 'PV-00250',
     pedido_cliente: null,
-    client: 'LNG 10 CONFECCOES LTDA',
-    ref: 'SP143',
-    color: 'OFF WHITE',
-    quantity: 1200,
-    grade: { '34': 100, '35': 100, '36': 200, '37': 300, '38': 200, '39': 200, '40': 100 },
-    status: 'Finalizado',
+    client: 'DAKOTOON CD',
+    ref,
+    color,
+    quantity: taloes * 120,
+    grade: null,
+    status: 'Em Produção',
     billing_week: null,
     deadline: null,
     motor_position: null,
     wait_reason: null,
-    stages: [{ name: 'Corte de Tiras', order: 4, status: null, processed: 0, total: 1200 }],
-    tirasCorte: [{ label: 'TIRA STRASS 6MM' }, { label: 'TIRA CHATA 8MM' }],
-    lots: Array.from({ length: 10 }, (_, i) => ({
-      id: `lot-${i + 1}`,
+    stages: [{ name: 'Corte de Tiras', order: 4, status: null, processed: 0, total: taloes * 120 }],
+    lots: Array.from({ length: taloes }, (_, i) => ({
+      id: `${id}-${i + 1}`,
       n: i + 1,
       quantity: 120,
-      grade: { ...GRADE_TALAO },
+      grade: { ...GRADE },
       status: 'pending',
       sector: null,
       done: {},
@@ -37,19 +36,22 @@ function opDeCemFichas(): TalaoOp {
 }
 
 describe('FolhasMarcacaoFichas', () => {
-  it('mostra as 100 fichas, o total por tamanho e o visto', () => {
-    const op = opDeCemFichas();
-    const docs = documentosMarcacao(op.lots.map((talao) => ({ op, talao })), 'Corte de Tiras');
-    render(<FolhasMarcacaoFichas docs={docs} />);
-    expect(document.querySelectorAll('[data-marcar-ficha]')).toHaveLength(100);
-    expect(screen.getAllByText('Corte de Tiras').length).toBeGreaterThan(0);
-    expect(document.body.textContent).toContain('TIRA STRASS 6MM · TIRA CHATA 8MM');
-    expect(screen.getAllByText('Anotado').length).toBeGreaterThan(0);
+  it('um papel, blocos por talão, total do documento e um visto', () => {
+    const ops = [
+      op('a', 'OP-2026-06226', 'I90', 'OFF WHITE', 2),
+      op('b', 'OP-2026-06228', 'I90', 'ROSADO', 1),
+    ];
+    const doc = documentoMarcacao(ops.flatMap((o) => o.lots.map((talao) => ({ op: o, talao }))), 'Corte de Tiras')!;
+    render(<FolhasMarcacaoFichas doc={doc} />);
+    expect(document.querySelectorAll('[data-bloco-talao]')).toHaveLength(3);
+    expect(document.querySelectorAll('[data-marcar-ficha]')).toHaveLength(30);
     expect(document.querySelector('[data-visto-marcacao]')).toBeTruthy();
-    expect(screen.getByText('Visto do encarregado')).toBeTruthy();
     expect(screen.getAllByText(/não lança nada/i)).toHaveLength(1);
-    const primeira = document.querySelector('[data-marcar-ficha="1"]')!;
-    expect(primeira.textContent).toContain('1');
-    expect(primeira.textContent).toContain('3');
+    expect(screen.getByText('Visto do encarregado')).toBeTruthy();
+    expect(document.body.textContent).toContain('OP 06226');
+    expect(document.body.textContent).toContain('OP 06228');
+    expect(document.body.textContent).toContain('Talão T01');
+    expect(document.body.textContent).toContain('OFF WHITE');
+    expect(document.body.textContent).toContain('ROSADO');
   });
 });

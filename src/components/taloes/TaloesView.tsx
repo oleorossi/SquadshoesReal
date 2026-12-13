@@ -234,14 +234,11 @@ export function TaloesView({
   const todosVisiveisMarcados = codigosVisiveis.length > 0 && codigosVisiveis.every((c) => marcados.has(c));
   const resumoMarcados = useMemo(() => resumoSelecao(marcados, indice), [marcados, indice]);
   const alvo = useMemo(() => alvoDeImpressao(marcados, codigosVisiveis, filtrando), [marcados, codigosVisiveis, filtrando]);
-  const fichasAlvo = useMemo(
+  const fichasLista = useMemo(
     () => (onMarcacaoFichas
-      ? contarFichas(alvo.flatMap((c) => {
-        const e = indice.get(c);
-        return e ? [{ op: e.op, talao: e.lot }] : [];
-      }))
+      ? contarFichas(opsVisiveis.flatMap((o) => o.lots.map((talao) => ({ op: o, talao }))))
       : 0),
-    [alvo, indice, onMarcacaoFichas],
+    [opsVisiveis, onMarcacaoFichas],
   );
   const alvoResumo = useMemo(() => resumoSelecao(alvo, indice), [alvo, indice]);
 
@@ -549,13 +546,11 @@ export function TaloesView({
               )}
               {onMarcacaoFichas && (
                 <DropdownMenuItem
-                  disabled={!selOp}
-                  onSelect={() => {
-                    if (selOp) onMarcacaoFichas({ ops: [selOp.op] });
-                  }}
+                  disabled={!opsVisiveis.length}
+                  onSelect={() => onMarcacaoFichas({ ops: opsVisiveis.map((o) => o.op) })}
                 >
-                  Marcação por ficha desta OP
-                  {selOp ? ` (${selOp.op.replace(/^OP-\d{4}-/, '')})` : ' — abra um talão'}
+                  Marcação por ficha das OPs listadas
+                  {opsVisiveis.length ? ` (${opsVisiveis.length})` : ''}
                 </DropdownMenuItem>
               )}
               {onImprimirCorte && (
@@ -570,13 +565,13 @@ export function TaloesView({
           <Button
             variant="outline"
             className="h-11 gap-1 lg:h-9"
-            disabled={!alvo.length}
+            disabled={!opsVisiveis.length}
             data-acao="marcacao-fichas"
-            title={alvo.length ? 'Folha para a operadora riscar ficha a ficha. Não lança produção.' : 'Busque uma OP ou marque os talões'}
-            onClick={() => onMarcacaoFichas(compactarSelecao(opsTodas, new Set(alvo)))}
+            title="As OPs da lista, juntas, como a ficha de operador. Dentro do papel, um bloco por talão. Não lança produção."
+            onClick={() => onMarcacaoFichas({ ops: opsVisiveis.map((o) => o.op) })}
           >
             <CheckSquare className="h-4 w-4" aria-hidden />
-            Marcação por ficha{fichasAlvo ? ` (${fichasAlvo.toLocaleString('pt-BR')})` : ''}
+            Marcação por ficha{fichasLista ? ` (${fichasLista.toLocaleString('pt-BR')})` : ''}
           </Button>
         )}
         {onImprimirCorte && (
