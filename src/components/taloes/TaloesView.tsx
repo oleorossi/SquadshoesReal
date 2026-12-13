@@ -37,7 +37,7 @@ import {
   rotuloCampoBusca,
   type FiltrosTaloes,
 } from '@/lib/taloesBusca';
-import { alvoDeImpressao, indiceTaloes, resumoSelecao, termoEfetivoBusca } from '@/lib/taloesSelecao';
+import { alvoDeImpressao, fichasDaSelecao, indiceTaloes, resumoSelecao, termoEfetivoBusca } from '@/lib/taloesSelecao';
 import { PreviaImpressaoDialog } from '@/components/taloes/PreviaImpressaoDialog';
 import type { FormatoA4, OrdemImpressao } from '@/lib/taloesResumo';
 
@@ -229,8 +229,10 @@ export function TaloesView({
   );
   const todosVisiveisMarcados = codigosVisiveis.length > 0 && codigosVisiveis.every((c) => marcados.has(c));
   const resumoMarcados = useMemo(() => resumoSelecao(marcados, indice), [marcados, indice]);
+  const fichasMarcados = useMemo(() => fichasDaSelecao(marcados, indice), [marcados, indice]);
   const alvo = useMemo(() => alvoDeImpressao(marcados, codigosVisiveis, filtrando), [marcados, codigosVisiveis, filtrando]);
   const alvoResumo = useMemo(() => resumoSelecao(alvo, indice), [alvo, indice]);
+  const fichasAlvo = useMemo(() => fichasDaSelecao(alvo, indice), [alvo, indice]);
 
   /** Gerar abre a prévia; de lá sai a impressão (Enter no campo → prévia → Enter imprime). */
   const abrirPrevia = (codigos: string[]) => {
@@ -400,9 +402,8 @@ export function TaloesView({
             data-acao="gerar-taloes"
           >
             <Printer className="h-4 w-4" aria-hidden />
-            <span>
-              Gerar{alvo.length ? ` ${alvo.length}` : ''}
-              <span className="hidden sm:inline"> {alvo.length === 1 ? 'talão' : 'talões'}</span>
+            <span className="whitespace-nowrap">
+              Gerar{alvo.length ? ` ${alvo.length}` : ''} {alvo.length === 1 ? 'talão' : 'talões'}
             </span>
             <kbd className="ml-1 hidden rounded border border-primary-foreground/40 px-1 font-mono text-[10px] lg:inline" aria-hidden>
               Enter
@@ -417,7 +418,9 @@ export function TaloesView({
                   {resumoMarcados.taloes} {resumoMarcados.taloes === 1 ? 'talão selecionado' : 'talões selecionados'}
                 </b>
                 {' · '}
-                {resumoMarcados.folhas} {resumoMarcados.folhas === 1 ? 'folha' : 'folhas'} A4
+                {fichasMarcados} {fichasMarcados === 1 ? 'ficha' : 'fichas'}
+                {' · '}
+                {resumoMarcados.folhas} {resumoMarcados.folhas === 1 ? 'página' : 'páginas'}
                 {' · '}
                 {resumoMarcados.pares.toLocaleString('pt-BR')} pares
               </>
@@ -428,7 +431,7 @@ export function TaloesView({
                 </b>{' '}
                 nos resultados
                 {' · '}
-                {alvoResumo.folhas} folhas A4 · {alvoResumo.pares.toLocaleString('pt-BR')} pares
+                {fichasAlvo} fichas · {alvoResumo.folhas} {alvoResumo.folhas === 1 ? 'página' : 'páginas'} · {alvoResumo.pares.toLocaleString('pt-BR')} pares
               </>
             ) : (
               <span className="text-muted-foreground">
@@ -437,11 +440,11 @@ export function TaloesView({
             )}
           </div>
           <div className="flex w-full items-center gap-1.5 sm:w-auto">
-            {codigosVisiveis.length > 0 && filtrando && (
+            {codigosVisiveis.length > 0 && (
               <Button variant="outline" className="h-11 flex-1 gap-1 sm:flex-none lg:h-9" onClick={marcarResultados} data-marcar-listados>
                 <CheckSquare className="h-4 w-4" aria-hidden />
                 {todosVisiveisMarcados ? `Desmarcar os ${codigosVisiveis.length}` : `Selecionar os ${codigosVisiveis.length}`}
-                <span className="hidden sm:inline"> resultados</span>
+                <span className="hidden sm:inline">{filtrando ? ' resultados' : ' listados'}</span>
               </Button>
             )}
             {resumoMarcados.taloes > 0 && (
@@ -463,8 +466,9 @@ export function TaloesView({
         {(onImprimirTalao || onImprimirOp || onImprimirPedido || onImprimirSelecao) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="h-11 lg:h-9">
-                <Printer className="mr-1 h-4 w-4" aria-hidden /> Imprimir talões
+              <Button variant="outline" className="h-11 lg:h-9" aria-label="Imprimir talões">
+                <Printer className="h-4 w-4 sm:mr-1" aria-hidden />
+                <span className="hidden sm:inline">Imprimir talões</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-64">
@@ -618,9 +622,21 @@ export function TaloesView({
 
       <div className="grid grid-cols-1 gap-3">
         <div className="flex flex-col gap-3">
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 xl:hidden" aria-label="Setores">
+            <SetorChip nome="Todos" taloes={opsParaContagemSetor.reduce((s, o) => s + o.lots.length, 0)} on={setorAtivo === TODOS} onClick={() => setSetorTile(TODOS)} />
+            {resumo.map((r) => (
+              <SetorChip
+                key={r.setor}
+                nome={r.setor}
+                taloes={r.taloes}
+                on={filtros.setores.some((s) => canonicalStage(s) === canonicalStage(r.setor))}
+                onClick={() => setSetorTile(r.setor)}
+              />
+            ))}
+          </div>
           <details
             aria-label="Setores"
-            className="rounded-lg border border-border bg-card p-3"
+            className="hidden rounded-lg border border-border bg-card p-3 xl:block"
             open={setoresAbertos}
             onToggle={(e) => setSetoresAbertos((e.currentTarget as HTMLDetailsElement).open)}
           >
@@ -760,13 +776,25 @@ const CartaoOp = memo(function CartaoOp({
           )}
           <MiniaturaOp op={op} />
           <div className="min-w-0 flex-1">
-            <DestaqueCodigos size="sm" items={itensDestaque(op)} />
-            <div className="mt-1 text-sm text-muted-foreground">
-              {op.client ? `${op.client} · ` : ''}
-              {op.quantity} p
+            <div className="sm:hidden">
+              <div className="font-mono text-lg font-extrabold leading-none">{op.op.replace(/^OP-\d{4}-/, '')}</div>
+              <div className="mt-0.5 text-base font-semibold leading-tight">{op.ref} {op.color}</div>
+            </div>
+            <div className="hidden sm:block">
+              <DestaqueCodigos size="sm" items={itensDestaque(op)} />
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              <span>
+                {op.client ? `${op.client} · ` : ''}
+                {op.pv} · {op.quantity} p
+              </span>
               {modoImpressao && podeMarcarPedido && (
-                <button type="button" className="ml-2 underline" onClick={() => marcarPedido(op.pv)}>
-                  marcar pedido {op.pv} inteiro
+                <button
+                  type="button"
+                  className="inline-flex min-h-9 items-center rounded-md border border-border bg-background px-2 text-sm font-medium text-foreground"
+                  onClick={() => marcarPedido(op.pv)}
+                >
+                  Marcar pedido {op.pv}
                 </button>
               )}
             </div>
@@ -797,7 +825,7 @@ const CartaoOp = memo(function CartaoOp({
                 data-codigo={cod}
                 className={`min-h-14 min-w-0 flex-1 rounded-md border px-2 py-1.5 text-left ${marcado ? 'border-primary bg-primary/10' : ativo ? 'border-primary ring-2 ring-primary/40' : 'border-border'} ${parcial && !marcado ? 'bg-emerald-500/10' : !marcado ? 'bg-background' : ''}`}
               >
-                <div className="inline-block rounded border-2 border-foreground bg-card px-1.5 py-0.5 font-mono text-sm font-extrabold leading-none text-foreground">
+                <div className="inline-block rounded border-2 border-foreground bg-card px-1.5 py-0.5 font-mono text-base font-extrabold leading-none text-foreground">
                   {cod}
                 </div>
                 <div className="text-[11px] text-muted-foreground">{s ?? 'concluído'}</div>
@@ -807,7 +835,7 @@ const CartaoOp = memo(function CartaoOp({
               </button>
               {modoImpressao ? (
                 <label
-                  className="flex min-h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-background"
+                  className="flex min-h-14 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-background sm:w-14"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <Checkbox
@@ -826,6 +854,30 @@ const CartaoOp = memo(function CartaoOp({
     </article>
   );
 });
+
+function SetorChip({
+  nome,
+  taloes,
+  on,
+  onClick,
+}: {
+  nome: string;
+  taloes: number;
+  on: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-background'}`}
+    >
+      {nome}
+      <span className={`font-mono text-xs ${on ? 'opacity-80' : 'text-muted-foreground'}`}>{taloes}</span>
+    </button>
+  );
+}
 
 function SetorTile({
   nome,

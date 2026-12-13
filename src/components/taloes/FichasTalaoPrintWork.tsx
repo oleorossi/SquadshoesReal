@@ -21,11 +21,14 @@ const page: CSSProperties = { width: '194mm', boxSizing: 'border-box', color: IN
 const cell: CSSProperties = { border: `1px solid ${INK}`, padding: '4px 6px', textAlign: 'center' };
 /** Célula compacta da grade do cabeçalho paisagem. */
 const cellP: CSSProperties = { border: `1px solid ${INK}`, padding: '1.5px 3px', textAlign: 'center' };
-/** Grade de UMA ficha: fundo azul. Grade total do talão: fundo vermelho (mesmo dos códigos). */
-export const AZUL_FICHA = '#0B4F9C';
-export const VERMELHO_TOTAL = '#C00000';
-const LINHA_FICHA = { background: AZUL_FICHA, color: '#fff', fontWeight: 700, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
-const LINHA_TOTAL = { background: VERMELHO_TOTAL, color: '#fff', fontWeight: 800, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
+/**
+ * P&B do laser: a ficha é a linha clara e o total do talão é a faixa preta.
+ * Azul e vermelho impressos viram o mesmo cinza.
+ */
+export const AZUL_FICHA = '#fff';
+export const VERMELHO_TOTAL = '#000';
+const LINHA_FICHA = { background: '#fff', color: INK, fontWeight: 800 } as CSSProperties;
+const LINHA_TOTAL = { background: INK, color: '#fff', fontWeight: 800, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
 
 export function FotoSandalia({ op, widthMm = 46, heightMm = 56 }: { op: TalaoOp; widthMm?: number; heightMm?: number }) {
   const photo = fotoTalao(op);
@@ -125,8 +128,8 @@ export function faixasDoTicket(op: TalaoOp, setor: string, grade: Grade): FaixaT
   return out;
 }
 
-const TQ_AZUL = { background: '#0B4F9C', color: '#fff', fontWeight: 700, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
-const TQ_VERM = { background: '#C00000', color: '#fff', fontWeight: 800, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
+const TQ_AZUL = { background: '#fff', color: INK, fontWeight: 800 } as CSSProperties;
+const TQ_VERM = { background: INK, color: '#fff', fontWeight: 800, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties;
 const tqCell: CSSProperties = { border: `1px solid ${INK}`, padding: '1px 2px', textAlign: 'center', fontSize: 11, lineHeight: 1.15 };
 
 function QtdPalmilha({ grade, fichaGrade, fichaQtd }: { grade: Grade; fichaGrade: Grade | null; fichaQtd: number }) {
@@ -192,26 +195,40 @@ function TicketSetor({ op, l, setor: s, idx: i }: { op: TalaoOp; l: Talao; setor
         padding: '1.4mm 2mm 1.2mm', display: 'flex', flexDirection: 'column', gap: '0.8mm', minWidth: 0, minHeight: 0, overflow: 'hidden',
       }}
     >
-      <div style={{ flexShrink: 0, fontWeight: 800, fontSize: 11, lineHeight: 1.25, background: INK, color: '#fff', padding: '1px 5px', alignSelf: 'flex-start', maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties}>
+      <div style={{ flexShrink: 0, fontWeight: 800, fontSize: 12, lineHeight: 1.15, background: INK, color: '#fff', padding: '1px 4px', maxWidth: '100%', printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as CSSProperties}>
         {String(i + 1).padStart(2, '0')} · {s}{isSetorPreparacao(s) ? ' · Preparação' : ''}
       </div>
-      <div style={{ display: 'flex', gap: '2mm', minHeight: 0, flexShrink: 0 }}>
+      <div style={{ display: 'flex', gap: '1.5mm', minWidth: 0, flexShrink: 0 }}>
         <div style={{ flexShrink: 0, width: `${qrMm}mm`, height: `${qrMm}mm` }}>
           <QRCodeSVG value={qrTicket(op.op, l.n, i + 1)} size={256} style={{ width: '100%', height: '100%', display: 'block' }} />
         </div>
-        <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-          <div style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: 14, whiteSpace: 'nowrap', lineHeight: 1.1 }}>{codigoTicket(op.op, l.n, i + 1)}</div>
-          <div style={{ fontSize: 9, lineHeight: 1.2, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' } as CSSProperties}>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontFamily: "'Anton', Impact, sans-serif", fontSize: 14, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>{codigoTicket(op.op, l.n, i + 1)}</div>
+          <div style={{ fontSize: 9.5, lineHeight: 1.15, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' } as CSSProperties}>
             {op.ref} {op.color} · <b>{l.quantity} p</b>{pedidoCliente(op) ? ` · Ped. ${pedidoCliente(op)}` : ''} · {op.pv}
           </div>
-          <div style={{ fontSize: 10.5, whiteSpace: 'nowrap', lineHeight: 1.3 }}>
-            Qtd _______ Data ___/___
-          </div>
-          <div style={{ fontSize: 10.5, whiteSpace: 'nowrap', lineHeight: 1.3 }}>
-            Operador _______________
-          </div>
+          {tipo && (
+            <div style={{ fontSize: 10.5, lineHeight: 1.25, marginTop: 1 }}>
+              <div>Qtd _______ Data ___/___</div>
+              <div>Operador _______________</div>
+            </div>
+          )}
         </div>
       </div>
+      {!tipo && (
+        <div style={{ fontSize: 12, lineHeight: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4 }}>
+            <span>Qtd</span>
+            <span style={{ flex: 1, borderBottom: `1.5px solid ${INK}`, height: 16 }} />
+            <span>Data</span>
+            <span style={{ width: '22mm', borderBottom: `1.5px solid ${INK}`, height: 16 }} />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, marginTop: 3 }}>
+            <span>Operador</span>
+            <span style={{ flex: 1, borderBottom: `1.5px solid ${INK}`, height: 16 }} />
+          </div>
+        </div>
+      )}
       {tipo === 'palmilha' && <QtdPalmilha grade={l.grade} fichaGrade={fichaUnica?.grade ?? null} fichaQtd={fichaUnica?.qtd ?? 0} />}
       {tipo === 'cabedal' && <QtdCabedal setor={nomeSetorCanonico(s)} faixas={faixasDoTicket(op, s, l.grade)} total={l.quantity} />}
       {isCorteDeTiras(s) && op.tirasCorte?.length ? (
@@ -253,8 +270,8 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
     <>
     <section className="folha-talao folha-paisagem" style={FOLHA_A4} data-ficha-talao={codigo} data-tickets={stages.length} data-folha={`1/${paginas.length}`}>
       <div style={{ height: `${CABECALHO_PAISAGEM_MM}mm`, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '1.6mm', paddingBottom: '1.5mm' }}>
-        <div style={{ fontSize: 9, letterSpacing: 1.4, textTransform: 'uppercase', flexShrink: 0 }}>
-          Squadshoes · ficha do talão (substitui a ficha de operador)
+        <div style={{ fontSize: 10, fontWeight: 700, flexShrink: 0 }}>
+          Ficha do talão
           {paginas.length > 1 && ` · folha 1 de ${paginas.length}`}
         </div>
         <div style={{ flexShrink: 0 }}>
@@ -266,7 +283,7 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: '3mm' }}>
               <div>
                 <div style={{ fontSize: 9, letterSpacing: 0.8, fontWeight: 700 }}>PARES DESTE TALÃO</div>
-                <div style={{ fontSize: 38, fontWeight: 800, lineHeight: 0.95 }}>{l.quantity}</div>
+                <div style={{ fontSize: 40, fontWeight: 800, lineHeight: 0.9, fontFamily: "'Anton', Impact, sans-serif" }}>{l.quantity}</div>
               </div>
               <div style={{ fontSize: 11, lineHeight: 1.3 }}>
                 <div>Talão <b>{l.n} de {op.lots.length}</b></div>
@@ -280,7 +297,7 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
             </div>
           </div>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '1mm' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15, fontFamily: "'Anton', Impact, sans-serif" }}>
               <thead>
                 <tr>
                   <th style={{ ...cellP, background: INK, color: '#fff', printColorAdjust: 'exact' } as CSSProperties}>Nº</th>
@@ -305,10 +322,10 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
             </table>
             {fichas.grupos.length > 0 && (
               <div style={{ fontSize: 10, fontWeight: 700, lineHeight: 1.25 }}>
-                <span style={{ display: 'inline-block', width: 9, height: 9, background: AZUL_FICHA, marginRight: 4, verticalAlign: -1, printColorAdjust: 'exact' } as CSSProperties} />
+                Linha clara = 1 ficha. Faixa preta = total do talão.
                 {fichas.grupos.length === 1
-                  ? <>Grade da ficha: {textoGradeFicha(fichas.grupos[0].grade, sizes)} = {fichas.grupos[0].pares} pares · {rotuloFichas(fichas.fichas, fichas.corrugado)}</>
-                  : <>{rotuloFichas(fichas.fichas, fichas.corrugado)} · {fichas.grupos.length} grades de ficha diferentes (ver linhas “Ficha”)</>}
+                  ? <> Grade da ficha: {textoGradeFicha(fichas.grupos[0].grade, sizes)} = {fichas.grupos[0].pares} pares · {rotuloFichas(fichas.fichas, fichas.corrugado)}</>
+                  : <> {rotuloFichas(fichas.fichas, fichas.corrugado)} · {fichas.grupos.length} grades de ficha diferentes (ver linhas “Ficha”)</>}
               </div>
             )}
             {photo.match === 'fallback' && (
@@ -319,8 +336,8 @@ export function FolhaTalaoA4({ op, talao: l }: { op: TalaoOp; talao: Talao }) {
             )}
           </div>
           <div style={{ textAlign: 'center', flexShrink: 0, alignSelf: 'center' }}>
-            <QRCodeSVG value={qrTalao(op.op, l.n)} size={256} style={{ width: '25mm', height: '25mm', display: 'block' }} />
-            <div style={{ fontFamily: 'monospace', fontSize: 8, marginTop: 1, whiteSpace: 'nowrap' }}>{qrTalao(op.op, l.n)}</div>
+            <QRCodeSVG value={qrTalao(op.op, l.n)} size={256} style={{ width: '28mm', height: '28mm', display: 'block' }} />
+            <div style={{ fontFamily: 'ui-monospace, monospace', fontSize: 9, fontWeight: 700, marginTop: 1, whiteSpace: 'nowrap' }}>{codigo}</div>
           </div>
         </div>
         <div style={{ fontSize: 9, lineHeight: 1.25, display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0 }}>
