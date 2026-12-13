@@ -433,6 +433,46 @@ export function getDeepLinkStatusTab(
 }
 
 /**
+ * Reparte as OPs da Central pelas três abas.
+ *
+ * A aba é do PV, não da OP. Uma OP `Finalizado` de um PV ainda em produção
+ * (OP-2026-06293, NL02 PRATA do PV-00269) fica em Em Produção, ou em
+ * Imprimidos quando a impressão já foi confirmada. A aba Finalizados só
+ * recebe OP cujo PV está faturado, expedido ou concluído. Cancelada e
+ * rascunho não entram em aba nenhuma — não são trabalho, não contam par e
+ * não geram etiqueta (PV-00146: filtrar só `status !== 'Finalizado'` deixava
+ * OP cancelada na tela e dobrava a quantidade).
+ *
+ * As três listas são disjuntas. Impressão confirmada só reparte o conjunto
+ * cujo PV ainda não encerrou; o contador de cada aba é o agrupamento dessa
+ * lista, então a OP finalizada volta a contar em Em Produção ou Imprimidos.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function partitionLabelProductionOrders<T extends {
+  id: string;
+  status: unknown;
+  sale_order_id?: string | null;
+}>(
+  orders: readonly T[],
+  finishedSaleOrderIds: ReadonlySet<string>,
+  printedOrderIds: ReadonlySet<string>,
+): { activeOrders: T[]; printedActiveOrders: T[]; finishedOrders: T[] } {
+  const activeOrdersAll = orders.filter((o) =>
+    !isCancelledOrDraftOrder(o.status)
+    && !finishedSaleOrderIds.has(o.sale_order_id)
+  );
+  const finishedOrders = orders.filter((o) =>
+    !isCancelledOrDraftOrder(o.status)
+    && finishedSaleOrderIds.has(o.sale_order_id)
+  );
+  return {
+    activeOrders: activeOrdersAll.filter((o) => !printedOrderIds.has(o.id)),
+    printedActiveOrders: activeOrdersAll.filter((o) => printedOrderIds.has(o.id)),
+    finishedOrders,
+  };
+}
+
+/**
  * Métricas da ficha de um item do PV. Pura — não depende do componente.
  *
  * A grade da FICHA é `sale_order_items.grade` (Σ = pares por ficha), NUNCA
@@ -1254,21 +1294,13 @@ export function LabelProductionTab() {
     ),
     [saleOrders]
   );
-  // OP cancelada/rascunho sai de TODAS as abas — não é trabalho, não conta par,
-  // não gera etiqueta. Antes o filtro só excluía 'Finalizado', então as OPs
-  // duplicadas do PV-00146 continuaram na tela mesmo depois de canceladas no
-  // banco, e a quantidade seguiu dobrada (2.496 no lugar de 1.248).
-  const activeOrdersAll = productionOrders.filter((o: any) =>
-    !isCancelledOrDraftOrder(o.status)
-    && o.status !== 'Finalizado'
-    && !finishedSaleOrderIds.has(o.sale_order_id)
-  );
-  // Split active orders into printed vs not printed
-  const activeOrders = activeOrdersAll.filter((o: any) => !printedOrderIds.has(o.id));
-  const printedActiveOrders = activeOrdersAll.filter((o: any) => printedOrderIds.has(o.id));
-  const finishedOrders = productionOrders.filter((o: any) =>
-    !isCancelledOrDraftOrder(o.status)
-    && (o.status === 'Finalizado' || finishedSaleOrderIds.has(o.sale_order_id))
+  // Aba pelo status do PV. Contadores de Em Produção e Imprimidos agrupam
+  // estas mesmas listas — OP finalizada de PV aberto volta a contar e a
+  // aparecer na busca da aba.
+  const { activeOrders, printedActiveOrders, finishedOrders } = partitionLabelProductionOrders(
+    productionOrders,
+    finishedSaleOrderIds,
+    printedOrderIds,
   );
   const labelScopeReady = !ordersPending && !saleOrdersPending && !printedOrdersPending && holdsKnown;
   const missingProductionLabels = useMemo(
