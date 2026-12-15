@@ -1308,8 +1308,9 @@ export function LabelProductionTab() {
       saleOrders,
       new Set(productionOrders.map((order: { sale_order_id?: string }) => order.sale_order_id).filter(Boolean) as string[]),
       awaitingCabedalIds,
+      scheduledSaleOrderIds,
     ),
-    [productionOrders, saleOrders, awaitingCabedalIds],
+    [productionOrders, saleOrders, awaitingCabedalIds, scheduledSaleOrderIds],
   );
 
   // O deep-link pode apontar também para um PV já impresso ou finalizado. Abre

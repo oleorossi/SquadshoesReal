@@ -65,8 +65,31 @@ describe('etiquetagem — fase Aguardando Cabedal (PV-00250 / PV-00255)', () => 
     }
   });
 
-  it('Aprovado comum, Rascunho, Pendente e Cancelado ficam fora mesmo na fila', () => {
-    for (const saleOrderStatus of ['Aprovado', 'Rascunho', 'Pendente', 'Cancelado']) {
+  it('PV-00272: Aprovado programado entra mesmo sem aguardar cabedal', () => {
+    expect(saleOrderEligibleForLabels({
+      saleOrderId: 'pv-272',
+      scheduled: true,
+      saleOrderStatus: 'Aprovado',
+      awaitingCabedal: false,
+    })).toBe(true);
+    expect(saleOrderEligibleForLabels({
+      saleOrderId: 'pv-272',
+      scheduled: true,
+      saleOrderStatus: 'Aprovado',
+    })).toBe(true);
+  });
+
+  it('Aprovado não programado e sem cabedal no ateliê fica fora', () => {
+    expect(saleOrderEligibleForLabels({
+      saleOrderId: 'pv-x',
+      scheduled: false,
+      saleOrderStatus: 'Aprovado',
+      awaitingCabedal: false,
+    })).toBe(false);
+  });
+
+  it('Rascunho, Pendente e Cancelado ficam fora mesmo na fila', () => {
+    for (const saleOrderStatus of ['Rascunho', 'Pendente', 'Cancelado']) {
       expect(saleOrderEligibleForLabels({
         saleOrderId: 'pv-x', scheduled: true, saleOrderStatus, awaitingCabedal: false,
       })).toBe(false);
@@ -87,5 +110,18 @@ describe('etiquetagem — fase Aguardando Cabedal (PV-00250 / PV-00255)', () => 
       { id: 'pv-255', order_number: 'PV-00255', status: 'Aprovado' },
       { id: 'pv-2', order_number: 'PV-00002', status: 'Aprovado' },
     ], new Set(), new Set(['pv-255']))).toEqual(['PV-00255']);
+  });
+
+  it('alerta Aprovado programado sem OP visível e ignora o que já aparece', () => {
+    expect(productionOrdersMissingFromLabels([
+      { id: 'pv-272', order_number: 'PV-00272', status: 'Aprovado' },
+      { id: 'pv-2', order_number: 'PV-00002', status: 'Aprovado' },
+    ], new Set(), new Set(), new Set(['pv-272']))).toEqual(['PV-00272']);
+    expect(productionOrdersMissingFromLabels([
+      { id: 'pv-272', order_number: 'PV-00272', status: 'Aprovado' },
+    ], new Set(['pv-272']), new Set(), new Set(['pv-272']))).toEqual([]);
+    expect(productionOrdersMissingFromLabels([
+      { id: 'pv-272', order_number: 'PV-00272', status: 'Aprovado', deleted_at: '2026-12-15T00:00:00Z' },
+    ], new Set(), new Set(), new Set(['pv-272']))).toEqual([]);
   });
 });

@@ -156,6 +156,28 @@ describe('abas da Central de Etiquetagem seguem o PV', () => {
     expect(ids(tabs.finishedOrders)).toEqual(['op-pv-encerrado', 'op-finalizada-pv-encerrado']);
   });
 
+  it('OP Reservado de PV ainda aberto entra em Em Produção', () => {
+    const reservada = {
+      id: 'op-2026-06299',
+      order_number: 'OP-2026-06299',
+      status: 'Reservado',
+      sale_order_id: PV_00269,
+      reference_id: 'ref-nl02',
+      color: 'BRANCO',
+      quantity: 600,
+      technical_sheets: { name: 'NL02', code: 'NL02' },
+    };
+    const tabs = partitionLabelProductionOrders(
+      [...orders, reservada],
+      finishedSaleOrderIds,
+      new Set(),
+    );
+
+    expect(ids(tabs.activeOrders)).toContain('op-2026-06299');
+    expect(ids(tabs.printedActiveOrders)).not.toContain('op-2026-06299');
+    expect(ids(tabs.finishedOrders)).not.toContain('op-2026-06299');
+  });
+
   it('cancelada e rascunho ficam fora das três abas, e o resto não se repete', () => {
     const tabs = partitionLabelProductionOrders(
       orders,

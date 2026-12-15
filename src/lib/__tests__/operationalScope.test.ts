@@ -88,4 +88,16 @@ describe('telas operacionais não mostram PV terminal', () => {
       saleOrderStatus: 'Aprovado',
     })).toBe(false);
   });
+
+  it('OP Reservado de PV Aprovado continua visível — status não muda no banco', () => {
+    expect(productionOrderVisibleOperationally({
+      orderStatus: 'Reservado',
+      deletedAt: null,
+      saleOrderStatus: 'Aprovado',
+    })).toBe(true);
+    expect(queueRowVisibleOperationally({
+      orderStatus: 'Reservado',
+      saleOrderStatus: 'Aprovado',
+    })).toBe(true);
+  });
 });
