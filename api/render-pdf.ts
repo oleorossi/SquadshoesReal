@@ -255,6 +255,97 @@ async function streamStoredPdf(
   return res.status(200).send(buf);
 }
 
+/**
+ * Foto em cinza (16/12/2026): rótulo de caixa com "FOTO GENÉRICA" usa
+ * `filter: grayscale(100%)` na foto. O Chromium não consegue manter o JPEG
+ * original quando há filtro: rasteriza a foto em bitmap SEM compressão, com
+ * máscara, UMA VEZ POR ETIQUETA (sem reaproveitar). Medido: 400 rótulos de
+ * caixa (PV-00268, NL01/NL02) → PDF de ~83 MB e ~19–32 s, que estourava o
+ * limite do bucket pdf-queue ("The object exceeded the maximum allowed size
+ * (PDF 55.8 MB)").
+ *
+ * Correção: antes do page.pdf, cada foto distinta com grayscale é desenhada UMA
+ * vez num canvas já em cinza, reduzida a no máx. 1000 px (a foto impressa tem
+ * ~5 cm, > 400 dpi) e vira um JPEG; todas as etiquetas passam a apontar para
+ * esse mesmo JPEG e o filtro sai. O PDF volta a embutir a imagem uma vez só.
+ * Mesmo caso: ~3,3 MB e ~4 s. Visual igual.
+ *
+ * A foto da caixa não tem crossorigin, então o canvas ficaria contaminado:
+ * recarregamos a MESMA URL com crossOrigin='anonymous' (o Storage responde
+ * Access-Control-Allow-Origin: *). Se algo falhar, a foto original fica como
+ * estava — nunca derruba a geração.
+ */
+async function flattenGrayscaleImages(): Promise<void> {
+  const MAX_SIDE = 1000;
+  const isGray = (img: HTMLImageElement) => {
+    if (/grayscale/i.test(img.getAttribute('style') || '')) return true;
+    try { return /grayscale/i.test(getComputedStyle(img).filter || ''); } catch { return false; }
+  };
+  const targets = Array.from(document.images).filter(isGray);
+  if (targets.length === 0) return;
+  const cache = new Map<string, Promise<string | null>>();
+  const loadCors = (src: string) => new Promise<HTMLImageElement | null>((resolve) => {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => resolve(im);
+    im.onerror = () => resolve(null);
+    im.src = src;
+    setTimeout(() => resolve(null), 15000);
+  });
+  const convert = (img: HTMLImageElement): Promise<string | null> => {
+    const src = img.currentSrc || img.src;
+    if (!src) return Promise.resolve(null);
+    const hit = cache.get(src);
+    if (hit) return hit;
+    const p = (async () => {
+      let source: HTMLImageElement = img;
+      if (!/^(data|blob):/i.test(src)) {
+        const reloaded = await loadCors(src);
+        if (reloaded) source = reloaded;
+      }
+      const w0 = source.naturalWidth || img.naturalWidth;
+      const h0 = source.naturalHeight || img.naturalHeight;
+      if (!w0 || !h0) return null;
+      const scale = Math.min(1, MAX_SIDE / Math.max(w0, h0));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w0 * scale));
+      c.height = Math.max(1, Math.round(h0 * scale));
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      // JPEG não tem transparência: fundo branco, como o papel.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.filter = 'grayscale(100%)';
+      try {
+        ctx.drawImage(source, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.85);
+      } catch {
+        return null; // canvas contaminado ou imagem quebrada: mantém o original
+      }
+    })();
+    cache.set(src, p);
+    return p;
+  };
+  await Promise.all(targets.map(async (img) => {
+    try {
+      if (!img.complete) {
+        await new Promise<void>((r) => {
+          img.addEventListener('load', () => r(), { once: true });
+          img.addEventListener('error', () => r(), { once: true });
+          setTimeout(r, 8000);
+        });
+      }
+      const out = await convert(img);
+      if (!out) return;
+      img.removeAttribute('srcset');
+      img.src = out;
+      img.style.filter = 'none';
+      (img.style as CSSStyleDeclaration & { webkitFilter?: string }).webkitFilter = 'none';
+      try { await img.decode(); } catch { /* segue */ }
+    } catch { /* mantém o original */ }
+  }));
+}
+
 async function renderHtmlToPdf(html: string, landscape: boolean): Promise<Buffer> {
   let page: Awaited<ReturnType<Awaited<ReturnType<typeof launchBrowser>>['newPage']>> | null = null;
   try {
@@ -294,6 +385,13 @@ async function renderHtmlToPdf(html: string, landscape: boolean): Promise<Buffer
         return barcodes.every(el => el.childElementCount > 0)
           && qrs.every(el => el.querySelector('canvas,img') !== null);
       }, { timeout: 12_000 });
+    }
+
+    // Foto com grayscale → JPEG cinza único e reduzido (ver flattenGrayscaleImages).
+    try {
+      await page.evaluate(flattenGrayscaleImages);
+    } catch (err) {
+      console.warn('[render-pdf] flatten grayscale falhou, segue com o original:', err);
     }
 
     const pdf = await page.pdf({
