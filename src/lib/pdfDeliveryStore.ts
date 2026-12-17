@@ -161,5 +161,10 @@ export function closePdfDelivery(): void {
 }
 
 export function isPdfDeliveryCancelled(): boolean {
-  return state.cancelled || !state.open;
+  // Só conta cancelamento REAL (overlay do iOS fechado/cancelado pelo usuário).
+  // `!state.open` também era verdadeiro no desktop, onde o overlay nunca abre:
+  // o PDF em PARTES (printHtmlPartsAsPdf → renderPdfBytesClient) abortava logo
+  // após enfileirar a parte 1 e a aba ficava presa em "parte 1 de n" (17/12/2026).
+  // Fechar/cancelar o overlay sempre marca cancelled=true, então o iOS não muda.
+  return state.cancelled;
 }
