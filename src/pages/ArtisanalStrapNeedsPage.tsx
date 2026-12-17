@@ -9,7 +9,7 @@ export default function ArtisanalStrapNeedsPage() {
       <EditorialPageHeader
         sectionLabel="ENGENHARIA · TIRAS"
         title="Necessidade de tiras artesanais"
-        description="Tudo que os pedidos ativos precisam de tira artesanal: necessário, estoque, o que foi para o prestador e o que ainda falta."
+        description="Pedidos ativos agrupados por tipo e cor: necessário, estoque, o que foi para o prestador e o que ainda falta. Pedido faturado fica de fora."
         density="compact"
         actions={(
           <Button asChild variant="outline" size="sm" className="min-h-11">
