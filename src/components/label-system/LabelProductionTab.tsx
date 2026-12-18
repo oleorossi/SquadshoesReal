@@ -71,8 +71,25 @@ import { resolveColmeiaByGrade } from '@/lib/resolveColmeiaByGrade';
 import { DEFAULT_MANUFACTURER_NAME, DEFAULT_MANUFACTURER_CNPJ } from '@/lib/companySender';
 import { cn } from '@/lib/utils';
 import { isCancelledOrDraftOrder } from '@/lib/orderStatus';
-import { productionOrderVisibleOperationally } from '@/lib/operationalScope';
-import { labelStrapSequence } from '@/lib/labelStrapSequence';
+import {
+  LABEL_FINISHED_SALE_ORDER_STATUSES,
+  LABEL_QUERY_STALE_MS,
+  buildItemColorLookup,
+  buildStrapLookup,
+  fetchAllLabelPages,
+  fetchApprovedSaleOrderIdsForLabels,
+  fetchFinishedLabelItems,
+  fetchFinishedLabelOrders,
+  fetchFinishedLabelSaleOrders,
+  fetchLabelItemsBySaleOrderIds,
+  fetchLabelOrdersBySaleOrderIds,
+  fetchLabelSaleOrdersByIds,
+  fetchOpenLabelItems,
+  fetchOpenLabelOrders,
+  fetchOpenLabelSaleOrders,
+  labelOrderVisibleOnScreen,
+  mergeById,
+} from '@/lib/labelProductionQueries';
 import { packSaleOrderItem, packSaleOrderItemBySize, packSaleOrderItemIndividual } from '@/lib/boxPacking';
 import { toast } from 'sonner';
 import { useCompanies } from '@/hooks/useNfe';
@@ -110,21 +127,7 @@ const LABEL_SIZES = [
   { id: '60x30',  label: '60 × 30 mm',  width: 60,  height: 30, description: 'Mini' },
 ] as const;
 
-const LABEL_QUERY_PAGE_SIZE = 1000;
 type LabelStatusTab = 'producao' | 'imprimidos' | 'finalizados';
-
-async function fetchAllLabelPages<T>(
-  load: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-): Promise<T[]> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += LABEL_QUERY_PAGE_SIZE) {
-    const { data, error } = await load(from, from + LABEL_QUERY_PAGE_SIZE - 1);
-    if (error) throw new Error(error.message);
-    const page = data || [];
-    rows.push(...page);
-    if (page.length < LABEL_QUERY_PAGE_SIZE) return rows;
-  }
-}
 
 /**
  * Campos do rótulo de caixa externa que a edição manual expõe — a ordem aqui é
@@ -709,56 +712,54 @@ function PrintHistoryTable() {
 
 export function LabelProductionTab() {
   const queryClient = useQueryClient();
-  const { data: allOrders = [], isPending: ordersPending } = useQuery({
-    queryKey: ['orders_for_labels_all'],
-    queryFn: () => fetchAllLabelPages((from, to) => supabase
-      .from('orders')
-      .select('*, technical_sheets(name, code, image_url, reference_color_variants(color, image_url))')
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(from, to)),
-    staleTime: 0,
-    refetchOnMount: 'always',
+  const [searchParams, setSearchParams] = useSearchParams();
+  const saleOrderFilters = getSaleOrderFilters(searchParams);
+  const saleOrderFilterKey = saleOrderFilters.join(',');
+  const [statusTab, setStatusTab] = useState<LabelStatusTab>('producao');
+  const historyNeeded = statusTab === 'finalizados';
+
+  const { data: openOrders = [], isPending: ordersPending } = useQuery({
+    queryKey: ['orders_for_labels_all', 'open'],
+    queryFn: fetchOpenLabelOrders,
+    staleTime: LABEL_QUERY_STALE_MS,
   });
-  const { data: saleOrders = [], isPending: saleOrdersPending } = useQuery({
-    queryKey: ['sale_orders_for_labels_v2'],
-    queryFn: async () => {
-      // Endereço/cidade/UF/transportadora vêm via JOIN — usados pra preencher
-      // o rótulo da caixa externa (campos opcionais que omitimos se faltarem).
-      // nfe_emitidas trazido como JOIN também: defensive fallback caso a
-      // trigger tg_sync_nfe_numero_to_sale_order não tenha rodado (ex: NF
-      // sincronizada antes da migration). Sempre preferimos o número MAIS
-      // RECENTE com status='autorizada'.
-      const data = await fetchAllLabelPages<any>((from, to) => supabase
-        .from('sale_orders')
-        .select(`
-          *,
-          clients(id, razao_social, cnpj, endereco, bairro, cidade, estado, cep, branch_code, branch_name, economic_group_id, economic_groups(name)),
-          transporters:transporter_id(name),
-          nfe_emitidas(numero, serie, status, created_at)
-        `)
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false })
-        .range(from, to));
-      // Pra cada PV, escolhe o número da NF: prefere a autorizada mais recente
-      // de nfe_emitidas; cai pra so.nfe (campo histórico/manual) quando vazio.
-      return data.map((so: any) => {
-        const authorized = (so.nfe_emitidas || [])
-          .filter((n: any) => n.status === 'autorizada' && n.numero)
-          .sort((a: any, b: any) => (b.created_at || '').localeCompare(a.created_at || ''));
-        // Prioridade: NF autorizada (nfe_emitidas) → campo NF manual (so.nfe) →
-        // número de NF externa digitado no PV (so.external_nfe_number). Sem o
-        // último, quem usa o toggle "NF externa" não via o número na etiqueta.
-        const resolvedNfe = authorized[0]?.numero || so.nfe || (so as any).external_nfe_number || '';
-        return { ...so, nfe: resolvedNfe };
-      });
-    },
-    // Etiqueta deve refletir QUALQUER edição de PV (cliente/NF/endereço): sempre
-    // fresh ao montar/focar a tela (refetchOnWindowFocus já é true global).
-    staleTime: 0,
-    refetchOnMount: 'always',
+  const { data: openSaleOrders = [], isPending: saleOrdersPending } = useQuery({
+    queryKey: ['sale_orders_for_labels_v2', 'open'],
+    queryFn: fetchOpenLabelSaleOrders,
+    staleTime: LABEL_QUERY_STALE_MS,
   });
+  const { data: historySaleOrders = [], isPending: historySaleOrdersPending } = useQuery({
+    queryKey: ['sale_orders_for_labels_v2', 'history'],
+    queryFn: fetchFinishedLabelSaleOrders,
+    enabled: historyNeeded,
+    staleTime: LABEL_QUERY_STALE_MS,
+  });
+  const { data: historyOrders = [], isPending: historyOrdersPending } = useQuery({
+    queryKey: ['orders_for_labels_all', 'history'],
+    queryFn: fetchFinishedLabelOrders,
+    enabled: historyNeeded,
+    staleTime: LABEL_QUERY_STALE_MS,
+  });
+  const { data: deepLinkSaleOrders = [], isPending: deepLinkSaleOrdersPending } = useQuery({
+    queryKey: ['sale_orders_for_labels_v2', 'deeplink', saleOrderFilterKey],
+    queryFn: () => fetchLabelSaleOrdersByIds(saleOrderFilters),
+    enabled: saleOrderFilters.length > 0,
+    staleTime: LABEL_QUERY_STALE_MS,
+  });
+  const { data: deepLinkOrders = [], isPending: deepLinkOrdersPending } = useQuery({
+    queryKey: ['orders_for_labels_all', 'deeplink', saleOrderFilterKey],
+    queryFn: () => fetchLabelOrdersBySaleOrderIds(saleOrderFilters),
+    enabled: saleOrderFilters.length > 0,
+    staleTime: LABEL_QUERY_STALE_MS,
+  });
+  const allOrders = useMemo(
+    () => mergeById(openOrders, historyNeeded ? historyOrders : [], deepLinkOrders),
+    [openOrders, historyNeeded, historyOrders, deepLinkOrders],
+  );
+  const saleOrders = useMemo(
+    () => mergeById(openSaleOrders, historyNeeded ? historySaleOrders : [], deepLinkSaleOrders),
+    [openSaleOrders, historyNeeded, historySaleOrders, deepLinkSaleOrders],
+  );
 
   // Endereço da fábrica vem de system_settings (key='company_address').
   // Configurável via SQL/edição direta — não hardcoded. Aparece no rodapé
@@ -844,8 +845,7 @@ export function LabelProductionTab() {
       }
       return set;
     },
-    staleTime: 0,
-    refetchOnMount: 'always',
+    staleTime: LABEL_QUERY_STALE_MS,
   });
 
   // Map CNPJ → client completo. Fallback pra PVs antigos que têm o CNPJ
@@ -865,95 +865,34 @@ export function LabelProductionTab() {
       }
       return map;
     },
-    staleTime: 0,
-    refetchOnMount: 'always',
+    staleTime: LABEL_QUERY_STALE_MS,
   });
 
-  // Fetch sale_order_items with strap_colors to build strap lookup for grouping
-  const { data: strapLookup = new Map<string, string>() } = useQuery({
-    queryKey: ['sale_order_items_strap_lookup'],
-    queryFn: async () => {
-      const data = await fetchAllLabelPages<any>((from, to) => supabase
-        .from('sale_order_items')
-        .select('id, sale_order_id, reference_id, color, quantity, grade, strap_colors')
-        .not('strap_colors', 'is', null)
-        .order('id')
-        .range(from, to));
-      const map = new Map<string, string>();
-      for (const item of data || []) {
-        const straps = item.strap_colors as any[];
-        if (Array.isArray(straps) && straps.length > 0) {
-          const sig = labelStrapSequence(straps, item.color);
-          if (sig) {
-            map.set(item.id, sig);
-            if (item.sale_order_id && item.reference_id) {
-              const color = item.color || '';
-              const qty = Number((item as any).quantity) || 0;
-              if (qty > 0) {
-                map.set(`fbq|${item.sale_order_id}|${item.reference_id}|${color}|${qty}`, sig);
-              }
-              const gradeObj = (item.grade && typeof item.grade === 'object' && !Array.isArray(item.grade))
-                ? item.grade as Record<string, number> : {};
-              const gradeHash = Object.entries(gradeObj)
-                .sort(([a], [b]) => a.localeCompare(b))
-                .map(([s, q]) => `${s}=${q}`)
-                .join(',');
-              map.set(`fb|${item.sale_order_id}|${item.reference_id}|${color}|${gradeHash}`, sig);
-            }
-          }
-        }
-      }
-      return map;
-    },
-    staleTime: 0,
-    refetchOnMount: 'always',
+  // Itens do PV: tiras (agrupamento/etiqueta) + cor/variante/grade/fichas.
+  // Uma consulta só, restrita aos PVs já no recorte da tela.
+  const { data: openItems = [], isPending: itemsPending } = useQuery({
+    queryKey: ['sale_order_items_strap_lookup', 'open'],
+    queryFn: fetchOpenLabelItems,
+    staleTime: LABEL_QUERY_STALE_MS,
   });
-
-  // Cor "viva" do item do PV (id do sale_order_item → cor). A OP copia
-  // `item.color` no momento em que é criada, mas a cor principal some da
-  // etiqueta em dois cenários reais (PV-00140 / PV-00141):
-  //   (1) Cor escolhida via VARIANTE de material — selecionar o material LIMPA
-  //       `item.color` (SaleOrderItemForm) e a cor real passa a viver na
-  //       variante/seleção posterior; se a OP foi gerada antes disso, nasce com
-  //       color vazio.
-  //   (2) Cor do PV editada DEPOIS da OP criada, sem ressincronizar a OP.
-  // Em ambos `orders.color` fica vazio e o rótulo da caixa externa mostrava "—".
-  // Aqui buscamos a cor atual do sale_order_item pra usar como fallback.
-  // Também traz material_variant_id: a variação do PV é o topo da cascata do
-  // MATERIAL impresso (spec variacao-material-pv). Sem o filtro not-null de
-  // color — item com variante setada costuma ter color NULL (a variante LIMPA
-  // item.color) e ficaria de fora do lookup.
-  type LabelSaleOrderItem = {
-    color: string;
-    variantId: string | null;
-    variantCommercialSnapshot: unknown;
-    grade: Record<string, number> | null;
-    fichas: number | null;
-  };
-  const { data: itemColorLookup = new Map<string, LabelSaleOrderItem>() } = useQuery({
-    queryKey: ['sale_order_items_color_lookup'],
-    queryFn: async () => {
-      const data = await fetchAllLabelPages<any>((from, to) => supabase
-        .from('sale_order_items')
-        .select('id, color, material_variant_id, material_variant_commercial_snapshot, grade, fichas')
-        .order('id')
-        .range(from, to));
-      const map = new Map<string, LabelSaleOrderItem>();
-      for (const it of data || []) {
-        map.set(it.id, {
-          color: (it.color || '').trim(),
-          variantId: (it as any).material_variant_id || null,
-          variantCommercialSnapshot: (it as any).material_variant_commercial_snapshot || null,
-          grade: it.grade && typeof it.grade === 'object' && !Array.isArray(it.grade)
-            ? it.grade as Record<string, number> : null,
-          fichas: Number(it.fichas) > 0 ? Number(it.fichas) : null,
-        });
-      }
-      return map;
-    },
-    staleTime: 0,
-    refetchOnMount: 'always',
+  const { data: historyItems = [], isPending: historyItemsPending } = useQuery({
+    queryKey: ['sale_order_items_strap_lookup', 'history'],
+    queryFn: fetchFinishedLabelItems,
+    enabled: historyNeeded,
+    staleTime: LABEL_QUERY_STALE_MS,
   });
+  const { data: deepLinkItems = [], isPending: deepLinkItemsPending } = useQuery({
+    queryKey: ['sale_order_items_strap_lookup', 'deeplink', saleOrderFilterKey],
+    queryFn: () => fetchLabelItemsBySaleOrderIds(saleOrderFilters),
+    enabled: saleOrderFilters.length > 0,
+    staleTime: LABEL_QUERY_STALE_MS,
+  });
+  const labelItems = useMemo(
+    () => mergeById(openItems, historyNeeded ? historyItems : [], deepLinkItems),
+    [openItems, historyNeeded, historyItems, deepLinkItems],
+  );
+  const strapLookup = useMemo(() => buildStrapLookup(labelItems), [labelItems]);
+  const itemColorLookup = useMemo(() => buildItemColorLookup(labelItems), [labelItems]);
 
   // Enriquece cada OP com a cor resolvida: usa `orders.color` quando preenchida,
   // senão cai na cor viva do sale_order_item vinculado. Tudo a jusante
@@ -976,12 +915,10 @@ export function LabelProductionTab() {
     });
   }, [allOrders, itemColorLookup]);
 
-  // Frescor das etiquetas: QUALQUER alteração em Estoque/OP/PV tem que refletir aqui.
-  // (1) Ao MONTAR a tela, invalida tudo que alimenta as etiquetas pra puxar o
-  //     estado mais recente — inclui `orders` (useOrders tem staleTime 2min e é
-  //     compartilhado, então forçamos o refetch só ao entrar nas etiquetas).
-  // (2) Realtime enquanto a tela está aberta: mudanças em orders / sale_orders /
-  //     sale_order_items invalidam as queries CERTAS.
+  // Frescor das etiquetas: realtime enquanto a tela está aberta. staleTime
+  // curto (~30s) evita refetch em todo remount; a invalidação ao montar
+  // saiu de propósito. Mudanças em orders / sale_orders / sale_order_items
+  // continuam invalidando as queries certas.
   // ⚠ Bug corrigido: o handler de sale_orders invalidava 'sale_orders_for_labels'
   //   mas a query é 'sale_orders_for_labels_v2' (com _v2) → edição de PV nunca
   //   refletia. Faltava ainda escutar sale_order_items (cor/grade/qtd/tiras do PV).
@@ -990,17 +927,6 @@ export function LabelProductionTab() {
   // useRealtimeOrderStages.
   const labelRealtimeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    const labelKeys = [
-      ['orders_for_labels_all'],
-      ['sale_orders_for_labels_v2'],
-      ['sale_order_items_strap_lookup'],
-      ['sale_order_items_color_lookup'],
-      ['sale_orders_scheduled_for_labels'],
-      ['clients_by_cnpj_for_labels'],
-    ];
-    // (1) fresh ao entrar na tela
-    for (const k of labelKeys) queryClient.invalidateQueries({ queryKey: k });
-
     let pending = new Set<string>();
     const scheduleInvalidate = (keys: string[][]) => {
       for (const k of keys) pending.add(k[0]);
@@ -1027,13 +953,15 @@ export function LabelProductionTab() {
         ]);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sale_orders' }, () => {
-        scheduleInvalidate([['sale_orders_for_labels_v2']]);
+        scheduleInvalidate([
+          ['sale_orders_for_labels_v2'],
+          ['sale_orders_approved_ids_for_labels'],
+        ]);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sale_order_items' }, () => {
         scheduleInvalidate([
           ['sale_orders_for_labels_v2'],
           ['sale_order_items_strap_lookup'],
-          ['sale_order_items_color_lookup'],
           ['orders_for_labels_all'],
         ]);
       })
@@ -1055,12 +983,13 @@ export function LabelProductionTab() {
   // Fase "Aguardando Cabedal" (PV Aprovado com cabedal complexo no Ateliê):
   // mesma RPC da tela de PV. A marca gravada na OP ao gerar ordens e fichas
   // vale como reserva se a RPC não responder.
-  const approvedSaleOrderIds = useMemo(
-    () => saleOrders
-      .filter((so: any) => String(so.status ?? '').trim() === 'Aprovado' && !so.deleted_at)
-      .map((so: any) => so.id as string),
-    [saleOrders],
-  );
+  // IDs Aprovado em paralelo com o restante da abertura — a RPC do ateliê
+  // não espera o SELECT grande dos PVs. A regra de elegibilidade não muda.
+  const { data: approvedSaleOrderIds = [], isPending: approvedIdsPending } = useQuery({
+    queryKey: ['sale_orders_approved_ids_for_labels'],
+    queryFn: fetchApprovedSaleOrderIdsForLabels,
+    staleTime: LABEL_QUERY_STALE_MS,
+  });
   const { data: atelierHolds, isPending: atelierHoldsPending } =
     useSaleOrderAtelierProductionHolds(approvedSaleOrderIds);
   const awaitingCabedalIds = useMemo(() => {
@@ -1076,7 +1005,7 @@ export function LabelProductionTab() {
     }
     return set;
   }, [approvedSaleOrderIds, atelierHolds, allOrders, saleOrdersMap]);
-  const holdsKnown = approvedSaleOrderIds.length === 0 || !atelierHoldsPending;
+  const holdsKnown = !approvedIdsPending && (approvedSaleOrderIds.length === 0 || !atelierHoldsPending);
 
   const [search, setSearch] = useState('');
   const [clientFilter, setClientFilter] = useState('all');
@@ -1088,7 +1017,6 @@ export function LabelProductionTab() {
   const initializedDeepLinkSelection = useRef('');
   const [labelSize, setLabelSize] = useState(`${THERMAL_LABEL_WIDTH_MM}x${THERMAL_LABEL_HEIGHT_MM}`);
   const [activeTab, setActiveTab] = useState('individual');
-  const [statusTab, setStatusTab] = useState<LabelStatusTab>('producao');
 
   // Track which order IDs have been printed
   const { data: printedOrderIds = new Set<string>(), isPending: printedOrdersPending } = useQuery({
@@ -1264,9 +1192,6 @@ export function LabelProductionTab() {
   // Etiqueta Individual em /sales. Quando setado, o gating de wave é IGNORADO
   // — operador quer ver as etiquetas do pedido mesmo que ainda não esteja em
   // onda. Parâmetro repetido mantém compatibilidade com o link singular antigo.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const saleOrderFilters = getSaleOrderFilters(searchParams);
-  const saleOrderFilterKey = saleOrderFilters.join(',');
   const filteredSaleOrders = saleOrderFilters.length > 0
     ? saleOrders.filter((so: any) => saleOrderFilters.includes(so.id))
     : [];
@@ -1274,12 +1199,14 @@ export function LabelProductionTab() {
     const filteredIds = new Set(saleOrderFilters);
     productionOrders = ordersWithResolvedColor.filter((o: any) => filteredIds.has(o.sale_order_id));
   }
+  const allowFinishedHistory = statusTab === 'finalizados' || saleOrderFilters.length > 0;
   productionOrders = productionOrders.filter((o: any) =>
-    productionOrderVisibleOperationally({
+    labelOrderVisibleOnScreen({
       orderStatus: o.status,
       deletedAt: o.deleted_at,
       saleOrderStatus: saleOrdersMap.get(o.sale_order_id)?.status,
       saleOrderDeletedAt: saleOrdersMap.get(o.sale_order_id)?.deleted_at,
+      allowFinishedHistory,
     }),
   );
   const clearSaleOrderFilter = () => {
@@ -1290,7 +1217,7 @@ export function LabelProductionTab() {
   };
   const finishedSaleOrderIds = useMemo(
     () => new Set(
-      saleOrders.filter((so: any) => ['Faturado', 'Finalizado s/ NF', 'Expedido', 'Concluído'].includes(so.status)).map((so: any) => so.id)
+      saleOrders.filter((so: any) => (LABEL_FINISHED_SALE_ORDER_STATUSES as readonly string[]).includes(so.status)).map((so: any) => so.id)
     ),
     [saleOrders]
   );
@@ -1302,7 +1229,9 @@ export function LabelProductionTab() {
     finishedSaleOrderIds,
     printedOrderIds,
   );
-  const labelScopeReady = !ordersPending && !saleOrdersPending && !printedOrdersPending && holdsKnown;
+  const historyPending = historyNeeded && (historySaleOrdersPending || historyOrdersPending || historyItemsPending);
+  const deepLinkPending = saleOrderFilters.length > 0 && (deepLinkSaleOrdersPending || deepLinkOrdersPending || deepLinkItemsPending);
+  const labelScopeReady = !ordersPending && !saleOrdersPending && !itemsPending && !printedOrdersPending && holdsKnown && !historyPending && !deepLinkPending;
   const missingProductionLabels = useMemo(
     () => productionOrdersMissingFromLabels(
       saleOrders,
