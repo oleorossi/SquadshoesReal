@@ -309,6 +309,25 @@ export function cenarioEstornoOitoDeDez(): PlanoEstornoSetor {
   return planejarEstornoSetores(linhas, estornar);
 }
 
+/**
+ * Total de fichas vivas no setor nesta OP (todos os lançamentos, menos os já
+ * estornados). `corrigir_fichas_setor` usa esse total, não o da linha clicada:
+ * duas entradas de 10 fichas no mesmo setor são 20, não 10.
+ */
+export function fichasLiquidasDoSetor(
+  linhas: Array<{ stage: string; quantity: number; reversed?: boolean }>,
+  setor: string,
+  paresPorUmaFicha: number,
+): number {
+  const alvo = nomeSetorCanonico(setor);
+  const pares = linhas
+    .filter((linha) => nomeSetorCanonico(linha.stage) === alvo && !linha.reversed)
+    .reduce((soma, linha) => soma + Math.max(0, Number(linha.quantity) || 0), 0);
+  const um = Math.max(0, Math.trunc(Number(paresPorUmaFicha) || 0));
+  if (!um) return 0;
+  return Math.round(pares / um);
+}
+
 export function previaCorrecaoFichas(atual: number, novo: number, paresPorUmaFicha: number): { antes: number; depois: number; fichas: number; pares: number; erro: string | null } {
   const n = Math.trunc(Number(novo));
   const a = Math.max(0, Math.trunc(Number(atual)));

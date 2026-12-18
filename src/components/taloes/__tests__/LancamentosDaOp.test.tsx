@@ -100,4 +100,41 @@ describe('ListaLancamentosDaOp', () => {
     expect(texto.indexOf('T01')).toBeGreaterThanOrEqual(0);
     expect(texto.indexOf('T01')).toBeLessThan(texto.indexOf('T02'));
   });
+
+  it('Corrigir para N fichas usa o total do setor na OP, não o da linha clicada', () => {
+    const grade = { '34': 1, '35': 2, '36': 3, '37': 6 };
+    const opDoze = {
+      ...op,
+      quantity: 240,
+      grade,
+      lots: [{ ...op.lots[0], quantity: 240, grade }],
+    } as unknown as TalaoOp;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ListaLancamentosDaOp
+          op={opDoze}
+          linhas={[
+            linha({
+              id: 'manha', stage: 'Palmilha · Forração', batch_key: 'a',
+              quantity: 120, created_at: '2026-12-08T10:00:00.000Z',
+              taloes: [{ lot_id: 'l1', n: 1, pares: 120 }],
+            }),
+            linha({
+              id: 'tarde', stage: 'Palmilha · Forração', batch_key: 'b',
+              quantity: 120, created_at: '2026-12-08T16:00:00.000Z',
+              taloes: [{ lot_id: 'l1', n: 1, pares: 120 }],
+            }),
+          ]}
+          admin
+          userId="u1"
+          simular
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Corrigir para N fichas' })[0]);
+    expect(screen.getByText(/total do setor nesta OP/)).toBeTruthy();
+    expect(screen.getByText(/Antes:/).textContent).toMatch(/20 fichas/);
+    expect(screen.getByLabelText('Fichas depois da correção')).toHaveValue('20');
+  });
 });

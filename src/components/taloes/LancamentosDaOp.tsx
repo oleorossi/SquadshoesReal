@@ -22,8 +22,8 @@ import {
 } from '@/hooks/useTaloes';
 import { paresPorFicha } from '@/lib/gestaoLancamento';
 import {
-  MOTIVO_SETOR_ENGANO, dataHoraBrt, ordenarLancamentos, planejarEstornoSetores, podeEstornarLinha, previaCorrecaoFichas,
-  rotuloOrigem, setoresDaMensagemCascata, type MovimentoSetor,
+  MOTIVO_SETOR_ENGANO, dataHoraBrt, fichasLiquidasDoSetor, ordenarLancamentos, planejarEstornoSetores, podeEstornarLinha,
+  previaCorrecaoFichas, rotuloOrigem, setoresDaMensagemCascata, type MovimentoSetor,
 } from '@/lib/lancamentosHistorico';
 import { codigoTalao, type TalaoOp } from '@/lib/taloes';
 
@@ -153,17 +153,20 @@ export function ListaLancamentosDaOp({
     }
   };
 
+  const fichasSetor = corrigir && op
+    ? fichasLiquidasDoSetor(efetivas, corrigir.stage, paresPorFicha(op))
+    : 0;
   const previaFichas = corrigir
-    ? previaCorrecaoFichas(fichasDaLinha(corrigir.quantity, op) ?? 0, Number(fichasNovas), op ? paresPorFicha(op) : 0)
+    ? previaCorrecaoFichas(fichasSetor, Number(fichasNovas), op ? paresPorFicha(op) : 0)
     : null;
 
-  const salvarCorrecao = async (comCascata: boolean) => {
-    if (!corrigir || !op || !previaFichas || previaFichas.erro) return;
+  const salvarCorrecao = async () => {
+    if (!corrigir || !op || !previaFichas || previaFichas.erro || cascata) return;
     const id = crypto.randomUUID();
     try {
       const r = await corrigirMut.mutateAsync({
         orderId: op.order_id, setor: corrigir.stage, fichas: previaFichas.depois, motivo: motivo.trim() || MOTIVO_SETOR_ENGANO,
-        cascata: comCascata, requestId: id,
+        requestId: id,
       });
       toast.success(`Setor corrigido: ${r.antes ?? previaFichas.antes} → ${r.depois ?? previaFichas.depois} fichas.`);
       setCorrigir(null);
@@ -173,7 +176,7 @@ export function ListaLancamentosDaOp({
     } catch (e) {
       const msg = (e as Error).message;
       const seg = setoresDaMensagemCascata(msg);
-      if (seg && !comCascata) { setCascata(seg); return; }
+      if (seg) { setCascata(seg); return; }
       toast.error(msg);
     }
   };
@@ -243,7 +246,13 @@ export function ListaLancamentosDaOp({
               )}
               {pode && (
                 <div className="mt-2 flex justify-end">
-                  <Button type="button" variant="ghost" className="h-11" onClick={() => { setCorrigir(l); setMotivo(''); setFichasNovas(String(fichas ?? '')); }}>
+                  <Button type="button" variant="ghost" className="h-11" onClick={() => {
+                    const total = op ? fichasLiquidasDoSetor(efetivas, l.stage, paresPorFicha(op)) : (fichas ?? 0);
+                    setCorrigir(l);
+                    setMotivo('');
+                    setFichasNovas(String(total));
+                    setCascata(null);
+                  }}>
                     <PencilSimple className="mr-1 h-4 w-4" aria-hidden /> Corrigir para N fichas
                   </Button>
                 </div>
@@ -311,7 +320,7 @@ export function ListaLancamentosDaOp({
             <AlertDialogTitle>Corrigir {corrigir ? curto(corrigir.stage) : ''} para N fichas</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2 text-sm text-muted-foreground">
-                <p>A diferença sai como estorno, com o seu nome. O estágio não é reescrito na mão.</p>
+                <p>O número é o total do setor nesta OP, somando todos os lançamentos. A diferença sai como estorno, com o seu nome. O estágio não é reescrito na mão.</p>
                 {previaFichas && !previaFichas.erro && (
                   <p>Antes: <b className="text-foreground">{previaFichas.antes} fichas</b>. Depois: <b className="text-foreground">{previaFichas.depois} fichas</b>
                     {previaFichas.pares ? ` (−${previaFichas.pares.toLocaleString('pt-BR')} pares)` : ''}.</p>
@@ -319,7 +328,8 @@ export function ListaLancamentosDaOp({
                 {previaFichas?.erro && <p className="text-amber-600">{previaFichas.erro}</p>}
                 {cascata && corrigir && (
                   <p className="rounded-md bg-amber-500/10 p-2 text-amber-600">
-                    Setores seguintes acima do saldo novo: <b>{cascata.map(curto).join(', ')}</b>.
+                    Setores seguintes já lançaram mais do que o saldo novo: <b>{cascata.map(curto).join(', ')}</b>.
+                    Desfaça esses setores primeiro. A correção não desfaz Montagem/Solagem sozinha.
                   </p>
                 )}
                 <label className="block text-foreground">Fichas
@@ -345,8 +355,8 @@ export function ListaLancamentosDaOp({
           <AlertDialogFooter>
             <AlertDialogCancel>Voltar</AlertDialogCancel>
             <AlertDialogAction
-              disabled={!motivo.trim() || !!previaFichas?.erro || corrigirMut.isPending}
-              onClick={(e) => { e.preventDefault(); void salvarCorrecao(!!cascata); }}
+              disabled={!motivo.trim() || !!previaFichas?.erro || !!cascata || corrigirMut.isPending}
+              onClick={(e) => { e.preventDefault(); void salvarCorrecao(); }}
             >
               Corrigir
             </AlertDialogAction>

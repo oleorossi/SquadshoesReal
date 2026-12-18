@@ -10,6 +10,7 @@ import {
   paresABaixarNaSolagem,
   planejarEstornoSetores,
   podeEstornarLinha,
+  fichasLiquidasDoSetor,
   previaCorrecaoFichas,
   setoresDaMensagemCascata,
   SETORES_LOTE_DEZ,
@@ -185,5 +186,17 @@ describe('quem pode estornar e a correção de fichas', () => {
   it('corrigir para N fichas mostra antes e depois e só reduz', () => {
     expect(previaCorrecaoFichas(20, 12, 12)).toEqual({ antes: 20, depois: 12, fichas: 8, pares: 96, erro: null });
     expect(previaCorrecaoFichas(20, 30, 12).erro).toMatch(/Para aumentar/);
+  });
+
+  it('o total do setor soma os lançamentos vivos, não a linha clicada', () => {
+    const linhas = [
+      { stage: 'Palmilha · Forração', quantity: 120, reversed: false },
+      { stage: 'Palmilha · Forração', quantity: 120, reversed: false },
+      { stage: 'Palmilha · Forração', quantity: 60, reversed: true },
+      { stage: 'Montagem', quantity: 240, reversed: false },
+    ];
+    expect(fichasLiquidasDoSetor(linhas, 'Forração', 12)).toBe(20);
+    expect(fichasLiquidasDoSetor(linhas, 'Palmilha · Forração', 12)).toBe(20);
+    expect(fichasLiquidasDoSetor(linhas, 'Montagem', 12)).toBe(20);
   });
 });
