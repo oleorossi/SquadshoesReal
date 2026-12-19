@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { BenefitsConfig } from '@/lib/benefitsConfig';
@@ -241,6 +241,7 @@ export interface PayrollRun {
 export function usePayrollRuns(period?: string) {
   return useQuery({
     queryKey: ['payroll_runs', period],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       let q = supabase.from('payroll_runs').select('*').order('period', { ascending: false });
       if (period) q = q.eq('period', period);

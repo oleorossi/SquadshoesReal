@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { invalidateFinanceDerivedQueries } from '@/lib/financeQueryInvalidation';
@@ -214,6 +214,7 @@ export function useFinancialEntries(filters?: { period?: string; type?: string; 
   const search = (filters?.search ?? '').trim();
   return useQuery({
     queryKey: ['financial_entries', filters?.period ?? null, filters?.type ?? null, filters?.costCenterId ?? null, search],
+    placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
     queryFn: async () => {
       let query = supabase
@@ -371,6 +372,7 @@ export function useDeleteLaborCost() {
 export function useOverheadAllocations(period?: string) {
   return useQuery({
     queryKey: ['overhead_allocations', period],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       let query = supabase.from('overhead_allocations').select('*, cost_centers(name)').order('created_at', { ascending: false });
       if (period) query = query.eq('period', period);
@@ -410,6 +412,7 @@ export function useDeleteOverhead() {
 export function useBudgets(period?: string) {
   return useQuery({
     queryKey: ['budgets', period],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       let query = supabase.from('budgets').select('*, cost_centers(name), chart_of_accounts(name, code)').order('created_at', { ascending: false });
       if (period) query = query.eq('period', period);

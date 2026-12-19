@@ -30,7 +30,7 @@ interface HubLandingProps {
 export function HubLanding({ hubPath, sectionLabel, description, hints }: HubLandingProps) {
   const navigate = useNavigate();
   const { canAccessRoute } = useAccessControl();
-  const { prefetch, cancel: cancelPrefetch } = usePrefetchRoute();
+  const { prefetch, prefetchNow, cancel: cancelPrefetch } = usePrefetchRoute();
   const hub = getNavigationHub(hubPath);
 
   const children = useMemo(
@@ -75,9 +75,10 @@ export function HubLanding({ hubPath, sectionLabel, description, hints }: HubLan
               onMouseEnter={() => prefetch(child.path)}
               onMouseLeave={cancelPrefetch}
               onFocus={() => prefetch(child.path)}
+              onTouchStart={() => prefetchNow(child.path)}
               className={cn(
-                'group flex items-start gap-3 rounded-lg border border-border bg-card p-4 text-left transition-all',
-                'hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'group flex min-h-11 items-start gap-3 rounded-lg border border-border bg-card p-4 text-left transition-all duration-150',
+                'hover:border-primary/40 hover:shadow-md active:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               )}
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -115,7 +116,9 @@ export function HubLanding({ hubPath, sectionLabel, description, hints }: HubLan
                 onClick={() => navigate(tool.path)}
                 onMouseEnter={() => prefetch(tool.path)}
                 onMouseLeave={cancelPrefetch}
-                className="inline-flex min-h-9 items-center gap-2 rounded-md border border-border/70 bg-muted/30 px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onFocus={() => prefetch(tool.path)}
+                onTouchStart={() => prefetchNow(tool.path)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border/70 bg-muted/30 px-3 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-9"
               >
                 <tool.icon className="h-3.5 w-3.5" />
                 {tool.label}

@@ -210,7 +210,10 @@ function resource(path: string): NavigationResource {
 
 /** Obtém o loader e metadados de um destino sem deduzir arquivo pelo path. */
 export function getNavigationResource(path: string): NavigationResource | undefined {
-  return resourcesByPath.get(path);
+  const exact = resourcesByPath.get(path);
+  if (exact) return exact;
+  const pathOnly = path.split('?')[0].split('#')[0];
+  return pathOnly === path ? undefined : resourcesByPath.get(pathOnly);
 }
 
 /** Atalhos fixos no topo da sidebar: A fazer (com badge) e o Painel. */

@@ -8,7 +8,6 @@ import { BuscaAvancadaOcProvider } from '@/hooks/useBuscaAvancadaOc';
 import { useUrlTabState } from '@/hooks/useUrlTabState';
 import { useCan } from '@/hooks/useAccessControl';
 import {
-  CircleNotch as Loader2,
   ListChecks,
   PaperPlaneTilt,
   Plus,
@@ -22,6 +21,7 @@ import {
   ORDENS_COMPRA_TAB_ALIASES,
   type OrdensCompraTab,
 } from '@/lib/ordensCompraTabs';
+import { TabLoader } from '@/components/layout/PageSkeleton';
 
 const PurchaseOrdersPerPv = lazy(() => import('@/pages/PurchaseOrdersPerPv'));
 const CompraPorTipoPanel = lazy(() => import('@/components/purchasing/CompraPorTipoPanel'));
@@ -30,12 +30,6 @@ const PurchaseOrders = lazy(() => import('@/pages/PurchaseOrders'));
 const RelatorioPendenciaMaterial = lazy(() => import('@/pages/RelatorioPendenciaMaterial'));
 const PurchaseDispatchQueuePanel = lazy(() => import('@/components/financial/PurchaseDispatchQueuePanel'));
 const CreatePurchaseOrderDialog = lazy(() => import('@/components/purchase/CreatePurchaseOrderDialog'));
-
-const TabLoader = () => (
-  <div className="flex items-center justify-center py-12">
-    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-  </div>
-);
 
 /**
  * Ordens de compra — menu único (auditoria 05/12/2026).

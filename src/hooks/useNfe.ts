@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { syncFinancialRecords } from '@/hooks/useSaleOrders';
@@ -122,6 +122,7 @@ export function useAllNfeEmitidas(filters?: { status?: string; search?: string; 
   const search = (filters?.search ?? '').trim();
   return useQuery({
     queryKey: ['nfe_emitidas_all', filters?.status ?? null, filters?.company_id ?? null, search],
+    placeholderData: keepPreviousData,
     // staleTime=0 garante refetch ao montar — evita cache vencido depois de sync.
     staleTime: 0,
     refetchOnMount: 'always',

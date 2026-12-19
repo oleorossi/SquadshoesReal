@@ -36,7 +36,7 @@ export function StrapDeskKpis({ items }: { items: Array<[string, number | string
   return (
     <div className={cn(
       'hidden gap-px overflow-hidden rounded-lg border border-border bg-border md:grid',
-      items.length > 2 ? 'md:grid-cols-4' : 'md:grid-cols-2',
+      items.length > 2 ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-2',
     )}>
       {items.map(([label, value]) => (
         <div key={label} className="bg-card px-3 py-3">

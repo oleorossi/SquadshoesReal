@@ -4,7 +4,6 @@ import {
   Users,
   Alarm as AlarmClock,
   CurrencyDollar as DollarSign,
-  CircleNotch as Loader2,
   Receipt,
   FileText,
   Archive as ArchiveBox,
@@ -12,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
+import { TabLoader } from '@/components/layout/PageSkeleton';
 import { usePendingTotal } from '@/hooks/useTimePendings';
 import { useUrlTabState } from '@/hooks/useUrlTabState';
 import { useEmployees } from '@/hooks/useEmployees';
@@ -25,12 +25,6 @@ const PayrollPaymentsHistory = lazy(() => import('@/components/hr/PayrollPayment
 // produção só para mostrar crédito/débito semanal do relógio.
 const TimeBalanceReports   = lazy(() => import('./TimeBalanceReports'));
 const ImportHistoryPanel   = lazy(() => import('@/components/timesheet/ImportHistoryPanel'));
-
-const TabLoader = () => (
-  <div className="flex items-center justify-center py-20">
-    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-  </div>
-);
 
 // Reforma Gestão de Pessoas (spec 2026-07-09): RH tem QUATRO telas —
 // Funcionários · Ponto · Espelho · Folha. Reconciliação foi pra dentro do Ponto,

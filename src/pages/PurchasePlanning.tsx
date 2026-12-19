@@ -8,10 +8,10 @@ import {
   Info,
 } from '@phosphor-icons/react';
 import { lazy, Suspense, useEffect, useMemo } from 'react';
-import { CircleNotch as Loader2 } from '@phosphor-icons/react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { legacyOrdensCompraRedirect } from '@/lib/ordensCompraTabs';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
+import { TabLoader } from '@/components/layout/PageSkeleton';
 
 const PurchaseProjectionWeeklyContent = lazy(
   () => import('@/components/financial/PurchaseProjectionWeeklyContent'),
@@ -20,12 +20,6 @@ const CostAnalyticsPanel = lazy(() => import('@/components/financial/CostAnalyti
 const SaldoFinalTab = lazy(() => import('@/components/financial/SaldoFinalTab'));
 const ProductionScheduleTimeline = lazy(
   () => import('@/components/financial/ProductionScheduleTimeline'),
-);
-
-const TabLoader = () => (
-  <div className="flex items-center justify-center py-12">
-    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-  </div>
 );
 
 // Spec projecao-compras-semanal-integrada:

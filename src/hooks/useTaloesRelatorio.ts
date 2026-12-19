@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { endOfCalendarWeek } from '@/lib/purchaseProjectionWeekly';
 import { montarRelatorioSemanal, type CapacidadeSetor, type PointingSemanal, type RelatorioSemanalTaloes } from '@/lib/taloesRelatorio';
@@ -34,6 +34,7 @@ async function viaConsultasLeves(weekStart: string): Promise<Fatias> {
 export function useTaloesRelatorio(weekStart: string, ops: TalaoOp[], setorFiltro: string | null, enabled = true) {
   return useQuery({
     queryKey: ['taloes-relatorio', weekStart, setorFiltro, ops.map((o) => o.order_id).join(',')],
+    placeholderData: keepPreviousData,
     enabled,
     staleTime: 30_000,
     queryFn: async (): Promise<RelatorioSemanalTaloes> => {

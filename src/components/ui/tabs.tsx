@@ -109,7 +109,7 @@ const TabsList = React.forwardRef<
               height: 2,
               willChange: "transform, width",
               transition:
-                "transform 220ms var(--ease-out), width 220ms var(--ease-out), opacity 150ms var(--ease-out)",
+                "transform 150ms var(--ease-out), width 150ms var(--ease-out), opacity 120ms var(--ease-out)",
               ...indicatorStyle,
             }}
             className="pointer-events-none bg-primary rounded-full"
@@ -154,7 +154,7 @@ const TabsContent = React.forwardRef<
     className={cn(
       // Entrada sutil ao ativar a aba (fade + ~4px de subida, 200ms). O conteúdo
       // inativo desmonta no Radix, então a animação dispara a cada troca.
-      "mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:animate-in data-[state=active]:fade-in-0 data-[state=active]:slide-in-from-top-1 data-[state=active]:duration-200",
+      "mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:animate-in data-[state=active]:fade-in-0 data-[state=active]:slide-in-from-top-1 data-[state=active]:duration-150 motion-reduce:data-[state=active]:animate-none",
       className,
     )}
     {...props}

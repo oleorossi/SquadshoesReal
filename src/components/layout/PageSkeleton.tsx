@@ -1,8 +1,89 @@
+import { useEffect, useState, type ReactNode } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
+
+/** Espera curta antes de pintar o skeleton: troca rápida de chunk não pisca. */
+export function DelayedRouteFallback({
+  children,
+  delayMs = 90,
+}: {
+  children: ReactNode;
+  delayMs?: number;
+}) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShow(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [delayMs]);
+  if (!show) {
+    return <div className="min-h-[40vh]" aria-hidden="true" />;
+  }
+  return <>{children}</>;
+}
+
+/** Casca do ERP enquanto o chunk do AppLayout ainda não chegou. */
+export function AppShellSkeleton() {
+  return (
+    <div className="flex min-h-screen bg-background" role="status" aria-label="Carregando o sistema">
+      <aside className="hidden md:flex w-[272px] shrink-0 p-3">
+        <div className="flex h-[calc(100vh-1.5rem)] w-full flex-col gap-3 rounded-xl border border-border/60 bg-card p-3">
+          <Skeleton className="h-10 w-10 rounded-md" />
+          <Skeleton className="h-8 w-full rounded-md" />
+          <div className="mt-2 space-y-2">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <Skeleton key={i} className="h-8 w-full rounded-md" />
+            ))}
+          </div>
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-12 items-center gap-2 border-b border-border/50 px-3 md:hidden">
+          <Skeleton className="h-11 w-11 rounded-md" />
+          <Skeleton className="h-5 w-32 rounded" />
+        </div>
+        <div className="hidden h-9 border-b border-border/50 md:block" />
+        <div className="flex-1 px-4 py-4 md:px-4 lg:px-6">
+          <PageSkeleton />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Fallback do PWA /m — mantém a silhueta da barra inferior. */
+export function MobileAppSkeleton() {
+  return (
+    <div className="flex min-h-[100dvh] flex-col bg-background" role="status" aria-label="Carregando">
+      <div className="flex items-center justify-between border-b border-border px-4 py-2">
+        <Skeleton className="h-3 w-20 rounded" />
+        <Skeleton className="h-3 w-16 rounded" />
+      </div>
+      <div className="flex-1 space-y-4 px-4 py-4">
+        <Skeleton className="h-8 w-40 rounded-md" />
+        <Skeleton className="h-24 w-full rounded-lg" />
+        <Skeleton className="h-24 w-full rounded-lg" />
+        <Skeleton className="h-24 w-full rounded-lg" />
+      </div>
+      <div className="flex h-[60px] items-center justify-around border-t border-border">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-8 w-10 rounded-md" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Troca de aba em hub: reserva a altura da tabela em vez de um spinner solto. */
+export function TabLoader() {
+  return (
+    <div role="status" aria-label="Carregando seção">
+      <TableSkeleton rows={6} />
+    </div>
+  );
+}
 
 export function PageSkeleton() {
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-6 animate-in fade-in duration-150" role="status" aria-label="Carregando página">
       <div className="flex items-center gap-2">
         <Skeleton className="h-3.5 w-3.5 rounded" />
         <Skeleton className="h-3 w-3 rounded" />
@@ -26,7 +107,7 @@ export default PageSkeleton;
 
 export function DashboardSkeleton() {
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-6 animate-in fade-in duration-150">
       <div className="space-y-1">
         <Skeleton className="h-7 w-56 rounded-md" />
         <Skeleton className="h-4 w-40 rounded" />
@@ -59,7 +140,7 @@ export function DashboardSkeleton() {
 
 export function InventorySkeleton() {
   return (
-    <div className="space-y-5 animate-in fade-in duration-300">
+    <div className="space-y-5 animate-in fade-in duration-150">
       <div className="space-y-1">
         <Skeleton className="h-7 w-48 rounded-md" />
         <Skeleton className="h-4 w-64 rounded" />
@@ -94,7 +175,7 @@ export function InventorySkeleton() {
 
 export function FinanceSkeleton() {
   return (
-    <div className="space-y-5 animate-in fade-in duration-300">
+    <div className="space-y-5 animate-in fade-in duration-150">
       <div className="space-y-1">
         <Skeleton className="h-7 w-52 rounded-md" />
         <Skeleton className="h-4 w-80 rounded" />
@@ -121,7 +202,7 @@ export function FinanceSkeleton() {
 
 export function OrdersSkeleton() {
   return (
-    <div className="space-y-5 animate-in fade-in duration-300">
+    <div className="space-y-5 animate-in fade-in duration-150">
       <div className="space-y-1">
         <Skeleton className="h-7 w-52 rounded-md" />
         <Skeleton className="h-4 w-64 rounded" />
@@ -150,7 +231,7 @@ export function OrdersSkeleton() {
 
 export function PCPSkeleton() {
   return (
-    <div className="space-y-5 animate-in fade-in duration-300">
+    <div className="space-y-5 animate-in fade-in duration-150">
       <div className="space-y-1">
         <Skeleton className="h-7 w-44 rounded-md" />
         <Skeleton className="h-4 w-72 rounded" />
@@ -178,7 +259,7 @@ export function PCPSkeleton() {
  */
 export function StatGridSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 animate-in fade-in duration-300">
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 animate-in fade-in duration-150">
       {Array.from({ length: count }).map((_, i) => (
         <Skeleton key={i} className="h-24 rounded-lg" />
       ))}
@@ -195,7 +276,7 @@ export function StatGridSkeleton({ count = 4 }: { count?: number }) {
  */
 export function FormSkeleton({ blocks = 3, fieldsPerBlock = 4 }: { blocks?: number; fieldsPerBlock?: number }) {
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-6 animate-in fade-in duration-150">
       <div className="space-y-2">
         <Skeleton className="h-7 w-64 rounded-md" />
         <Skeleton className="h-4 w-96 max-w-full rounded" />
@@ -229,7 +310,7 @@ export function TableSkeleton({
   withToolbar?: boolean;
 }) {
   return (
-    <div className="space-y-4 animate-in fade-in duration-300">
+    <div className="space-y-4 animate-in fade-in duration-150">
       {withToolbar && (
         <div className="flex gap-2 justify-between flex-wrap">
           <div className="flex gap-2">
