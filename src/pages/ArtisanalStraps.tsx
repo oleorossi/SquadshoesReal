@@ -117,6 +117,8 @@ import {
 import { printArtisanalStrapBatch } from '@/lib/printArtisanalStrapBatch';
 import { useUpdateGroup } from '@/hooks/useGroups';
 import { ArtisanalStrapNeedsBoard } from '@/components/artisanal-straps/ArtisanalStrapNeedsBoard';
+import { StrapPurchaseOrdersPanel } from '@/components/artisanal-straps/StrapPurchaseOrdersPanel';
+import { AtelierStrapsView } from '@/components/atelier/AtelierStrapsView';
 import { StrapContextFilters } from '@/components/artisanal-straps/StrapContextFilters';
 import { StrapMeterBreakdownView } from '@/components/artisanal-straps/StrapOperateChrome';
 import { useArtisanalStrapNeeds } from '@/hooks/useArtisanalStrapNeeds';
@@ -135,6 +137,9 @@ const TAB_VALUES = [
   'necessidade',
   'demandas',
   'producao',
+  'os',
+  'fabrica',
+  'ocs',
   'cadastro',
   'receitas',
   'variantes',
@@ -147,7 +152,7 @@ const TAB_VALUES = [
 
 type HubTab = (typeof TAB_VALUES)[number];
 type PrimaryTab = 'operacao' | 'configuracao' | 'controle';
-type OperationView = 'necessidade' | 'demandas' | 'producao';
+type OperationView = 'necessidade' | 'demandas' | 'producao' | 'os' | 'fabrica' | 'ocs';
 type ConfigurationView = 'cadastro' | 'variantes' | 'ferramentas';
 type ControlView = 'desempenho' | 'historico-estoque' | 'diagnostico' | 'correcao';
 
@@ -158,6 +163,9 @@ const PRIMARY_TAB_BY_HUB_TAB: Record<HubTab, PrimaryTab> = {
   necessidade: 'operacao',
   demandas: 'operacao',
   producao: 'operacao',
+  os: 'operacao',
+  fabrica: 'operacao',
+  ocs: 'operacao',
   cadastro: 'configuracao',
   receitas: 'configuracao',
   variantes: 'configuracao',
@@ -169,7 +177,8 @@ const PRIMARY_TAB_BY_HUB_TAB: Record<HubTab, PrimaryTab> = {
 };
 
 function visibleHubTab(tab: HubTab): string {
-  if (tab === 'operacao') return 'necessidade';
+  if (tab === 'operacao' || tab === 'necessidade') return 'demandas';
+  if (tab === 'producao') return 'os';
   if (tab === 'configuracao') return 'cadastro';
   if (tab === 'controle') return 'desempenho';
   if (tab === 'calculadora') return 'receitas';
@@ -609,23 +618,30 @@ export default function ArtisanalStraps() {
   const isAdmin = useIsAdmin();
   const { value: activeTab, setValue: setActiveTab } = useUrlTabState<HubTab>({
     values: TAB_VALUES,
-    defaultValue: 'operacao',
+    defaultValue: 'demandas',
     aliases: {
       recipes: 'receitas',
       optimizer: 'calculadora',
       stock: 'variantes',
       historico: 'desempenho',
       history: 'desempenho',
+      necessidade: 'demandas',
+      operacao: 'demandas',
+      producao: 'os',
+      prestador: 'os',
+      tiras: 'ocs',
     },
   });
   const [searchParams, setSearchParams] = useSearchParams();
   const focusedServiceOrderNumber = searchParams.get('q')?.trim() || null;
   const activeArea = PRIMARY_TAB_BY_HUB_TAB[activeTab];
-  const operationView: OperationView = activeTab === 'producao'
-    ? 'producao'
-    : activeTab === 'demandas'
-      ? 'demandas'
-      : 'necessidade';
+  const operationView: OperationView = activeTab === 'os' || activeTab === 'producao'
+    ? 'os'
+    : activeTab === 'fabrica'
+      ? 'fabrica'
+      : activeTab === 'ocs'
+        ? 'ocs'
+        : 'demandas';
   const configurationView: ConfigurationView = activeTab === 'variantes'
     ? 'variantes'
     : activeTab === 'receitas' || activeTab === 'calculadora'
@@ -650,9 +666,11 @@ export default function ArtisanalStraps() {
   const catalog = catalogQuery.data || EMPTY_CATALOG;
   const demandsQuery = useArtisanalStrapDemands(true);
   const needsQuery = useArtisanalStrapNeeds(true);
-  const productionQuery = useArtisanalStrapProduction(operationView === 'producao' || controlView === 'diagnostico');
+  const productionQuery = useArtisanalStrapProduction(
+    operationView === 'os' || operationView === 'fabrica' || controlView === 'diagnostico',
+  );
   const externalOperationsQuery = useArtisanalStrapExternalOperations(
-    operationView === 'producao' && activeArea === 'operacao',
+    operationView === 'os' && activeArea === 'operacao',
     focusedServiceOrderNumber,
   );
   const catalogDiagnosticsQuery = useArtisanalStrapCatalogDiagnostics(activeArea === 'controle' && controlView === 'diagnostico');
@@ -737,10 +755,11 @@ export default function ArtisanalStraps() {
   const operate = summarizeStrapOperate(needsQuery.data?.lines ?? []);
   const issueCount = strapIssuesQuery.data?.length ?? 0;
   const deskDestinations: StrapDeskDestination[] = [
-    { value: 'necessidade', label: 'Necessidade', badge: operate.orderCount || undefined },
-    { value: 'producao', label: 'Produzir' },
+    { value: 'demandas', label: 'Demandas & Resumo', badge: operate.orderCount || undefined },
+    { value: 'os', label: 'OS de Prestadores' },
+    { value: 'fabrica', label: 'Fábrica (Overlock 5 mm)' },
+    { value: 'ocs', label: 'OCs de Tiras' },
     { value: 'variantes', label: 'Estoque', badge: reviewCount || undefined },
-    { value: 'demandas', label: 'Reposição', badge: openDemands || undefined },
     { value: 'cadastro', label: 'Cadastro' },
     { value: 'receitas', label: 'Histórico e simulação', badge: pendingRecipes || undefined },
     { value: 'desempenho', label: 'Desempenho' },
@@ -759,7 +778,7 @@ export default function ArtisanalStraps() {
     catalogQuery.refetch();
     demandsQuery.refetch();
     needsQuery.refetch();
-    if (operationView === 'producao' || controlView === 'diagnostico') productionQuery.refetch();
+    if (operationView === 'os' || operationView === 'fabrica' || controlView === 'diagnostico') productionQuery.refetch();
     if (activeArea === 'controle') strapIssuesQuery.refetch();
     if (activeArea === 'controle' && controlView === 'desempenho') {
       realYieldQuery.refetch();
@@ -772,7 +791,7 @@ export default function ArtisanalStraps() {
       : 'conversion',
   });
 
-  if (catalogQuery.isLoading && operationView !== 'necessidade') {
+  if (catalogQuery.isLoading && operationView !== 'demandas' && operationView !== 'ocs') {
     return (
       <div className="space-y-5">
         <Skeleton className="h-9 w-72" />
@@ -782,7 +801,7 @@ export default function ArtisanalStraps() {
     );
   }
 
-  if (catalogQuery.isError && operationView !== 'necessidade') {
+  if (catalogQuery.isError && operationView !== 'demandas' && operationView !== 'ocs') {
     return (
       <div className="flex min-h-[420px] items-center justify-center px-4">
         <Alert variant="destructive" className="max-w-xl">
@@ -802,9 +821,9 @@ export default function ArtisanalStraps() {
   return (
     <div className="min-w-0 space-y-5 page-enter">
       <EditorialPageHeader
-        sectionLabel="CENTRAL DE TIRAS"
+        sectionLabel="TIRAS"
         title="Tiras"
-        description="Da necessidade do pedido à tira pronta: rendimento, estoque, produção e terceirização no mesmo fluxo."
+        description="Demandas, OS de prestador, fábrica da overlock 5 mm e OCs de tiras no mesmo lugar."
         meta={(
           <span className="hidden md:inline">
             <strong>{activeVariants}</strong> variantes ativas · <strong>{catalog.recipes.length}</strong> conversões canônicas
@@ -849,7 +868,7 @@ export default function ArtisanalStraps() {
         focusLine={focusLine}
         reviewCount={reviewCount}
         pendingRecipes={pendingRecipes}
-        onProduce={() => setActiveTab('producao')}
+        onProduce={() => setActiveTab('fabrica')}
         onReview={() => setActiveTab('variantes')}
         onRecipes={() => setActiveTab('receitas')}
         canConfigure={catalog.capabilities.manage_strap_catalog}
@@ -864,7 +883,7 @@ export default function ArtisanalStraps() {
       <div className="hidden items-center justify-between gap-3 md:flex">
         <StrapFocusLine text={focusLine} />
         <Button asChild variant="outline" size="sm" className="shrink-0">
-          <Link to="/terceirizados?tab=tiras">Reserva de napa e OC</Link>
+          <Link to="/tiras-artesanais?tab=ocs">OCs de tiras</Link>
         </Button>
       </div>
       <StrapDeskNav
@@ -875,16 +894,23 @@ export default function ArtisanalStraps() {
 
       <Tabs value={activeArea} onValueChange={(value) => setActiveTab(value as PrimaryTab)} className="space-y-4">
         <TabsContent value="operacao" className="mt-0 space-y-4">
-          {operationView === 'necessidade'
-            ? <ArtisanalStrapNeedsBoard embedded />
-            : operationView === 'demandas'
-            ? <DemandsTab catalog={catalog} query={demandsQuery} />
-            : (
+          {operationView === 'demandas' ? (
+            <div className="space-y-4">
+              <ArtisanalStrapNeedsBoard embedded />
+              <DemandsTab catalog={catalog} query={demandsQuery} />
+            </div>
+          ) : operationView === 'ocs' ? (
+            <div className="space-y-4">
+              <StrapPurchaseOrdersPanel />
+              <AtelierStrapsView />
+            </div>
+          ) : (
               <ProductionTab
                 catalog={catalog}
                 query={productionQuery}
                 demands={demandsQuery.data?.demands ?? []}
                 externalQuery={externalOperationsQuery}
+                surface={operationView === 'fabrica' ? 'fabrica' : 'os'}
                 focusedServiceOrderNumber={focusedServiceOrderNumber}
                 onClearServiceOrderFocus={() => setSearchParams((previous) => {
                   const params = new URLSearchParams(previous);
@@ -892,7 +918,7 @@ export default function ArtisanalStraps() {
                   return params;
                 })}
               />
-            )}
+          )}
         </TabsContent>
 
         <TabsContent value="configuracao" className="mt-0 space-y-4">
@@ -2309,6 +2335,7 @@ function ProductionTab({
   externalQuery,
   focusedServiceOrderNumber,
   onClearServiceOrderFocus,
+  surface,
 }: {
   catalog: ArtisanalStrapCatalog;
   query: ReturnType<typeof useArtisanalStrapProduction>;
@@ -2316,6 +2343,7 @@ function ProductionTab({
   externalQuery: ReturnType<typeof useArtisanalStrapExternalOperations>;
   focusedServiceOrderNumber?: string | null;
   onClearServiceOrderFocus: () => void;
+  surface: 'os' | 'fabrica';
 }) {
   const [search, setSearch] = useState('');
   const urlFilter = useStrapOperateFilter();
@@ -2367,7 +2395,7 @@ function ProductionTab({
     () => strapMeterSlices(lotContext.rows.map((slice) => ({ label: slice.label, meters: slice.meters }))),
     [lotContext.rows],
   );
-  const batches = (query.data?.batches || []).filter((batch) => includesSearch(
+  const batches = (query.data?.batches || []).filter((batch) => (surface === 'fabrica' ? batch.executor_type === 'factory' : batch.executor_type !== 'factory') && includesSearch(
     search,
     batch.batch_id,
     batch.batch_number,
@@ -2454,16 +2482,18 @@ function ProductionTab({
           ))}
         </div>
       )}
-      <ArtisanalStrapExternalOperations
-        data={externalQuery.data}
-        catalog={catalog}
-        isLoading={externalQuery.isLoading}
-        isError={externalQuery.isError}
-        onRetry={() => externalQuery.refetch()}
-        serviceOrderSearch={search}
-        focusedServiceOrderNumber={focusedServiceOrderNumber}
-        onClearServiceOrderFocus={onClearServiceOrderFocus}
-      />
+      {surface === 'os' && (
+        <ArtisanalStrapExternalOperations
+          data={externalQuery.data}
+          catalog={catalog}
+          isLoading={externalQuery.isLoading}
+          isError={externalQuery.isError}
+          onRetry={() => externalQuery.refetch()}
+          serviceOrderSearch={search}
+          focusedServiceOrderNumber={focusedServiceOrderNumber}
+          onClearServiceOrderFocus={onClearServiceOrderFocus}
+        />
+      )}
     </div>
   );
 }

@@ -322,6 +322,9 @@ const ATELIE_TAB: Record<string, string> = {
 export default function Atelie() {
   const [params] = useSearchParams();
   const view = params.get('view') ?? 'fila';
+  if (view === 'tiras') {
+    return <Navigate to="/tiras-artesanais?tab=ocs" replace />;
+  }
   const next = new URLSearchParams(params);
   next.delete('view');
   next.set('tab', ATELIE_TAB[view] ?? 'lancar');

@@ -32,13 +32,17 @@ describe('tela Necessidade de tiras artesanais', () => {
     const chrome = read('src/components/atelier/AtelierHubChrome.tsx');
     const layout = read('src/components/layout/AppLayout.tsx');
     const board = read('src/components/artisanal-straps/ArtisanalStrapNeedsBoard.tsx');
-    expect(straps).toContain("activeTab === 'demandas'");
-    expect(straps).not.toContain("label: 'Demandas'");
+    expect(straps).toContain("label: 'Demandas & Resumo'");
+    expect(straps).toContain("label: 'OS de Prestadores'");
+    expect(straps).toContain("label: 'Fábrica (Overlock 5 mm)'");
+    expect(straps).toContain("label: 'OCs de Tiras'");
     expect(chrome).not.toContain("{ id: 'tiras', label: 'Tiras'");
-    expect(chrome).toContain("'tiras'"); // deep link da reserva/OC continua
+    expect(chrome).toContain("'tiras'"); // deep link antigo redireciona ao hub
     expect(layout).toContain("location.pathname.startsWith('/tiras-artesanais')");
     expect(board).toContain('/tiras-artesanais?tab=demandas');
-    expect(board).toContain('/terceirizados?tab=tiras');
+    expect(board).toContain('/tiras-artesanais?tab=ocs');
+    expect(read('src/pages/TerceirizadosHub.tsx')).toContain('/tiras-artesanais?tab=ocs');
+    expect(read('src/pages/ArtisanalStrapNeedsPage.tsx')).toContain('/tiras-artesanais?tab=demandas');
     expect(board).toContain('Filtrar por cor / material base');
     expect(board).toContain('Filtrar por tipo de tira');
     expect(board).toContain('Limpar filtros');

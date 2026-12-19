@@ -353,7 +353,7 @@ describe('Tiras artesanais — contrato do frontend canônico', () => {
   });
 
   it('abre em Operação e reduz a navegação principal a três áreas sem perder os links antigos', () => {
-    expect(hub).toContain("defaultValue: 'operacao'");
+    expect(hub).toContain("defaultValue: 'demandas'");
     expect(hub).toContain("type PrimaryTab = 'operacao' | 'configuracao' | 'controle'");
     expect(hub).toContain("receitas: 'configuracao'");
     expect(hub).toContain("variantes: 'configuracao'");
@@ -400,10 +400,10 @@ describe('Tiras artesanais — contrato do frontend canônico', () => {
 
   it('no celular opera num nível e esconde contador zerado', () => {
     expect(strapChrome).toContain('aria-label="Operar tiras"');
-    expect(strapChrome).toContain("label: 'Necessidade'");
-    expect(strapChrome).toContain("label: 'Produzir'");
-    expect(strapChrome).toContain("label: 'Estoque'");
-    expect(strapChrome).toContain("label: 'Reposição'");
+    expect(strapChrome).toContain("label: 'Demandas'");
+    expect(strapChrome).toContain("label: 'OS'");
+    expect(strapChrome).toContain("label: 'Fábrica'");
+    expect(strapChrome).toContain("label: 'OCs'");
     expect(strapChrome).toContain('aria-label="Mais ações de tiras"');
     expect(hub).not.toContain('Da necessidade ao lote pronto');
     expect(hub).toContain('reviewCount > 0');

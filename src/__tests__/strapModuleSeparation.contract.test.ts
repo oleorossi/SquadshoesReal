@@ -28,15 +28,16 @@ describe('Tiras — fronteira própria fora de Terceirizados', () => {
   it('mantém a Central de Tiras no hub Engenharia, fora de Terceirizados', () => {
     // Hub reorg (7376022): o grupo flat "Tiras" foi absorvido por Engenharia.
     // A fronteira que importa continua: tiras ≠ Ateliê/terceirizados.
-    expect(navigation).toContain("label: 'Central de Tiras', group: 'Engenharia'");
+    expect(navigation).toContain("label: 'Tiras', group: 'Engenharia'");
     expect(navigation).toContain("label: 'Ateliê', group: 'Produção'");
     expect(navigation).toMatch(
       /label: 'Engenharia',[\s\S]*?children: \[[\s\S]*?resource\('\/tiras-artesanais'\)/,
     );
-    expect(strapsHub).toContain('sectionLabel="CENTRAL DE TIRAS"');
+    expect(strapsHub).toContain('sectionLabel="TIRAS"');
     expect(strapsHub).not.toContain('ENGENHARIA · TIRAS');
     expect(navigation).not.toMatch(/label: 'Tiras', icon: Scissors/);
-    expect(navigation).not.toContain("label: 'Central de Tiras', group: 'RH'");
+    expect(navigation).not.toContain("label: 'Tiras', group: 'RH'");
+    expect(navigation).not.toContain("label: 'Central de Tiras'");
   });
 
   it('filtra OS de tira antes de entregar o dataset ao menu genérico', () => {

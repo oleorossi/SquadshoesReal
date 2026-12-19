@@ -352,7 +352,7 @@ function resolveCanonicalAliasOwner(path: string): string | null {
   if (pathname === '/calculadora-tiras' || pathname === '/artisanal-recipes') {
     return '/tiras-artesanais';
   }
-  if (pathname === '/terceirizados' && new URLSearchParams(query).get('tab') === 'recipes') {
+  if (pathname === '/terceirizados' && ['recipes', 'tiras'].includes(new URLSearchParams(query).get('tab') ?? '')) {
     return '/tiras-artesanais';
   }
   return null;

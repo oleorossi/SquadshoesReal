@@ -60,12 +60,14 @@ describe('rendimento canônico no grupo da tira', () => {
 });
 
 describe('Ateliê — aba Tiras', () => {
-  it('Atelie expõe view=tiras com AtelierStrapsView', () => {
+  it('view=tiras do Ateliê redireciona para o hub único de Tiras', () => {
     const page = read('src/pages/Atelie.tsx');
-    expect(page).toContain("tiras: 'tiras'");
+    expect(page).toContain("/tiras-artesanais?tab=ocs");
     const hub = read('src/pages/TerceirizadosHub.tsx');
-    expect(hub).toContain('AtelierStrapsView');
-    expect(hub).toContain('value="tiras"');
+    expect(hub).toContain("raw === 'tiras'");
+    expect(hub).toContain('/tiras-artesanais?tab=ocs');
+    expect(hub).not.toContain('AtelierStrapsView');
+    expect(read('src/pages/ArtisanalStraps.tsx')).toContain('AtelierStrapsView');
   });
 
   it('hook e view chamam as RPCs vivas do Ateliê de tira', () => {

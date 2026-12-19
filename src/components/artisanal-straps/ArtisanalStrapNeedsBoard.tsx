@@ -355,13 +355,13 @@ export function ArtisanalStrapNeedsBoard({
               <Link to="/tiras-artesanais?tab=variantes">Estoque</Link>
             </Button>
             <Button asChild size="sm" variant="outline" className="min-h-11">
-              <Link to="/tiras-artesanais?tab=producao">Produção</Link>
+              <Link to="/tiras-artesanais?tab=os">OS de prestadores</Link>
             </Button>
             <Button asChild size="sm" variant="outline" className="min-h-11">
               <Link to="/tiras-artesanais?tab=demandas">Reposição</Link>
             </Button>
         <Button asChild size="sm" variant="outline" className="min-h-11">
-          <Link to="/terceirizados?tab=tiras">Reserva de napa e OC</Link>
+          <Link to="/tiras-artesanais?tab=ocs">Reserva de napa e OC</Link>
         </Button>
       </div>
       )}

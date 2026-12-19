@@ -86,7 +86,7 @@ export function groupOpenStrapShortages(lines: ArtisanalStrapNeedLine[]): StrapS
         ...parts,
         missingM,
         orderCount,
-        href: '/terceirizados?tab=tiras',
+        href: '/tiras-artesanais?tab=ocs',
         action: 'pedir' as const,
       };
     }

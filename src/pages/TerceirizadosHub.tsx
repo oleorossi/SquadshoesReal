@@ -31,7 +31,6 @@ import { AtelierLancamento } from '@/components/atelier/AtelierLancamento';
 import { AtelierSaldoPrestador } from '@/components/atelier/AtelierSaldoPrestador';
 import { AtelierReceberPanel } from '@/components/atelier/AtelierReceberPanel';
 import { AtelierRelatorioView } from '@/components/atelier/AtelierRelatorioView';
-import { AtelierStrapsView } from '@/components/atelier/AtelierStrapsView';
 import { ContractorSettlementPanel } from '@/components/contractors/ContractorSettlementPanel';
 import { OsBoardPanel } from '@/components/contractors/OsBoardPanel';
 import { TalaoQrPanel } from '@/components/contractors/TalaoQrPanel';
@@ -59,6 +58,9 @@ export default function TerceirizadosHub() {
 
   if (raw === 'recipes') {
     return <Navigate to="/tiras-artesanais?tab=receitas" replace />;
+  }
+  if (raw === 'tiras') {
+    return <Navigate to="/tiras-artesanais?tab=ocs" replace />;
   }
 
   const onTabChange = (value: string, extras?: Record<string, string | null>) => {
@@ -136,9 +138,8 @@ export default function TerceirizadosHub() {
           <CadastroView />
         </TabsContent>
         <TabsContent value="tiras" className="mt-4">
-          <AtelierStrapsView />
           <p className="text-sm text-muted-foreground">
-            Receitas de tira comprada ficam na <Link className="underline underline-offset-2" to="/tiras-artesanais?tab=receitas">Central de Tiras</Link>.
+            A operação de tiras fica no hub <Link className="underline underline-offset-2" to="/tiras-artesanais?tab=ocs">Tiras</Link>.
           </p>
         </TabsContent>
       </Tabs>
