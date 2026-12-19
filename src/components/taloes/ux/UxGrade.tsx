@@ -217,12 +217,12 @@ function EditorNumero({
   );
   const fino = (
     <>
-      <button type="button" className="h-8 w-8 shrink-0 rounded-sm border border-border bg-card text-sm disabled:opacity-40" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(lotId, n.numero, n.rascunho - 1, teto)}>−</button>
-      <button type="button" className="h-8 w-8 shrink-0 rounded-sm border border-border bg-card text-sm disabled:opacity-40" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= teto} onClick={() => onCorte(lotId, n.numero, n.rascunho + 1, teto)}>+</button>
+      <button type="button" className="h-11 w-11 shrink-0 rounded-sm border border-border bg-card text-sm disabled:opacity-40" aria-label={`Diminuir pares do ${n.numero}`} disabled={n.rascunho <= 0} onClick={() => onCorte(lotId, n.numero, n.rascunho - 1, teto)}>−</button>
+      <button type="button" className="h-11 w-11 shrink-0 rounded-sm border border-border bg-card text-sm disabled:opacity-40" aria-label={`Aumentar pares do ${n.numero}`} disabled={n.rascunho >= teto} onClick={() => onCorte(lotId, n.numero, n.rascunho + 1, teto)}>+</button>
     </>
   );
   const tudo = (
-    <button type="button" className={`rounded-sm px-2 text-sm font-semibold disabled:opacity-40 ${compacto ? 'h-8' : 'h-11 min-w-0 flex-1'} ${leitura.completo ? 'bg-emerald-500/15 text-emerald-600' : 'border border-border bg-card'}`} aria-label={`Tudo no ${n.numero}`} disabled={n.rascunho >= teto} onClick={() => onCorte(lotId, n.numero, teto, teto)}>Tudo</button>
+    <button type="button" className={`min-w-11 rounded-sm px-2 text-sm font-semibold disabled:opacity-40 ${compacto ? 'h-11' : 'h-11 min-w-0 flex-1'} ${leitura.completo ? 'bg-emerald-500/15 text-emerald-600' : 'border border-border bg-card'}`} aria-label={`Tudo no ${n.numero}`} disabled={n.rascunho >= teto} onClick={() => onCorte(lotId, n.numero, teto, teto)}>Tudo</button>
   );
   if (compacto) {
     return (
