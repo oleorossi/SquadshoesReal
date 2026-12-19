@@ -9,6 +9,7 @@ import {
   LABEL_QUERY_STALE_MS,
   LABEL_SALE_ORDER_SELECT,
   buildStrapLookup,
+  labelOrderIncludedInCentral,
   labelOrderVisibleOnScreen,
   mergeById,
   resolveSaleOrderNfe,
@@ -63,6 +64,11 @@ describe('abertura da Central de Etiquetagem', () => {
     expect(productionTab).toContain('fetchLabelSaleOrdersByIds(saleOrderFilters)');
     expect(productionTab).toContain("statusTab === 'finalizados'");
   });
+
+  it('a lista da tela usa o atalho de histórico, não só o portão de chão', () => {
+    expect(productionTab).toContain('labelOrderIncludedInCentral');
+    expect(productionTab).not.toContain('saleOrderEligibleForLabels({');
+  });
 });
 
 describe('elegibilidade e reimpressão da Central', () => {
@@ -104,6 +110,61 @@ describe('elegibilidade e reimpressão da Central', () => {
     expect(LABEL_FINISHED_SALE_ORDER_STATUSES).toEqual([
       'Faturado', 'Finalizado s/ NF', 'Expedido', 'Concluído',
     ]);
+  });
+
+  it('aba Finalizados não deixa o portão de chão esvaziar o histórico faturado', () => {
+    const billed = {
+      saleOrderId: 'pv-faturado',
+      scheduled: false,
+      saleOrderStatus: 'Faturado',
+      orderStatus: 'Finalizado',
+    };
+    expect(saleOrderEligibleForLabels(billed)).toBe(false);
+    expect(labelOrderIncludedInCentral(billed)).toBe(false);
+    expect(labelOrderIncludedInCentral({ ...billed, allowFinishedHistory: true })).toBe(true);
+    expect(labelOrderIncludedInCentral({
+      ...billed,
+      saleOrderStatus: 'Expedido',
+      allowFinishedHistory: true,
+    })).toBe(true);
+    expect(labelOrderIncludedInCentral({
+      ...billed,
+      saleOrderStatus: 'Cancelado',
+      allowFinishedHistory: true,
+    })).toBe(false);
+    expect(labelOrderIncludedInCentral({
+      ...billed,
+      orderStatus: 'Cancelada',
+      allowFinishedHistory: true,
+    })).toBe(false);
+  });
+
+  it('deep-link reabre PV faturado mesmo sem aba Finalizados', () => {
+    expect(labelOrderIncludedInCentral({
+      saleOrderId: 'pv-faturado',
+      scheduled: false,
+      saleOrderStatus: 'Faturado',
+      orderStatus: 'Finalizado',
+      deepLinked: true,
+      allowFinishedHistory: true,
+    })).toBe(true);
+  });
+
+  it('lista padrão continua recusando Aprovado sem programação', () => {
+    expect(labelOrderIncludedInCentral({
+      saleOrderId: 'pv-aprovado',
+      scheduled: false,
+      saleOrderStatus: 'Aprovado',
+      orderStatus: 'Reservado',
+      awaitingCabedal: false,
+    })).toBe(false);
+    expect(labelOrderIncludedInCentral({
+      saleOrderId: 'pv-aprovado',
+      scheduled: true,
+      saleOrderStatus: 'Aprovado',
+      orderStatus: 'Reservado',
+      awaitingCabedal: false,
+    })).toBe(true);
   });
 });
 

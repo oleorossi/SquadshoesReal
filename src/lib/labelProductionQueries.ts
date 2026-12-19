@@ -18,6 +18,7 @@ import {
   isTerminalSaleOrderStatus,
   TERMINAL_SALE_ORDER_STATUSES,
 } from '@/lib/operationalScope';
+import { saleOrderEligibleForLabels } from '@/lib/labelProductionScope';
 import type { OperatorStrapLineLike } from '@/lib/operatorStrapSequence';
 
 export const LABEL_QUERY_PAGE_SIZE = 1000;
@@ -331,4 +332,44 @@ export function labelOrderVisibleOnScreen(input: {
   const status = String(input.saleOrderStatus ?? '').trim();
   return (LABEL_FINISHED_SALE_ORDER_STATUSES as readonly string[]).includes(status)
     || status === 'Concluido';
+}
+
+/**
+ * Quem entra na lista da Central depois do recorte de abertura.
+ *
+ * A lista padrão exige o portão de chão (`saleOrderEligibleForLabels`).
+ * A aba Finalizados baixa o histórico sob demanda, mas aquele portão recusa
+ * PV terminal — sem este atalho a partição nunca vê Faturado/Expedido e a
+ * aba fica vazia. Deep-link (`?sale_order=`) continua ignorando o portão.
+ */
+export function labelOrderIncludedInCentral(input: {
+  saleOrderId: string | null | undefined;
+  scheduled: boolean;
+  saleOrderStatus: unknown;
+  saleOrderDeletedAt?: unknown;
+  awaitingCabedal?: boolean;
+  orderStatus: unknown;
+  deletedAt?: unknown;
+  allowFinishedHistory?: boolean;
+  deepLinked?: boolean;
+}): boolean {
+  const visible = labelOrderVisibleOnScreen({
+    orderStatus: input.orderStatus,
+    deletedAt: input.deletedAt,
+    saleOrderStatus: input.saleOrderStatus,
+    saleOrderDeletedAt: input.saleOrderDeletedAt,
+    allowFinishedHistory: input.allowFinishedHistory,
+  });
+  if (!visible) return false;
+  if (input.deepLinked) return true;
+  if (input.allowFinishedHistory && isTerminalSaleOrderStatus(input.saleOrderStatus)) {
+    return true;
+  }
+  return saleOrderEligibleForLabels({
+    saleOrderId: input.saleOrderId,
+    scheduled: input.scheduled,
+    saleOrderStatus: input.saleOrderStatus,
+    saleOrderDeletedAt: input.saleOrderDeletedAt,
+    awaitingCabedal: input.awaitingCabedal,
+  });
 }

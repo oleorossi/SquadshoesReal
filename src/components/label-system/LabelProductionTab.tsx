@@ -35,7 +35,7 @@ import logoImg from '@/assets/logo-squad-shoes.jpg';
 import { supabase } from '@/integrations/supabase/client';
 import { resolveProductImageWithSource } from '@/lib/imageFallback';
 import { resolveMaterialLabels, materialLabelKey, materialNameFromCommercialSnapshot, type MaterialLabelInput } from '@/lib/labelUtils';
-import { productionOrdersMissingFromLabels, saleOrderEligibleForLabels } from '@/lib/labelProductionScope';
+import { productionOrdersMissingFromLabels } from '@/lib/labelProductionScope';
 import { useSaleOrderAtelierProductionHolds } from '@/hooks/useSaleOrderAtelierProductionHolds';
 import { saleOrderAwaitsCabedal } from '@/lib/saleOrderCabedalHold';
 import { buildBoxIdentificationHtml, buildThermalLabelsHtml, buildHangtagHtml, buildThermalLabelsZpl, buildThermalLabelsPdf, zplPhotoBoxDots, type BoxIdentificationData, type ThermalLabelConfig, DEFAULT_THERMAL_CONFIG, THERMAL_LABEL_WIDTH_MM, THERMAL_LABEL_HEIGHT_MM, THERMAL_SAFE_EDGE_MM, THERMAL_ART_OFFSET_X_MM } from '@/lib/printLabels';
@@ -87,7 +87,7 @@ import {
   fetchOpenLabelItems,
   fetchOpenLabelOrders,
   fetchOpenLabelSaleOrders,
-  labelOrderVisibleOnScreen,
+  labelOrderIncludedInCentral,
   mergeById,
 } from '@/lib/labelProductionQueries';
 import { packSaleOrderItem, packSaleOrderItemBySize, packSaleOrderItemIndividual } from '@/lib/boxPacking';
@@ -1177,15 +1177,24 @@ export function LabelProductionTab() {
 
   // Gate de programação: fila do motor, onda legada, ou PV já em Em Produção.
   // A fila paginada sem ordem estável omitia o PV-00255 mesmo com OP aberta.
-  let productionOrders = ordersWithResolvedColor.filter((o: any) =>
-    saleOrderEligibleForLabels({
+  // Aba Finalizados e `?sale_order=` reabrem PV terminal para reimpressão —
+  // o portão de chão sozinho deixava a aba vazia depois do recorte #911.
+  const allowFinishedHistory = statusTab === 'finalizados' || saleOrderFilters.length > 0;
+  const filteredIds = new Set(saleOrderFilters);
+  const productionOrders = ordersWithResolvedColor.filter((o: any) => {
+    if (saleOrderFilters.length > 0 && !filteredIds.has(o.sale_order_id)) return false;
+    return labelOrderIncludedInCentral({
       saleOrderId: o.sale_order_id,
       scheduled: scheduledSaleOrderIds.has(o.sale_order_id),
       saleOrderStatus: saleOrdersMap.get(o.sale_order_id)?.status,
       saleOrderDeletedAt: saleOrdersMap.get(o.sale_order_id)?.deleted_at,
       awaitingCabedal: holdsKnown ? awaitingCabedalIds.has(o.sale_order_id) : undefined,
-    }),
-  );
+      orderStatus: o.status,
+      deletedAt: o.deleted_at,
+      allowFinishedHistory,
+      deepLinked: saleOrderFilters.length > 0,
+    });
+  });
 
   // Deep-link via querystring: um ou mais `sale_order=<PV_ID>` filtram a aba
   // pra mostrar SÓ as OPs dos pedidos escolhidos. Acionado pelos atalhos de
@@ -1195,20 +1204,6 @@ export function LabelProductionTab() {
   const filteredSaleOrders = saleOrderFilters.length > 0
     ? saleOrders.filter((so: any) => saleOrderFilters.includes(so.id))
     : [];
-  if (saleOrderFilters.length > 0) {
-    const filteredIds = new Set(saleOrderFilters);
-    productionOrders = ordersWithResolvedColor.filter((o: any) => filteredIds.has(o.sale_order_id));
-  }
-  const allowFinishedHistory = statusTab === 'finalizados' || saleOrderFilters.length > 0;
-  productionOrders = productionOrders.filter((o: any) =>
-    labelOrderVisibleOnScreen({
-      orderStatus: o.status,
-      deletedAt: o.deleted_at,
-      saleOrderStatus: saleOrdersMap.get(o.sale_order_id)?.status,
-      saleOrderDeletedAt: saleOrdersMap.get(o.sale_order_id)?.deleted_at,
-      allowFinishedHistory,
-    }),
-  );
   const clearSaleOrderFilter = () => {
     const next = new URLSearchParams(searchParams);
     next.delete('sale_order');

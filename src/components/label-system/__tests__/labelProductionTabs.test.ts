@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { matchesOrderSearch } from '@/lib/orderCodeSearch';
+import { labelOrderIncludedInCentral } from '@/lib/labelProductionQueries';
 import {
   groupOrdersByReference,
   partitionLabelProductionOrders,
@@ -176,6 +177,33 @@ describe('abas da Central de Etiquetagem seguem o PV', () => {
     expect(ids(tabs.activeOrders)).toContain('op-2026-06299');
     expect(ids(tabs.printedActiveOrders)).not.toContain('op-2026-06299');
     expect(ids(tabs.finishedOrders)).not.toContain('op-2026-06299');
+  });
+
+  it('aba Finalizados recebe o PV faturado depois do recorte de abertura', () => {
+    const visible = orders.filter((order) => labelOrderIncludedInCentral({
+      saleOrderId: order.sale_order_id,
+      scheduled: false,
+      saleOrderStatus: saleOrdersMap.get(order.sale_order_id)?.status,
+      orderStatus: order.status,
+      allowFinishedHistory: true,
+    }));
+    const tabs = partitionLabelProductionOrders(visible, finishedSaleOrderIds, new Set());
+
+    expect(ids(tabs.finishedOrders)).toEqual(['op-pv-encerrado', 'op-finalizada-pv-encerrado']);
+    expect(ids(tabs.activeOrders)).toEqual(['op-2026-06293', 'op-aberta-pv-269']);
+  });
+
+  it('lista padrão esconde o PV faturado antes da partição', () => {
+    const visible = orders.filter((order) => labelOrderIncludedInCentral({
+      saleOrderId: order.sale_order_id,
+      scheduled: false,
+      saleOrderStatus: saleOrdersMap.get(order.sale_order_id)?.status,
+      orderStatus: order.status,
+    }));
+    const tabs = partitionLabelProductionOrders(visible, finishedSaleOrderIds, new Set());
+
+    expect(ids(tabs.finishedOrders)).toEqual([]);
+    expect(ids(tabs.activeOrders)).toEqual(['op-2026-06293', 'op-aberta-pv-269']);
   });
 
   it('cancelada e rascunho ficam fora das três abas, e o resto não se repete', () => {
