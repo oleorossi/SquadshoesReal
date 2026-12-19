@@ -90,11 +90,9 @@ describe('Auditoria 1 — baixa com saldo negativo e reservas', () => {
     expect(cancel).toContain('release_open_reservations_for_closed_sale_order');
   });
 
-  it('backfill de PV já fechado só solta reserved, sem movimento de estoque', () => {
-    const backfill = SQL.slice(SQL.indexOf('DO $release_closed$'));
-    expect(backfill).toContain("status IN ('reserved', 'partially_consumed')");
-    expect(backfill).not.toContain('pending_reconciliation');
-    expect(backfill).not.toContain('INSERT INTO public.stock_movements');
-    expect(backfill).not.toContain('UPDATE public.products');
+  it('não altera reserva de PV já fechado ou apagado no deploy', () => {
+    expect(SQL).not.toContain('DO $release_closed$');
+    expect(SQL).not.toContain('liberada: PV já fechado');
+    expect(SQL).not.toMatch(/UPDATE\s+public\.material_reservations[\s\S]*liberada: PV já fechado/);
   });
 });
