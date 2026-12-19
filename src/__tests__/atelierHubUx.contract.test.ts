@@ -30,6 +30,8 @@ describe('Gestão do Ateliê — UX do módulo único', () => {
     const hub = read('src/pages/TerceirizadosHub.tsx');
     expect(hub).toContain("raw === 'recipes'");
     expect(hub).toContain('/tiras-artesanais?tab=receitas');
+    expect(hub).toContain("raw === 'tiras'");
+    expect(hub).toContain('/tiras-artesanais?tab=ocs');
   });
 
   it('separa o fluxo operacional dos cadastros e relatórios, na ordem do dia a dia', () => {

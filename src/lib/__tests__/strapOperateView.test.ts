@@ -109,7 +109,7 @@ describe('lista de tiras em falta', () => {
       ['TIRA STRASS', '6 mm', 'NAPA SOFT', 'CRISTAL', 5, 1, 'pedir'],
     ]);
     expect(groups[0].href).toBe('/tiras-artesanais?tab=producao');
-    expect(groups[1].href).toBe('/terceirizados?tab=tiras');
+    expect(groups[1].href).toBe('/tiras-artesanais?tab=ocs');
   });
 
   it('abre a OS quando a tira em falta já está na rua', () => {

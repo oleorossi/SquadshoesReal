@@ -19,10 +19,10 @@ import {
 import { cn } from '@/lib/utils';
 
 const PHONE_SEGMENTS = [
-  { value: 'necessidade', label: 'Necessidade' },
-  { value: 'producao', label: 'Produzir' },
-  { value: 'variantes', label: 'Estoque' },
-  { value: 'demandas', label: 'Reposição' },
+  { value: 'demandas', label: 'Demandas' },
+  { value: 'os', label: 'OS' },
+  { value: 'fabrica', label: 'Fábrica' },
+  { value: 'ocs', label: 'OCs' },
 ] as const;
 
 export interface StrapDeskDestination {
@@ -171,7 +171,7 @@ function PhoneMenu({
         <DropdownMenuItem onSelect={onCorrecao}>Correção</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/terceirizados?tab=tiras">Reserva de napa e OC</Link>
+          <Link to="/tiras-artesanais?tab=ocs">Reserva de napa e OC</Link>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onRefresh}>Atualizar</DropdownMenuItem>
       </DropdownMenuContent>
@@ -259,7 +259,7 @@ export function StrapPhoneOperate({
             <div className="mt-3 flex items-center gap-2">
               {kind === 'pedir' ? (
                 <Button asChild variant="editorial-red" className="min-h-11">
-                  <Link to="/terceirizados?tab=tiras">Pedir</Link>
+                  <Link to="/tiras-artesanais?tab=ocs">Pedir</Link>
                 </Button>
               ) : (
                 <Button type="button" variant="editorial-red" className="min-h-11" onClick={onProduce}>
@@ -271,7 +271,7 @@ export function StrapPhoneOperate({
                   Produzir
                 </button>
               ) : (
-                <Link to="/terceirizados?tab=tiras" className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-primary">
+                <Link to="/tiras-artesanais?tab=ocs" className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-primary">
                   Pedir
                 </Link>
               )}
