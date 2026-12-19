@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const sql = readFileSync(
-  resolve(__dirname, '../../supabase/migrations/20270109150000_auditoria2_tiras_fonte_unica.sql'),
+  resolve(__dirname, '../../supabase/migrations/20270109160000_auditoria2_tiras_fonte_unica.sql'),
   'utf8',
 );
 
