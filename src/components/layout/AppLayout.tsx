@@ -269,7 +269,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
   const [dropTarget, setDropTarget] = React.useState<{ key: string; pos: 'before' | 'after' } | null>(null);
 
   const filteredSystemItems = isAdmin ? systemItems : [];
-  const { prefetch, cancel: cancelPrefetch } = usePrefetchRoute();
+  const { prefetch, prefetchNow, cancel: cancelPrefetch } = usePrefetchRoute();
   const isDashboard = location.pathname === '/' || location.pathname === '/dashboard';
   const mobileNavMeta = resolveMobileNavMeta(location.pathname, location.search);
 
@@ -355,8 +355,9 @@ export default function AppLayout({ children, printMode = false }: { children: R
    * Ela é irmã, posicionada em cima; por isso o `pr-8` reserva o espaço dela.
    */
   const navItemClass = (isActive: boolean, reserveRight = false) => cn(
-    "group flex items-center justify-between text-[13px] font-medium transition-colors duration-150 relative",
+    "group flex items-center justify-between text-[13px] font-medium transition-colors duration-150 relative active:opacity-80",
     reserveRight ? "pr-8" : "pr-3",
+    "[@media(pointer:coarse)]:min-h-11",
     isActive
       ? "border-l-[3px] border-primary pl-[13px] py-2.5 text-sidebar-foreground"
       : "border-l-[3px] border-transparent pl-[13px] py-2.5 text-sidebar-muted hover:text-sidebar-foreground"
@@ -366,7 +367,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
     cn("h-[18px] w-[18px] shrink-0", isActive ? "text-primary" : "text-sidebar-muted group-hover:text-sidebar-foreground");
 
   const collapsedItemClass = (isActive: boolean) => cn(
-    "group flex items-center justify-center h-10 w-10 mx-auto mb-1 transition-colors duration-100",
+    "group flex items-center justify-center h-10 w-10 mx-auto mb-1 transition-colors duration-100 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11",
     isActive
       ? "border-l-[3px] border-primary text-primary"
       : "border-l-[3px] border-transparent text-sidebar-muted hover:text-sidebar-foreground"
@@ -437,6 +438,10 @@ export default function AppLayout({ children, printMode = false }: { children: R
                   <TooltipTrigger asChild>
                     <NavLink
                       to={item.path}
+                      onMouseEnter={() => prefetch(item.path)}
+                      onMouseLeave={cancelPrefetch}
+                      onFocus={() => prefetch(item.path)}
+                      onTouchStart={() => prefetchNow(item.path)}
                       className={({ isActive }) => cn(collapsedItemClass(isActive), 'relative')}
                     >
                       {({ isActive }) => (
@@ -464,6 +469,10 @@ export default function AppLayout({ children, printMode = false }: { children: R
                 <NavLink
                   key={item.path}
                   to={item.path}
+                  onMouseEnter={() => prefetch(item.path)}
+                  onMouseLeave={cancelPrefetch}
+                  onFocus={() => prefetch(item.path)}
+                  onTouchStart={() => prefetchNow(item.path)}
                   className={({ isActive }) => navItemClass(isActive)}
                 >
                   {({ isActive }) => (
@@ -567,6 +576,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
                           onMouseEnter={() => prefetch(item.path)}
                           onMouseLeave={cancelPrefetch}
                           onFocus={() => prefetch(item.path)}
+                          onTouchStart={() => prefetchNow(item.path)}
                           style={item.favorited ? favDropStyle(item.path) : undefined}
                           className={({ isActive }) => cn(navItemClass(isActive, item.favorited), !mobile && item.favorited && 'cursor-grab active:cursor-grabbing select-none')}
                         >
@@ -622,6 +632,8 @@ export default function AppLayout({ children, printMode = false }: { children: R
                       to={hub.path}
                       onMouseEnter={() => prefetch(hub.path)}
                       onMouseLeave={cancelPrefetch}
+                      onFocus={() => prefetch(hub.path)}
+                      onTouchStart={() => prefetchNow(hub.path)}
                       className={() => collapsedItemClass(isHubActive(hub))}
                     >
                       <hub.icon className={navIconClass(isHubActive(hub))} weight={isHubActive(hub) ? 'bold' : 'regular'} />
@@ -637,7 +649,14 @@ export default function AppLayout({ children, printMode = false }: { children: R
                   {filteredSystemItems.map((item) => (
                     <Tooltip key={item.path} delayDuration={0}>
                       <TooltipTrigger asChild>
-                        <NavLink to={item.path} className={({ isActive }) => cn(collapsedItemClass(isActive), 'relative')}>
+                        <NavLink
+                          to={item.path}
+                          onMouseEnter={() => prefetch(item.path)}
+                          onMouseLeave={cancelPrefetch}
+                          onFocus={() => prefetch(item.path)}
+                          onTouchStart={() => prefetchNow(item.path)}
+                          className={({ isActive }) => cn(collapsedItemClass(isActive), 'relative')}
+                        >
                           {({ isActive }) => (
                             <>
                               <item.icon className={navIconClass(isActive)} weight={isActive ? 'bold' : 'regular'} />
@@ -693,6 +712,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
                         onMouseEnter={() => prefetch(hub.path)}
                         onMouseLeave={cancelPrefetch}
                         onFocus={() => prefetch(hub.path)}
+                        onTouchStart={() => prefetchNow(hub.path)}
                         className={() => cn(navItemClass(active), 'min-w-0 flex-1', !mobile && 'cursor-grab active:cursor-grabbing select-none')}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -704,7 +724,10 @@ export default function AppLayout({ children, printMode = false }: { children: R
                         type="button"
                         aria-expanded={expanded}
                         aria-label={expanded ? `Recolher ${hub.label}` : `Abrir ${hub.label}`}
-                        className="mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted hover:text-sidebar-foreground"
+                        className={cn(
+                          'mr-1 flex shrink-0 items-center justify-center rounded-md text-sidebar-muted hover:text-sidebar-foreground',
+                          mobile ? 'h-11 w-11' : 'h-8 w-8',
+                        )}
                         onClick={() => { if (!active) toggleHub(hub.path); }}
                       >
                         <CaretDown className={cn('h-3.5 w-3.5 transition-transform', !expanded && '-rotate-90')} />
@@ -723,6 +746,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
                           onMouseEnter={() => prefetch(child.path)}
                           onMouseLeave={cancelPrefetch}
                           onFocus={() => prefetch(child.path)}
+                          onTouchStart={() => prefetchNow(child.path)}
                           className={() => cn(navItemClass(childActive), '!pl-9')}
                         >
                           <div className="flex items-center gap-2 min-w-0">
@@ -755,6 +779,7 @@ export default function AppLayout({ children, printMode = false }: { children: R
                       onMouseEnter={() => prefetch(item.path)}
                       onMouseLeave={cancelPrefetch}
                       onFocus={() => prefetch(item.path)}
+                      onTouchStart={() => prefetchNow(item.path)}
                       className={({ isActive }) => navItemClass(isActive)}
                     >
                       {({ isActive }) => (
@@ -910,8 +935,8 @@ export default function AppLayout({ children, printMode = false }: { children: R
             aria-modal="true"
             aria-label="Menu de navegação"
             aria-hidden={!mobileOpen}
-            className={cn(
-              'fixed z-50 flex flex-col transform transition-transform duration-200 ease-out md:hidden',
+              className={cn(
+              'fixed z-50 flex flex-col transform transition-transform duration-150 ease-out md:hidden motion-reduce:transition-none',
               'top-3 bottom-3 left-3 w-[min(260px,calc(100vw-1.5rem))]',
               mobileOpen ? 'translate-x-0' : '-translate-x-[calc(100%+1.5rem)]',
               printMode && 'print:hidden'

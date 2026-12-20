@@ -5,9 +5,9 @@ import { HubTabsList } from '@/components/layout/HubTabs';
 import { Scissors, Footprints, Sparkle as Sparkles, Wrench, Paperclip, Palette, Package, Flame, Cloud, Pen, CaretDown, Check } from '@phosphor-icons/react';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from '@/components/ui/drawer';
 import { useMinWidth } from '@/hooks/useMinWidth';
-import { CircleNotch as Loader2 } from '@phosphor-icons/react';
 import { usePersistedState } from '@/hooks/usePersistedState';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
+import { TabLoader } from '@/components/layout/PageSkeleton';
 import { useEnsureFreshSchedule } from '@/hooks/useProductionEngine';
 
 const Corte = lazy(() => import('./Corte'));
@@ -20,12 +20,6 @@ const Montagem = lazy(() => import('./Montagem'));
 const Solagem = lazy(() => import('./Solagem'));
 const Acabamento = lazy(() => import('./Acabamento'));
 const Expedicao = lazy(() => import('./ExpedicaoHub'));
-
-const TabLoader = () => (
-  <div className="flex items-center justify-center py-20">
-    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-  </div>
-);
 
 const SETOR_ABAS = [
   { value: 'corte', label: 'Corte Palmilha', icon: Scissors },

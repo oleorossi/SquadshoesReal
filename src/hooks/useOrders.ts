@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { searchNormOrFilter } from '@/lib/searchUtils';
@@ -66,6 +66,7 @@ export function useOrders(opts?: { search?: string }) {
   const search = (opts?.search ?? '').trim();
   return useQuery({
     queryKey: ['orders', search],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       // Busca SERVER-SIDE (spec melhorias-busca-sistema R6): sem termo, teto de
       // 1000 OPs recentes; com termo, o banco filtra via search_norm (nº/cor/
@@ -359,6 +360,7 @@ export function useStockMovements(opts?: {
   const pageSize = Math.max(1, opts?.pageSize ?? 500);
   return useQuery({
     queryKey: ['stock_movements', productId ?? 'all', search, movementType ?? 'all', user, dateFrom ?? '', dateTo ?? '', page, pageSize, category ?? 'all'],
+    placeholderData: keepPreviousData,
     queryFn: async (): Promise<StockMovementsPage> => {
       // FK stock_movements.product_id → products.id NÃO existe no DB, então
       // o embed `products(...)` retorna erro "Could not find a relationship".

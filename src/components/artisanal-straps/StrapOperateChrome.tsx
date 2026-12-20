@@ -36,7 +36,7 @@ export function StrapDeskKpis({ items }: { items: Array<[string, number | string
   return (
     <div className={cn(
       'hidden gap-px overflow-hidden rounded-lg border border-border bg-border md:grid',
-      items.length > 2 ? 'md:grid-cols-4' : 'md:grid-cols-2',
+      items.length > 2 ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-2',
     )}>
       {items.map(([label, value]) => (
         <div key={label} className="bg-card px-3 py-3">
@@ -341,7 +341,7 @@ function FilterChip({
       aria-selected={selected}
       onClick={onClick}
       className={cn(
-        'max-w-full min-w-0 min-h-11 shrink-0 truncate rounded-md px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-8',
+        'max-w-full min-w-0 min-h-11 shrink-0 truncate rounded-md px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         selected ? 'bg-foreground text-background' : 'border border-border bg-card text-foreground',
       )}
     >

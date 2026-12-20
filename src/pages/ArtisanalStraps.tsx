@@ -793,8 +793,12 @@ export default function ArtisanalStraps() {
 
   if (catalogQuery.isLoading && operationView !== 'demandas' && operationView !== 'ocs') {
     return (
-      <div className="space-y-5">
-        <Skeleton className="h-9 w-72" />
+      <div className="min-w-0 space-y-5">
+        <EditorialPageHeader
+          sectionLabel="TIRAS"
+          title="Tiras"
+          description="Demandas, OS de prestador, fábrica da overlock 5 mm e OCs de tiras no mesmo lugar."
+        />
         <Skeleton className="h-24 w-full" />
         <TableSkeleton rows={7} />
       </div>

@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import ScrollRestorationComponent from "@/components/ScrollRestoration";
 import { GlobalErrorBoundary } from "@/components/GlobalErrorBoundary";
 import { VersionChecker, manualVersionCheck } from "@/components/VersionChecker";
-import PageSkeleton, { DashboardSkeleton } from "@/components/layout/PageSkeleton";
+import PageSkeleton, { AppShellSkeleton, DashboardSkeleton, DelayedRouteFallback, MobileAppSkeleton } from "@/components/layout/PageSkeleton";
 import { tryReserveReload, reloadFreshPage } from "@/lib/recoveryReload";
 import { publicVitrineRoute } from "./router.public";
 import { isSchemaCacheTransientError } from "@/lib/postgrestErrors";
@@ -30,7 +30,7 @@ import { legacyEstoqueRedirect } from "@/lib/estoqueTabs";
 // e os ~49 ícones de src/data/navigation.ts) pro chunk de ENTRADA — ou seja,
 // /auth e o PWA mobile /m, que nunca renderizam o layout desktop, baixavam tudo isso
 // antes de pintar. Quem está logado não paga nada: o chunk vem em paralelo com as
-// queries da rota, sob o <Suspense fallback={<PageSkeleton />}> da rota "/".
+// queries da rota, sob o <Suspense fallback={<AppShellSkeleton />}> da rota "/".
 const AppLayout = lazy(() => import("@/components/layout/AppLayout"));
 
 // Lazy-loaded pages
@@ -269,7 +269,11 @@ const queryClient = new QueryClient({
    );
  };
 
-const InlinePageLoader = () => <PageSkeleton key="page-skeleton" />;
+const InlinePageLoader = () => (
+  <DelayedRouteFallback>
+    <PageSkeleton key="page-skeleton" />
+  </DelayedRouteFallback>
+);
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut } = useAuth();
@@ -909,7 +913,7 @@ const router = createBrowserRouter([
     path: "/m",
     element: (
       <ProtectedRoute>
-        <Suspense fallback={<div className="p-8 text-center text-sm text-muted-foreground">Carregando...</div>}>
+        <Suspense fallback={<MobileAppSkeleton />}>
           <RouteGuard>
             <MobileLayout />
           </RouteGuard>
@@ -930,7 +934,7 @@ const router = createBrowserRouter([
       <ProtectedRoute>
         {/* Suspense externo: AppLayout é lazy, então precisa de um boundary
             ACIMA dele. O interno continua cobrindo a troca de rota (Outlet). */}
-        <Suspense fallback={<PageSkeleton />}>
+        <Suspense fallback={<AppShellSkeleton />}>
           <AppLayout>
             <ScrollRestorationComponent />
             <Suspense fallback={<InlinePageLoader />}>

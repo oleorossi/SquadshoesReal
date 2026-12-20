@@ -30,7 +30,7 @@ import { useTaloesRelatorio } from '@/hooks/useTaloesRelatorio';
 import { aplicarLancamentoLocal, fecharLancamentoLocal, previaCompleta, PREVIA_AVISO } from '@/lib/taloesPrevia';
 import type { TalaoOp } from '@/lib/taloes';
 import type { OsTaloes } from '@/lib/taloesOs';
-import { CircleNotch as Loader2 } from '@phosphor-icons/react';
+import { TabLoader, TableSkeleton } from '@/components/layout/PageSkeleton';
 import { resumirAvisosLote, textoAvisos, type ResumoAvisos, type ResultadoLoteAvisos } from '@/lib/lancamentoAvisos';
 
 // Apontar por setor (ex-Chão de Fábrica / Apontamento): uma aba por setor, com OPs e quantidade.
@@ -356,7 +356,7 @@ export default function GestaoTaloes() {
     return (
       <div className="mx-auto max-w-[1600px] p-3 lg:p-5" role="status" aria-label="Carregando permissões">
         <EditorialPageHeader sectionLabel="Produção · Gestão" title="Gestão" description="Lançar e apontar a produção." />
-        <div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
+        <TableSkeleton rows={5} />
       </div>
     );
   }
@@ -406,7 +406,7 @@ export default function GestaoTaloes() {
                   title={longo}
                   data-aba-gestao={id}
                   onClick={() => setAba(id)}
-                  className={`min-h-11 rounded-md px-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 ${aba === id ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                  className={`min-h-11 rounded-md px-2 text-sm font-semibold transition-colors duration-150 active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 ${aba === id ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                 >
                   <span className="sm:hidden">{curto}</span>
                   <span className="hidden sm:inline">{longo}</span>
@@ -427,17 +427,17 @@ export default function GestaoTaloes() {
         </div>
       )}
       {aba === 'quadro' && (
-        <Suspense fallback={<div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+        <Suspense fallback={<TabLoader />}>
           <QuadroProducao embedded />
         </Suspense>
       )}
       {aba === 'setores' && (
-        <Suspense fallback={<div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+        <Suspense fallback={<TabLoader />}>
           <ApontarPorSetor embedded />
         </Suspense>
       )}
       {aba === 'fluxo' && (
-        <Suspense fallback={<div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+        <Suspense fallback={<TabLoader />}>
           <FluxoSetores ops={opsTodas} carregando={isLoading && !previa} acaoOp={podeGerenciar ? botaoHistorico : undefined} />
         </Suspense>
       )}
@@ -448,7 +448,11 @@ export default function GestaoTaloes() {
           Não foi possível carregar os talões: {(error as Error).message}
         </div>
       )}
-      {isLoading && !previa && <div className="mb-3 text-sm text-muted-foreground">Carregando…</div>}
+      {isLoading && !previa && (
+        <div className="mb-3" role="status" aria-label="Carregando lançamentos">
+          <TableSkeleton rows={4} withToolbar={false} />
+        </div>
+      )}
 
       <div id="lancar-producao" className="mb-6 scroll-mt-3">
         {modoOperador && (

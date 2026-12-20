@@ -1,7 +1,7 @@
 import { lazy, Suspense, useRef } from 'react';
 import { useUrlTabState } from '@/hooks/useUrlTabState';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
-import { CircleNotch as Loader2 } from '@phosphor-icons/react';
+import { TabLoader as Loader } from '@/components/layout/PageSkeleton';
 import { useEnsureFreshSchedule } from '@/hooks/useProductionEngine';
 
 // Ferramentas de análise/diagnóstico — todas leem do motor único
@@ -22,12 +22,6 @@ const ProductionTimeline = lazy(() => import('./ProductionTimeline'));
 const SectorAggregatedView = lazy(() => import('./SectorAggregatedView'));
 const LotSplitPage = lazy(() => import('./LotSplitPage'));
 const ProductionControlCenter = lazy(() => import('./ProductionControlCenter'));
-
-const Loader = () => (
-  <div className="flex items-center justify-center py-20">
-    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-  </div>
-);
 
 const VIEWS: { value: string; label: string; render: () => JSX.Element }[] = [
   { value: 'dashboard',    label: 'Dashboard',        render: () => <PCPDashboard /> },

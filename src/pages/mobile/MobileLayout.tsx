@@ -99,7 +99,9 @@ export default function MobileLayout() {
 
       {/* Conteúdo principal */}
       <main className="flex-1 overflow-y-auto pb-20">
-        <Outlet />
+        <div key={location.pathname} className="page-enter">
+          <Outlet />
+        </div>
       </main>
 
       {/* Bottom tab nav (iOS-style) */}
@@ -114,7 +116,7 @@ export default function MobileLayout() {
             <Link
               key={t.to}
               to={t.to}
-              className={`flex-1 min-h-11 flex flex-col items-center justify-center gap-0.5 ${active ? 'text-primary' : 'text-muted-foreground'}`}
+              className={`flex-1 min-h-11 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 active:opacity-80 ${active ? 'text-primary' : 'text-muted-foreground'}`}
             >
               <Icon className="h-6 w-6" weight={active ? 'fill' : 'regular'} />
               <span className="text-[10px] font-medium uppercase tracking-wide">{t.label}</span>
