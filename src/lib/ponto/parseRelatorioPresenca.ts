@@ -36,9 +36,11 @@ export interface RelatorioPresencaSheet {
 }
 
 const BLOCK_OFFSETS = [0, 15, 30] as const;
-/** Colunas relativas ao bloco: AM in/out, PM in/out, HE in/out. */
-const TIME_REL_COLS = [1, 3, 6, 8, 10, 12] as const;
+const BLOCK_WIDTH = 15;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Cabeçalhos de totais — não são batida, mesmo quando o valor parece HH:MM. */
+const DURATION_HEADER = /hora|total|dura[cç]|trabalh|\bwork\b|atraso|falta|\bextra\b|presen[cç]/i;
+const PUNCH_HEADER = /entrada|sa[ií]da|\bin\b|\bout\b/i;
 
 function isValidIsoDate(value: string): boolean {
   if (!ISO_DATE.test(value)) return false;
@@ -55,8 +57,23 @@ function rowJoined(row: unknown[] | undefined): string {
   return (row || []).map(cellText).join('|');
 }
 
-/** Fração Excel do dia (0.334 → 08:01) ou texto HH:MM já formatado. */
-export function excelFractionToHHMM(value: unknown): string | null {
+export interface ParsedPresencePunch {
+  hhmm: string;
+  /** Sufixo `+` do cartão: saída após a meia-noite, ainda na linha do dia anterior. */
+  overnight: boolean;
+}
+
+function hhmmFromParts(hour: number, minute: number, second: number): string | null {
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/**
+ * Fração Excel do dia (0.334 → 08:01), texto HH:MM ou saída após meia-noite
+ * com sufixo `+` (`02:22+`). O `+` é descartado: o RegistroPresença já lê o
+ * mesmo token como HH:MM na coluna/linha do dia, e o motor só aceita HH:MM.
+ */
+export function parsePresencePunch(value: unknown): ParsedPresencePunch | null {
   if (typeof value === 'number' && Number.isFinite(value)) {
     // Serial datetime Excel: parte inteira = dia, fracionária = hora.
     let frac = value % 1;
@@ -66,17 +83,65 @@ export function excelFractionToHHMM(value: unknown): string | null {
     const totalMinutes = Math.round(frac * 24 * 60) % (24 * 60);
     const hour = Math.floor(totalMinutes / 60);
     const minute = totalMinutes % 60;
-    return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    const hhmm = hhmmFromParts(hour, minute, 0);
+    return hhmm ? { hhmm, overnight: false } : null;
   }
   const text = cellText(value);
   if (!text) return null;
-  const match = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  const match = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?(\+)?$/);
   if (!match) return null;
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  const second = match[3] == null ? 0 : Number(match[3]);
-  if (hour > 23 || minute > 59 || second > 59) return null;
-  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  const hhmm = hhmmFromParts(
+    Number(match[1]),
+    Number(match[2]),
+    match[3] == null ? 0 : Number(match[3]),
+  );
+  if (!hhmm) return null;
+  return { hhmm, overnight: Boolean(match[4]) };
+}
+
+/** Fração Excel do dia (0.334 → 08:01) ou texto HH:MM já formatado. */
+export function excelFractionToHHMM(value: unknown): string | null {
+  return parsePresencePunch(value)?.hhmm ?? null;
+}
+
+function headerLooksLikeDuration(rows: unknown[][], cartaoAt: number, dataStart: number, col: number): boolean {
+  for (let r = cartaoAt; r < dataStart; r++) {
+    const header = cellText((rows[r] || [])[col]);
+    if (!header) continue;
+    if (PUNCH_HEADER.test(header)) return false;
+    if (DURATION_HEADER.test(header)) return true;
+  }
+  return false;
+}
+
+function orderDayPunches(punches: string[], overnight: Set<string>): string[] {
+  const unique = Array.from(new Set(punches));
+  const daytime = unique.filter(punch => !overnight.has(punch)).sort();
+  const dawn = unique.filter(punch => overnight.has(punch));
+  // Saída `+` fica na cauda: o motor soma +1440 só na batida final de madrugada.
+  return [...daytime, ...dawn];
+}
+
+/** Todas as células de horário da linha do bloco, não só as 6 colunas AM/PM/HE. */
+export function collectCartaoRowPunches(
+  row: unknown[],
+  offset: number,
+  rows: unknown[][],
+  cartaoAt: number,
+  dataStart: number,
+): { punches: string[]; overnight: string[] } {
+  const punches: string[] = [];
+  const overnight: string[] = [];
+  for (let rel = 1; rel < BLOCK_WIDTH; rel++) {
+    const col = offset + rel;
+    if (col >= row.length) continue;
+    if (headerLooksLikeDuration(rows, cartaoAt, dataStart, col)) continue;
+    const parsed = parsePresencePunch(row[col]);
+    if (!parsed) continue;
+    punches.push(parsed.hhmm);
+    if (parsed.overnight) overnight.push(parsed.hhmm);
+  }
+  return { punches, overnight };
 }
 
 /** "01 5ª", "15 5ª", "1 2ª" → dia do mês. */
@@ -181,6 +246,7 @@ interface DraftEmployee {
   name: string;
   department: string;
   recordMap: Map<string, string[]>;
+  overnightMap: Map<string, Set<string>>;
 }
 
 function upsertDraft(
@@ -201,6 +267,7 @@ function upsertDraft(
     name,
     department,
     recordMap: new Map(),
+    overnightMap: new Map(),
   };
   byId.set(key, draft);
   return draft;
@@ -254,17 +321,17 @@ function parsePresenceSheet(
       // Q2-A: dia fora do período declarado → ignora a coluna/linha, não aborta.
       if (!dateStr) continue;
 
-      const punches: string[] = [];
-      for (const rel of TIME_REL_COLS) {
-        const hhmm = excelFractionToHHMM(row[identity.offset + rel]);
-        if (hhmm) punches.push(hhmm);
-      }
+      const collected = collectCartaoRowPunches(row, identity.offset, rows, cartaoAt, dataStart);
+      const punches = collected.punches;
       if (!punches.length && !identity.externalId && !identity.name) continue;
 
       const draft = upsertDraft(byId, identity.externalId, identity.name, identity.department);
       if (!punches.length) continue;
       const existing = draft.recordMap.get(dateStr) || [];
-      draft.recordMap.set(dateStr, Array.from(new Set([...existing, ...punches])).sort());
+      const overnight = draft.overnightMap.get(dateStr) || new Set<string>();
+      for (const punch of collected.overnight) overnight.add(punch);
+      draft.overnightMap.set(dateStr, overnight);
+      draft.recordMap.set(dateStr, orderDayPunches([...existing, ...punches], overnight));
     }
   }
 
@@ -308,7 +375,7 @@ export function parseRelatorioPresencaSheets(sheets: RelatorioPresencaSheet[]): 
         .map(([dateStr, punches]) => ({
           day: Number(dateStr.slice(8, 10)),
           dateStr,
-          punches,
+          punches: orderDayPunches(punches, draft.overnightMap.get(dateStr) || new Set()),
         })),
     }))
     .sort((a, b) => {

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   dismiss: vi.fn(),
   dismissPending: false,
   dismissVariables: undefined as { quarantineId: string; reason: string } | undefined,
+  correctScope: vi.fn(),
   importLogs: [] as Array<Record<string, unknown>>,
 }));
 
@@ -78,6 +79,10 @@ vi.mock('@/hooks/useTimeImportLogs', () => ({
     mutate: mocks.dismiss,
     isPending: mocks.dismissPending,
     variables: mocks.dismissVariables,
+  }),
+  useCorrectTimeImportCoverageScope: () => ({
+    mutate: mocks.correctScope,
+    isPending: false,
   }),
 }));
 

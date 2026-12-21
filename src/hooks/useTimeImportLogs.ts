@@ -74,8 +74,13 @@ interface TimeImportQuarantineQuery {
 interface TimeImportQuarantineDatabase {
   from: (table: 'time_import_quarantine') => TimeImportQuarantineQuery;
   rpc: (
-    fn: 'resolve_time_import_quarantine' | 'dismiss_time_import_quarantine',
-    args: { p_quarantine_id: string; p_reason?: string },
+    fn: 'resolve_time_import_quarantine' | 'dismiss_time_import_quarantine' | 'correct_time_import_coverage_scope',
+    args: {
+      p_quarantine_id?: string;
+      p_reason?: string;
+      p_log_id?: string;
+      p_coverage_scope?: 'all_employees' | 'listed_employees';
+    },
   ) => Promise<{ data: unknown; error: unknown }>;
 }
 
@@ -284,6 +289,62 @@ export function useDismissTimeImportQuarantine() {
     },
     onError: (error: unknown) => {
       toast.error(`Não foi possível classificar a pendência: ${getErrorMessage(error)}`);
+    },
+  });
+}
+
+interface CorrectCoverageScopeResult {
+  corrected: boolean;
+  idempotent: boolean;
+  log_id: string;
+  coverage_scope: 'all_employees' | 'listed_employees';
+}
+
+export function useCorrectTimeImportCoverageScope() {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      logId,
+      coverageScope,
+      reason,
+    }: {
+      logId: string;
+      coverageScope: 'all_employees' | 'listed_employees';
+      reason: string;
+    }) => {
+      const normalizedReason = reason.trim();
+      if (normalizedReason.length < 4) {
+        throw new Error('Informe uma justificativa com pelo menos 4 caracteres.');
+      }
+      const { data, error } = await timeImportQuarantineDb.rpc(
+        'correct_time_import_coverage_scope',
+        {
+          p_log_id: logId,
+          p_coverage_scope: coverageScope,
+          p_reason: normalizedReason,
+        },
+      );
+      if (error) throw error;
+      const result = (data || {}) as CorrectCoverageScopeResult;
+      if (!result.corrected) {
+        throw new Error('O escopo da importação não pôde ser corrigido.');
+      }
+      return result;
+    },
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: ['time_import_logs'] });
+      qc.invalidateQueries({ queryKey: ['timesheet_coverage'] });
+      qc.invalidateQueries({ queryKey: ['payroll-comp-records'] });
+      qc.invalidateQueries({ queryKey: ['payroll_runs'] });
+      toast.success(result.idempotent
+        ? 'Este protocolo já estava com o escopo informado.'
+        : result.coverage_scope === 'all_employees'
+          ? 'Escopo corrigido para quadro completo. A cobertura global da folha passa a considerar este período.'
+          : 'Escopo corrigido para funcionários selecionados. Este arquivo deixa de fechar a cobertura global.');
+    },
+    onError: (error: unknown) => {
+      toast.error(`Não foi possível corrigir o escopo: ${getErrorMessage(error)}`);
     },
   });
 }

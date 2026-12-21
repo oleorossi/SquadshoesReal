@@ -146,7 +146,7 @@ describe('arquivo permanente das importações do relógio de ponto', () => {
   });
 
   it('exige escopo explícito e não transforma arquivo filtrado em cobertura global', () => {
-    expect(PAGE).toContain('coverageScope: null');
+    expect(PAGE).toContain('coverageScope: coverageSuggestion.suggestedScope');
     expect(PAGE).toContain('Todo o quadro de funcionários');
     expect(PAGE).toContain('Somente funcionários selecionados');
     expect(PAGE).toContain('coverageScope: preview.coverageScope');

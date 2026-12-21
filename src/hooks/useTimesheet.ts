@@ -350,7 +350,9 @@ export function parseTimesheetRows(rows: SpreadsheetRow[]): { employees: ParsedE
           // Helper: extract every HH:mm token regardless of delimiter (space, comma,
           // semicolon, slash, <br>, newline, tab — even single-space separated).
           const extractPunches = (raw: string): string[] => {
-            const matches = Array.from(raw.matchAll(/(?<!\d)(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)/g));
+            // Aceita `02:22+` (saída após meia-noite no cartão KP1028). O `+`
+            // não entra no HH:MM gravado — o motor só valida 00:00–23:59.
+            const matches = Array.from(raw.matchAll(/(?<!\d)(\d{1,2}):(\d{2})(?::(\d{2}))?\+?(?!\d)/g));
             return matches.flatMap((match) => {
               const hour = Number(match[1]);
               const minute = Number(match[2]);

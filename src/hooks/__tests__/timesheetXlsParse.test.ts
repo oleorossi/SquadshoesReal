@@ -103,6 +103,19 @@ describe('parseTimesheetRows — KP1028 RegistroPresença.xls', () => {
     ]);
   });
 
+  it('aceita saída após meia-noite com sufixo + no RegistroPresença', () => {
+    const result = parseTimesheetRows([
+      ['Data de presença:01/10/2026~03/10/2026'],
+      ['IDUsuário:', '15', 'Nome:', 'ana', 'Dep.:', 'CORTE'],
+      ['', '', '', '', '', '', '1', '2', '3'],
+      ['', '', '', '', '', '', '08:14 12:00 13:00 02:22+', '08:01 12:01', ''],
+    ]);
+    expect(result.employees[0].records).toEqual([
+      { day: 1, dateStr: '2026-10-01', punches: ['02:22', '08:14', '12:00', '13:00'] },
+      { day: 2, dateStr: '2026-10-02', punches: ['08:01', '12:01'] },
+    ]);
+  });
+
   it('aceita somente HH:MM canônico dentro do intervalo do dia', () => {
     expect(isValidTimesheetPunch('00:00')).toBe(true);
     expect(isValidTimesheetPunch('23:59')).toBe(true);

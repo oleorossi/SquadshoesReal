@@ -32,12 +32,14 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SearchInput } from '@/components/ui/search-input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PeriodRangeFilter } from '@/components/hr/PeriodRangeFilter';
 import { useEmployees } from '@/hooks/useEmployees';
 import {
   downloadImportFile,
   TimeImportLog,
   TimeImportQuarantineEntry,
+  useCorrectTimeImportCoverageScope,
   useDismissTimeImportQuarantine,
   useResolveTimeImportQuarantine,
   useTimeImportLogs,
@@ -150,6 +152,7 @@ export default function ImportHistoryPanel({ judicialFocus = false }: ImportHist
   } = useTimeImportQuarantineHistory();
   const resolveQuarantine = useResolveTimeImportQuarantine();
   const dismissQuarantine = useDismissTimeImportQuarantine();
+  const correctCoverageScope = useCorrectTimeImportCoverageScope();
   const [selected, setSelected] = useState<TimeImportLog | null>(null);
   const [resolutionTarget, setResolutionTarget] = useState<TimeImportQuarantineEntry | null>(null);
   const [batchExternalId, setBatchExternalId] = useState<string | null>(null);
@@ -159,6 +162,8 @@ export default function ImportHistoryPanel({ judicialFocus = false }: ImportHist
   const [search, setSearch] = useState('');
   const [periodFilter, setPeriodFilter] = useState<{ from: string; to: string }>({ from: '', to: '' });
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [scopeDraft, setScopeDraft] = useState<'all_employees' | 'listed_employees' | ''>('');
+  const [scopeReason, setScopeReason] = useState('');
 
   const quarantineByMatricula = useMemo(() => {
     const counts = new Map<string, number>();
@@ -754,7 +759,16 @@ export default function ImportHistoryPanel({ judicialFocus = false }: ImportHist
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={!!selected} onOpenChange={open => !open && setSelected(null)}>
+      <Dialog
+        open={!!selected}
+        onOpenChange={open => {
+          if (!open) {
+            setSelected(null);
+            setScopeDraft('');
+            setScopeReason('');
+          }
+        }}
+      >
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -824,6 +838,76 @@ export default function ImportHistoryPanel({ judicialFocus = false }: ImportHist
               </div>
 
               {selected.batch_id && <p className="break-all font-mono text-xs text-muted-foreground">Protocolo: {selected.batch_id}</p>}
+
+              {!judicialFocus && (selected.status === 'success' || selected.status === 'partial') && (
+                <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
+                  <div>
+                    <p className="text-sm font-semibold">Corrigir escopo da cobertura</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Use quando o arquivo já gravado foi marcado com o escopo errado. Não é preciso reimportar o original.
+                      Só “Todo o quadro de funcionários” avança a cobertura global da folha.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {coverageBadge(selected)}
+                    <span className="text-xs text-muted-foreground">escopo atual</span>
+                  </div>
+                  <Select
+                    value={scopeDraft || (selected.coverage_scope === 'all_employees' || selected.coverage_scope === 'listed_employees'
+                      ? selected.coverage_scope
+                      : undefined)}
+                    onValueChange={value => setScopeDraft(value as 'all_employees' | 'listed_employees')}
+                  >
+                    <SelectTrigger aria-label="Novo escopo da exportação do ponto">
+                      <SelectValue placeholder="Selecione o escopo correto" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all_employees">Todo o quadro de funcionários</SelectItem>
+                      <SelectItem value="listed_employees">Somente funcionários selecionados</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {scopeDraft === 'listed_employees' && (
+                    <p className="text-xs font-medium text-warning">
+                      Funcionários selecionados importam batidas, mas não avançam a cobertura global da folha.
+                    </p>
+                  )}
+                  {scopeDraft === 'all_employees' && (
+                    <p className="text-xs text-muted-foreground">
+                      Quadro completo fecha a cobertura do período declarado e permite avaliar falta de quem não bateu.
+                    </p>
+                  )}
+                  <Textarea
+                    value={scopeReason}
+                    onChange={event => setScopeReason(event.target.value)}
+                    placeholder="Justificativa da correção (mínimo 4 caracteres)"
+                    rows={2}
+                    aria-label="Justificativa da correção de escopo"
+                  />
+                  <Button
+                    size="sm"
+                    disabled={
+                      correctCoverageScope.isPending
+                      || !scopeDraft
+                      || scopeDraft === selected.coverage_scope
+                      || scopeReason.trim().length < 4
+                    }
+                    onClick={() => {
+                      if (!selected || !scopeDraft) return;
+                      correctCoverageScope.mutate(
+                        { logId: selected.id, coverageScope: scopeDraft, reason: scopeReason },
+                        {
+                          onSuccess: () => {
+                            setSelected(current => current ? { ...current, coverage_scope: scopeDraft } : current);
+                            setScopeReason('');
+                          },
+                        },
+                      );
+                    }}
+                  >
+                    {correctCoverageScope.isPending ? 'Corrigindo…' : 'Salvar escopo corrigido'}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>

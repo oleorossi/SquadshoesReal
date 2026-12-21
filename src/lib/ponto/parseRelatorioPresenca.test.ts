@@ -65,7 +65,12 @@ function cartaoSheet(opts: {
       const relCols = [1, 3, 6, 8, 10, 12];
       punches.forEach((punch, pIdx) => {
         if (pIdx < relCols.length) {
-          rows[r][offset + relCols[pIdx]] = hhmmToExcel(punch);
+          rows[r][offset + relCols[pIdx]] = punch.endsWith('+') ? punch : hhmmToExcel(punch.replace(/\+$/, ''));
+        } else {
+          // Batidas extras (lanche / 7ª–8ª marcação) caem fora das 6 colunas clássicas.
+          rows[r][offset + 13 + (pIdx - relCols.length)] = punch.endsWith('+')
+            ? punch
+            : hhmmToExcel(punch);
         }
       });
     });
@@ -80,6 +85,8 @@ describe('parseRelatorioPresenca', () => {
     expect(excelFractionToHHMM(0.2965269088745117)).toBe('07:07');
     expect(excelFractionToHHMM(1)).toBeNull();
     expect(excelFractionToHHMM('08:05')).toBe('08:05');
+    expect(excelFractionToHHMM('02:22+')).toBe('02:22');
+    expect(excelFractionToHHMM('00:46+')).toBe('00:46');
     expect(parseCartaoDayLabel('01 5ª')).toBe(1);
     expect(parseCartaoDayLabel('15 5ª')).toBe(15);
     expect(extractPresencePeriod('Data de presença:01/10/2026~15/10/2026')).toEqual({
@@ -169,6 +176,31 @@ describe('parseRelatorioPresenca', () => {
 
     const result = parseRelatorioPresencaSheets([sheet]);
     expect(result.employees[0].records.map(r => r.dateStr)).toEqual(['2026-10-02']);
+  });
+
+  it('lê a 7ª e a 8ª batida do dia e aceita saída após meia-noite com sufixo +', () => {
+    const sheet = cartaoSheet({
+      name: '1,2,3',
+      period: '01/10/2026~15/10/2026',
+      blocks: [
+        {
+          id: '8',
+          name: 'ana',
+          days: {
+            '3': ['08:01', '12:00', '13:00', '15:40', '15:52', '18:10', '21:05', '02:22+'],
+          },
+        },
+      ],
+    });
+
+    const result = parseRelatorioPresencaSheets([sheet]);
+    expect(result.employees[0].records).toEqual([
+      {
+        day: 3,
+        dateStr: '2026-10-03',
+        punches: ['08:01', '12:00', '13:00', '15:40', '15:52', '18:10', '21:05', '02:22'],
+      },
+    ]);
   });
 
   it('recusa turno sem cartão com mensagem acionável', () => {
