@@ -67,9 +67,9 @@ export interface PendingCount {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Pendência = batida incompleta (inconsistent/irregular/partial) OU FALTA em dia
-// útil (absent). n=3 / ímpar / n=2 jornada cheia (sem almoço) = irregular.
-// n=2 turno parcial (só manhã/tarde) NÃO é pendência — calculate_day_summary paga
-// o par (20270101044300 / Mariane 19/10/2026).
+// útil (absent). n=3 / ímpar = irregular. n=2 (parcial, jornada cheia ou virada)
+// NÃO é pendência — o motor paga o par e desconta 1h se cruzar o almoço
+// (21/12/2026).
 const PROBLEM_STATUSES: DayStatus[] = ['inconsistent', 'irregular', 'partial', 'absent'];
 
 const isPendingRow = (r: TimePending): boolean => {

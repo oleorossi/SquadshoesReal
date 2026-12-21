@@ -23,6 +23,7 @@ import { Link } from 'react-router-dom';
 import { CircleNotch as Loader2, UserMinus, CalendarX, Users, CheckCircle, CalendarBlank, CaretRight, Warning as AlertTriangle, FilePdf } from '@phosphor-icons/react';
 import { printRhReport, type RhCell } from '@/lib/printRhReport';
 import { employeeOverlapsEmploymentRange } from '@/lib/employeeEmployment';
+import { employeeUsesTimeClock } from '@/lib/ponto/systemTimesheet';
 import { groupPayrollPunchesByEmployee } from '@/lib/payrollComparativo';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -247,7 +248,7 @@ export default function RelatorioFaltas() {
 
       const out: FaltaRow[] = [];
       const pending: PendingPunchRow[] = [];
-      for (const emp of employees.filter(e => employeeOverlapsEmploymentRange(e, from, to))) {
+      for (const emp of employees.filter(e => employeeUsesTimeClock(e) && employeeOverlapsEmploymentRange(e, from, to))) {
         const empPunches = identity.byEmployee.get(emp.id) || new Map<string, string[]>();
         const sch = (emp.work_schedule_id && schedules.find(s => s.id === emp.work_schedule_id)) || defaultSchedule;
         const res = computePeriodFolha({

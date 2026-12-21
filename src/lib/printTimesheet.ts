@@ -7,6 +7,7 @@ import {
   type SalaryPayrollResult,
 } from './salaryPayroll';
 import { escapeHtml } from './htmlUtils';
+import { applyOvernightCarry } from './ponto/overnightPunches';
 
 const DAYS_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
@@ -67,10 +68,17 @@ export interface EmployeeTimesheetData {
  * de almoço descontada em dia longo). Valor = VH × horas (VH = salário ÷ 220,
  * em `emp.hourlySalary`). Bruto — adiantamento é descontado na folha.
  */
+function carriedPunchesByDate(emp: EmployeeTimesheetData): Map<string, string[]> {
+  const raw = new Map<string, string[]>();
+  for (const d of emp.days) raw.set(d.date, Array.isArray(d.punches) ? d.punches : []);
+  return applyOvernightCarry(raw).punchesByDate;
+}
+
 function hoursWorkedDetail(emp: EmployeeTimesheetData) {
   const vh = emp.hourlySalary || 0;
+  const carried = carriedPunchesByDate(emp);
   const days = emp.days.map(d => {
-    const punches = Array.isArray(d.punches) ? d.punches : [];
+    const punches = carried.get(d.date) || [];
     const sp = punches.length >= 2
       ? splitDayMinutes(punches, d.dayOfWeek, d.isHoliday, d.swapWorked)
       : { normal: 0, premium: 0, incomplete: punches.length === 1 };
@@ -685,8 +693,9 @@ export function evaluationDetail(emp: EmployeeTimesheetData) {
   let faltaCount = 0, expectedPresentMin = 0, workedTotalMin = 0, pendingDays = 0;
   let heMin = 0, atrasoMin = 0;
 
+  const carried = carriedPunchesByDate(emp);
   for (const d of emp.days) {
-    const punches = Array.isArray(d.punches) ? d.punches : [];
+    const punches = carried.get(d.date) || [];
     const sp = punches.length >= 2
       ? splitDayMinutes(punches, d.dayOfWeek, d.isHoliday, d.swapWorked)
       : { normal: 0, premium: 0, incomplete: punches.length === 1 };

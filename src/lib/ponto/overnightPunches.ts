@@ -53,19 +53,17 @@ function addCalendarDays(iso: string, days: number): string {
 }
 
 /**
- * Dia "precisa de saída de virada": ímpar, 1 batida, ou n=3 ainda sem saída final
- * (última batida ainda na janela de almoço — espelha interpretThreePunches).
+ * Dia "precisa de saída de virada": ímpar ou 1 batida. n=3 sempre pode
+ * receber a madrugada de D+1 — inclusive quando a última batida é após 16h
+ * (ex.: [13:15, 16:32, 16:51] + 01:23 no dia seguinte). Sem madrugada em
+ * D+1 o carry simplesmente não dispara.
  */
 export function dayNeedsOvernightExit(punches: string[]): boolean {
   const valid = (punches || []).filter(isValidPunch);
   const n = valid.length;
   if (n === 0) return false;
   if (n === 1) return true;
-  if (n % 2 === 1 && n !== 3) return true;
-  if (n !== 3) return false;
-  const last = punchToMinutes(valid[valid.length - 1]);
-  // n=3 com última ≤ 16:00 ainda parece "volta do almoço", não saída final.
-  return last <= 16 * 60;
+  return n % 2 === 1;
 }
 
 /** Prefixo de madrugada (< 05:00) na ordem original do relógio. */
@@ -100,20 +98,31 @@ export function orderPunchMinutesForIntervals(punches: string[]): number[] {
   if (raw.length < 2) return [...raw].sort((a, b) => a - b);
 
   const adjusted = [...raw];
-  // Só a cauda: batida final de madrugada gravada DEPOIS de uma batida diurna.
-  let i = adjusted.length - 1;
-  while (i > 0) {
-    const cur = adjusted[i];
-    const prev = adjusted[i - 1];
-    if (cur < OVERNIGHT_DAWN_CUTOFF_MIN && cur < prev) {
-      adjusted[i] = cur + 1440;
-      i -= 1;
-      // Uma saída de virada por jornada é o caso real; para se houver mais.
-      break;
-    }
-    break;
+  // Cauda: batida final de madrugada gravada DEPOIS de uma batida diurna
+  // (ordem do relógio / Relatório de Presença com `+`).
+  const last = adjusted[adjusted.length - 1];
+  const prev = adjusted[adjusted.length - 2];
+  if (last < OVERNIGHT_DAWN_CUTOFF_MIN && last < prev) {
+    adjusted[adjusted.length - 1] = last + 1440;
+    return adjusted.sort((a, b) => a - b);
   }
-  return adjusted.sort((a, b) => a - b);
+
+  // Import TXT/XLS ordena o dia: a madrugada vai para o início. Só n=2
+  // é reinterpretado — par ≥4 com entrada de madrugada é turno noturno
+  // (02:25→08:39 + 12:56→20:28), não virada.
+  const sorted = [...raw].sort((a, b) => a - b);
+  if (sorted.length === 2) {
+    const [first, last] = sorted;
+    if (first < OVERNIGHT_DAWN_CUTOFF_MIN && last >= OVERNIGHT_DAWN_CUTOFF_MIN) {
+      const morningSpan = last - first;
+      // 00:00 no corpus costuma ser início de jornada (RH), não saída de virada.
+      const looksLikeOvernight = (last >= 12 * 60 && first > 0) || morningSpan < 6 * 60;
+      if (looksLikeOvernight) {
+        return [last, first + 1440];
+      }
+    }
+  }
+  return sorted;
 }
 
 /**

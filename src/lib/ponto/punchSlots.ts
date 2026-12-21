@@ -93,8 +93,8 @@ export function validateFourPunchSlots(slots: PunchSlots): { valid: boolean; err
   const saida = (slots.saida || '').trim();
   const lunchEmpty = !saidaAlmoco && !voltaAlmoco;
 
-  // Turno parcial: só Entrada + Saída (almoço vazio) — válido quando NÃO parece
-  // jornada cheia sem almoço (13:06→18:06 ok; 08:01→20:15 exige almoço).
+  // n=2: turno parcial, jornada cheia cruzando o almoço ou virada à noite.
+  // O motor desconta 1h quando a jornada >6h cruza o meio-dia (21/12/2026).
   if (lunchEmpty && entrada && saida) {
     const flat = [entrada, saida];
     if (!HH_MM_RE.test(entrada)) errs.push('Entrada: use HH:MM.');
@@ -109,10 +109,12 @@ export function validateFourPunchSlots(slots: PunchSlots): { valid: boolean; err
     }
     const am = timeToMinutes(entrada);
     const bm = timeToMinutes(saida);
-    if (bm <= am) {
+    const overnight = am >= 5 * 60 && bm < 5 * 60;
+    if (bm <= am && !overnight) {
       return { valid: false, errors: ['Saída deve ser depois da entrada.'], workedMin: 0 };
     }
-    return { valid: true, errors: [], workedMin: bm - am };
+    const workedMin = overnight ? (bm + 24 * 60 - am) : (bm - am);
+    return { valid: true, errors: [], workedMin };
   }
 
   const values = PUNCH_SLOT_DEFS.map(({ key, label }) => ({ key, label, v: (slots[key] || '').trim() }));

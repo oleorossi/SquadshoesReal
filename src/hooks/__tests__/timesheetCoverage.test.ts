@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { capTimesheetCoverageEnd, formatSaoPauloDate } from '../useTimesheet';
+import { capTimesheetCoverageEnd, formatSaoPauloDate, previousSaoPauloDate } from '../useTimesheet';
 
 describe('cobertura temporal do arquivo de ponto', () => {
-  it('não transforma os dias futuros do cabeçalho mensal em faltas', () => {
+  it('não transforma o dia corrente nem os dias futuros em cobertura fechada', () => {
     expect(capTimesheetCoverageEnd(
       '2026-08-31',
       '2026-08-31',
       '2026-08-26T13:30:00.000Z',
       new Date('2026-08-26T15:00:00.000Z'),
-    )).toBe('2026-08-26');
+    )).toBe('2026-08-25');
+    expect(previousSaoPauloDate(new Date('2026-08-26T15:00:00.000Z'))).toBe('2026-08-25');
   });
 
   it('preserva o fim real de um arquivo histórico', () => {

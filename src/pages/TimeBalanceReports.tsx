@@ -42,6 +42,7 @@ import {
   resolvePayrollRuleVersion,
 } from '@/lib/salaryPayroll';
 import { cn } from '@/lib/utils';
+import { employeeUsesTimeClock } from '@/lib/ponto/systemTimesheet';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 
@@ -126,7 +127,7 @@ export default function TimeBalanceReports() {
       return { inputs: [], monthBreakdown: null, isCompleteCivilMonths: false };
     }
     return buildTimeBalanceReportInputsForRange({
-      employees,
+      employees: employees.filter(employeeUsesTimeClock),
       schedules,
       defaultSchedule,
       holidaysSet,

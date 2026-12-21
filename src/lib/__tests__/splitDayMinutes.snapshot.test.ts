@@ -23,12 +23,12 @@ import { PUNCHES_REAIS, TODAS_AS_BATIDAS } from './fixtures/punchesReais';
 const QUARTA = 3;
 const SABADO = 6;
 
-/** Baseline: 19/10/2026 — par ≥4 e n2_seco (turno parcial) pagam; n2_cruza/ímpar pendem. */
+/** Baseline: 21/12/2026 — par ≥4 e n=2 (parcial ou cruza almoço) pagam; ímpar pende. */
 const BASELINE = [
   { bucket: 'n1',       dias: 12, utilNormal: 0,    utilPremium: 0,    pendentes: 12 },
   { bucket: 'n3',       dias: 14, utilNormal: 0,    utilPremium: 0,    pendentes: 14 },
   { bucket: 'impar5',   dias: 11, utilNormal: 0,    utilPremium: 0,    pendentes: 11 },
-  { bucket: 'n2_cruza', dias: 13, utilNormal: 0,    utilPremium: 0,    pendentes: 13 },
+  { bucket: 'n2_cruza', dias: 13, utilNormal: 6739, utilPremium: 3815, pendentes: 0 },
   { bucket: 'n2_seco',  dias: 12, utilNormal: 3914, utilPremium: 1527, pendentes: 0 },
   // 04/12/2026: a pausa de almoço passa a contar INTEIRA quando sai da faixa
   // 12–14 (ex.: 13:36→15:09 eram 24 min reconhecidos e o motor descontava +36).
@@ -66,12 +66,12 @@ describe('splitDayMinutes — corpus real de produção', () => {
     });
   }
 
-  it('ímpar e n2_cruza pendem; n2_seco (turno parcial) paga (19/10/2026)', () => {
+  it('ímpar pende; n=2 (parcial ou cruza almoço) paga (21/12/2026)', () => {
     const semprePendente = TODAS_AS_BATIDAS.filter(p =>
       p.length % 2 !== 0 || (p.length === 2 && splitDayMinutes(p, QUARTA, false).incomplete),
     );
-    // n1(12)+n3(14)+impar5(11)+n2_cruza(13) = 50; n2_seco sai da conta
-    expect(semprePendente.length).toBe(50);
+    // n1(12)+n3(14)+impar5(11) = 37; n=2 sai da conta
+    expect(semprePendente.length).toBe(37);
     for (const p of semprePendente) {
       if (p.length === 3) expect(threePunchesStayPending(p)).toBe(true);
       expect(splitDayMinutes(p, QUARTA, false), `esperava pendência em ${JSON.stringify(p)}`).toEqual({

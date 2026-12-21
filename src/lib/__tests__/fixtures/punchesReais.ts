@@ -68,7 +68,7 @@ export const PUNCHES_REAIS: CorpusBucket[] = [
   {
     bucket: 'n2_cruza',
     descricao:
-      'Duas batidas cruzando o meio-dia — entrada e saída, almoço inferido. ' +
+      'Duas batidas cruzando o meio-dia — entrada e saída, 1h de almoço descontada. ' +
       'Inclui saídas lançadas à mão pelo RH (sufixo *).',
     batidas: [
       ['00:00', '18:00*'], ['00:13', '18:00*'], ['00:43', '18:00*'],

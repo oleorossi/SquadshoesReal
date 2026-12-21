@@ -95,8 +95,9 @@ describe('batidas registradas no dia', () => {
     expect(missingSlotKeys(['08:00', '12:01', '13:02', '17:48', '19:10*'], monday)).toEqual([]);
   });
 
-  it('turno parcial não pede almoço; jornada cheia de 2 batidas pede', () => {
+  it('n=2 (parcial ou jornada cheia) não pede almoço para fechar o dia', () => {
     expect(missingSlotKeys(['13:06', '18:06'], monday)).toEqual([]);
+    expect(missingSlotKeys(['08:14', '18:02'], monday)).toEqual([]);
     expect(slotAlertKeys(
       { entrada: '13:06', saidaAlmoco: '', voltaAlmoco: '', saida: '18:06' },
       monday,
@@ -106,8 +107,6 @@ describe('batidas registradas no dia', () => {
     const full = buildRegisteredDayLines(['08:14', '18:02'], monday);
     expect(full.map(line => line.type === 'gap' ? line.label : line.punch.hhmm)).toEqual([
       '08:14',
-      'faltando: Saída almoço',
-      'faltando: Volta almoço',
       '18:02',
     ]);
   });

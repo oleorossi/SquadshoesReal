@@ -59,9 +59,10 @@ export function employeeOverlapsTimesheetRange(
   return employeeOverlapsEmploymentRange(employee, from, to);
 }
 
-/** Remoto não usa relógio. Produção por par continua visível para presença. */
+/** Produção por par e home office/remoto não batem relógio de ponto. */
 export function employeeUsesTimeClock(employee: Pick<Employee, 'payment_type'>): boolean {
-  return String(employee.payment_type || 'mensalista').toLowerCase() !== 'remoto';
+  const regime = String(employee.payment_type || 'mensalista').toLowerCase();
+  return regime !== 'remoto' && regime !== 'producao';
 }
 
 export function listSystemTimesheetEmployees(

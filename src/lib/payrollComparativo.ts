@@ -15,6 +15,7 @@ import type { Employee } from '@/hooks/useEmployees';
 import { MONTHLY_HOURS_DIVISOR } from './hourlyPayroll';
 import type { EmployeeTimesheetData } from './printTimesheet';
 import { employeeOverlapsEmploymentRange } from './employeeEmployment';
+import { applyOvernightCarry } from './ponto/overnightPunches';
 
 export type SitTone = 'green' | 'amber' | 'red';
 export interface Situacao { txt: string; tone: SitTone }
@@ -301,7 +302,8 @@ export function computeComparativoRows(args: ComparativoArgs): ComparativoResult
       const advMes = empAdvances.reduce((s, a) => s + a.amount, 0);
       // isHoliday cru; a precedência da troca (feriado ignorado em dia de troca) é
       // resolvida dentro de calculateDaySummary via o param `swap` — não duplicar aqui.
-      const printDays = coveredDays.map(d => ({ date: d.date, dow: d.dow, punches: empPunches.get(d.date) || [], isHoliday: holidaysSet.has(d.date), swap: swapModeFor(d.date) }));
+      const carriedPunches = applyOvernightCarry(empPunches).punchesByDate;
+      const printDays = coveredDays.map(d => ({ date: d.date, dow: d.dow, punches: carriedPunches.get(d.date) || [], isHoliday: holidaysSet.has(d.date), swap: swapModeFor(d.date) }));
 
       // Por par: ponto é só presença → não avaliar falta/escala (senão cairia em
       // "Sem escala" vermelho). Situação própria neutra.

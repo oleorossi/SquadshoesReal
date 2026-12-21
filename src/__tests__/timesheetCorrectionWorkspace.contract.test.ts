@@ -97,7 +97,7 @@ describe('manualReasonSticky', () => {
 describe('dayCellStatus', () => {
   it('classifica ímpar / ausência / ok / vazio em dia útil', () => {
     expect(punchesNeedFix(['08:00'])).toBe(true);
-    expect(punchesNeedFix(['08:00', '18:00'])).toBe(true); // n=2 jornada cheia → pendência
+    expect(punchesNeedFix(['08:00', '18:00'])).toBe(false); // n=2 jornada cheia paga com 1h de almoço
     expect(punchesNeedFix(['13:06', '18:06'])).toBe(false); // turno só tarde → ok
     expect(punchesNeedFix(['08:00', '12:00'])).toBe(false); // turno só manhã → ok
     expect(punchesNeedFix(['08:00', '12:00', '13:00', '18:00'])).toBe(false);
@@ -133,7 +133,7 @@ describe('dayCellStatus', () => {
         withinEmployment: true,
         isFuture: false,
       }),
-    ).toBe('needs_fix'); // n=2 jornada cheia → pendência
+    ).toBe('ok'); // n=2 jornada cheia paga com 1h de almoço
 
     expect(
       classifyDayCell({
