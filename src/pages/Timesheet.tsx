@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import {
@@ -55,6 +56,8 @@ import {
   countPunchesOutsidePeriod,
 } from '@/lib/ponto/clipTimesheetImportPeriod';
 import { identifyPayrollClosing, inferPayrollClosingFromPunchSpan } from '@/lib/payrollClosing';
+import { suggestTimesheetCoverageScope } from '@/lib/ponto/timesheetCoverageScope';
+import { detectTimesheetImportPunchLoss } from '@/lib/ponto/timesheetImportPunchLoss';
 
 const DAYS_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
@@ -515,10 +518,17 @@ function TimesheetRecordsTab() {
     preSkipped: number;
     batchId: string;
     coverageScope: TimesheetCoverageScope | null;
+    coverageAutoDetected: boolean;
     requiresCoverageConfirmation: boolean;
     coverageConfirmed: boolean;
+    punchLossConfirmed: boolean;
     rawFile: File;
   } | null>(null);
+  const { data: previewPeriodRecords = [] } = useTimeRecords(
+    undefined,
+    preview?.startDate,
+    preview?.endDate,
+  );
   const [selectedEmployee, setSelectedEmployee] = useState<string>('');
   const [reportDialogOpen, setReportDialogOpen] = useState(false);
   const [, setRhSearchParams] = useSearchParams(); // navegar Ponto → Relatórios
@@ -658,15 +668,23 @@ function TimesheetRecordsTab() {
       // Quinzena/mês civil já declarado: não exige clique extra de confirmação
       // (batidas fora ainda são recortadas e avisadas).
       const needsConfirm = datedResult.requiresCoverageConfirmation && !chosenClosing;
+      const coverageSuggestion = suggestTimesheetCoverageScope({
+        fileExternalIds: datedResult.employees.map(employee => employee.externalId),
+        employees,
+        from: alignedStart,
+        to: alignedEnd,
+      });
       setPreview({
         ...datedResult,
         startDate: alignedStart,
         endDate: alignedEnd,
         batchId: createTimesheetImportBatchId(alignedStart, alignedEnd),
-        coverageScope: null,
+        coverageScope: coverageSuggestion.suggestedScope,
+        coverageAutoDetected: coverageSuggestion.suggestedScope === 'all_employees',
         requiresCoverageConfirmation: needsConfirm || !!chosenClosing,
         // Fechamento civil reconhecido → período já confirmado; falta só o escopo.
         coverageConfirmed: !needsConfirm || !!chosenClosing,
+        punchLossConfirmed: false,
         rawFile: file,
       });
       const outside = countPunchesOutsidePeriod(datedResult.employees, alignedStart, alignedEnd);
@@ -758,6 +776,22 @@ function TimesheetRecordsTab() {
     }
     if (!preview.coverageScope) {
       toast.error('Informe se o arquivo contém o quadro completo ou somente funcionários selecionados.');
+      return;
+    }
+    const punchLoss = detectTimesheetImportPunchLoss(
+      preview.employees.flatMap(employee => employee.records.map(record => ({
+        employeeExternalId: employee.externalId,
+        recordDate: record.dateStr || resolveTimesheetRecordDate(record.day, preview.startDate, preview.endDate),
+        punches: record.punches,
+      }))),
+      previewPeriodRecords.map(record => ({
+        employeeExternalId: record.employee_external_id || '',
+        recordDate: record.record_date,
+        punches: Array.isArray(record.punches) ? record.punches.map(String) : [],
+      })),
+    );
+    if (punchLoss.lostPunchCount > 0 && !preview.punchLossConfirmed) {
+      toast.error('Este arquivo tem menos batidas do que o já gravado no período. Confirme o aviso na prévia antes de importar.');
       return;
     }
     const missingExternalIdRecordCount = preview.employees.reduce(
@@ -1322,6 +1356,7 @@ function TimesheetRecordsTab() {
                   onValueChange={value => setPreview(current => current ? {
                     ...current,
                     coverageScope: value as TimesheetCoverageScope,
+                    coverageAutoDetected: current.coverageAutoDetected && value === 'all_employees',
                   } : current)}
                 >
                   <SelectTrigger aria-label="Escopo da exportação do ponto">
@@ -1337,12 +1372,64 @@ function TimesheetRecordsTab() {
                     Quem for vigente no período e não aparecer no arquivo conta como falta/ausência na folha — o save não é bloqueado por matrícula faltante.
                   </p>
                 )}
+                {preview.coverageAutoDetected && preview.coverageScope === 'all_employees' && (
+                  <p className="text-xs text-muted-foreground">
+                    O arquivo traz as matrículas do quadro ativo, então “Todo o quadro de funcionários” já veio selecionado.
+                    Isso fecha a cobertura global do período na folha.
+                  </p>
+                )}
                 {preview.coverageScope === 'listed_employees' && (
                   <p className="text-xs font-medium text-warning">
                     Arquivo filtrado: as batidas serão importadas, mas ele não fecha a cobertura global nem cria faltas para quem ficou fora da exportação.
+                    Trocar para esta opção não avança a cobertura global da folha — os dias posteriores continuam sem cobertura até uma importação de quadro completo.
                   </p>
                 )}
               </div>
+              {(() => {
+                const punchLoss = detectTimesheetImportPunchLoss(
+                  preview.employees.flatMap(employee => employee.records.map(record => ({
+                    employeeExternalId: employee.externalId,
+                    recordDate: record.dateStr || '',
+                    punches: record.punches,
+                  }))),
+                  previewPeriodRecords.map(record => ({
+                    employeeExternalId: record.employee_external_id || '',
+                    recordDate: record.record_date,
+                    punches: Array.isArray(record.punches) ? record.punches.map(String) : [],
+                  })),
+                );
+                if (punchLoss.lostPunchCount === 0) return null;
+                return (
+                  <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3">
+                    <p className="text-sm font-semibold text-foreground">Este arquivo tem menos batidas do que o já gravado</p>
+                    <p className="text-xs text-muted-foreground">
+                      A importação substitui as batidas brutas do dia. Um RelatórioPresença (resumo) pode apagar
+                      marcações que um RegistroPresença mais completo já tinha gravado.
+                      Foram encontradas {punchLoss.lostPunchCount} batida(s) a menos em {punchLoss.days.length} dia(s).
+                    </p>
+                    <ul className="max-h-28 overflow-y-auto text-xs text-muted-foreground">
+                      {punchLoss.days.slice(0, 8).map(day => (
+                        <li key={`${day.employeeExternalId}-${day.recordDate}`}>
+                          Matr. {day.employeeExternalId} em {day.recordDate.split('-').reverse().join('/')}:
+                          gravado {day.storedCount}, arquivo {day.incomingCount}
+                          {day.missingPunches.length ? ` (faltam ${day.missingPunches.join(', ')})` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                    <label className="flex items-start gap-2 text-xs font-medium text-foreground">
+                      <Checkbox
+                        checked={preview.punchLossConfirmed}
+                        onCheckedChange={checked => setPreview(current => current ? {
+                          ...current,
+                          punchLossConfirmed: checked === true,
+                        } : current)}
+                        aria-label="Confirmar importação com menos batidas do que o já gravado"
+                      />
+                      Confirmo importar mesmo com menos batidas do que o já gravado neste período.
+                    </label>
+                  </div>
+                );
+              })()}
               {/* R11 (audit): badges substituem texto inline pra dar peso visual
                   igual aos status de importações concluídas (ImportHistoryPanel).
                   Verde = OK, âmbar = pede ação, neutro = informativo. */}
@@ -1462,7 +1549,19 @@ function TimesheetRecordsTab() {
                   onClick={handleImport}
                   disabled={importRecords.isPending || importableRecordCount === 0 || coverageRangeInvalid
                     || !preview.coverageScope
-                    || (preview.requiresCoverageConfirmation && !preview.coverageConfirmed)}
+                    || (preview.requiresCoverageConfirmation && !preview.coverageConfirmed)
+                    || (detectTimesheetImportPunchLoss(
+                      preview.employees.flatMap(employee => employee.records.map(record => ({
+                        employeeExternalId: employee.externalId,
+                        recordDate: record.dateStr || '',
+                        punches: record.punches,
+                      }))),
+                      previewPeriodRecords.map(record => ({
+                        employeeExternalId: record.employee_external_id || '',
+                        recordDate: record.record_date,
+                        punches: Array.isArray(record.punches) ? record.punches.map(String) : [],
+                      })),
+                    ).lostPunchCount > 0 && !preview.punchLossConfirmed)}
                   className="gap-1.5"
                   title={!preview.coverageScope
                     ? 'Selecione se o arquivo traz o quadro todo ou só alguns funcionários'
