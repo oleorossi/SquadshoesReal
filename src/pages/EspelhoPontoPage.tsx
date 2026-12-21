@@ -29,6 +29,7 @@ import { useAbsences } from '@/hooks/useRH';
 import { useCompanySettings } from '@/hooks/useCompanySettings';
 import { generateAEJ, downloadAEJ } from '@/lib/aejExporter';
 import { computePeriodFolha } from '@/lib/salaryPayroll';
+import { applyOvernightCarry } from '@/lib/ponto/overnightPunches';
 import { expandAbsenceCreditsByEmployee, resolveHolidaysForPayrollRange } from '@/lib/ponto/periodDates';
 import { format, parseISO, startOfMonth, endOfMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -158,8 +159,9 @@ export default function EspelhoPontoPage() {
       diffMin: number;
       status: string;
     }> = [];
-    const recordMap = new Map<string, string[]>();
-    employeeRecords.forEach(r => recordMap.set(r.record_date, (r.punches as string[]) || []));
+    const rawByDate = new Map<string, string[]>();
+    employeeRecords.forEach(r => rawByDate.set(r.record_date, (r.punches as string[]) || []));
+    const { punchesByDate: recordMap } = applyOvernightCarry(rawByDate);
 
     const start = parseISO(periodStart + 'T00:00:00');
     const end = parseISO(periodEnd + 'T00:00:00');
@@ -175,10 +177,12 @@ export default function EspelhoPontoPage() {
       const isSwap = swapMode !== undefined;
       // Dia de troca prevalece sobre feriado (é lido como dia útil normal / neutro).
       const isHoliday = !isSwap && holidaySet.has(dateStr);
-      const punchesRaw = withinEmployment ? (recordMap.get(dateStr) || []) : [];
-      const punchesTreated = punchesRaw.map(cleanPunch);
-      const summary = calculateDaySummary(punchesRaw, dow, schedule as WorkSchedule, isHoliday, swapMode);
+      const punchesRaw = withinEmployment ? (rawByDate.get(dateStr) || []) : [];
       const ledger = ledgerByDate.get(dateStr);
+      const punchesTreated = withinEmployment
+        ? ((ledger?.punches as string[] | undefined) || recordMap.get(dateStr) || []).map(cleanPunch)
+        : [];
+      const summary = calculateDaySummary(punchesTreated, dow, schedule as WorkSchedule, isHoliday, swapMode);
       const workedMin = withinEmployment ? (ledger?.worked_minutes ?? summary.workedMinutes) : 0;
       const expectedMin = withinEmployment ? (ledger?.expected_minutes ?? summary.expectedMinutes) : 0;
       const excusedMin = Number(ledger?.excused_minutes) || 0;
@@ -201,17 +205,16 @@ export default function EspelhoPontoPage() {
         // Falta só em dia útil COBERTO pelo relógio (se houver set de cobertura); dia
         // sem importação (lacuna/além do arquivo) = '—', não falta.
         status: !withinEmployment ? 'Fora do vínculo'
-              : isSwap ? (summary.workedMinutes > 0 ? 'Troca'
-                : punchesTreated.length % 2 !== 0 ? 'Pendência' : '—')
+              : isSwap ? ((ledger?.worked_minutes || 0) > 0 ? 'Troca'
+                : ledger?.status === 'pending' ? 'Pendência' : '—')
               : isHoliday ? 'Feriado'
               : dow === 0 ? 'Domingo'
               : ledger?.status === 'excused' ? 'Abonado'
               : ledger?.status === 'absence' ? 'Falta'
               : ledger?.status === 'pending' ? 'Pendência'
               : excusedMin > 0 ? `Abono ${fmtMin(excusedMin)}`
-              : punchesTreated.length === 0 && summary.expectedMinutes > 0 && (!coveredDates || coveredDates.has(dateStr)) ? 'Falta'
+              : (ledger?.worked_minutes || 0) === 0 && (ledger?.expected_minutes || summary.expectedMinutes) > 0 && (!coveredDates || coveredDates.has(dateStr)) ? 'Falta'
               : punchesTreated.length === 0 ? '—'
-              : punchesTreated.length % 2 !== 0 ? 'Pendência'
               : 'Normal',
       });
       cursor.setDate(cursor.getDate() + 1);

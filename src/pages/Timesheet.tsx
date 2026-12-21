@@ -37,6 +37,7 @@ import {
   resolveEmployeeName,
 } from '@/lib/employeeMatching';
 import { expandAbsenceDatesByEmployee, resolveHolidaysForPayrollRange } from '@/lib/ponto/periodDates';
+import { applyOvernightCarry } from '@/lib/ponto/overnightPunches';
 import {
   buildSystemTimesheetAssessment,
   groupTimeRecordsBySystemEmployee,
@@ -929,10 +930,11 @@ function TimesheetRecordsTab() {
 
   const calcSummariesForEmployee = useCallback((empName: string): DaySummary[] => {
     const empRecords = employeeGroups.get(empName) || [];
-    const recordMap = new Map<string, string[]>();
+    const rawMap = new Map<string, string[]>();
     empRecords.forEach(rec => {
-      recordMap.set(rec.record_date, rec.punches as string[]);
+      rawMap.set(rec.record_date, rec.punches as string[]);
     });
+    const recordMap = applyOvernightCarry(rawMap).punchesByDate;
 
     // Resolve admission + termination dates — fix 2026-05-18 user report:
     // relatório calculava horas esperadas sobre o PRAZO TOTAL do batch,

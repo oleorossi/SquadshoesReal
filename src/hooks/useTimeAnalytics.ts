@@ -9,6 +9,8 @@ import { useMemo } from 'react';
 import { computePeriodFolha } from '@/lib/salaryPayroll';
 import { findEmployeeMatch } from '@/lib/employeeMatching';
 import { resolveHolidaysForPayrollRange } from '@/lib/ponto/periodDates';
+import { applyOvernightCarry } from '@/lib/ponto/overnightPunches';
+import { employeeUsesTimeClock } from '@/lib/ponto/systemTimesheet';
 
 interface TimeAnalyticsParams {
   date_from: string;
@@ -94,8 +96,9 @@ export function useTimeAnalytics(params: TimeAnalyticsParams) {
         employeeId: empRecords[0].employee_id,
         linkedOnly: true, recordDate: empRecords[0].record_date, allowNameFallback: false,
       });
+      if (empRec && !employeeUsesTimeClock(empRec)) return;
       const empSchedule = (empRec?.work_schedule_id && schedules.find(s => s.id === empRec.work_schedule_id)) || defaultSchedule;
-      const punchesByDate = new Map<string, string[]>();
+      const rawPunchesByDate = new Map<string, string[]>();
 
       empRecords.forEach(rec => {
         const date = new Date(rec.record_date + 'T12:00:00');
@@ -120,8 +123,9 @@ export function useTimeAnalytics(params: TimeAnalyticsParams) {
         if (punches.length > 0 && punches.length % 2 === 0) totalCompleteDays++;
         if (punches.length > 0) totalDaysProcessed++;
 
-        punchesByDate.set(rec.record_date, punches);
+        rawPunchesByDate.set(rec.record_date, punches);
       });
+      const punchesByDate = applyOvernightCarry(rawPunchesByDate).punchesByDate;
       const period = computePeriodFolha({
         salary: Number(empRec?.salary) || 0, from: params.date_from, to: params.date_to,
         schedule: empSchedule, holidaysSet: resolveHolidaysForPayrollRange(holidays, params.date_from, params.date_to), punchesByDate,

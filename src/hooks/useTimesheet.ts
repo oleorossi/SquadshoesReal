@@ -66,6 +66,13 @@ export function formatSaoPauloDate(value: Date): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+export function previousSaoPauloDate(now = new Date()): string {
+  const today = formatSaoPauloDate(now);
+  const [year, month, day] = today.split('-').map(Number);
+  const previous = new Date(Date.UTC(year, month - 1, day - 1));
+  return previous.toISOString().slice(0, 10);
+}
+
 export function capTimesheetCoverageEnd(
   periodEnd: string,
   requestedEnd: string,
@@ -74,7 +81,9 @@ export function capTimesheetCoverageEnd(
 ): string | null {
   const archived = new Date(archivedAt);
   if (!isValidTimesheetIsoDate(periodEnd) || Number.isNaN(archived.getTime())) return null;
-  const cap = [periodEnd, requestedEnd, formatSaoPauloDate(archived), formatSaoPauloDate(now)]
+  // Dia corrente ainda está em andamento: cobertura fechada vai só até ontem
+  // (America/Sao_Paulo). Dias futuros do cabeçalho mensal também ficam de fora.
+  const cap = [periodEnd, requestedEnd, formatSaoPauloDate(archived), previousSaoPauloDate(now)]
     .sort()[0];
   return isValidTimesheetIsoDate(cap) ? cap : null;
 }
@@ -1192,6 +1201,10 @@ export async function fetchTimesheetCoverage(from: string, to: string) {
     }
     if (data.length < PAGE) break;
     offset += PAGE;
+  }
+  const todaySp = formatSaoPauloDate(new Date());
+  for (const date of [...covered]) {
+    if (date >= todaySp) covered.delete(date);
   }
   const dates = [...covered].sort();
   return {

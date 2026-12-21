@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { splitDayMinutes, calculateHourlyPayroll, type HourlyDayInput } from '../hourlyPayroll';
 
-// Folha por hora trabalhada. Trava a regra (atualizada 2026-10-19):
+// Folha por hora trabalhada. Trava a regra (atualizada 2026-12-21):
 // VH = salário/220; 1,5× após 18h / sáb / dom / feriado; não acumula;
-// par ≥4 e n=2 turno parcial pagam; n=2 jornada cheia / 1 / 3 / ímpar ≥5 = pendência.
+// par ≥4 e n=2 (parcial, jornada cheia ou virada) pagam; 1 / 3 / ímpar ≥5 = pendência.
 const WED = 3, SAT = 6, SUN = 0;
 
 describe('splitDayMinutes', () => {
@@ -29,15 +29,22 @@ describe('splitDayMinutes', () => {
   it('hora que não existe no relógio vira pendência, nunca pagamento', () => {
     expect(splitDayMinutes(['08:00', '29:59'], WED, false)).toEqual({ normal: 0, premium: 0, incomplete: true });
     expect(splitDayMinutes(['08:00', '12:75'], WED, false).incomplete).toBe(true);
-    // Jornada cheia com * ainda é pendência (faltam marcas de almoço).
-    expect(splitDayMinutes(['08:00', '18:00*'], WED, false).incomplete).toBe(true);
+    // Jornada cheia com * paga o par e desconta 1h de almoço.
+    expect(splitDayMinutes(['08:00', '18:00*'], WED, false).incomplete).toBe(false);
   });
 
-  it('n=2 jornada cheia (cruza almoço) continua pendência — sem inferir 12:00/13:00', () => {
+  it('n=2 jornada cheia (cruza almoço) paga com desconto automático de 1h (21/12/2026)', () => {
+    // 08:00→18:00 = 10h − 1h almoço = 9h.
     expect(splitDayMinutes(['08:00', '18:00'], WED, false))
-      .toEqual({ normal: 0, premium: 0, incomplete: true });
-    expect(splitDayMinutes(['08:00', '13:00'], WED, false).incomplete).toBe(true);
-    expect(splitDayMinutes(['08:01', '20:15'], WED, false).incomplete).toBe(true);
+      .toEqual({ normal: 540, premium: 0, incomplete: false });
+    // 08:00→13:00 = 5h, não passa de 6h → sem desconto de almoço.
+    expect(splitDayMinutes(['08:00', '13:00'], WED, false))
+      .toEqual({ normal: 300, premium: 0, incomplete: false });
+    // Caso real do dono: 08:11→20:37 = 12h26 − 1h = 11h26 (686 min).
+    const real = splitDayMinutes(['08:11', '20:37'], WED, false);
+    expect(real.incomplete).toBe(false);
+    expect(real.normal + real.premium).toBe(686);
+    expect(splitDayMinutes(['08:01', '20:15'], WED, false).incomplete).toBe(false);
   });
 
   it('n=2 turno parcial (só tarde / só manhã) PAGA o par — Mariane 19/10/2026', () => {
@@ -56,8 +63,9 @@ describe('splitDayMinutes', () => {
     expect(r).toEqual({ normal: 540, premium: 120, incomplete: false });
   });
 
-  it('sábado: n=2 jornada cheia pendência; n=2 parcial e n=4 pagam em 1,5×', () => {
-    expect(splitDayMinutes(['08:00', '18:00'], SAT, false).incomplete).toBe(true);
+  it('sábado: n=2 jornada cheia, n=2 parcial e n=4 pagam em 1,5×', () => {
+    expect(splitDayMinutes(['08:00', '18:00'], SAT, false))
+      .toEqual({ normal: 0, premium: 540, incomplete: false });
     expect(splitDayMinutes(['13:00', '18:00'], SAT, false))
       .toEqual({ normal: 0, premium: 300, incomplete: false });
     expect(splitDayMinutes(['08:00', '12:00', '13:00', '18:00'], SAT, false))

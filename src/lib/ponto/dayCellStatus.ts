@@ -24,8 +24,7 @@ function validPunchCount(punches: string[]): number {
 /**
  * Dia que ainda precisa de correção na grade Ajustar / Pendências.
  * - ímpar / 1 / 3 → sim
- * - n=2 jornada cheia sem almoço → sim
- * - n=2 turno parcial (só tarde/manhã) → não (paga o par)
+ * - n=2 (parcial, jornada cheia ou virada) → não (o motor paga o par)
  * - par ≥4 → não
  */
 export function punchesNeedFix(punches: string[]): boolean {

@@ -62,6 +62,7 @@ describe('systemTimesheet', () => {
       employee({ id: 'old', name: 'Carla', active: false, termination_date: '2026-07-31' }),
       employee({ id: 'future', name: 'Dora', admission_date: '2026-09-01' }),
       employee({ id: 'remote', name: 'Eva', payment_type: 'remoto' }),
+      employee({ id: 'piece', name: 'Fabio', payment_type: 'producao' }),
     ], '2026-08-01', '2026-08-31');
 
     expect(rows.map(row => row.id)).toEqual(['active', 'terminated']);

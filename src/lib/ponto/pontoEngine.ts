@@ -31,6 +31,7 @@ import {
   type SalaryPayrollResult,
 } from '../salaryPayroll';
 import { looksLikeWeekdayJourney, WEEKDAY_JOURNEY_MIN } from './interpretDayPunches';
+import { applyOvernightCarry } from './overnightPunches';
 import {
   calculateWeeklyPeriod,
   type WeeklyCalcDay,
@@ -79,10 +80,11 @@ export interface PontoEngineInput {
 export function buildPontoDays(inp: PontoEngineInput): PontoDay[] {
   let dates = getDaysInRange(inp.from, inp.to);
   if (inp.maxCoveredDate) dates = dates.filter(d => d.date <= inp.maxCoveredDate!);
+  const { punchesByDate } = applyOvernightCarry(inp.punchesByDate);
 
   return dates.map(({ date, dow }) => {
     const isHoliday = inp.holidaysSet.has(date);
-    const punches = inp.punchesByDate.get(date) || [];
+    const punches = punchesByDate.get(date) || [];
     const scheduled = worksOnDow(inp.schedule, dow) && !isHoliday;
     const weekdayLike = !isHoliday && dow === 6 && looksLikeWeekdayJourney(punches);
     const isWorkday = scheduled || weekdayLike;

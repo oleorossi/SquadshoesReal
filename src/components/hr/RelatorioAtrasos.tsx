@@ -22,6 +22,7 @@ import { Link } from 'react-router-dom';
 import { CircleNotch as Loader2, Clock, Timer, Users, CheckCircle, CalendarBlank, CaretRight, FilePdf, Warning as AlertTriangle } from '@phosphor-icons/react';
 import { printEmployeeAtraso, printAtrasoSummary } from '@/lib/atrasoReportPrint';
 import { employeeOverlapsEmploymentRange } from '@/lib/employeeEmployment';
+import { employeeUsesTimeClock } from '@/lib/ponto/systemTimesheet';
 import { groupPayrollPunchesByEmployee } from '@/lib/payrollComparativo';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -256,7 +257,7 @@ export default function RelatorioAtrasos() {
 
       const out: AtrasoRow[] = [];
       const pending: { id: string; name: string; days: string[] }[] = [];
-      for (const emp of employees.filter(e => employeeOverlapsEmploymentRange(e, from, to))) {
+      for (const emp of employees.filter(e => employeeUsesTimeClock(e) && employeeOverlapsEmploymentRange(e, from, to))) {
         const empPunches = identity.byEmployee.get(emp.id) || new Map<string, string[]>();
         const sch = (emp.work_schedule_id && schedules.find(s => s.id === emp.work_schedule_id)) || defaultSchedule;
         const res = computePeriodFolha({

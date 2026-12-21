@@ -17,8 +17,9 @@ describe('overnightPunches', () => {
     expect(dayNeedsOvernightExit(['08:00', '12:00', '13:00', '18:00', '20:00'])).toBe(true);
     expect(dayNeedsOvernightExit(['08:12', '12:41', '13:08'])).toBe(true);
     expect(dayNeedsOvernightExit(['08:00', '12:00', '13:00', '18:00'])).toBe(false);
-    // n=3 com última após 16h: já tem "saída" pra efeito de virada (não carrega madrugada)
-    expect(dayNeedsOvernightExit(['08:00', '13:00', '21:28'])).toBe(false);
+    // n=3 com última após 16h ainda pode receber madrugada de D+1
+    expect(dayNeedsOvernightExit(['08:00', '13:00', '21:28'])).toBe(true);
+    expect(dayNeedsOvernightExit(['13:15', '16:32', '16:51'])).toBe(true);
   });
 
   it('takeDawnPrefix separa só o prefixo < 05:00', () => {
@@ -70,17 +71,44 @@ describe('overnightPunches', () => {
 
   it('orderPunchMinutesForIntervals sobe a saída de madrugada (+1440)', () => {
     expect(orderPunchMinutesForIntervals(['08:14', '03:04'])).toEqual([8 * 60 + 14, 27 * 60 + 4]);
+    // Import ordenado: madrugada no início ainda vira saída +1440
+    expect(orderPunchMinutesForIntervals(['02:22', '07:18'])).toEqual([7 * 60 + 18, 26 * 60 + 22]);
+    expect(orderPunchMinutesForIntervals(['00:26', '18:02'])).toEqual([18 * 60 + 2, 24 * 60 + 26]);
+    // Turno noturno curto continua no mesmo dia
+    expect(orderPunchMinutesForIntervals(['00:03', '08:24'])).toEqual([3, 8 * 60 + 24]);
     // Dia normal não mexe
     expect(orderPunchMinutesForIntervals(['08:00', '12:00', '13:00', '18:00']))
       .toEqual([480, 720, 780, 1080]);
   });
+
+  it('n=3 após 16h puxa 01:23 do dia seguinte', () => {
+    const map = new Map<string, string[]>([
+      ['2026-12-10', ['13:15', '16:32', '16:51']],
+      ['2026-12-11', ['01:23', '08:00', '12:00', '18:00']],
+    ]);
+    const { punchesByDate, carries } = applyOvernightCarry(map);
+    expect(carries).toHaveLength(1);
+    expect(punchesByDate.get('2026-12-10')).toEqual(['13:15', '16:32', '16:51', '01:23']);
+    expect(punchesByDate.get('2026-12-11')).toEqual(['08:00', '12:00', '18:00']);
+  });
 });
 
 describe('splitDayMinutes — virada à noite', () => {
-  it('08:14 + 03:04 (só 2 batidas) fica pendência até o RH completar 4 slots', () => {
+  it('08:14 + 03:04 (só 2 batidas) paga a virada com 1h de almoço', () => {
     const r = splitDayMinutes(['08:14', '03:04'], WED, false);
-    expect(r.incomplete).toBe(true);
-    expect(r.normal + r.premium).toBe(0);
+    expect(r.incomplete).toBe(false);
+    expect(r.normal + r.premium).toBeGreaterThan(10 * 60);
+  });
+
+  it('pares reais de virada pagam e não ficam pendentes', () => {
+    for (const punches of [['07:18', '02:22'], ['08:08', '01:14'], ['18:02', '00:26']] as string[][]) {
+      const r = splitDayMinutes(punches, WED, false);
+      expect(r.incomplete, punches.join('→')).toBe(false);
+      expect(r.normal + r.premium, punches.join('→')).toBeGreaterThan(0);
+    }
+    // 18:02→00:26 não cruza o meio-dia → sem desconto de almoço (6h24).
+    const evening = splitDayMinutes(['18:02', '00:26'], WED, false);
+    expect(evening.normal + evening.premium).toBe(6 * 60 + 24);
   });
 
   it('n=4 com saída 00:48 na cauda pareia a virada', () => {
@@ -100,7 +128,7 @@ describe('computePeriodFolha — virada carrega sozinha', () => {
     holiday_multiplier: 1.5, tolerance_minutes: 0, minimum_overtime_minutes: 10, is_default: true,
   };
 
-  it('Tália 02–03/07: carry une as batidas em D; n=2 ainda fica pendência (2026-10-17)', () => {
+  it('Tália 02–03/07: carry une as batidas em D e n=2 paga a virada (21/12/2026)', () => {
     const punches = new Map<string, string[]>([
       ['2026-07-02', ['08:14']],
       ['2026-07-03', ['03:04']],
@@ -117,13 +145,35 @@ describe('computePeriodFolha — virada carrega sozinha', () => {
     });
     const d2 = r.day_ledger!.find(d => d.date === '2026-07-02')!;
     const d3 = r.day_ledger!.find(d => d.date === '2026-07-03')!;
-    // Carry move 03:04 → D, mas 2 batidas não bastam — RH completa almoço na fila.
-    expect(d2.status).toBe('pending');
-    expect(d2.worked_minutes || 0).toBe(0);
+    expect(d2.status).not.toBe('pending');
+    expect(d2.worked_minutes || 0).toBeGreaterThan(10 * 60);
     expect(d2.punches).toEqual(['08:14', '03:04']);
     // 03/07 quinta: sem batida após o carry → débito de jornada, não pendência de batida
     expect(d3.status).not.toBe('pending');
     expect(d3.worked_minutes || 0).toBe(0);
+  });
+
+  it('3 batidas após 16h + 01:23 no dia seguinte fecham os dois dias', () => {
+    const punches = new Map<string, string[]>([
+      ['2026-12-10', ['13:15', '16:32', '16:51']],
+      ['2026-12-11', ['01:23']],
+    ]);
+    const r = computePeriodFolha({
+      salary: 2200,
+      from: '2026-12-10',
+      to: '2026-12-11',
+      schedule: SCHED as never,
+      holidaysSet: new Set(),
+      punchesByDate: punches,
+      coveredDates: new Set(['2026-12-10', '2026-12-11']),
+      heNormalRate: 15,
+    });
+    const d10 = r.day_ledger!.find(d => d.date === '2026-12-10')!;
+    const d11 = r.day_ledger!.find(d => d.date === '2026-12-11')!;
+    expect(d10.status).not.toBe('pending');
+    expect(d10.punches).toEqual(['13:15', '16:32', '16:51', '01:23']);
+    expect((d10.worked_minutes || 0)).toBeGreaterThan(0);
+    expect(d11.status).not.toBe('pending');
   });
 
   it('virada com 4 batidas após carry conta a jornada', () => {

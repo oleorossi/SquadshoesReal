@@ -17,6 +17,8 @@ import { getBatchDateRange, resolveTimeControlFilters } from '@/lib/timeControlF
 import { computePeriodFolha } from '@/lib/salaryPayroll';
 import { findEmployeeMatch } from '@/lib/employeeMatching';
 import { resolveHolidaysForPayrollRange } from '@/lib/ponto/periodDates';
+import { applyOvernightCarry } from '@/lib/ponto/overnightPunches';
+import { employeeUsesTimeClock } from '@/lib/ponto/systemTimesheet';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
 
 function minutesToDisplay(mins: number) {
@@ -103,7 +105,7 @@ export default function OverviewTab() {
     // explícito). Records órfãos somem em vez de aparecer com nome do relógio.
     records.forEach(r => {
       const match = findEmployeeMatch(employees, r.employee_name, r.employee_external_id, { linkedOnly: true, recordDate: r.record_date, allowNameFallback: false });
-      if (!match) return;
+      if (!match || !employeeUsesTimeClock(match)) return;
       const resolvedName = match.name;
       if (!map.has(resolvedName)) map.set(resolvedName, []);
       map.get(resolvedName)!.push(r);
@@ -112,10 +114,11 @@ export default function OverviewTab() {
     const results: EmployeeOverview[] = [];
 
     map.forEach((empRecords, name) => {
-      const recordMap = new Map<string, string[]>();
+      const rawMap = new Map<string, string[]>();
       empRecords.forEach(rec => {
-        recordMap.set(rec.record_date, rec.punches as string[]);
+        rawMap.set(rec.record_date, rec.punches as string[]);
       });
+      const recordMap = applyOvernightCarry(rawMap).punchesByDate;
 
       // Resolve employee and their individual schedule
       const firstRecord = empRecords[0];

@@ -24,7 +24,6 @@
  */
 
 import { orderPunchMinutesForIntervals } from './ponto/overnightPunches';
-import { twoPunchesNeedLunchMarks } from './ponto/interpretDayPunches';
 
 /** 44h/semana → 220h/mês (DSR embutido). Base do valor-hora. */
 export const MONTHLY_HOURS_DIVISOR = 220;
@@ -97,10 +96,9 @@ function isPunchOutOfRange(t: string): boolean {
  *
  * Batidas:
  * - **Par ≥4** (ex.: 08:00,12:00,13:00,18:00) → soma os pares reais.
- * - **n=2 turno parcial** (só manhã / só tarde / curto) → paga o par, SEM
- *   inferir almoço (decisão do dono 19/10/2026 — Mariane 13:06→18:06).
- * - **n=2 jornada cheia** (entrou de manhã e saiu ≥18h) → pendência: faltam
- *   marcas de almoço (mantém o espírito da 2026-10-17 sem travar meio período).
+ * - **n=2** (turno parcial, jornada cheia cruzando o almoço, ou virada à
+ *   noite) → paga o par. Jornada >6h que cruza o meio-dia desconta 1h de
+ *   almoço (decisão do dono 21/12/2026; substitui a pendência de 17/10).
  * - **1, 3 ou ímpar ≥5** → pendência (auditoria 2026-07-30 / 2026-10-17).
  *
  * Almoço (decisão 2026-06-02): em dia longo (>6h) que cruza o meio-dia, garante
@@ -124,11 +122,8 @@ export function splitDayMinutes(
 ): { normal: number; premium: number; incomplete: boolean } {
   const n = punches.length;
   if (n === 0) return { normal: 0, premium: 0, incomplete: false };
-  // Ímpar → fila. n=2 jornada cheia sem almoço → fila. n=2 parcial e par ≥4 pagam.
+  // Ímpar → fila. n=2 (parcial, jornada cheia ou virada) e par ≥4 pagam.
   if (n % 2 !== 0) return { normal: 0, premium: 0, incomplete: true };
-  if (n === 2 && twoPunchesNeedLunchMarks(punches)) {
-    return { normal: 0, premium: 0, incomplete: true };
-  }
   if (n < 2) return { normal: 0, premium: 0, incomplete: true };
   // Hora inexistente (ex.: '29:59') → PENDÊNCIA, nunca pagamento. Ver isPunchOutOfRange.
   if (punches.some(isPunchOutOfRange)) return { normal: 0, premium: 0, incomplete: true };
