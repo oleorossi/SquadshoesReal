@@ -98,13 +98,14 @@ export function orderPunchMinutesForIntervals(punches: string[]): number[] {
   if (raw.length < 2) return [...raw].sort((a, b) => a - b);
 
   const adjusted = [...raw];
-  // Cauda: batida final de madrugada gravada DEPOIS de uma batida diurna
-  // (ordem do relógio / Relatório de Presença com `+`).
-  const last = adjusted[adjusted.length - 1];
-  const prev = adjusted[adjusted.length - 2];
-  if (last < OVERNIGHT_DAWN_CUTOFF_MIN && last < prev) {
-    adjusted[adjusted.length - 1] = last + 1440;
-    return adjusted.sort((a, b) => a - b);
+  // Cauda: saída de madrugada gravada DEPOIS de uma batida diurna (ordem do
+  // relógio / Relatório de Presença com `+`). Procura do fim para o começo —
+  // um ajuste manual anexado depois não pode esconder a virada.
+  for (let i = adjusted.length - 1; i > 0; i--) {
+    if (adjusted[i] < OVERNIGHT_DAWN_CUTOFF_MIN && adjusted[i - 1] >= OVERNIGHT_DAWN_CUTOFF_MIN) {
+      adjusted[i] = adjusted[i] + 1440;
+      return adjusted.sort((a, b) => a - b);
+    }
   }
 
   // Import TXT/XLS ordena o dia: a madrugada vai para o início. Só n=2

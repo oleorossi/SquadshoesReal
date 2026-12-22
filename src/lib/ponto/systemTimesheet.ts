@@ -25,9 +25,10 @@ export function mergeImportedTimePunches(existing: string[], incoming: string[])
     const key = cleanPunchKey(punch);
     if (key && !merged.has(key)) merged.set(key, String(punch));
   }
-  return [...merged.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([, punch]) => punch);
+  // Ordem de inserção: arquivo na leitura (virada `+` na cauda) e depois o
+  // ajuste manual que o relógio ainda não trouxe. Ordenar por HH:MM mandava
+  // 02:22 pro começo e a folha pareava turno noturno em vez da virada.
+  return [...merged.values()];
 }
 
 export interface SystemTimesheetEmployeeAssessment {

@@ -1349,7 +1349,13 @@ export function useImportTimeRecords() {
         const key = `${rec.employee_external_id || `nome:${rec.employee_name}`}__${rec.record_date}`;
         if (dedupMap.has(key)) {
           const existing = dedupMap.get(key)!;
-          const merged = Array.from(new Set([...existing.punches, ...rec.punches])).sort();
+          const seen = new Set<string>();
+          const merged: string[] = [];
+          for (const punch of [...existing.punches, ...rec.punches]) {
+            if (seen.has(punch)) continue;
+            seen.add(punch);
+            merged.push(punch);
+          }
           dedupMap.set(key, { ...existing, punches: merged });
         } else {
           dedupMap.set(key, rec);

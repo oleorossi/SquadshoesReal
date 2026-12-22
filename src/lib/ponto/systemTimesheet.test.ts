@@ -55,6 +55,13 @@ describe('systemTimesheet', () => {
     )).toEqual(['08:01', '12:00', '13:00', '18:00*']);
   });
 
+  it('não manda a saída de virada (`02:22+`) para o começo do dia', () => {
+    expect(mergeImportedTimePunches(
+      [],
+      ['08:01', '12:00', '13:00', '15:40', '15:52', '18:10', '21:05', '02:22'],
+    )).toEqual(['08:01', '12:00', '13:00', '15:40', '15:52', '18:10', '21:05', '02:22']);
+  });
+
   it('monta o quadro pelo cadastro e vigência, sem depender de quem veio no arquivo', () => {
     const rows = listSystemTimesheetEmployees([
       employee({ id: 'active' }),

@@ -79,6 +79,15 @@ describe('overnightPunches', () => {
     // Dia normal não mexe
     expect(orderPunchMinutesForIntervals(['08:00', '12:00', '13:00', '18:00']))
       .toEqual([480, 720, 780, 1080]);
+    // RelatórioPresença: 8 batidas com `02:22+` na cauda (não ordenar por HH:MM)
+    expect(orderPunchMinutesForIntervals(
+      ['08:01', '12:00', '13:00', '15:40', '15:52', '18:10', '21:05', '02:22'],
+    )).toEqual([
+      8 * 60 + 1, 12 * 60, 13 * 60, 15 * 60 + 40, 15 * 60 + 52, 18 * 60 + 10, 21 * 60 + 5, 26 * 60 + 22,
+    ]);
+    // Turno noturno de verdade (madrugada no início) não ganha +1440 no n≥4
+    expect(orderPunchMinutesForIntervals(['02:25', '08:39', '12:56', '20:28']))
+      .toEqual([2 * 60 + 25, 8 * 60 + 39, 12 * 60 + 56, 20 * 60 + 28]);
   });
 
   it('n=3 após 16h puxa 01:23 do dia seguinte', () => {
@@ -115,6 +124,17 @@ describe('splitDayMinutes — virada à noite', () => {
     const r = splitDayMinutes(['08:12', '12:41', '13:08', '00:48'], WED, false);
     expect(r.incomplete).toBe(false);
     expect(r.normal + r.premium).toBeGreaterThan(10 * 60);
+  });
+
+  it('n=8 com 02:22 na cauda paga a virada; ordenar por HH:MM pagaria a menos', () => {
+    const clockOrder = ['08:01', '12:00', '13:00', '15:40', '15:52', '18:10', '21:05', '02:22'];
+    const sorted = [...clockOrder].sort();
+    const paid = splitDayMinutes(clockOrder, WED, false);
+    const sortedPaid = splitDayMinutes(sorted, WED, false);
+    expect(paid.incomplete).toBe(false);
+    // 08:01→12:00 + 13:00→15:40 + 15:52→18:10 + 21:05→02:22(+1) = 854 min
+    expect(paid.normal + paid.premium).toBe(854);
+    expect(sortedPaid.normal + sortedPaid.premium).toBeLessThan(paid.normal + paid.premium);
   });
 });
 
