@@ -97,7 +97,8 @@ export function AtelierComplexItemsCard({
         </div>
         <p className="text-xs text-muted-foreground">
           Marque só o que vai para o Ateliê. A compra e a reserva antecipadas levam apenas estes
-          itens; o resto entra na OP normal.
+          itens; o resto entra na OP normal. Tira marcada é reservada para o Ateliê, mas a base dela
+          continua no Pedido de tiras.
         </p>
       </header>
 
