@@ -758,6 +758,46 @@ function serviceOrderPdfData(
 ): PrintableStrapServiceOrder {
   const sortedRows = [...rows].sort((a, b) => a.service_order_item_id.localeCompare(b.service_order_item_id));
   const first = sortedRows[0];
+  const materialSupplyMode = first.strap_material_supply_mode ?? null;
+  const lines = sortedRows.map((row) => {
+      const variant = catalog.variants.find((entry) => entry.id === row.strap_variant_id);
+      const measure = catalog.measures.find((entry) => entry.id === variant?.measure_id);
+      const type = catalog.types.find((entry) => entry.id === measure?.strap_type_id);
+      const color = catalog.colors.find((entry) => entry.id === variant?.color_id);
+      const yieldSnapshot = Number(row.confirmed_yield_snapshot) || 0;
+      const plannedFinishedM = Number(row.planned_m) || 0;
+      const plannedBaseM = Number(row.planned_base_m) || (yieldSnapshot > 0 ? plannedFinishedM / yieldSnapshot : 0);
+      const laborUnitPrice = row.unit_price == null ? null : Number(row.unit_price);
+      const laborTotal = laborUnitPrice == null ? null : laborUnitPrice * plannedFinishedM;
+      const materialTotal = row.material_total_snapshot;
+      const materialUnit = row.material_unit_price_snapshot;
+      const provisional = row.material_price_provisional;
+      return {
+        identity: [type?.name, measure?.display_name, color?.name, row.finished_product_name]
+          .filter(Boolean)
+          .join(' · ') || row.strap_variant_id,
+        baseProduct: row.base_product_name || row.base_product_id,
+        plannedFinishedM,
+        plannedBaseM,
+        confirmedYield: yieldSnapshot,
+        laborUnitPrice,
+        laborTotal,
+        material: materialSupplyMode === 'contractor' ? {
+          product: row.base_product_name || row.base_product_id,
+          meters: plannedBaseM,
+          unitPrice: materialUnit == null ? null : Number(materialUnit),
+          total: materialTotal == null ? null : Number(materialTotal),
+          provisionalPrice: Boolean(provisional),
+        } : null,
+        contributions: (row.contributions || []).map((entry) => ({
+          label: entry.label,
+          originType: entry.origin_type,
+          plannedM: Number(entry.planned_m) || 0,
+        })),
+      };
+    });
+  const laborTotal = lines.reduce((sum, line) => sum + (line.laborTotal || 0), 0);
+  const materialTotal = lines.reduce((sum, line) => sum + (line.material?.total || 0), 0);
   return {
     id: first.service_order_id,
     number: first.service_order_number,
@@ -765,27 +805,11 @@ function serviceOrderPdfData(
     status: first.service_order_status,
     sentAt: sortedRows.map((row) => row.sent_at).filter(Boolean).sort()[0] || null,
     deadline: sortedRows.map((row) => row.needed_at).filter(Boolean).sort()[0] || null,
-    lines: sortedRows.map((row) => {
-      const variant = catalog.variants.find((entry) => entry.id === row.strap_variant_id);
-      const measure = catalog.measures.find((entry) => entry.id === variant?.measure_id);
-      const type = catalog.types.find((entry) => entry.id === measure?.strap_type_id);
-      const color = catalog.colors.find((entry) => entry.id === variant?.color_id);
-      const yieldSnapshot = Number(row.confirmed_yield_snapshot) || 0;
-      return {
-        identity: [type?.name, measure?.display_name, color?.name, row.finished_product_name]
-          .filter(Boolean)
-          .join(' · ') || row.strap_variant_id,
-        baseProduct: row.base_product_name || row.base_product_id,
-        plannedFinishedM: Number(row.planned_m) || 0,
-        plannedBaseM: Number(row.planned_base_m) || (yieldSnapshot > 0 ? Number(row.planned_m) / yieldSnapshot : 0),
-        confirmedYield: yieldSnapshot,
-        contributions: (row.contributions || []).map((entry) => ({
-          label: entry.label,
-          originType: entry.origin_type,
-          plannedM: Number(entry.planned_m) || 0,
-        })),
-      };
-    }),
+    materialSupplyMode,
+    laborTotal: materialSupplyMode === 'contractor' ? laborTotal : null,
+    materialTotal: materialSupplyMode === 'contractor' ? materialTotal : null,
+    grandTotal: materialSupplyMode === 'contractor' ? laborTotal + materialTotal : null,
+    lines,
   };
 }
 
@@ -1565,7 +1589,11 @@ export function ArtisanalStrapExternalOperations({
                             <p className="mt-2 text-xs text-muted-foreground">Linha encerrada: não há fato físico de custódia pendente.</p>
                           )}
                           {canExecute && !terminal && remainingFinishedM > 0.0001 && !hasContractorRemittance && (
-                            <p className="mt-2 text-xs text-muted-foreground">Recebimento liberado somente após registrar a remessa da napa. Use Remeter; sem data de envio a entrada seria recusada.</p>
+                            item.strap_material_supply_mode === 'contractor' ? (
+                              <p className="mt-2 text-xs text-muted-foreground">Prestador fornece a napa e cobra na OS (material + mão de obra). Não é preciso remeter napa da fábrica.</p>
+                            ) : (
+                              <p className="mt-2 text-xs text-muted-foreground">Recebimento liberado somente após registrar a remessa da napa. Use Remeter; sem data de envio a entrada seria recusada.</p>
+                            )
                           )}
                           {suspended && hasCustody && (
                             <p className="mt-2 text-xs text-muted-foreground">Suspensa: somente recebimento já comprometido e saneamento da custódia permanecem disponíveis.</p>
