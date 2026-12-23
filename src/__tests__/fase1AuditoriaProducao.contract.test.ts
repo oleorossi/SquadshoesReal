@@ -27,12 +27,12 @@ describe('Fase 1 — auditoria de produção 23/12/2026', () => {
   });
 
   it('a âncora insert sole começa no WHEN, porque o CASE já abriu no wait_reason', () => {
-    const oldAnchor = SQL.match(/v_old := \$old\$           WHEN g\.sole_short[\s\S]*?\$old\$;/)?.[0] ?? '';
-    const newAnchor = SQL.match(/v_new := \$new\$           WHEN g\.sole_short[\s\S]*?\$new\$;/)?.[0] ?? '';
+    const oldAnchor = SQL.match(/v_old := \$old\$ {11}WHEN g\.sole_short[\s\S]*?\$old\$;/)?.[0] ?? '';
+    const newAnchor = SQL.match(/v_new := \$new\$ {11}WHEN g\.sole_short[\s\S]*?\$new\$;/)?.[0] ?? '';
     expect(oldAnchor.startsWith('v_old := $old$           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)')).toBe(true);
     expect(newAnchor.startsWith('v_new := $new$           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)')).toBe(true);
-    expect(SQL).not.toMatch(/\$old\$         CASE\n           WHEN g\.sole_short/);
-    expect(SQL).not.toMatch(/\$new\$         CASE\n           WHEN g\.sole_short/);
+    expect(SQL).not.toMatch(/\$old\$ {9}CASE\n {11}WHEN g\.sole_short/);
+    expect(SQL).not.toMatch(/\$new\$ {9}CASE\n {11}WHEN g\.sole_short/);
     expect(oldAnchor).toContain("\n             THEN 'aguardando_solado'\n         END,");
     expect(newAnchor).toContain("\n             THEN 'aguardando_solado'\n         END,");
 

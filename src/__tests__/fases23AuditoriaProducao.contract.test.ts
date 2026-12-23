@@ -71,7 +71,7 @@ describe('Fases 2 e 3 — auditoria de produção 23/12/2026', () => {
       'utf8',
     );
     expect(fase1).toContain('v_old := $old$           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)');
-    expect(fase1).not.toMatch(/\$old\$         CASE\n           WHEN g\.sole_short/);
+    expect(fase1).not.toMatch(/\$old\$ {9}CASE\n {11}WHEN g\.sole_short/);
   });
 
   it('telas oferecem ordem de produção e motivo da posição', () => {
