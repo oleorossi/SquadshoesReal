@@ -1,3 +1,4 @@
+import { isClosedSaleOrder } from '@/lib/saleOrderStateMachine';
 import AppLayout from "@/components/layout/AppLayout";
 import { AtelierOsDetailDialog, isAtelierRemessa } from '@/components/contractors/AtelierOsDetailDialog';
 import { osListValue, serviceOrderPartyName } from '@/lib/osListValue';
@@ -119,6 +120,10 @@ const STATUS_CHIPS: { value: string; label: string }[] = [
   { value: 'na_rua', label: 'Na rua' },
   { value: 'atrasados', label: 'Atrasados' },
   { value: 'paradas', label: 'Paradas +15d' },
+  // OS ainda aberta cujo(s) pedido(s) já foi(ram) faturado(s)/finalizado(s)/
+  // cancelado(s). Saem de Ativas/Na rua/Atrasados/Paradas (não são demanda) e
+  // ficam aqui para alguém encerrar ou arquivar com histórico.
+  { value: 'pedido_fechado', label: 'Pedido já faturado' },
   // Rótulos = os canônicos de osStatusLabel (Pendente · Enviada · Recebida ·
   // Cancelada). Antes os chips diziam "Em Processamento"/"Entregue" enquanto o
   // badge da MESMA lista dizia "Enviada"/"Recebida" — três nomes pro mesmo
@@ -362,6 +367,40 @@ export default function Contractors({ embedded = false, activeTab, onActiveTabCh
     () => Array.from(new Set(orders.flatMap(linkedSaleOrderIdsOf))).sort(),
     [orders, linkedSaleOrderIdsOf],
   );
+  // Status dos PVs vinculados às OS. Consulta própria (só id+status dos PVs
+  // citados) porque useSaleOrders tem teto de linhas e PVs antigos ficam fora.
+  const { data: osPvStatusRows = [] } = useQuery({
+    queryKey: ['os_linked_pv_status', osSaleOrderIds],
+    enabled: osSaleOrderIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('sale_orders')
+        .select('id, status, deleted_at')
+        .in('id', osSaleOrderIds);
+      if (error) throw error;
+      return (data || []) as { id: string; status: string | null; deleted_at: string | null }[];
+    },
+    staleTime: 60_000,
+  });
+  const osPvStatusById = useMemo(
+    () => new Map(osPvStatusRows.map((r) => [r.id, r])),
+    [osPvStatusRows],
+  );
+  /**
+   * OS ativa cujo pedido já fechou: TODOS os PVs vinculados estão faturados,
+   * expedidos, concluídos, finalizados s/ NF, cancelados ou excluídos. Não é
+   * demanda — some de Ativas/Na rua/Atrasados/Paradas e vai para o chip
+   * "Pedido já faturado". OS sem PV (avulsa) nunca entra aqui.
+   */
+  const osOrderClosed = useCallback((o: ServiceOrder): boolean => {
+    const ids = linkedSaleOrderIdsOf(o);
+    if (ids.length === 0) return false;
+    return ids.every((id) => {
+      const row = osPvStatusById.get(id);
+      if (!row) return false; // status desconhecido → não esconde
+      return !!row.deleted_at || isClosedSaleOrder(row.status);
+    });
+  }, [linkedSaleOrderIdsOf, osPvStatusById]);
   const { data: opsForOs = [] } = useQuery({
     queryKey: ['ops_for_service_orders', osSaleOrderIds],
     enabled: osSaleOrderIds.length > 0,
@@ -694,8 +733,8 @@ export default function Contractors({ embedded = false, activeTab, onActiveTabCh
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }, []);
   const osInField = useCallback(
-    (o: ServiceOrder) => !o.archived_at && isOsActive(o.status) && Number(osOverview?.get(o.id)?.qty_in_field ?? 0) > 0,
-    [osOverview],
+    (o: ServiceOrder) => !o.archived_at && isOsActive(o.status) && !osOrderClosed(o) && Number(osOverview?.get(o.id)?.qty_in_field ?? 0) > 0,
+    [osOverview, osOrderClosed],
   );
   const osLate = useCallback(
     (o: ServiceOrder) => osInField(o) && !!o.quoted_deadline && o.quoted_deadline < todayISO,
@@ -705,18 +744,20 @@ export default function Contractors({ embedded = false, activeTab, onActiveTabCh
   // avançou de status (triagem P0.3 — o gap real era o ciclo parado: OS Pendente
   // nunca vira Concluído e a conta a pagar nunca nasce).
   const osStale = useCallback((o: ServiceOrder) => {
-    if (!isOsActive(o.status)) return false;
+    if (!isOsActive(o.status) || osOrderClosed(o)) return false;
     const ref = o.service_date || o.created_at?.slice(0, 10);
     if (!ref) return false;
     const ageDays = Math.round((new Date(todayISO + 'T00:00:00').getTime() - new Date(ref + 'T00:00:00').getTime()) / 86400000);
     return ageDays > 15;
-  }, [todayISO]);
+  }, [todayISO, osOrderClosed]);
   const matchChip = useCallback((o: ServiceOrder, chip: string) => {
     if (chip === 'na_rua') return osInField(o);
     if (chip === 'atrasados') return osLate(o);
     if (chip === 'paradas') return osStale(o);
+    if (chip === 'pedido_fechado') return isOsActive(o.status) && osOrderClosed(o);
+    if (chip === 'active') return isOsActive(o.status) && !osOrderClosed(o);
     return matchesStatusChip(o.status, chip);
-  }, [osInField, osLate, osStale]);
+  }, [osInField, osLate, osStale, osOrderClosed]);
 
   const statusChipCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -729,7 +770,7 @@ export default function Contractors({ embedded = false, activeTab, onActiveTabCh
   const fieldStats = useMemo(() => {
     let itens = 0, pares = 0, atrasados = 0;
     for (const o of orders) {
-      if (o.archived_at || !isOsActive(o.status)) continue;
+      if (o.archived_at || !isOsActive(o.status) || osOrderClosed(o)) continue;
       const inf = Number(osOverview?.get(o.id)?.qty_in_field ?? 0);
       if (inf > 0) {
         itens++; pares += inf;
@@ -737,7 +778,7 @@ export default function Contractors({ embedded = false, activeTab, onActiveTabCh
       }
     }
     return { itens, pares, atrasados };
-  }, [orders, osOverview, todayISO]);
+  }, [orders, osOverview, todayISO, osOrderClosed]);
 
   // Total a pagar (OS com conta a pagar gerada e ainda não quitada).
   const aPagar = useMemo(() => {
@@ -925,6 +966,11 @@ export default function Contractors({ embedded = false, activeTab, onActiveTabCh
             <span className="mt-2 block line-clamp-2 text-xs text-muted-foreground">{osListLine(o)}</span>
             <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               {so && <span className="font-mono font-semibold text-primary">PV {so.order_number}</span>}
+              {isOsActive(o.status) && osOrderClosed(o) && (
+                <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-400">
+                  Pedido já faturado · encerrar
+                </Badge>
+              )}
               <span>{renderDeadlineInline(o)}</span>
               <span className="ml-auto font-mono font-bold tabular-nums">
                 {renderOsAmount(o)}

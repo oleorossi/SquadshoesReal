@@ -1,3 +1,4 @@
+import { isClosedSaleOrder } from '@/lib/saleOrderStateMachine';
 import { useMemo, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useUrlTabState } from '@/hooks/useUrlTabState';
@@ -174,6 +175,12 @@ interface HeatmapCell {
 
 // ─── Main page ─────────────────────────────────────────────────────────────
 
+
+// Tipos de alerta que representam demanda (carga/reserva) — some quando a OP
+// ou o PV já fechou. Os de auditoria de estoque continuam.
+const DEMAND_ALERT_TYPES = new Set(['op_overload', 'reserva_incompleta', 'consumo_esperado_sem_reserva']);
+const CLOSED_OP_STATUSES = new Set(['Finalizado', 'Cancelada', 'Cancelado']);
+
 export default function ProductionControlCenter() {
   const navigate = useNavigate();
   // A aba mora na URL (contrato do lote L6): antes era <Tabs defaultValue>, então
@@ -289,9 +296,37 @@ export default function ProductionControlCenter() {
         .is('dismissed_at', null)
         .order('severity', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(100);
+        .limit(300);
       if (error) throw error;
-      return data || [];
+      type AlertRow = { alert_type?: string; payload?: { order_id?: unknown } | null };
+      const alerts = (data || []) as AlertRow[];
+      // Alertas de DEMANDA (carga de setor, reserva) de OP finalizada/cancelada
+      // ou de PV já faturado/finalizado/cancelado não são mais ação: escondem.
+      // Alertas de auditoria de estoque (furo_baixa, baixa_pendente…) seguem
+      // visíveis — o débito que faltou continua faltando depois da NF.
+      const orderIds = Array.from(new Set(
+        alerts
+          .filter((a) => DEMAND_ALERT_TYPES.has(String(a.alert_type ?? '')))
+          .map((a) => a.payload?.order_id)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0),
+      ));
+      if (orderIds.length === 0) return alerts.slice(0, 100);
+      const { data: ops, error: opsErr } = await supabase
+        .from('orders')
+        .select('id, status, sale_orders(status, deleted_at)')
+        .in('id', orderIds);
+      if (opsErr) return alerts.slice(0, 100);
+      type OpRow = { id: string; status: string | null; sale_orders: { status: string | null; deleted_at: string | null } | null };
+      const closedOps = new Set(
+        ((ops || []) as unknown as OpRow[])
+          .filter((op) => CLOSED_OP_STATUSES.has(String(op.status ?? ''))
+            || !!op.sale_orders?.deleted_at
+            || isClosedSaleOrder(op.sale_orders?.status))
+          .map((op) => op.id),
+      );
+      return alerts
+        .filter((a) => !(DEMAND_ALERT_TYPES.has(String(a.alert_type ?? '')) && closedOps.has(String(a.payload?.order_id ?? ''))))
+        .slice(0, 100);
     },
   });
 
