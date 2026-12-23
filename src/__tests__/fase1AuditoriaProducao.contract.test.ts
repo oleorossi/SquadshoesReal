@@ -26,9 +26,19 @@ describe('Fase 1 — auditoria de produção 23/12/2026', () => {
     expect(SQL).toContain('po_1.promised_date >= CURRENT_DATE');
   });
 
-  it('o arquivo da Fase 1 não deixa CASE sobrando antes do WHEN do solado', () => {
-    expect(SQL).not.toMatch(/CASE\n\s+CASE\n\s+WHEN g\.sole_short/);
-    expect(SQL).toContain("v_old := $old$         CASE\n           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)");
+  it('o bloco insert sole não tem CASE duplicado antes do WHEN', () => {
+    const oldAnchor = SQL.match(/v_old := \$old\$         CASE\n           WHEN g\.sole_short[\s\S]*?\$old\$;/)?.[0] ?? '';
+    const newAnchor = SQL.match(/v_new := \$new\$         CASE\n           WHEN g\.sole_short[\s\S]*?\$new\$;/)?.[0] ?? '';
+    expect(oldAnchor).toContain('WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)');
+    expect(newAnchor).toContain('WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)');
+    // Um único CASE abre o WHEN. A linha extra `         CASE` antes desse WHEN
+    // fazia o replace falhar com "âncora insert sole não encontrada".
+    expect(oldAnchor.startsWith('v_old := $old$         CASE\n           WHEN g.sole_short')).toBe(true);
+    expect(newAnchor.startsWith('v_new := $new$         CASE\n           WHEN g.sole_short')).toBe(true);
+    expect(SQL).not.toMatch(/\$old\$         CASE\n         CASE\n           WHEN g\.sole_short/);
+    expect(SQL).not.toMatch(/\$new\$         CASE\n         CASE\n           WHEN g\.sole_short/);
+    expect(oldAnchor).toContain("\n             THEN 'aguardando_solado'\n         END,");
+    expect(newAnchor).toContain("\n             THEN 'aguardando_solado'\n         END,");
   });
 
   it('grava recibo, data e quantidade no recebimento parcial e total', () => {
