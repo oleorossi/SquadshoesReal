@@ -26,19 +26,33 @@ describe('Fase 1 — auditoria de produção 23/12/2026', () => {
     expect(SQL).toContain('po_1.promised_date >= CURRENT_DATE');
   });
 
-  it('o bloco insert sole não tem CASE duplicado antes do WHEN', () => {
-    const oldAnchor = SQL.match(/v_old := \$old\$         CASE\n           WHEN g\.sole_short[\s\S]*?\$old\$;/)?.[0] ?? '';
-    const newAnchor = SQL.match(/v_new := \$new\$         CASE\n           WHEN g\.sole_short[\s\S]*?\$new\$;/)?.[0] ?? '';
-    expect(oldAnchor).toContain('WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)');
-    expect(newAnchor).toContain('WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)');
-    // Um único CASE abre o WHEN. A linha extra `         CASE` antes desse WHEN
-    // fazia o replace falhar com "âncora insert sole não encontrada".
-    expect(oldAnchor.startsWith('v_old := $old$         CASE\n           WHEN g.sole_short')).toBe(true);
-    expect(newAnchor.startsWith('v_new := $new$         CASE\n           WHEN g.sole_short')).toBe(true);
-    expect(SQL).not.toMatch(/\$old\$         CASE\n         CASE\n           WHEN g\.sole_short/);
-    expect(SQL).not.toMatch(/\$new\$         CASE\n         CASE\n           WHEN g\.sole_short/);
+  it('a âncora insert sole começa no WHEN, porque o CASE já abriu no wait_reason', () => {
+    const oldAnchor = SQL.match(/v_old := \$old\$           WHEN g\.sole_short[\s\S]*?\$old\$;/)?.[0] ?? '';
+    const newAnchor = SQL.match(/v_new := \$new\$           WHEN g\.sole_short[\s\S]*?\$new\$;/)?.[0] ?? '';
+    expect(oldAnchor.startsWith('v_old := $old$           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)')).toBe(true);
+    expect(newAnchor.startsWith('v_new := $new$           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)')).toBe(true);
+    expect(SQL).not.toMatch(/\$old\$         CASE\n           WHEN g\.sole_short/);
+    expect(SQL).not.toMatch(/\$new\$         CASE\n           WHEN g\.sole_short/);
     expect(oldAnchor).toContain("\n             THEN 'aguardando_solado'\n         END,");
     expect(newAnchor).toContain("\n             THEN 'aguardando_solado'\n         END,");
+
+    // Simula os replace() do bloco $patch_gate$ na ordem em que a migration os aplica.
+    const gate = SQL.slice(SQL.indexOf('DO $patch_gate$'), SQL.indexOf('$patch_gate$;'));
+    const blocks = [...gate.matchAll(/v_(?:old|new) := \$(?:old|new)\$([\s\S]*?)\$(?:old|new)\$;/g)].map((m) => m[1]);
+    expect(blocks).toHaveLength(8);
+    const tail = '\n         (SELECT MAX(a.date) FROM _rq_out a WHERE a.order_id = q.order_id),\n         v_run, now()';
+    let def = `${blocks[0]}\n${blocks[2]}\n${blocks[4]}${tail}`;
+    for (const [from, to] of [[0, 1], [2, 3], [4, 5]] as const) {
+      expect(def.includes(blocks[from])).toBe(true);
+      def = def.replace(blocks[from], blocks[to]);
+    }
+    const insertOld = blocks[6];
+    const insertNew = blocks[7];
+    expect(insertOld.startsWith('           WHEN g.sole_short')).toBe(true);
+    expect(def.includes(insertOld)).toBe(true);
+    expect(def.includes(`         CASE\n${insertOld}`)).toBe(false);
+    def = def.replace(insertOld, insertNew);
+    expect(def).toContain('COALESCE(g.sole_confirmed, false)');
   });
 
   it('grava recibo, data e quantidade no recebimento parcial e total', () => {

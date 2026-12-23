@@ -70,7 +70,8 @@ describe('Fases 2 e 3 — auditoria de produção 23/12/2026', () => {
       resolve(ROOT, 'supabase/migrations/20270109190000_fase1_auditoria_producao.sql'),
       'utf8',
     );
-    expect(fase1).not.toMatch(/CASE\n\s+CASE\n\s+WHEN g\.sole_short/);
+    expect(fase1).toContain('v_old := $old$           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)');
+    expect(fase1).not.toMatch(/\$old\$         CASE\n           WHEN g\.sole_short/);
   });
 
   it('telas oferecem ordem de produção e motivo da posição', () => {
