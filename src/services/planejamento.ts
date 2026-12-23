@@ -2,22 +2,11 @@ import { ConversaoUnidadeError } from './conversao';
 import { UnidadeMedida } from '@/types/unidades';
 import { resolveConversionFactors } from '@/lib/unitConversion';
 
-// Adiciona N dias úteis (seg-sex) à data. Helper sync para uso em planejamento
-// — feriados não são considerados aqui (a data autoritativa vem do SQL view
-// purchase_projection_timeline que usa add_business_days() respeitando feriados).
-// Esta função fornece estimativa visual rápida, não data fiscal.
-function addBusinessDays(start: Date, days: number): Date {
-  const result = new Date(start);
-  let added = 0;
-  const step = days >= 0 ? 1 : -1;
-  const target = Math.abs(days);
-  while (added < target) {
-    result.setDate(result.getDate() + step);
-    const dow = result.getDay(); // 0=Sun, 6=Sat
-    if (dow !== 0 && dow !== 6) added++;
-  }
-  return result;
-}
+import { addBusinessDays as addBusinessDaysHolidayAware } from '@/lib/sectorCapacity';
+
+// Dias úteis com o mesmo calendário do banco (feriado obrigatório e sábado
+// marcado como dia útil). O cache é o de sectorCapacity, populado por
+// loadHolidayCache / setHolidayCache.
 
 // Formata uma Date como YYYY-MM-DD usando timezone LOCAL.
 // Evita o bug de toISOString() que converte para UTC e desloca a data
@@ -99,7 +88,7 @@ export const planejamentoService = {
     // o SQL view purchase_projection_timeline que usa add_business_days()).
     // A versão anterior usava setDate() simples = dias corridos, atrasando
     // a estimativa em ~30% (sáb/dom contam como reposição).
-    const dataVencimento = addBusinessDays(new Date(), dados.tempoReposicao);
+    const dataVencimento = addBusinessDaysHolidayAware(new Date(), dados.tempoReposicao);
     const percentualDisponivel = (estoqueConverted > 0 && quantidadeNecessariaConverted > 0) ? (estoqueConverted / quantidadeNecessariaConverted) * 100 : 0;
     let categoria: 'ok' | 'baixo' | 'critico' = 'ok';
     if (percentualDisponivel < 30) categoria = 'critico';

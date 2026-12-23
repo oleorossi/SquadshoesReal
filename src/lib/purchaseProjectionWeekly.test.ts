@@ -12,7 +12,7 @@ import {
   resolvePurchasePrice,
   resolveUseAndBuyDates,
   startOfCalendarWeek,
-  subtractCalendarDays,
+  subtractBusinessDays,
   toLocalISODate,
   weekStartISO,
 } from '@/lib/purchaseProjectionWeekly';
@@ -54,7 +54,7 @@ describe('purchaseProjectionWeekly — uso × compra (lead time)', () => {
       purchasePrice: 5,
     });
     expect(row.useWeekStart).toBe('2026-09-21');
-    expect(row.buyByDate).toBe('2026-09-16');
+    expect(row.buyByDate).toBe('2026-09-14');
     expect(row.buyWeekStart).toBe('2026-09-14');
     expect(row.amountNeed).toBe(50);
 
@@ -68,7 +68,8 @@ describe('purchaseProjectionWeekly — uso × compra (lead time)', () => {
       useDate: '2026-09-20',
       leadTimeDays: 5,
     });
-    expect(r.buyByDate).toBe(subtractCalendarDays('2026-09-20', 5));
+    expect(r.buyByDate).toBe(subtractBusinessDays('2026-09-20', 5));
+    expect(r.buyByDate).toBe('2026-09-14');
     expect(r.leadTimeMissing).toBe(false);
   });
 });

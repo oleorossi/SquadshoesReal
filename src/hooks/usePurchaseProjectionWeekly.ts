@@ -17,6 +17,7 @@ import {
   type ProjectionWeeklyRow,
 } from '@/lib/purchaseProjectionWeekly';
 import { sectorOfGroup } from '@/lib/categoryFromGroup';
+import { useHolidays } from '@/hooks/useTimesheet';
 
 export interface UsePurchaseProjectionWeeklyParams {
   horizonWeeks?: number;
@@ -106,6 +107,17 @@ export function usePurchaseProjectionWeekly(params: UsePurchaseProjectionWeeklyP
   const horizonWeeks = params.horizonWeeks ?? FIRM_HORIZON_WEEKS;
   const periodMode = params.periodMode ?? 'semana';
   const { data: mrpNeeds = [], isLoading: mrpLoading, isError, error, refetch } = useMrpNeeds();
+  const { data: holidaysList = [] } = useHolidays();
+  const holidaySets = useMemo(() => {
+    const holidays = new Set<string>();
+    const workingDays = new Set<string>();
+    for (const row of holidaysList) {
+      const iso = String(row.holiday_date).slice(0, 10);
+      if (row.is_working_day) workingDays.add(iso);
+      else if (row.optional !== true) holidays.add(iso);
+    }
+    return { holidays, workingDays };
+  }, [holidaysList]);
 
   const productIds = useMemo(
     () => [...new Set(mrpNeeds.filter((n) => !n.is_packaging).map((n) => n.product_id))],
@@ -160,9 +172,9 @@ export function usePurchaseProjectionWeekly(params: UsePurchaseProjectionWeeklyP
         isPackaging: n.is_packaging,
         isArtisanal: n.is_artisanal,
         isForecast: false,
-      });
+      }, undefined, holidaySets);
     });
-  }, [mrpNeeds, enrichQuery.data]);
+  }, [mrpNeeds, enrichQuery.data, holidaySets]);
 
   const filteredRows = useMemo(() => {
     let rows = filterRowsForHorizon(allRows, weeks);

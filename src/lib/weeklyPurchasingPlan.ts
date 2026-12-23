@@ -1,4 +1,5 @@
-import { format, parseISO, addDays, isTuesday, nextTuesday, isBefore, startOfDay } from 'date-fns';
+import { format, parseISO, isTuesday, nextTuesday, isBefore, startOfDay } from 'date-fns';
+import { addBusinessDays } from './sectorCapacity';
 import { classifyBomMaterial } from './bomClassify';
 import { caixaCollectiveTypeFromName, shouldShowCaixaForMode, wholePackagingDemand, type CollectiveType } from './packagingPairsPerBox';
 
@@ -124,7 +125,7 @@ export function generateWeeklyPurchasingPlan(
     let buyDate: Date | null = buyByDates.has(vkey) ? parseISO(buyByDates.get(vkey)!) : null;
     if (!buyDate && fallbackProdDate) {
       const leadDays = prod.supplier_lead_time_days ?? prod.lead_time_days ?? 0;
-      buyDate = leadDays > 0 ? addDays(fallbackProdDate, -leadDays) : fallbackProdDate;
+      buyDate = leadDays > 0 ? addBusinessDays(fallbackProdDate, -leadDays) : fallbackProdDate;
     }
     if (!buyDate) return;
     const effectiveBuyDate = isBefore(buyDate, today) ? today : buyDate;
