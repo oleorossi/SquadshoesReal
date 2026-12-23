@@ -22,7 +22,8 @@ describe('Histórico de estoque de tiras no hub canônico', () => {
     expect(stockHistory).toContain(".or(identityFilters.join(','))");
     // Embed products(...) é ambíguo (base_product_id + finished_product_id).
     // O histórico resolve o SKU do movimento via product_id + merge no client.
-    expect(stockHistory).toContain("select('*, orders(order_number, sale_order_id, sale_orders(order_number))')");
+    // orders tem 2 FKs p/ sale_orders — o embed aninhado precisa do hint.
+    expect(stockHistory).toContain("select('*, orders(order_number, sale_order_id, sale_orders!orders_sale_order_id_fkey(order_number))')");
     expect(stockHistory).toContain(".select('id, name, sku, unit, color')");
     expect(stockHistory).toContain('productsMap.get(movement.product_id)');
     expect(stockHistory).not.toMatch(/products\(name,\s*sku,\s*unit,\s*color\)/);

@@ -117,10 +117,13 @@ export default function OrderPickingPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('sale_orders')
+        // FK explícita: orders tem 2 FKs p/ sale_orders (sale_order_id e
+        // cross_dock_sale_order_id) — sem o nome da constraint o embed fica
+        // ambíguo ("more than one relationship was found").
         .select(`
           id, order_version, order_number, client_name, delivery_deadline,
           packaging_mode, status, nfe_required, nfe_external,
-          orders(id, status),
+          orders!orders_sale_order_id_fkey(id, status),
           sale_order_items(id, reference_id, color, quantity, grade,
             technical_sheets:reference_id(name))
         ` as never)
