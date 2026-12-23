@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import { checkSectorCapacity, CapacityCheckInput } from '@/lib/sectorCapacity';
+import { addBusinessDays, checkSectorCapacity, CapacityCheckInput, loadHolidayCache, localISODateFromDate } from '@/lib/sectorCapacity';
 import { nextDOW } from '@/lib/isoWeek';
 
 /**
@@ -90,15 +90,7 @@ export function toISOWeek(iso: string): string {
 
 function addBusinessDaysISO(startISO: string, days: number): string {
   const d = new Date(startISO + 'T00:00:00');
-  let added = 0;
-  while (added < days) {
-    // setDate() handles DST transitions (BR fall-back/spring-forward) correctly.
-    // Adding a fixed 86_400_000 ms drifts by ±1h on transition days.
-    d.setDate(d.getDate() + 1);
-    const dow = d.getDay();
-    if (dow !== 0 && dow !== 6) added++;
-  }
-  return d.toISOString().slice(0, 10);
+  return localISODateFromDate(addBusinessDays(d, days));
 }
 
 export interface MaterialShortfall {
@@ -139,6 +131,8 @@ export async function computeMinBillingForNewOrder(
   items: CapacityCheckInput[],
 ): Promise<MinBillingResult | null> {
   if (!items || items.length === 0) return null;
+
+  await loadHolidayCache();
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);

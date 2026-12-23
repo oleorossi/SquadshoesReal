@@ -100,8 +100,15 @@ export async function loadHolidayCache(force = false): Promise<Set<string>> {
   return _holidayCache;
 }
 
+export function localISODateFromDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${dd}`;
+}
+
 export function isBusinessDay(d: Date, holidays?: Set<string>): boolean {
-  const iso = d.toISOString().slice(0, 10);
+  const iso = localISODateFromDate(d);
   // Dia útil excepcional vence o fim de semana — mesma precedência do SQL.
   if (_workingDayCache.has(iso)) return true;
   const dow = d.getDay();
@@ -678,10 +685,7 @@ function atMidnight(d: Date): number {
 
 /** YYYY-MM-DD em data LOCAL (toISOString shiftaria 1 dia em fuso ≥ UTC+0). */
 function localISODate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${dd}`;
+  return localISODateFromDate(d);
 }
 
 /** Dia D cai dentro da janela [start, end) do setor E é dia útil? */

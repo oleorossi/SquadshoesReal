@@ -141,7 +141,7 @@ export function weekStartISO(date: Date | string): string {
   return toLocalISODate(startOfCalendarWeek(d));
 }
 
-/** Subtrai N dias corridos (lead time no client; espelha offset simples quando buy_by já vem do servidor). */
+/** Subtrai N dias corridos. Mantido para testes e fallback explícito. */
 export function subtractCalendarDays(isoDate: string, days: number): string {
   const d = parseLocalISODate(isoDate);
   d.setDate(d.getDate() - Math.max(0, Math.floor(days || 0)));
@@ -152,6 +152,44 @@ export function addCalendarDays(isoDate: string, days: number): string {
   const d = parseLocalISODate(isoDate);
   d.setDate(d.getDate() + Math.max(0, Math.floor(days || 0)));
   return toLocalISODate(d);
+}
+
+function isProjectionBusinessDay(
+  d: Date,
+  holidays: ReadonlySet<string>,
+  workingDays: ReadonlySet<string>,
+): boolean {
+  const iso = toLocalISODate(d);
+  if (workingDays.has(iso)) return true;
+  const dow = d.getDay();
+  if (dow === 0 || dow === 6) return false;
+  return !holidays.has(iso);
+}
+
+/** Dias úteis, mesma regra de public.add_business_days / is_business_day. */
+export function addBusinessDaysISO(
+  isoDate: string,
+  days: number,
+  holidays: ReadonlySet<string> = new Set(),
+  workingDays: ReadonlySet<string> = new Set(),
+): string {
+  const d = parseLocalISODate(isoDate);
+  const step = days >= 0 ? 1 : -1;
+  let left = Math.abs(Math.floor(days || 0));
+  while (left > 0) {
+    d.setDate(d.getDate() + step);
+    if (isProjectionBusinessDay(d, holidays, workingDays)) left--;
+  }
+  return toLocalISODate(d);
+}
+
+export function subtractBusinessDays(
+  isoDate: string,
+  days: number,
+  holidays: ReadonlySet<string> = new Set(),
+  workingDays: ReadonlySet<string> = new Set(),
+): string {
+  return addBusinessDaysISO(isoDate, -Math.max(0, Math.floor(days || 0)), holidays, workingDays);
 }
 
 /**
@@ -242,6 +280,8 @@ export function resolveUseAndBuyDates(input: {
   useDate?: string | null;
   buyByDate?: string | null;
   leadTimeDays?: number | null;
+  holidays?: ReadonlySet<string>;
+  workingDays?: ReadonlySet<string>;
 }): { useDate: string | null; buyByDate: string | null; leadTimeMissing: boolean } {
   const lead = input.leadTimeDays != null && Number.isFinite(input.leadTimeDays)
     ? Math.max(0, Number(input.leadTimeDays))
@@ -251,10 +291,13 @@ export function resolveUseAndBuyDates(input: {
   let buy = input.buyByDate ? input.buyByDate.slice(0, 10) : null;
   let use = input.useDate ? input.useDate.slice(0, 10) : null;
 
+  const holidays = input.holidays ?? new Set<string>();
+  const workingDays = input.workingDays ?? new Set<string>();
+
   if (buy && !use) {
-    use = lead != null ? addCalendarDays(buy, lead) : buy;
+    use = lead != null ? addBusinessDaysISO(buy, lead, holidays, workingDays) : buy;
   } else if (use && !buy) {
-    buy = lead != null ? subtractCalendarDays(use, lead) : use;
+    buy = lead != null ? subtractBusinessDays(use, lead, holidays, workingDays) : use;
   } else if (!use && !buy) {
     return { useDate: null, buyByDate: null, leadTimeMissing };
   }
@@ -265,11 +308,14 @@ export function resolveUseAndBuyDates(input: {
 export function buildProjectionRow(
   input: ProjectionNeedInput,
   todayISO: string = toLocalISODate(new Date()),
+  calendar?: { holidays?: ReadonlySet<string>; workingDays?: ReadonlySet<string> },
 ): ProjectionWeeklyRow {
   const { useDate, buyByDate, leadTimeMissing } = resolveUseAndBuyDates({
     useDate: input.useDate,
     buyByDate: input.buyByDate,
     leadTimeDays: input.leadTimeDays,
+    holidays: calendar?.holidays,
+    workingDays: calendar?.workingDays,
   });
   const qtyNet = computeQtyNet({
     qtyNet: input.qtyNet,

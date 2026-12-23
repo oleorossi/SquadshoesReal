@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { planejamentoService, CalculoCusto, ResumoCalculoCompras, DadosMaterialPlanejamento } from '@/services/planejamento';
 import { ConversaoUnidadeError } from '@/services/conversao';
+import { loadHolidayCache } from '@/lib/sectorCapacity';
 
 type OrderBy = 'custo' | 'urgencia' | 'nome';
 type FilterCategory = 'todos' | 'ok' | 'baixo' | 'critico';
@@ -16,6 +17,7 @@ export function usePlanejamentoCompras() {
     setLoading(true);
     setErro(null);
     try {
+      await loadHolidayCache();
       const resultado = planejamentoService.calcularCustosMateriais(dados);
       setCalculos(resultado);
     } catch (err) {
