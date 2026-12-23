@@ -128,29 +128,16 @@ export function orderPunchMinutesForIntervals(punches: string[]): number[] {
 /**
  * Detecta pares (D, D+1) em que a madrugada de D+1 completa a saída de D.
  * Não grava nada — devolve o plano pra UI / motor.
+ *
+ * Encadeia na ordem civil: depois de mover a madrugada de D+1 para D, o
+ * que restou em D+1 é que decide se D+1 ainda precisa de saída. Detectar
+ * todos os pares no mapa original e aplicar depois duplicava a madrugada
+ * (ficava em D e voltava em D+1 via workPunchesAfter obsoleto).
  */
 export function detectOvernightCarries(
   punchesByDate: Map<string, string[]>,
 ): OvernightCarry[] {
-  const carries: OvernightCarry[] = [];
-  const dates = [...punchesByDate.keys()].sort();
-  for (const workDate of dates) {
-    const nextDate = addCalendarDays(workDate, 1);
-    const workPunches = punchesByDate.get(workDate) || [];
-    const nextPunches = punchesByDate.get(nextDate) || [];
-    if (!dayNeedsOvernightExit(workPunches)) continue;
-    const { dawn, rest } = takeDawnPrefix(nextPunches);
-    if (dawn.length === 0) continue;
-    carries.push({
-      workDate,
-      nextDate,
-      carriedPunches: dawn,
-      remainingNextPunches: rest,
-      workPunchesBefore: [...workPunches],
-      workPunchesAfter: [...workPunches, ...dawn],
-    });
-  }
-  return carries;
+  return planOvernightCarry(punchesByDate).carries;
 }
 
 /**
@@ -159,19 +146,42 @@ export function detectOvernightCarries(
 export function applyOvernightCarry(
   punchesByDate: Map<string, string[]>,
 ): { punchesByDate: Map<string, string[]>; carries: OvernightCarry[] } {
-  const carries = detectOvernightCarries(punchesByDate);
-  if (carries.length === 0) {
-    return { punchesByDate, carries };
+  const planned = planOvernightCarry(punchesByDate);
+  if (planned.carries.length === 0) {
+    return { punchesByDate, carries: planned.carries };
   }
+  return planned;
+}
+
+function planOvernightCarry(
+  punchesByDate: Map<string, string[]>,
+): { punchesByDate: Map<string, string[]>; carries: OvernightCarry[] } {
+  const carries: OvernightCarry[] = [];
   const next = new Map<string, string[]>();
   for (const [date, punches] of punchesByDate) next.set(date, [...punches]);
 
-  for (const carry of carries) {
-    next.set(carry.workDate, [...carry.workPunchesAfter]);
-    if (carry.remainingNextPunches.length > 0) {
-      next.set(carry.nextDate, [...carry.remainingNextPunches]);
+  const dates = [...punchesByDate.keys()].sort();
+  for (const workDate of dates) {
+    const nextDate = addCalendarDays(workDate, 1);
+    const workPunches = next.get(workDate) || [];
+    const nextPunches = next.get(nextDate) || [];
+    if (!dayNeedsOvernightExit(workPunches)) continue;
+    const { dawn, rest } = takeDawnPrefix(nextPunches);
+    if (dawn.length === 0) continue;
+    const workPunchesAfter = [...workPunches, ...dawn];
+    carries.push({
+      workDate,
+      nextDate,
+      carriedPunches: dawn,
+      remainingNextPunches: rest,
+      workPunchesBefore: [...workPunches],
+      workPunchesAfter,
+    });
+    next.set(workDate, workPunchesAfter);
+    if (rest.length > 0) {
+      next.set(nextDate, rest);
     } else {
-      next.delete(carry.nextDate);
+      next.delete(nextDate);
     }
   }
   return { punchesByDate: next, carries };
