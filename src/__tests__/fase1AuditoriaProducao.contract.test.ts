@@ -26,6 +26,11 @@ describe('Fase 1 — auditoria de produção 23/12/2026', () => {
     expect(SQL).toContain('po_1.promised_date >= CURRENT_DATE');
   });
 
+  it('o arquivo da Fase 1 não deixa CASE sobrando antes do WHEN do solado', () => {
+    expect(SQL).not.toMatch(/CASE\n\s+CASE\n\s+WHEN g\.sole_short/);
+    expect(SQL).toContain("v_old := $old$         CASE\n           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)");
+  });
+
   it('grava recibo, data e quantidade no recebimento parcial e total', () => {
     expect(SQL).toContain('record_generic_purchase_receipt');
     expect(SQL).toContain('INSERT INTO public.purchase_receipts');
@@ -49,10 +54,13 @@ describe('Fase 1 — auditoria de produção 23/12/2026', () => {
     expect(SQL).not.toMatch(/CREATE TABLE/i);
   });
 
-  it('a migration nova é a última depois do ponto n=2', () => {
+  it('a migration da Fase 1 continua depois do ponto n=2', () => {
     const files = readdirSync(resolve(ROOT, 'supabase/migrations'))
       .filter((f) => f.endsWith('.sql'))
       .sort();
-    expect(files[files.length - 1]).toBe('20270109190000_fase1_auditoria_producao.sql');
+    expect(files).toContain('20270109190000_fase1_auditoria_producao.sql');
+    expect(files.indexOf('20270109200000_fases2_3_auditoria_producao.sql')).toBeGreaterThan(
+      files.indexOf('20270109190000_fase1_auditoria_producao.sql'),
+    );
   });
 });

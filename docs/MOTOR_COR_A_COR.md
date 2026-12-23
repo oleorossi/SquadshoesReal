@@ -12,8 +12,11 @@ sem parar a Montagem. Migration: `supabase/migrations/20270103080000_motor_ordem
    num setor de entrada (corte cabedal/forração/fibra/palmilha), só na 1ª semana aberta.
 4. **Urgentes** — vêm depois da cor em andamento.
 5. **Semana de faturamento** (a semana sempre manda; cor nunca cruza semana).
-6. Dentro da semana: **cor** (agrupa a cor; cor 100% bloqueada vai depois) → **referência** →
-   avanço do PV → nº do PV. Dentro da **mesma cor**, complexo e simples se alternam por pares.
+6. Dentro da semana: **cor** (agrupa a cor; cor 100% bloqueada vai depois). A ordem das cores
+   é a que **fecha faturamento antes**: menor `COALESCE(delivery_deadline, billing_anchor)`,
+   depois maior avanço do PV, depois menor número de PV. O nome da cor só estabiliza empate.
+   Prioridade de cliente **não** entra. Depois: **referência** → avanço do PV → nº do PV.
+   Dentro da **mesma cor**, complexo e simples se alternam por pares.
 
 ## Bloqueado não segura a cor
 Item aguardando material/solado/prestador (estado gravado pela agenda: `wait_reason` /
@@ -26,7 +29,6 @@ Se um único tipo (complexo ou simples) acumular 2 dias de capacidade da Montage
 Se a cor só tem um tipo, a troca de cor só acontece quando a Montagem precisa.
 
 ## Limites conhecidos
-- "Bloqueado" lê o estado da última agenda (recalcula todo dia 00:05 e a cada evento); a Sequência
-  (`list_production_sequence`) é ao vivo, o Kanban/Gestão atualizam no próximo recálculo.
+- "Bloqueado" lê o estado **atual** (`production_motor_live_blocked`), não o da agenda anterior.
 - Cenários sintéticos: `tests/sql/scratch/motor-cor-a-cor-cenarios.sql` (nunca no banco vivo).
 - Validação com dado real: `scripts/teste-motor-cor-a-cor-somente-leitura.sql` (BEGIN … ROLLBACK).

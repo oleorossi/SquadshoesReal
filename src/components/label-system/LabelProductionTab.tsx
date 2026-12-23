@@ -1310,6 +1310,21 @@ export function LabelProductionTab() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [groupedRefs]);
 
+  const [labelSort, setLabelSort] = useState<'padrao' | 'producao'>('padrao');
+  const motorOrderQuery = useQuery({
+    queryKey: ['production-motor-order'],
+    staleTime: 15_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('production_motor_order' as never);
+      if (error) throw error;
+      const map = new Map<string, number>();
+      for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+        if (row.order_id) map.set(String(row.order_id), Number(row.motor_position) || 0);
+      }
+      return map;
+    },
+  });
+  const motorByOrder = motorOrderQuery.data ?? new Map<string, number>();
   const filtered = useMemo(() => groupedRefs.filter((g) => {
     if (clientFilter !== 'all' && (g.clientName || '').trim() !== clientFilter) return false;
     const deadline = saleOrdersMap.get(g.saleOrderId)?.delivery_deadline;
@@ -1325,6 +1340,15 @@ export function LabelProductionTab() {
       color: g.colors.join(' '),
     }) || searchMatchesAllTerms(search, g.economicGroupName, g.strapsLabel);
   }), [groupedRefs, search, clientFilter, weekFilter, saleOrdersMap]);
+
+  const filteredSorted = useMemo(() => {
+    if (labelSort !== 'producao') return filtered;
+    return [...filtered].sort((a, b) => {
+      const pa = Math.min(...a.orders.map((o: { id: string }) => motorByOrder.get(o.id) ?? Number.POSITIVE_INFINITY));
+      const pb = Math.min(...b.orders.map((o: { id: string }) => motorByOrder.get(o.id) ?? Number.POSITIVE_INFINITY));
+      return pa - pb;
+    });
+  }, [filtered, labelSort, motorByOrder]);
 
   const sel = useMarqueeSelection(filtered, (g) => g.groupKey);
   selectionApiRef.current = {
@@ -1426,13 +1450,13 @@ export function LabelProductionTab() {
 
   const groupedByEconomicGroup = useMemo(() => {
     const map = new Map<string, GroupedReference[]>();
-    for (const g of filtered) {
+    for (const g of filteredSorted) {
       const egName = g.economicGroupName || 'Clientes Individuais';
       if (!map.has(egName)) map.set(egName, []);
       map.get(egName)!.push(g);
     }
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [filtered]);
+  }, [filteredSorted]);
 
   // Que tipos de etiqueta a seleção habilita (união + contagem elegível).
   const selectionLabelTypes = useMemo(
@@ -2740,6 +2764,16 @@ export function LabelProductionTab() {
             </div>
           </RadioGroup>
         </div>
+
+        <Select value={labelSort} onValueChange={(v) => setLabelSort(v as 'padrao' | 'producao')}>
+          <SelectTrigger className="h-9 w-48 text-xs" aria-label="Ordenar etiquetas">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="padrao">Ordem atual</SelectItem>
+            <SelectItem value="producao">Ordem de produção</SelectItem>
+          </SelectContent>
+        </Select>
 
         <Select value={periodFilter} onValueChange={setPeriodFilter}>
           <SelectTrigger className="h-9 w-40 text-xs">

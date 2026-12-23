@@ -43,7 +43,8 @@ export type SortKey =
   | 'total'
   | 'status'
   | 'pairs'
-  | 'delivery_deadline';
+  | 'delivery_deadline'
+  | 'production_order';
 
 export const SORT_ACCESSORS: Record<
   SortKey,
@@ -55,6 +56,7 @@ export const SORT_ACCESSORS: Record<
   status: (o) => o.status ?? null,
   pairs: (o, pairs) => pairs[o.id] ?? 0,
   delivery_deadline: (o) => o.delivery_deadline ?? null,
+  production_order: (o) => (o.motor_position == null ? null : Number(o.motor_position)),
 };
 
 export const STATUS_TRANSITION_OPTIONS: Record<string, readonly string[]> = Object.fromEntries(

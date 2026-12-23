@@ -58,7 +58,7 @@ export default function ProducaoSequencia() {
       <EditorialPageHeader
         sectionLabel="Produção"
         title="Sequência / Liberação"
-        description="Ordem única do motor — fixados e congelados primeiro, depois a cor que já está no corte e os urgentes; em seguida a semana de faturamento. Dentro da semana o motor produz cor a cor: junta as cores iguais, alterna cabedal complexo e simples dentro da mesma cor e só traz outra cor quando a Montagem ia parar. Item sem material, solado ou cabedal não segura a cor. A agenda por setor e a Fila de Corte seguem esta mesma ordem."
+        description="Ordem única do motor — fixados e congelados primeiro, depois a cor que já está no corte e os urgentes; em seguida a semana de faturamento. Dentro da semana o motor produz cor a cor: a cor que fecha faturamento antes vem primeiro, sem prioridade de cliente. Alterna cabedal complexo e simples dentro da mesma cor e só traz outra cor quando a Montagem ia parar. Item sem material, solado ou cabedal não segura a cor. A agenda por setor e a Fila de Corte seguem esta mesma ordem."
         actions={(
           <Button asChild variant="outline" size="sm" className="h-9">
             <Link to="/producao/corte-lookahead">
@@ -142,6 +142,7 @@ export default function ProducaoSequencia() {
                 <TableHead className="text-right" title="Pares já produzidos do PV">Produzido PV</TableHead>
                 <TableHead>Flags</TableHead>
                 <TableHead>Porta</TableHead>
+                <TableHead>Motivo</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -194,6 +195,9 @@ export default function ProducaoSequencia() {
                     ) : (
                       '—'
                     )}
+                  </TableCell>
+                  <TableCell className="max-w-[16rem] text-xs text-muted-foreground">
+                    {r.positionReason || '—'}
                   </TableCell>
                 </TableRow>
               ))}

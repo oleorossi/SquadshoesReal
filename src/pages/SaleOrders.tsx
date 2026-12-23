@@ -52,6 +52,7 @@ import {
   EMPTY_MIN_BILLING_MAP,
   EMPTY_STALE_IDS,
 } from '@/hooks/useMinBillingMap';
+import { useMotorPositions } from '@/hooks/useMotorPositions';
 import {
   EMPTY_FLOOR_PROGRESS_MAP,
   saleOrderShowsFloorProgress,
@@ -751,11 +752,15 @@ export default function SaleOrders() {
   const toggleSort = (key: SortKey) =>
     setSort(s => (s?.key !== key ? { key, dir: 'asc' } : s.dir === 'asc' ? { key, dir: 'desc' } : null));
 
+  const motorPositions = useMotorPositions();
   const sortedOrders = useMemo(() => {
     if (!sort) return filteredOrders;
     const mult = sort.dir === 'asc' ? 1 : -1;
     const get = SORT_ACCESSORS[sort.key];
-    return [...filteredOrders].sort((a, b) => {
+    const rows = sort.key === 'production_order'
+      ? filteredOrders.map((o) => ({ ...o, motor_position: motorPositions.data?.bySaleOrder.get(o.id) ?? null }))
+      : filteredOrders;
+    return [...rows].sort((a, b) => {
       const va = get(a, pairsBySaleOrder);
       const vb = get(b, pairsBySaleOrder);
       // Vazio sempre no fim, independente da direção — senão ordenar por "Entrega"
@@ -765,7 +770,7 @@ export default function SaleOrders() {
       if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mult;
       return String(va).localeCompare(String(vb), 'pt-BR', { numeric: true }) * mult;
     });
-  }, [filteredOrders, sort, pairsBySaleOrder]);
+  }, [filteredOrders, sort, pairsBySaleOrder, motorPositions.data]);
 
   // Paginação client-side (Fase 1.4): limiar 75 / página 50 — mesmo contrato
   // das outras listagens. Reseta quando o filtro muda.
@@ -2298,6 +2303,7 @@ export default function SaleOrders() {
                   <TableHead>Setor</TableHead>
                   <SortHead sk="pairs" sort={sort} onSort={toggleSort} align="right">Pares</SortHead>
                   <SortHead sk="delivery_deadline" sort={sort} onSort={toggleSort}>Entrega / Fat.</SortHead>
+                  <SortHead sk="production_order" sort={sort} onSort={toggleSort}>Ordem de produção</SortHead>
                   <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
               </TableHeader>
