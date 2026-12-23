@@ -91,6 +91,43 @@ describe('overnightPunches', () => {
     expect(punchesByDate.get('2026-12-10')).toEqual(['13:15', '16:32', '16:51', '01:23']);
     expect(punchesByDate.get('2026-12-11')).toEqual(['08:00', '12:00', '18:00']);
   });
+
+  it('viradas em noites seguidas não duplicam a madrugada no dia seguinte', () => {
+    // D ímpar puxa 03:04 de D+1. D+1 original também é ímpar e tem madrugada
+    // em D+2. Aplicar os dois pares no mapa original recolocava 03:04 em D+1
+    // (folha pagava o mesmo horário nos dois dias).
+    const map = new Map<string, string[]>([
+      ['2026-07-02', ['08:14']],
+      ['2026-07-03', ['03:04', '08:00', '12:00']],
+      ['2026-07-04', ['02:00']],
+    ]);
+    const { punchesByDate, carries } = applyOvernightCarry(map);
+    expect(carries).toHaveLength(1);
+    expect(punchesByDate.get('2026-07-02')).toEqual(['08:14', '03:04']);
+    expect(punchesByDate.get('2026-07-03')).toEqual(['08:00', '12:00']);
+    expect(punchesByDate.get('2026-07-04')).toEqual(['02:00']);
+    const dawnOnBothDays = [...punchesByDate.entries()]
+      .filter(([, punches]) => punches.includes('03:04'));
+    expect(dawnOnBothDays.map(([date]) => date)).toEqual(['2026-07-02']);
+
+    const again = applyOvernightCarry(punchesByDate);
+    expect(again.carries).toHaveLength(0);
+    expect(again.punchesByDate.get('2026-07-02')).toEqual(['08:14', '03:04']);
+    expect(again.punchesByDate.get('2026-07-03')).toEqual(['08:00', '12:00']);
+  });
+
+  it('depois de ceder a madrugada, D+1 que ficou ímpar ainda puxa D+2', () => {
+    const map = new Map<string, string[]>([
+      ['2026-07-02', ['08:14']],
+      ['2026-07-03', ['03:04', '08:00', '12:00', '13:00']],
+      ['2026-07-04', ['02:00']],
+    ]);
+    const { punchesByDate, carries } = applyOvernightCarry(map);
+    expect(carries).toHaveLength(2);
+    expect(punchesByDate.get('2026-07-02')).toEqual(['08:14', '03:04']);
+    expect(punchesByDate.get('2026-07-03')).toEqual(['08:00', '12:00', '13:00', '02:00']);
+    expect(punchesByDate.has('2026-07-04')).toBe(false);
+  });
 });
 
 describe('splitDayMinutes — virada à noite', () => {
@@ -174,6 +211,31 @@ describe('computePeriodFolha — virada carrega sozinha', () => {
     expect(d10.punches).toEqual(['13:15', '16:32', '16:51', '01:23']);
     expect((d10.worked_minutes || 0)).toBeGreaterThan(0);
     expect(d11.status).not.toBe('pending');
+  });
+
+  it('viradas em noites seguidas não pagam a mesma madrugada duas vezes', () => {
+    const punches = new Map<string, string[]>([
+      ['2026-07-02', ['08:14']],
+      ['2026-07-03', ['03:04', '08:00', '12:00']],
+      ['2026-07-04', ['02:00']],
+    ]);
+    const r = computePeriodFolha({
+      salary: 2200,
+      from: '2026-07-02',
+      to: '2026-07-04',
+      schedule: SCHED as never,
+      holidaysSet: new Set(),
+      punchesByDate: punches,
+      coveredDates: new Set(['2026-07-02', '2026-07-03', '2026-07-04']),
+      heNormalRate: 15,
+    });
+    const d2 = r.day_ledger!.find(d => d.date === '2026-07-02')!;
+    const d3 = r.day_ledger!.find(d => d.date === '2026-07-03')!;
+    expect(d2.punches).toEqual(['08:14', '03:04']);
+    expect(d3.punches).toEqual(['08:00', '12:00']);
+    expect(d3.punches).not.toContain('03:04');
+    expect((d2.worked_minutes || 0)).toBeGreaterThan(10 * 60);
+    expect((d3.worked_minutes || 0)).toBe(4 * 60);
   });
 
   it('virada com 4 batidas após carry conta a jornada', () => {
