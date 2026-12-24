@@ -100,6 +100,7 @@ export const ESTOQUE_TAB_DEFS: readonly EstoqueTabDef[] = [
       { value: 'abc', label: 'Curva ABC', phone: false },
       { value: 'unidades', label: 'Auditoria de unidades', phone: false },
       { value: 'log', label: 'Log de alterações', phone: false, admin: true },
+      { value: 'onde-e-usado', label: 'Onde é usado', phone: false },
     ],
   },
 ];

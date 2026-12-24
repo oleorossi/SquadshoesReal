@@ -28,6 +28,7 @@ export interface ProductionSequenceRow {
   earliestStart: string | null;
   waitReason: string | null;
   projectedCompletion: string | null;
+  positionReason: string | null;
 }
 
 export const productionSequenceKeys = {
@@ -62,6 +63,9 @@ async function fetchProductionSequence(): Promise<ProductionSequenceRow[]> {
     earliestStart: r.earliest_start != null ? String(r.earliest_start) : null,
     waitReason: r.wait_reason != null ? String(r.wait_reason) : null,
     projectedCompletion: r.projected_completion != null ? String(r.projected_completion) : null,
+    positionReason: r.position_reason != null && String(r.position_reason).trim()
+      ? String(r.position_reason)
+      : null,
   }));
 }
 

@@ -323,14 +323,12 @@ BEGIN
     v_def := replace(v_def, v_old, v_new);
   END IF;
 
-  v_old := $old$         CASE
-           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)
+  v_old := $old$           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)
              THEN 'aguardando_solado'
          END,
          (SELECT MAX(a.date) FROM _rq_out a WHERE a.order_id = q.order_id),
          v_run, now()$old$;
-  v_new := $new$         CASE
-           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)
+  v_new := $new$           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)
              THEN 'aguardando_solado'
          END,
          (SELECT MAX(a.date) FROM _rq_out a WHERE a.order_id = q.order_id),

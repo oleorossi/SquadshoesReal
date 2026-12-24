@@ -21,6 +21,9 @@ const SaldoFinalTab = lazy(() => import('@/components/financial/SaldoFinalTab'))
 const ProductionScheduleTimeline = lazy(
   () => import('@/components/financial/ProductionScheduleTimeline'),
 );
+const FutureStockProjectionPanel = lazy(
+  () => import('@/components/financial/FutureStockProjectionPanel').then((m) => ({ default: m.FutureStockProjectionPanel })),
+);
 
 // Spec projecao-compras-semanal-integrada:
 // entrada principal = projeção; Plano/Projeções/MRP saem da nav (redirect).
@@ -30,8 +33,8 @@ const ProductionScheduleTimeline = lazy(
 
 // Fila de envio e Gerar OC foram para Ordens de compra (abas Envio e Faltas);
 // ?tab=fila-envio|gerar-oc redireciona para lá (legacyOrdensCompraRedirect).
-type MainTab = 'projecao' | 'cronograma' | 'saldo-analytics';
-const MAIN_TABS: MainTab[] = ['projecao', 'cronograma', 'saldo-analytics'];
+type MainTab = 'projecao' | 'cronograma' | 'saldo-analytics' | 'estoque-futuro';
+const MAIN_TABS: MainTab[] = ['projecao', 'cronograma', 'saldo-analytics', 'estoque-futuro'];
 
 const LEGACY_TO_PROJECAO = new Set([
   'plano',
@@ -56,6 +59,7 @@ const DEFAULT_VIEW: Record<MainTab, string | undefined> = {
   projecao: undefined,
   cronograma: undefined,
   'saldo-analytics': 'saldo',
+  'estoque-futuro': undefined,
 };
 
 interface SubToggleProps {
@@ -172,6 +176,7 @@ export default function PurchasePlanning() {
             { value: 'projecao', label: 'Projeção', icon: CalendarBlank },
             { value: 'cronograma', label: 'Cronograma', icon: Workflow },
             { value: 'saldo-analytics', label: 'Saldo & Custos', icon: Calculator },
+            { value: 'estoque-futuro', label: 'Estoque futuro', icon: CalendarBlank },
           ]}
         />
 
@@ -195,6 +200,12 @@ export default function PurchasePlanning() {
         <TabsContent value="cronograma">
           <Suspense fallback={<TabLoader />}>
             <ProductionScheduleTimeline />
+          </Suspense>
+        </TabsContent>
+
+        <TabsContent value="estoque-futuro">
+          <Suspense fallback={<TabLoader />}>
+            <FutureStockProjectionPanel />
           </Suspense>
         </TabsContent>
 

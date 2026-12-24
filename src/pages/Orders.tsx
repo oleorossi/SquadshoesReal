@@ -33,6 +33,7 @@ import { MaterialReservationErrorBadge } from '@/components/orders/MaterialReser
 import { SectorProgressDots } from '@/components/production/SectorProgressDots';
 
 import { useOrders, useCreateOrder, useDeleteOrder, useCheckStockAvailability, useUpdateOrderStatus, useCancelOrdersBatch, useEnsureOrderStages, ORDERS_QUERY_LIMIT } from '@/hooks/useOrders';
+import { useMotorPositions } from '@/hooks/useMotorPositions';
 import { isInactiveOrder } from '@/lib/orderStatus';
 import { useTechnicalSheets, useSheetMaterials } from '@/hooks/useTechnicalSheets';
 import { useProducts } from '@/hooks/useProducts';
@@ -280,6 +281,8 @@ function getWeekOptions() {
   const [groupByEconomic, setGroupByEconomic] = usePersistedState('groupByEconomicGroup', false);
   const [filtersOpen, setFiltersOpen] = usePersistedState('orders-filters-open', true);
   const [viewMode, setViewMode] = usePersistedState<'list' | 'kanban'>('orders-view-mode', 'list');
+  const [orderSort, setOrderSort] = useState<'recentes' | 'producao'>('recentes');
+  const motorPositions = useMotorPositions();
   const [approving, setApproving] = useState(false);
 
 
@@ -532,8 +535,15 @@ function getWeekOptions() {
       }
       if (statusGate(canonicalStatus, normalizedStatusFilter)) current.push(order);
     }
-    return { filteredOrders: current, pillSearchCounts: searchLower ? counts : null };
-  }, [orders, saleOrderMetaById, debouncedSearchTerm, knownOrderCodes, normalizedStatusFilter, referenceFilter, colorFilter, weekFilter, segmentFilter, segmentByRefId, clientFilter]);
+    const ordered = orderSort === 'producao'
+      ? [...current].sort((a, b) => {
+          const pa = motorPositions.data?.byOrder.get(a.id) ?? Number.POSITIVE_INFINITY;
+          const pb = motorPositions.data?.byOrder.get(b.id) ?? Number.POSITIVE_INFINITY;
+          return pa - pb;
+        })
+      : current;
+    return { filteredOrders: ordered, pillSearchCounts: searchLower ? counts : null };
+  }, [orders, saleOrderMetaById, debouncedSearchTerm, knownOrderCodes, normalizedStatusFilter, referenceFilter, colorFilter, weekFilter, segmentFilter, segmentByRefId, clientFilter, orderSort, motorPositions.data]);
 
   // Marquee + multi-select (Cmd/Ctrl/Shift click, drag-select, Esc to clear).
   // Substitui o state local de seleção; expõe APIs `selectedOrderIds`/toggle/clear
@@ -1153,6 +1163,16 @@ function getWeekOptions() {
               <span className="hidden md:inline text-xs">Kanban</span>
             </Button>
           </div>
+
+          <Select value={orderSort} onValueChange={(v) => setOrderSort(v as 'recentes' | 'producao')}>
+            <SelectTrigger className="h-9 w-[11.5rem] text-xs" aria-label="Ordenar ordens de produção">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="recentes">Mais recentes</SelectItem>
+              <SelectItem value="producao">Ordem de produção</SelectItem>
+            </SelectContent>
+          </Select>
 
           {/* Filtros avançados toggle */}
           <Button

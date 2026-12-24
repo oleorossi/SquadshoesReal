@@ -1,4 +1,4 @@
-import { Package, ShoppingCart, Gear as Settings, Truck, Factory, Kanban, SquaresFour as LayoutDashboard, Wallet, FileText, Users, UsersThree, Briefcase, Ruler, Compass, ShieldCheck, Lightning as Zap, ShoppingBag, Basket, ChartBar as BarChart3, Receipt, Footprints, Sparkle as Sparkles, ClipboardText as ClipboardCheck, CurrencyDollar as DollarSign, Calendar, Cube as Box, ListChecks, Stack as Boxes, HandHeart as HeartHandshake, FileXls as FileSpreadsheet, Scales as Scale, Warning as AlertTriangle, Path as RouteIcon, Pulse as Activity, Printer, Tag, Barcode, ChatText as MessageSquare, TrendUp as TrendingUp, Calculator, Lock, Monitor, Cpu, Buildings, Gavel, Gauge, FolderOpen, Scissors, Clock, Storefront, CheckCircle, Notebook, FileArrowUp } from '@phosphor-icons/react';
+import { Package, ShoppingCart, Gear as Settings, Truck, Factory, Kanban, SquaresFour as LayoutDashboard, Wallet, FileText, Users, UsersThree, Briefcase, Ruler, Compass, ShieldCheck, Lightning as Zap, ShoppingBag, Basket, ChartBar as BarChart3, Receipt, Footprints, Sparkle as Sparkles, ClipboardText as ClipboardCheck, CurrencyDollar as DollarSign, Calendar, Cube as Box, ListChecks, Stack as Boxes, HandHeart as HeartHandshake, FileXls as FileSpreadsheet, Scales as Scale, Warning as AlertTriangle, Path as RouteIcon, Pulse as Activity, Printer, Tag, Barcode, ChatText as MessageSquare, TrendUp as TrendingUp, Calculator, Lock, Monitor, Cpu, Buildings, Gavel, Gauge, FolderOpen, Scissors, Clock, Storefront, CheckCircle, Notebook, FileArrowUp, MagnifyingGlass } from '@phosphor-icons/react';
 
 /**
  * Superfícies de descoberta.
@@ -123,6 +123,7 @@ export const navigationCatalog: NavigationResource[] = [
   { path: '/estoque?tab=analises', label: 'Valor do estoque', group: 'Materiais', icon: TrendingUp, surfaces: ['command'], preload: () => import('@/components/inventory/tabs/ReportTab') },
   { path: '/estoque?tab=analises&vista=abc', label: 'Curva ABC', group: 'Materiais', icon: BarChart3, surfaces: ['command'], preload: () => import('@/pages/InventarioABC') },
   { path: '/estoque?tab=analises&vista=unidades', label: 'Auditoria de unidades', group: 'Materiais', icon: Scale, surfaces: ['command'], preload: () => import('@/components/inventory/tabs/UnitConversionAuditTab') },
+  { path: '/estoque?tab=analises&vista=onde-e-usado', label: 'Onde é usado', group: 'Materiais', icon: MagnifyingGlass, surfaces: ['command'], preload: () => import('@/pages/OndeEUsado') },
 
   // Compras
   { path: '/compras', label: 'Compras', group: 'Compras', icon: Basket, surfaces: ['hub', 'command'], preload: () => import('@/pages/ComprasHub') },

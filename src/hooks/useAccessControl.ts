@@ -30,6 +30,7 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/estoque?tab=analises': 'estoque',
   '/estoque?tab=analises&vista=abc': 'estoque',
   '/estoque?tab=analises&vista=unidades': 'estoque',
+  '/estoque?tab=analises&vista=onde-e-usado': 'estoque',
   '/compras/alcadas': 'financeiro',
   '/compras/inspecao': 'financeiro',
   '/compras/pendencias-material': 'financeiro',

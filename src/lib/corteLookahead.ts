@@ -141,6 +141,8 @@ export interface CorteLookaheadRankInput {
   orderNumber?: string | null;
   daysUntilPlannedStart?: number | null;
   gapLabel?: string | null;
+  /** Posição do motor. Quando presente, manda na ordem do lookahead. */
+  motorPosition?: number | null;
 }
 
 export interface CorteLookaheadRanked extends CorteLookaheadRankInput {
@@ -254,6 +256,11 @@ function compareCorteLookahead(
   today: Date,
   deadlineByItemId?: Record<string, string | null | undefined>,
 ): number {
+  if (a.motorPosition != null || b.motorPosition != null) {
+    const pa = a.motorPosition ?? Number.POSITIVE_INFINITY;
+    const pb = b.motorPosition ?? Number.POSITIVE_INFINITY;
+    if (pa !== pb) return pa - pb;
+  }
   return compareProductionSequence(
     {
       id: a.itemId,

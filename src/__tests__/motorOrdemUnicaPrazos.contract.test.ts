@@ -110,8 +110,9 @@ describe('motor 2/3 — ordem única + agenda', () => {
 });
 
 describe('motor — ordem cor a cor (decisão do Leonardo, t391u)', () => {
-  const candidates = fnBody(m4, 'production_motor_candidates');
-  const order = fnBody(m4, 'production_motor_order');
+  const m5 = read('supabase/migrations/20270109200000_fases2_3_auditoria_producao.sql');
+  const candidates = fnBody(m5, 'production_motor_candidates');
+  const order = fnBody(m5, 'production_motor_order');
   const reorder = fnBody(m4, 'production_motor_reorder_group');
   const corte = fnBody(m4, 'list_corte_wip_for_sector');
 
@@ -124,7 +125,7 @@ describe('motor — ordem cor a cor (decisão do Leonardo, t391u)', () => {
       .filter((f) => f.endsWith('.sql'))
       .filter((f) => readFileSync(resolve(dir, f), 'utf8').includes('FUNCTION public.production_motor_order('))
       .sort();
-    expect(definers[definers.length - 1]).toBe(COR_FILE);
+    expect(definers[definers.length - 1]).toBe('20270109200000_fases2_3_auditoria_producao.sql');
   });
 
   it('é só troca de função: nenhuma tabela, dado, backfill nem flag do motor', () => {
@@ -166,7 +167,7 @@ describe('motor — ordem cor a cor (decisão do Leonardo, t391u)', () => {
     // cadastro sem código de referência cai no nome (hoje há refs com code vazio)
     expect(candidates).toContain("COALESCE(NULLIF(btrim(l.reference_code), ''), l.reference_name, '')");
     const nat = candidates.slice(candidates.indexOf('ORDER BY c.grp_blocked'));
-    const cols = ['c.grp_blocked', 'c.color_norm', 'c.blocked', 'c.color_key', 'c.ref_norm', 'c.pv_progress DESC', 'c.pv_number NULLS LAST']
+    const cols = ['c.grp_blocked', 'c.color_close_deadline NULLS LAST', 'c.color_norm,', 'c.blocked', 'c.color_key', 'c.ref_norm', 'c.pv_progress DESC', 'c.pv_number NULLS LAST']
       .map((t) => nat.indexOf(t));
     cols.forEach((i) => expect(i).toBeGreaterThanOrEqual(0));
     expect(cols).toEqual([...cols].sort((a, b) => a - b));
@@ -180,11 +181,8 @@ describe('motor — ordem cor a cor (decisão do Leonardo, t391u)', () => {
   it('item bloqueado não segura a cor: cor 100% bloqueada vai depois; bloqueado fica por último na cor', () => {
     expect(candidates).toContain('bool_and(p.blocked) AS grp_blocked');
     // bloqueado vem do estado gravado pela agenda (não depende da ordem → sem ciclo)
-    expect(candidates).toContain('LEFT JOIN public.production_motor_state s ON s.order_key = l.order_key');
-    expect(candidates).toContain("s.wait_reason = 'aguardando_solado'");
-    expect(candidates).toContain('s.earliest_start > public.br_today()');
-    // bloqueio vencido (data passada) deixa de bloquear sozinho
-    expect(candidates).toContain('s.wait_reason IS NOT NULL');
+    expect(candidates).toContain('production_motor_live_blocked');
+    expect(candidates).not.toContain('LEFT JOIN public.production_motor_state s ON s.order_key = l.order_key');
   });
 
   it('cor em andamento: última OP que apontou em setor-raiz; só vale para item liberado da 1ª semana aberta', () => {

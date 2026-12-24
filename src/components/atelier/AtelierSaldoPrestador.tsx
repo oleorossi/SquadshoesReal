@@ -13,6 +13,8 @@ import { AtelierSaldoAjusteDialog } from '@/components/atelier/AtelierSaldoAjust
 import { useAccessControl } from '@/hooks/useAccessControl';
 import { bucketsFor, useAtelierTamanhoRanges } from '@/hooks/useAtelierTamanho';
 import { useAtelierSaldoPrestador } from '@/hooks/useAtelierSaldoPrestador';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
 import { useContractors } from '@/hooks/useContractors';
 import { printAtelierShipment } from '@/lib/printAtelierShipment';
 import { toast } from 'sonner';
@@ -310,6 +312,30 @@ function GrupoCard({
   );
 }
 
+function CustodyByContractor() {
+  const query = useQuery({
+    queryKey: ['contractor-custody-balances'],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('list_contractor_custody_balances' as never);
+      if (error) throw error;
+      return (data ?? []) as Array<{ contractor_name: string; product_name: string; balance_in_custody: number }>;
+    },
+  });
+  if (!query.data?.length) return null;
+  return (
+    <div className="rounded-lg border border-border bg-card p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Material em poder do prestador</p>
+      <ul className="mt-2 space-y-1 text-sm">
+        {query.data.map((row, i) => (
+          <li key={`${row.contractor_name}-${row.product_name}-${i}`}>
+            {row.contractor_name}: {row.product_name} · {Number(row.balance_in_custody).toLocaleString('pt-BR')}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function AtelierSaldoPrestador() {
   const saldo = useAtelierSaldoPrestador();
   const contractors = useContractors();
@@ -374,6 +400,7 @@ export function AtelierSaldoPrestador() {
 
   return (
     <div className="space-y-4">
+      <CustodyByContractor />
       <div className="grid grid-cols-3 gap-2">
         {[
           { label: 'Prestadores', value: grupos.length, tone: '' },

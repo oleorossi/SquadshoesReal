@@ -38,6 +38,7 @@ const StockHistory = lazy(() => import('./StockHistory'));
 const ReportTab = lazy(() =>
   import('@/components/inventory/tabs/ReportTab').then((m) => ({ default: m.ReportTab })),
 );
+const OndeEUsado = lazy(() => import('./OndeEUsado'));
 const UnitConversionAuditTab = lazy(() =>
   import('@/components/inventory/tabs/UnitConversionAuditTab').then((m) => ({
     default: m.UnitConversionAuditTab,
@@ -335,6 +336,7 @@ export default function Index() {
                 {vista === 'abc' && <AbcTab />}
                 {vista === 'unidades' && <UnitConversionAuditTab />}
                 {vista === 'log' && isAdmin && <AuditLogTab />}
+                {vista === 'onde-e-usado' && <OndeEUsado />}
               </Suspense>
             </TabsContent>
           </>

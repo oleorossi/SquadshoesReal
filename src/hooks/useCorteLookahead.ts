@@ -23,6 +23,7 @@ import {
   type CorteLookaheadSector,
 } from '@/lib/corteLookahead';
 import { isAtelierFactoryReady } from '@/lib/production/productionSequence';
+import { useMotorPositions } from '@/hooks/useMotorPositions';
 
 export { CORTE_LOOKAHEAD_SECTORS };
 export type { CorteLookaheadSector };
@@ -206,6 +207,12 @@ async function loadCorteLookahead(sector: CorteLookaheadSector): Promise<CorteLo
       .order('created_at', { ascending: true }),
   );
   if (items.length === 0) return [];
+
+  const { data: motorRows } = await supabase.rpc('production_motor_order' as never);
+  const motorByItem = new Map<string, number>();
+  for (const row of (motorRows ?? []) as Array<Record<string, unknown>>) {
+    if (row.sale_order_item_id) motorByItem.set(String(row.sale_order_item_id), Number(row.motor_position) || 0);
+  }
 
   const itemIds = items.map((i) => i.id);
   const liveOps = await fetchInChunks<{ id: string; sale_order_item_id: string | null; status: string | null }>(
@@ -540,6 +547,7 @@ async function loadCorteLookahead(sector: CorteLookaheadSector): Promise<CorteLo
       dueDate: so.delivery_deadline,
       orderNumber: so.order_number,
       gapLabel,
+      motorPosition: motorByItem.get(item.id) ?? null,
     };
   });
 

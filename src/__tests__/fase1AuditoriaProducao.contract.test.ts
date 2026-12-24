@@ -26,6 +26,35 @@ describe('Fase 1 — auditoria de produção 23/12/2026', () => {
     expect(SQL).toContain('po_1.promised_date >= CURRENT_DATE');
   });
 
+  it('a âncora insert sole começa no WHEN, porque o CASE já abriu no wait_reason', () => {
+    const oldAnchor = SQL.match(/v_old := \$old\$ {11}WHEN g\.sole_short[\s\S]*?\$old\$;/)?.[0] ?? '';
+    const newAnchor = SQL.match(/v_new := \$new\$ {11}WHEN g\.sole_short[\s\S]*?\$new\$;/)?.[0] ?? '';
+    expect(oldAnchor.startsWith('v_old := $old$           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)')).toBe(true);
+    expect(newAnchor.startsWith('v_new := $new$           WHEN g.sole_short AND (NOT g.sole_confirmed OR g.sole_eta > v_today)')).toBe(true);
+    expect(SQL).not.toMatch(/\$old\$ {9}CASE\n {11}WHEN g\.sole_short/);
+    expect(SQL).not.toMatch(/\$new\$ {9}CASE\n {11}WHEN g\.sole_short/);
+    expect(oldAnchor).toContain("\n             THEN 'aguardando_solado'\n         END,");
+    expect(newAnchor).toContain("\n             THEN 'aguardando_solado'\n         END,");
+
+    // Simula os replace() do bloco $patch_gate$ na ordem em que a migration os aplica.
+    const gate = SQL.slice(SQL.indexOf('DO $patch_gate$'), SQL.indexOf('$patch_gate$;'));
+    const blocks = [...gate.matchAll(/v_(?:old|new) := \$(?:old|new)\$([\s\S]*?)\$(?:old|new)\$;/g)].map((m) => m[1]);
+    expect(blocks).toHaveLength(8);
+    const tail = '\n         (SELECT MAX(a.date) FROM _rq_out a WHERE a.order_id = q.order_id),\n         v_run, now()';
+    let def = `${blocks[0]}\n${blocks[2]}\n${blocks[4]}${tail}`;
+    for (const [from, to] of [[0, 1], [2, 3], [4, 5]] as const) {
+      expect(def.includes(blocks[from])).toBe(true);
+      def = def.replace(blocks[from], blocks[to]);
+    }
+    const insertOld = blocks[6];
+    const insertNew = blocks[7];
+    expect(insertOld.startsWith('           WHEN g.sole_short')).toBe(true);
+    expect(def.includes(insertOld)).toBe(true);
+    expect(def.includes(`         CASE\n${insertOld}`)).toBe(false);
+    def = def.replace(insertOld, insertNew);
+    expect(def).toContain('COALESCE(g.sole_confirmed, false)');
+  });
+
   it('grava recibo, data e quantidade no recebimento parcial e total', () => {
     expect(SQL).toContain('record_generic_purchase_receipt');
     expect(SQL).toContain('INSERT INTO public.purchase_receipts');
@@ -49,10 +78,13 @@ describe('Fase 1 — auditoria de produção 23/12/2026', () => {
     expect(SQL).not.toMatch(/CREATE TABLE/i);
   });
 
-  it('a migration nova é a última depois do ponto n=2', () => {
+  it('a migration da Fase 1 continua depois do ponto n=2', () => {
     const files = readdirSync(resolve(ROOT, 'supabase/migrations'))
       .filter((f) => f.endsWith('.sql'))
       .sort();
-    expect(files[files.length - 1]).toBe('20270109190000_fase1_auditoria_producao.sql');
+    expect(files).toContain('20270109190000_fase1_auditoria_producao.sql');
+    expect(files.indexOf('20270109200000_fases2_3_auditoria_producao.sql')).toBeGreaterThan(
+      files.indexOf('20270109190000_fase1_auditoria_producao.sql'),
+    );
   });
 });
