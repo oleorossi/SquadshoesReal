@@ -49,13 +49,32 @@ export function useSectorTeamRows() {
   });
 }
 
+/** `reverses_batch_id` ainda não está no types.ts gerado; o filtro é o mesmo da leitura de produção. */
+const productionPointings = () => (supabase as unknown as {
+  from: (table: 'production_pointings') => {
+    select: (cols: string) => {
+      gte: (col: string, val: string) => {
+        is: (col: string, val: null) => {
+          gt: (col: string, val: number) => {
+            order: (col: string, opts: { ascending: boolean }) => {
+              range: (from: number, to: number) => PromiseLike<{
+                data: PointingSampleRow[] | null;
+                error: { message: string } | null;
+              }>;
+            };
+          };
+        };
+      };
+    };
+  };
+}).from('production_pointings');
+
 export function useRecentPointingStats() {
   return useQuery({
     queryKey: ['sector-pointing-stats', POINTING_SAMPLE_SINCE],
     queryFn: async () => {
       const rows = await fetchAllPages<PointingSampleRow>((from, to) =>
-        (supabase as any)
-          .from('production_pointings')
+        productionPointings()
           .select('stage_name, quantity, created_at')
           .gte('created_at', `${POINTING_SAMPLE_SINCE}T00:00:00-03:00`)
           .is('reverses_batch_id', null)
