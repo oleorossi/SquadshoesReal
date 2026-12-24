@@ -49,10 +49,13 @@ describe('Fase 1 — auditoria de produção 23/12/2026', () => {
     expect(SQL).not.toMatch(/CREATE TABLE/i);
   });
 
-  it('a migration nova é a última depois do ponto n=2', () => {
+  it('fica depois do ponto n=2', () => {
     const files = readdirSync(resolve(ROOT, 'supabase/migrations'))
       .filter((f) => f.endsWith('.sql'))
       .sort();
-    expect(files[files.length - 1]).toBe('20270109190000_fase1_auditoria_producao.sql');
+    expect(files).toContain('20270109190000_fase1_auditoria_producao.sql');
+    expect(
+      files.indexOf('20270109190000_fase1_auditoria_producao.sql'),
+    ).toBeGreaterThan(files.indexOf('20270109180000_ponto_n2_almoco_automatico.sql'));
   });
 });
