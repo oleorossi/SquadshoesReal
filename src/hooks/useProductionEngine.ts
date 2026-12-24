@@ -23,6 +23,10 @@ export interface SectorSetting {
   parallel_group: string | null;
   daily_capacity_pairs: number;
   team_size: number | null;
+  /** Dono único da equipe (numeric). `team_size` é o espelho inteiro. */
+  headcount?: number | null;
+  pays_by_pair?: boolean | null;
+  pays_by_difficulty?: boolean | null;
   team_notes: string | null;
   check_prev_sector_limit: boolean;
   check_material_reserved: boolean;
@@ -488,6 +492,49 @@ export function useUpdateSectorSetting() {
       toast.success('Setor atualizado — fila recalculada.');
     },
     onError: (err: Error) => toast.error(`Erro ao salvar setor: ${err.message}`),
+  });
+}
+
+export interface SectorCapacityBatchChange {
+  sector: string;
+  daily_capacity_pairs: number;
+  headcount: number | null;
+  start_offset_days: number;
+  pays_by_pair: boolean;
+  pays_by_difficulty: boolean;
+  enabled: boolean;
+  check_prev_sector_limit: boolean;
+  check_material_reserved: boolean;
+  point_by_size: boolean;
+  point_by_size_mode: 'total' | 'size' | 'knife_range';
+  team_notes: string | null;
+}
+
+/** Grava vários setores de uma vez. Não recalcula a fila aqui — o trigger do
+ *  banco já dispara no UPDATE, e a tela oferece o recálculo autenticado depois. */
+export function useSaveSectorCapacityBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (changes: SectorCapacityBatchChange[]) => {
+      for (const change of changes) {
+        const { sector, ...fields } = change;
+        const { error } = await supabase
+          .from('sector_settings')
+          .update({ ...fields, updated_at: new Date().toISOString() })
+          .eq('sector', sector);
+        if (error) throw error;
+      }
+      return changes.length;
+    },
+    onSuccess: (n) => {
+      invalidateEngineCaches(qc);
+      qc.invalidateQueries({ queryKey: ['sector-team'] });
+      qc.invalidateQueries({ queryKey: ['sector-headcount'] });
+      qc.invalidateQueries({ queryKey: ['planning-capacity-comparison'] });
+      qc.invalidateQueries({ queryKey: ['production-sectors'] });
+      if (n > 0) toast.success(`${n} setor${n === 1 ? '' : 'es'} salvo${n === 1 ? '' : 's'}.`);
+    },
+    onError: (err: Error) => toast.error(`Erro ao salvar setores: ${err.message}`),
   });
 }
 
