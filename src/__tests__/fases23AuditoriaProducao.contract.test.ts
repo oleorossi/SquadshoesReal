@@ -61,11 +61,16 @@ describe('Fases 2 e 3 — auditoria de produção 23/12/2026', () => {
     expect(SQL).not.toMatch(/CREATE TABLE/i);
   });
 
-  it('é a última migration e a Fase 1 continua alinhada', () => {
+  it('a Fase 2/3 continua depois da Fase 1 (o conserto live_blocked vem depois)', () => {
     const files = readdirSync(resolve(ROOT, 'supabase/migrations'))
       .filter((f) => f.endsWith('.sql'))
       .sort();
-    expect(files[files.length - 1]).toBe('20270109200000_fases2_3_auditoria_producao.sql');
+    expect(files.indexOf('20270109200000_fases2_3_auditoria_producao.sql')).toBeGreaterThan(
+      files.indexOf('20270109190000_fase1_auditoria_producao.sql'),
+    );
+    expect(files.indexOf('20270109210000_fix_live_blocked_e_custodia_kit.sql')).toBeGreaterThan(
+      files.indexOf('20270109200000_fases2_3_auditoria_producao.sql'),
+    );
     const fase1 = readFileSync(
       resolve(ROOT, 'supabase/migrations/20270109190000_fase1_auditoria_producao.sql'),
       'utf8',
