@@ -184,7 +184,7 @@ function CapacityDialog({
   return (
     <Dialog open={!!target} onOpenChange={(open) => { if (!open && !save.isPending) onClose(); }}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>Versionar capacidade do executor</DialogTitle><DialogDescription>{target?.type === 'factory' ? 'Fábrica' : target?.contractor?.name}. O scheduler compartilha este limite entre todos os lotes e variantes do dia.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Versionar capacidade do executor</DialogTitle><DialogDescription>{target?.type === 'factory' ? 'Fábrica · obrigatória para a Tira Overlock 5 mm. O scheduler compartilha este limite entre todos os lotes e variantes do dia.' : `${target?.contractor?.name || 'Prestador'} · opcional e só informativa. A capacidade produtiva é do prestador e não bloqueia lote nem OS.`}</DialogDescription></DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1"><Label>Capacidade por dia aberto *</Label><NumberInput value={capacity} onChange={setCapacity} unit="m/dia" /></div>
           <div className="space-y-1"><Label>Calendário operacional *</Label><Select value={calendarId} onValueChange={setCalendarId}><SelectTrigger><SelectValue placeholder="Cadastre o calendário primeiro" /></SelectTrigger><SelectContent>{eligible.map((calendar) => <SelectItem key={calendar.id} value={calendar.id}>{calendar.name}</SelectItem>)}</SelectContent></Select></div>
@@ -284,7 +284,7 @@ export function ArtisanalStrapPlanningConfig() {
     <Panel
       eyebrow="PLANEJAMENTO"
       title="Capacidade e calendários por executor"
-      subtitle="Metros por dia aberto, exceções fabris e periodicidade financeira versionados — sem sobrescrever lotes já congelados."
+      subtitle="Capacidade diária é obrigatória só na fábrica (Overlock 5 mm). No prestador ela é opcional e informativa — calendário e pagamento continuam valendo."
       actions={config.can_manage ? <Button size="sm" variant="outline" onClick={() => { const current = bankingCalendars[0] || null; setCalendarTarget({ type: 'banking', current, currentExceptions: config.exceptions.filter((item) => item.calendar_id === current?.id) }); }}><CalendarBlank className="mr-1 h-4 w-4" /> Calendário bancário</Button> : undefined}
     >
       {bankingCalendars.length === 0 && <Alert><Warning className="h-4 w-4" /><AlertTitle>Calendário bancário ausente</AlertTitle><AlertDescription>Recebimentos terceirizados não poderão formar vencimentos até o Administrador cadastrar os dias bancários.</AlertDescription></Alert>}
@@ -293,11 +293,11 @@ export function ArtisanalStrapPlanningConfig() {
           const calendar = activeCalendars.find((item) => item.calendar_type === executor.type && item.contractor_id === (executor.contractor?.id || null));
           const capacity = activeCapacities.find((item) => item.executor_type === executor.type && item.contractor_id === (executor.contractor?.id || null));
           const schedule = executor.contractor ? activeSchedules.find((item) => item.contractor_id === executor.contractor?.id) : null;
-          const blocked = !calendar || !capacity || (executor.type === 'contractor' && !schedule);
+          const blocked = !calendar || (executor.type === 'factory' && !capacity) || (executor.type === 'contractor' && !schedule);
           return (
             <article key={executor.key} className="rounded-lg border border-border p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="flex items-center gap-2">{executor.type === 'factory' ? <Factory className="h-5 w-5" /> : <UserGear className="h-5 w-5" />}<div><p className="text-sm font-semibold">{executor.label}</p><p className="text-xs text-muted-foreground">{capacity ? `${Number(capacity.capacity_m_per_open_day).toLocaleString('pt-BR')} m/dia aberto · v${capacity.version}` : 'Capacidade não cadastrada'}</p></div></div>
+                <div className="flex items-center gap-2">{executor.type === 'factory' ? <Factory className="h-5 w-5" /> : <UserGear className="h-5 w-5" />}<div><p className="text-sm font-semibold">{executor.label}</p><p className="text-xs text-muted-foreground">{capacity ? `${Number(capacity.capacity_m_per_open_day).toLocaleString('pt-BR')} m/dia aberto · v${capacity.version}` : executor.type === 'factory' ? 'Capacidade obrigatória não cadastrada' : 'Capacidade opcional — não cadastrada'}</p></div></div>
                 <Badge variant={blocked ? 'outline' : 'secondary'}>{blocked ? 'Configuração pendente' : 'Operável'}</Badge>
               </div>
               <div className="mt-3 space-y-1 text-xs text-muted-foreground">
