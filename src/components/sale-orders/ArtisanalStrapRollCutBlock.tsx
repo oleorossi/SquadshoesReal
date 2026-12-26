@@ -161,7 +161,8 @@ export default function ArtisanalStrapRollCutBlock({
         </Badge>
       </div>
       <p className="px-3 text-xs text-red-600/80 dark:text-red-400/80">
-        Só tiras de Prestador: a fábrica não corta tira — a napa vai ao prestador, que devolve a
+        Na fábrica é produzida apenas a tira overlock 5 mm; as demais tiras seguem para prestador.
+        A napa vai ao prestador, que devolve a
         tira. Por tipo e cor: metros de tira pelo prestador (depois do estoque de tira pronta) e
         napa a enviar (÷ rendimento). Não se mistura com Cabedal/Forração. Total de napa a enviar
         no rodapé.

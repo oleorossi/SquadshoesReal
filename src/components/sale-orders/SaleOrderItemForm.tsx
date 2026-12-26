@@ -37,9 +37,9 @@ import {
   strapLineAllowsBuyReadyOrigem,
   strapPvOrigemChooserValue,
 } from '@/lib/strapPvOrigem';
+import { resolveStrapOperationalOrigin } from '@/lib/strapOrigin';
 import {
   applyStrapLineColor,
-  isOverlock5mmStrap,
   rehydrateStrapSourcingAfterColor,
   strapColorLineKey,
   strapColorOriginLockReason,
@@ -3762,12 +3762,16 @@ function SaleOrderItemFormInner({ item, index, references, canRemove, isAdmin, o
                               label={strap.label || `Tira ${sIdx + 1}`}
                               value={originValue}
                               catalogDefault={originDefault}
-                              allowFactory={isOverlock5mmStrap({
+                              allowFactory={resolveStrapOperationalOrigin({
+                                canonicalOrigin: (strap as { canonical_origin?: string | null; origem?: string | null }).canonical_origin
+                                  ?? (strap as { origem?: string | null }).origem,
+                                recipeOrigin: (strap as { recipe_origin?: string | null }).recipe_origin,
+                                identityBasis: strap.identity_basis,
                                 typeName: canonicalType?.name,
                                 widthMm: canonicalMeasure?.finished_width_mm,
                                 groupName: strap.group_name,
                                 measureName: canonicalMeasure?.display_name,
-                              })}
+                              }) === 'fabrica'}
                               allowBuyReady={strapLineAllowsBuyReadyOrigem(strap)}
                               allowPrestador={!isPurchasedReadyStrap(strap)}
                               prestadorBlockedReason={viabilityByLine.get(lineId)?.options.prestador.ok === false

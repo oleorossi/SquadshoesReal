@@ -2,6 +2,7 @@
  * Agrupa faltas internas de tira por cor (e grupo de napa).
  * O material base é o mesmo independentemente da espessura/tipo.
  */
+import { strapNapaFallbackMeters } from '@/lib/strapNapaFallback';
 
 export interface AtelierStrapShortageLike {
   group_id: string;
@@ -59,10 +60,10 @@ export function emEstoqueAProduzirLabel(inStockM: number, toProduceM: number): s
   return `em estoque ${fmtMetersPt(inStockM)} m / a produzir ${fmtMetersPt(toProduceM)} m`;
 }
 
-/** Metros de napa para produzir `strapM` com rendimento m de tira / m de napa. */
+/** Metros de napa para produzir `strapM`. Fallback histórico com ceil em 2 casas. */
 export function napaNeededForStrap(strapM: number, yieldMPerM: number | null | undefined): number | null {
-  if (!(yieldMPerM && yieldMPerM > 0) || !(strapM > 0)) return null;
-  return Math.ceil((strapM / yieldMPerM) * 100) / 100;
+  if (!(strapM > 0)) return null;
+  return strapNapaFallbackMeters(strapM, yieldMPerM, null, true);
 }
 
 export function colorNapaGroupKey(row: Pick<AtelierStrapShortageLike, 'color_id' | 'color' | 'napa_group_id'>): string {
@@ -93,7 +94,9 @@ export function groupInternalShortagesByColor<T extends AtelierStrapShortageLike
       map.set(key, bucket);
     }
     bucket.types.push(row);
-    const napaM = row.napa_required_m ?? napaNeededForStrap(row.to_produce_m, row.yield_m_per_m);
+    const napaM = row.napa_required_m != null
+      ? row.napa_required_m
+      : napaNeededForStrap(row.to_produce_m, row.yield_m_per_m);
     if (napaM != null) bucket.napaRequiredM += napaM;
   }
   // Subtotal arredondado a 2 casas, como a tela.

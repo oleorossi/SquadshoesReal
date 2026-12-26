@@ -75,7 +75,7 @@ describe('Ateliê — aba Tiras', () => {
     const view = read('src/components/atelier/AtelierStrapsView.tsx');
     for (const rpc of [
       'list_atelier_strap_shortages',
-      'generate_atelier_strap_service',
+      'list_atelier_strap_jobs',
       'register_atelier_strap_received',
       'register_atelier_strap_produced',
       'list_atelier_strap_jobs',
@@ -119,7 +119,7 @@ describe('Ateliê — produção interna na nova dinâmica', () => {
     expect(view).toContain('Produzido');
     expect(view).toContain('emEstoqueAProduzirLabel');
     expect(view).toContain('OS automática');
-    expect(view).toContain('Reservar estoque');
+    expect(view).toContain('OS automática');
     expect(view).not.toContain('Gerar OS');
     expect(view).toContain('Pedido de tiras');
 

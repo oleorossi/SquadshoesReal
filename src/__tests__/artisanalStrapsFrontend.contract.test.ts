@@ -289,7 +289,8 @@ describe('Tiras artesanais — contrato do frontend canônico', () => {
     // Napa do bloco = Σ por linha (metros a fazer ÷ rendimento), decidida em
     // `deriveStrapLineFacts` — mesma fonte da linha da tabela (R-Consumo/D9).
     expect(canonicalPreview).toContain('baseRequiredM: napa');
-    expect(canonicalPreview).toContain('toMakeM / yieldM');
+    expect(canonicalPreview).toContain('strapNapaFromEngine');
+    expect(canonicalPreview).toContain('baseRequiredM: preview.baseRequiredM');
     expect(canonicalPreview).toContain('confirmedYieldMPerM: yieldPerMeter');
     expect(strapCutBlock).toContain('Setor de Tiras');
     expect(strapCutBlock).toContain('aggregateStrapNapaSector');

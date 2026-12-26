@@ -58,7 +58,7 @@ describe('cadastro de rendimento de tira por material', () => {
     expect(stockEditor).toContain("value === 'internal' ? 'reference_base' : 'finished_product_group'");
     expect(stockEditor).toContain('internal_production_enabled: form.internalProductionEnabled');
     expect(stockEditor).toContain('identity_basis: form.identityBasis');
-    expect(hub).toContain('Prestador: a napa-base vai ao prestador');
+    expect(hub).toContain('Na fábrica é produzida apenas a tira overlock 5 mm; as demais tiras seguem para prestador');
     expect(hub).toContain('como STRASS');
   });
 });

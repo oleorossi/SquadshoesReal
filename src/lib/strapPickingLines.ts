@@ -18,6 +18,7 @@
 
 import { supabase } from '@/integrations/supabase/client';
 import { napaDisplayName } from '@/lib/strapSourcing';
+import { strapNapaFallbackMeters } from '@/lib/strapNapaFallback';
 
 export interface StrapPickingLine {
   strapVariantId: string;
@@ -100,7 +101,7 @@ export function indexStrapPickingLines(
     const persistedBaseRemaining = Math.max(0, reserved - consumed);
     const napaRequired = canonical
       ? persistedBaseRemaining
-      : persistedBaseRemaining || (yieldPerMeter ? strapRequiredM / yieldPerMeter : 0);
+      : (persistedBaseRemaining || (strapNapaFallbackMeters(strapRequiredM, yieldPerMeter) ?? 0));
 
     const key = canonical
       ? strapPickingIdentityKey(strapVariantId, baseProductId, recipeId)

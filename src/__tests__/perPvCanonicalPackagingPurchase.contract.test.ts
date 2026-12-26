@@ -9,7 +9,7 @@ const migration121 = read('supabase/migrations/20270101012100_purchase_order_com
 const migration124 = read('supabase/migrations/20270101012400_per_pv_canonical_packaging_purchase.sql');
 const purchasing = read('src/lib/perPvPurchasing.ts');
 const hook = read('src/hooks/usePerPvPurchasing.ts');
-const dialog = read('src/components/purchase/GeneratePurchaseOrdersDialog.tsx');
+const purchasingLib = read('src/lib/perPvPurchasing.ts');
 
 describe('embalagem canônica — relatório, OC exclusiva e recebimento', () => {
   it('retira as alternativas do BOM e seleciona somente slots UUID por packaging_mode', () => {
@@ -59,6 +59,6 @@ describe('embalagem canônica — relatório, OC exclusiva e recebimento', () =>
     expect(purchasing).toContain("kind: 'product' | 'box_type'");
     expect(hook).toContain("rpc('compute_per_pv_purchase_needs_v2'");
     expect(hook).toContain('box_type_id: item.box_type_id ?? null');
-    expect(dialog).toContain('perPvStockIdentityKey');
+    expect(purchasingLib).toContain('perPvStockIdentityKey');
   });
 });

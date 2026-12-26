@@ -874,7 +874,7 @@ export function ArtisanalStrapEditor({
                   </Select>
                   <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                     {form.identityBasis === 'reference_base' && form.internalProductionEnabled
-                      ? 'Artesanal (prestador): a napa-base da cor do pedido vai ao prestador, que devolve a tira pelo rendimento confirmado. A fábrica não corta tira. Família e medida do Hub são obrigatórias.'
+                      ? 'Artesanal: na fábrica é produzida apenas a tira overlock 5 mm; as demais tiras seguem para prestador, que devolve a tira pelo rendimento confirmado. Família e medida do Hub são obrigatórias.'
                       : 'Comprada pronta: o pedido baixa o SKU do grupo, em metros. Não debita napa, não exige rendimento e não exige família nem medida do Hub.'}
                   </div>
                 </div>
@@ -971,7 +971,7 @@ export function ArtisanalStrapEditor({
                   <p className="text-xs text-muted-foreground">
                     {suggestSkuAcabadoOrigemFromName(selectedType?.name || form.typeName)
                       ? 'Nome com Strass: sugerimos Comprar pronto. Confirme ou altere.'
-                      : 'Padrão do Pedido de Venda. A fábrica não corta tira: Prestador recebe a napa e devolve a tira. O pedido pode trocar na exceção.'}
+                      : 'Padrão do Pedido de Venda. Na fábrica é produzida apenas a tira overlock 5 mm; as demais tiras seguem para prestador. O pedido pode trocar na exceção.'}
                   </p>
                 </div>
 

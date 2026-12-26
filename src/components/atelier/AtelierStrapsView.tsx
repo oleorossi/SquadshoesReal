@@ -30,7 +30,6 @@ import {
   useAtelierSetStrapYield,
   useAtelierStrapJobs,
   useAtelierStrapShortages,
-  useGenerateAtelierStrapService,
   useRegisterAtelierInternalStrapProduced,
   useRegisterAtelierStrapProduced,
   useRegisterAtelierStrapReceived,
@@ -68,7 +67,6 @@ function motorOsNumbers(row: AtelierStrapShortage): string[] {
 }
 
 function ShortageCard({ row }: { row: AtelierStrapShortage }) {
-  const generate = useGenerateAtelierStrapService();
   const produceInternal = useRegisterAtelierInternalStrapProduced();
   const produceLegacy = useRegisterAtelierStrapProduced();
   const setYield = useAtelierSetStrapYield();
@@ -86,7 +84,7 @@ function ShortageCard({ row }: { row: AtelierStrapShortage }) {
   const inStockM = row.in_stock_m ?? 0;
   const canReserve = inStockM > 0;
   const canProduceOrBuy = row.to_produce_m > 0 && !missingYield;
-  const busy = generate.isPending || produceInternal.isPending || produceLegacy.isPending || setYield.isPending;
+  const busy = produceInternal.isPending || produceLegacy.isPending || setYield.isPending;
   const osNumbers = row.origin === 'prestador' ? motorOsNumbers(row) : [];
 
   const saveYield = () => {
@@ -174,7 +172,7 @@ function ShortageCard({ row }: { row: AtelierStrapShortage }) {
         </p>
       )}
 
-      {row.origin === 'prestador' && (osNumbers.length > 0 || canReserve) && (
+      {row.origin === 'prestador' && osNumbers.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {osNumbers.map((number) => (
             <Button key={number} asChild type="button" size="sm" variant="outline" className="h-8">
@@ -183,25 +181,6 @@ function ShortageCard({ row }: { row: AtelierStrapShortage }) {
               </Link>
             </Button>
           ))}
-          {canReserve && (
-            <Button
-              type="button"
-              size="sm"
-              className="h-8"
-              disabled={busy}
-              onClick={() => generate.mutate({
-                saleOrderId: row.sale_order_id,
-                productId: row.product_id,
-                strapM: 0,
-                napaProductId: row.napa_product_id,
-                contractorId: row.default_contractor_id,
-                laborCostPerM: row.labor_cost_per_m,
-              })}
-            >
-              {generate.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-              Reservar estoque
-            </Button>
-          )}
         </div>
       )}
 

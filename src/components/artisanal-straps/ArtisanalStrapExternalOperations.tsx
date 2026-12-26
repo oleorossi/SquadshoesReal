@@ -17,6 +17,7 @@ import {
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
+import { strapNapaFallbackMeters } from '@/lib/strapNapaFallback';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -777,7 +778,9 @@ function serviceOrderPdfData(
           .join(' · ') || row.strap_variant_id,
         baseProduct: row.base_product_name || row.base_product_id,
         plannedFinishedM: Number(row.planned_m) || 0,
-        plannedBaseM: Number(row.planned_base_m) || (yieldSnapshot > 0 ? Number(row.planned_m) / yieldSnapshot : 0),
+        plannedBaseM: row.planned_base_m != null
+          ? Number(row.planned_base_m) || 0
+          : (strapNapaFallbackMeters(Number(row.planned_m) || 0, yieldSnapshot) ?? 0),
         confirmedYield: yieldSnapshot,
         contributions: (row.contributions || []).map((entry) => ({
           label: entry.label,

@@ -6,6 +6,7 @@
  * cancelados ou na lixeira ficam de fora.
  */
 import { strapBillingWeek } from '@/lib/billingWeek';
+import { strapNapaFromEngine } from '@/lib/strapNapaFallback';
 import { isClosedSaleOrder } from '@/lib/saleOrderStateMachine';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
 
@@ -56,6 +57,9 @@ export interface StrapNeedDemand {
   committed_finished_inbound_m?: number | null;
   identity_snapshot?: unknown;
   base_required_m?: number | null;
+  base_shortage_m?: number | null;
+  replenishment_required_m?: number | null;
+  shortage_m?: number | null;
   confirmed_yield_snapshot?: number | null;
   base_product_id?: string | null;
   recipe_id?: string | null;
@@ -371,21 +375,37 @@ export function baseMaterialFrom(entry: SourcingEntry, demand?: StrapNeedDemand)
   ) || null;
 }
 
-/** Metros de material base = metros de tira ÷ rendimento confirmado (m de tira por m de base). Sem rendimento, não inventa. */
+/**
+ * Napa da linha. Prefere `base_shortage_m` / `base_required_m` do motor.
+ * Falta 0 não divide a metragem bruta. O rendimento só entra se o motor veio `null`.
+ */
 export function baseMaterialNeeded(
   neededStrapM: number,
   demand?: Partial<StrapNeedDemand>,
 ): { meters: number | null; yieldPerM: number | null; source: 'yield' | 'demand' | 'missing' } {
   const resolved = identityFromDemand(demand);
   const yieldPerM = asNumber(demand?.confirmed_yield_snapshot ?? resolved.confirmed_yield_m_per_m);
-  if (yieldPerM > 0 && neededStrapM > 0) {
-    return { meters: roundMeters(neededStrapM / yieldPerM), yieldPerM, source: 'yield' };
+  const shortageRaw = demand?.base_shortage_m ?? demand?.shortage_m ?? demand?.replenishment_required_m;
+  const shortageM = shortageRaw == null ? null : asNumber(shortageRaw);
+  if (shortageM != null && shortageM <= 0) {
+    return { meters: 0, yieldPerM: yieldPerM > 0 ? yieldPerM : null, source: 'demand' };
   }
-  const stored = asNumber(demand?.base_required_m);
-  if (stored > 0) {
-    return { meters: roundMeters(stored), yieldPerM: yieldPerM > 0 ? yieldPerM : null, source: 'demand' };
+  const meters = strapNapaFromEngine({
+    shortageM: shortageM ?? neededStrapM,
+    baseShortageM: demand?.base_shortage_m,
+    baseRequiredM: demand?.base_required_m,
+    strapM: shortageM ?? neededStrapM,
+    yieldMPerM: yieldPerM > 0 ? yieldPerM : null,
+  });
+  if (meters == null) {
+    return { meters: null, yieldPerM: yieldPerM > 0 ? yieldPerM : null, source: 'missing' };
   }
-  return { meters: null, yieldPerM: yieldPerM > 0 ? yieldPerM : null, source: 'missing' };
+  const fromEngine = demand?.base_shortage_m != null || demand?.base_required_m != null;
+  return {
+    meters: roundMeters(meters),
+    yieldPerM: yieldPerM > 0 ? yieldPerM : null,
+    source: fromEngine ? 'demand' : 'yield',
+  };
 }
 
 export function sumBaseMaterialTotals(lines: ArtisanalStrapNeedLine[]): BaseMaterialNeedTotal[] {

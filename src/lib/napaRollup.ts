@@ -6,11 +6,8 @@
 // fachete. A napa das tiras fica no Setor de Tiras (§03 do PDF /
 // `ArtisanalStrapRollCutBlock` na tela).
 //
-// ⚠ EXCEÇÃO TRANSITÓRIA: a geração de OC (`GeneratePurchaseOrdersDialog` +
-// `printPerPvMaterials`) continua comprando a napa das tiras até a virada
-// "tira = material de estoque" e por isso chama com `includeStrapNapa: true`
-// — comportamento idêntico ao de antes desta decisão (destino "Tira" +
-// pendência de rendimento sem metros). Não ligue a opção em outro lugar.
+// A opção `includeStrapNapa` permanece só para impressões históricas de OC.
+// A compra operacional da napa sai do motor de tiras. Não ligue a opção em tela nova.
 
 import {
   BASE_LINEAR_UNITS,

@@ -361,10 +361,13 @@ describe('filtros e material base da necessidade', () => {
     expect(baseMaterialNeeded(646.8, { confirmed_yield_snapshot: 60 }).meters).toBeCloseTo(10.78, 4);
     expect(baseMaterialNeeded(211.68, { confirmed_yield_snapshot: 70 }).meters).toBeCloseTo(3.024, 4);
     expect(baseMaterialNeeded(360, { confirmed_yield_snapshot: 60, base_required_m: 0 })).toMatchObject({
-      meters: 6,
-      source: 'yield',
+      meters: 0,
+      source: 'demand',
     });
-    expect(baseMaterialNeeded(100, { base_required_m: 0 }).source).toBe('missing');
+    expect(baseMaterialNeeded(100, { base_shortage_m: 0, confirmed_yield_snapshot: 60 })).toMatchObject({
+      meters: 0,
+      source: 'demand',
+    });
     expect(baseMaterialNeeded(100, { base_required_m: 2.5 })).toMatchObject({ meters: 2.5, source: 'demand' });
   });
 

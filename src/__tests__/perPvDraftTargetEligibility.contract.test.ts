@@ -8,7 +8,6 @@ const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
 const migration = read(
   'supabase/migrations/20270101020000_per_pv_purchase_include_draft_targets.sql',
 );
-const dialog = read('src/components/purchase/GeneratePurchaseOrdersDialog.tsx');
 
 describe('Compras por Pedido — PV Rascunho/Pendente entra no cálculo', () => {
   it('inclui o PV alvo em Rascunho/Pendente sem deixar rascunho alheio competir', () => {
@@ -22,10 +21,7 @@ describe('Compras por Pedido — PV Rascunho/Pendente entra no cálculo', () => 
     expect(migration).toContain('pg_get_functiondef');
   });
 
-  it('não rotula 0 linhas da RPC como "estoque cobre"', () => {
-    expect(dialog).toContain(
-      'Nenhuma necessidade calculada para este(s) pedido(s). Confira se o PV tem itens e ficha técnica.',
-    );
-    expect(dialog).toContain('purchasableNeeds.length === 0 && needs.length === 0');
+  it('o diálogo legado de OC por PV não está mais no código', () => {
+    expect(() => read('src/components/purchase/GeneratePurchaseOrdersDialog.tsx')).toThrow();
   });
 });
