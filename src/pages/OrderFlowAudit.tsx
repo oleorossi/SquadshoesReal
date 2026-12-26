@@ -53,7 +53,7 @@ interface OrderFlowReservationRow {
   orders: {
     order_number: string | null;
     reference_id: string | null;
-    references: { name: string | null } | null;
+    technical_sheets: { name: string | null } | null;
   } | null;
 }
 
@@ -102,7 +102,7 @@ function useOrderFlowAudit() {
         return (supabase.from as any)(table).select(columns).or(filters.join(','));
       };
       const [reservationsRes, giRes, fgrRes, wipRes, arRes, cogsRes, stagesRes, entRes] = await Promise.all([
-        opIds.length ? orderFlowReservationsRelation.from('material_reservations').select('id, order_id, product_id, quantity_reserved, quantity_consumed, status, reservation_type, orders(order_number, reference_id, references(name))').in('order_id', opIds) : Promise.resolve({ data: [], error: null }),
+        opIds.length ? orderFlowReservationsRelation.from('material_reservations').select('id, order_id, product_id, quantity_reserved, quantity_consumed, status, reservation_type, orders(order_number, reference_id, technical_sheets:reference_id(name))').in('order_id', opIds) : Promise.resolve({ data: [], error: null }),
         linkedToOrderOrSaleOrder('goods_issues', 'id, order_id, sale_order_id, status, total_value, issue_number'),
         linkedToOrderOrSaleOrder('finished_goods_receipts', 'id, order_id, sale_order_id, quantity_good, quantity_scrap, total_cost, inspection_status'),
         linkedToOrderOrSaleOrder('wip_ledger', 'id, order_id, sale_order_id, entry_type, amount'),
@@ -170,7 +170,7 @@ function useOrderFlowAudit() {
         // 3. Reservas de material
         const softRes = (soReservations as any[]).filter(r => r.status === 'reserved');
         const consumedRes = (soReservations as any[]).filter(r => r.status === 'consumed');
-        const refNames = Array.from(new Set((soReservations as any[]).map(r => r.orders?.references?.name).filter(Boolean)));
+        const refNames = Array.from(new Set(soReservations.map(r => r.orders?.technical_sheets?.name).filter(Boolean)));
         const refText = refNames.length > 0 ? ` — Refs: ${refNames.join(', ')}` : '';
 
         const resStatus: StepStatus = soOps.length === 0 ? 'pending'

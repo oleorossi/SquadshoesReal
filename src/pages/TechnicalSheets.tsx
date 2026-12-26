@@ -5682,7 +5682,7 @@ function InsolePlateProductSelect({ label, value, onChange }: { label: string; v
                         const p = products.find(prod => prod.id === pid);
                         upsertPalmilha.mutate({
                           sheetId,
-                          cabedelColor: sourceType === 'cabedal' ? colorName : '',
+                          cabedelColor: colorName,
                           soleColor: sourceType === 'solado' ? colorName : '',
                           palmilhaColor: p?.color || '',
                           palmilhaProductId: pid,
@@ -5706,7 +5706,7 @@ function InsolePlateProductSelect({ label, value, onChange }: { label: string; v
                         value={currentPalmilhaColor}
                         onValueChange={v => upsertPalmilha.mutate({
                           sheetId,
-                          cabedelColor: sourceType === 'cabedal' ? colorName : '',
+                          cabedelColor: colorName,
                           soleColor: sourceType === 'solado' ? colorName : '',
                           palmilhaColor: v
                         })}

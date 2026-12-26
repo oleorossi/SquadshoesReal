@@ -99,18 +99,13 @@ export function useOrderLots(orderId: string | null | undefined) {
 export function useSplitOrderMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (orderId: string) => {
-      const { data, error } = await (supabase as any)
-        .rpc('split_order_into_lots', { p_order_id: orderId });
-      if (error) throw error;
-      return data as { order_id: string; lot_size: number; n_lots: number; total_quantity: number };
+    mutationFn: async (_orderId: string) => {
+      // `split_order_into_lots` ficou só com service_role depois dos talões.
+      // O navegador autenticado recebe permission denied se chamar a RPC.
+      throw new Error('Os talões da OP nascem no fluxo de produção. Esta tela não divide mais a OP pelo navegador.');
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['v_order_split_suggestions'] });
-      qc.invalidateQueries({ queryKey: ['order_lots', data.order_id] });
-      toast.success(
-        `OP dividida em ${data.n_lots} lotes de até ${data.lot_size} pares.`
-      );
     },
     onError: (err: any) => {
       toast.error(err.message || 'Falha ao dividir OP em lotes.');

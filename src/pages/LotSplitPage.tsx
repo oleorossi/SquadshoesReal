@@ -1,25 +1,19 @@
 import { useMemo, useState } from 'react';
-import { Scissors, Info, ArrowsClockwise, CheckCircle, MagnifyingGlass } from '@phosphor-icons/react';
+import { Info, ArrowsClockwise, CheckCircle, MagnifyingGlass } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SearchInput } from '@/components/ui/search-input';
 import { searchMatchesAllTerms } from '@/lib/searchUtils';
-import { useSplitSuggestions, useSplitOrderMutation, type SplitSuggestion } from '@/hooks/useOrderLots';
+import { useSplitSuggestions } from '@/hooks/useOrderLots';
 
 export default function LotSplitPage() {
   const { data: suggestions = [], isLoading, refetch } = useSplitSuggestions();
-  const splitMutation = useSplitOrderMutation();
   const [search, setSearch] = useState('');
-  const [confirmTarget, setConfirmTarget] = useState<SplitSuggestion | null>(null);
 
   const filtered = useMemo(() => {
     if (!search.trim()) return suggestions;
@@ -38,12 +32,11 @@ export default function LotSplitPage() {
           <Info className="h-5 w-5 text-primary shrink-0 mt-0.5" />
           <div className="space-y-1.5 text-sm">
             <p className="font-semibold text-foreground">
-              Lot Sizing — divide OPs grandes em lotes do tamanho do gargalo
+              OPs grandes — os talões nascem no fluxo de produção
             </p>
             <p className="text-muted-foreground leading-snug">
-              OPs onde a quantidade ultrapassa 2 dias de capacidade do setor mais lento aparecem
-              aqui. Splitar permite que o primeiro lote saia do gargalo antes do último entrar,
-              liberando caixa antecipado quando combinado com faturamento por lote.
+              Esta lista mostra OPs cuja quantidade passa de 2 dias do setor mais lento.
+              Os talões nascem sozinhos quando a OP entra em produção. Esta tela só consulta.
             </p>
             <p className="text-xs text-muted-foreground">
               <strong>Capacidade do gargalo</strong> = menor capacity_per_day entre os setores ativos da ficha.
@@ -110,7 +103,6 @@ export default function LotSplitPage() {
                 <TableHead className="text-right w-[110px]">Gargalo cap/dia</TableHead>
                 <TableHead className="text-right w-[110px]">Lotes sugeridos</TableHead>
                 <TableHead className="w-[110px]">Status</TableHead>
-                <TableHead className="w-[100px]"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -144,18 +136,6 @@ export default function LotSplitPage() {
                       {s.production_step || s.status}
                     </span>
                   </TableCell>
-                  <TableCell>
-                    <Button
-                      size="sm"
-                      variant="default"
-                      onClick={() => setConfirmTarget(s)}
-                      disabled={splitMutation.isPending}
-                      className="gap-1.5 h-7"
-                    >
-                      <Scissors className="h-3 w-3" />
-                      Splitar
-                    </Button>
-                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -163,43 +143,6 @@ export default function LotSplitPage() {
         </Card>
       )}
 
-      {/* Confirmação */}
-      <AlertDialog open={!!confirmTarget} onOpenChange={(open) => !open && setConfirmTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Splitar OP {confirmTarget?.order_number}?</AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-2 text-sm">
-                <p>
-                  <strong>{confirmTarget?.sheet_code}</strong>
-                  {confirmTarget?.color && ` · ${confirmTarget.color}`} — {confirmTarget?.quantity} pares
-                </p>
-                <p>
-                  Será dividida em <strong>{confirmTarget?.suggested_lots} lotes</strong> de até{' '}
-                  <strong>{confirmTarget?.bottleneck_capacity} pares</strong> cada (capacidade diária do gargalo).
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Cada lote vai ter sua própria ficha de operador. Pra desfazer, use o reset (só funciona enquanto
-                  todos os lotes ainda estão pendentes).
-                </p>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (confirmTarget) {
-                  splitMutation.mutate(confirmTarget.order_id);
-                  setConfirmTarget(null);
-                }
-              }}
-            >
-              Splitar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

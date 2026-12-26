@@ -54,14 +54,7 @@ async function sheetIdsForRefs(refs: string[]): Promise<Set<string>> {
   const { data: byId } = await sheetsTable().select('id').in('id', refs);
   for (const s of byId || []) if (s?.id) sheetIds.add(s.id);
 
-  const missing = refs.filter((id) => !sheetIds.has(id));
-  if (missing.length > 0) {
-    const { data: byRef } = await sheetsTable().select('id, reference_id').in('reference_id', missing);
-    for (const s of byRef || []) {
-      if (s?.id) sheetIds.add(s.id);
-      if (s?.reference_id) sheetIds.add(s.reference_id);
-    }
-  }
+  // `technical_sheets` não tem `reference_id`: o id da ficha É a referência da OP.
   return sheetIds;
 }
 

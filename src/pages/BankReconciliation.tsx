@@ -12,8 +12,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Link } from 'react-router-dom';
 import { formatCurrency } from '@/lib/utils';
+import { useBankAccounts } from '@/hooks/useFinanceAdvanced';
 
 // Cores semânticas dark-mode-safe (tint /10 + texto -600 + borda /20).
 const STATUS: Record<string, string> = {
@@ -25,11 +27,17 @@ const STATUS: Record<string, string> = {
 
 const emptyForm = {
   reconciliation_date: format(new Date(), 'yyyy-MM-dd'),
-  bank_account: '',
+  bank_account_id: '',
   total_credits: '',
   total_debits: '',
   notes: '',
 };
+
+function accountLabel(row: { bank_accounts?: { name?: string | null; bank_name?: string | null } | null }) {
+  const account = row.bank_accounts;
+  if (!account?.name) return 'sem conta';
+  return account.bank_name ? `${account.name} · ${account.bank_name}` : account.name;
+}
 
 /**
  * Histórico read-only de conciliações + form rápido pra criar sessão.
@@ -40,13 +48,14 @@ export default function BankReconciliation() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const { data: banks = [] } = useBankAccounts();
 
   const create = useMutation({
     mutationFn: async () => {
-      if (!form.bank_account) throw new Error('Conta bancária é obrigatória');
+      if (!form.bank_account_id) throw new Error('Conta bancária é obrigatória');
       const { error } = await (supabase as any).from('bank_reconciliations').insert({
         reconciliation_date: form.reconciliation_date,
-        bank_account: form.bank_account,
+        bank_account_id: form.bank_account_id,
         total_credits: Number(form.total_credits) || 0,
         total_debits: Number(form.total_debits) || 0,
         matched_count: 0,
@@ -97,10 +106,11 @@ export default function BankReconciliation() {
         newButtonOnClick={() => { setForm(emptyForm); setOpen(true); }}
         enableBulkDelete
         entityLabel="conciliação"
-        displayLabel={(r: any) => `• ${format(new Date(r.reconciliation_date), 'dd/MM/yy')} — ${r.bank_account || 'sem conta'}`}
+        selectCols="*, bank_accounts(name, bank_name)"
+        displayLabel={(r: { reconciliation_date: string; bank_accounts?: { name?: string | null; bank_name?: string | null } | null }) => `• ${format(new Date(r.reconciliation_date), 'dd/MM/yy')} — ${accountLabel(r)}`}
         columns={[
           { key: 'reconciliation_date', label: 'Data', render: r => format(new Date(r.reconciliation_date), 'dd/MM/yy') },
-          { key: 'bank_account', label: 'Conta', render: r => <span className="text-xs font-mono">{r.bank_account || '—'}</span> },
+          { key: 'bank_account_id', label: 'Conta', render: r => <span className="text-xs">{accountLabel(r)}</span> },
           { key: 'total_credits', label: 'Créditos', align: 'right', render: r => <span className="text-green-600 font-mono text-xs tabular-nums">{formatCurrency(Number(r.total_credits))}</span> },
           { key: 'total_debits', label: 'Débitos', align: 'right', render: r => <span className="text-destructive font-mono text-xs tabular-nums">{formatCurrency(Number(r.total_debits))}</span> },
           { key: 'matched_count', label: 'Conciliados', align: 'right', render: r => <span className="tabular-nums">{r.matched_count}</span> },
@@ -119,9 +129,16 @@ export default function BankReconciliation() {
           <div className="space-y-3">
             <div>
               <Label className="text-xs">Conta bancária *</Label>
-              <Input value={form.bank_account}
-                onChange={e => setForm({ ...form, bank_account: e.target.value })}
-                placeholder="Ex.: BB 12345-6 / Itaú 4321-0" />
+              <Select value={form.bank_account_id} onValueChange={v => setForm({ ...form, bank_account_id: v })}>
+                <SelectTrigger><SelectValue placeholder="Selecione a conta" /></SelectTrigger>
+                <SelectContent>
+                  {banks.map((bank: { id: string; name: string; bank_name?: string | null }) => (
+                    <SelectItem key={bank.id} value={bank.id}>
+                      {bank.bank_name ? `${bank.name} · ${bank.bank_name}` : bank.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <Label className="text-xs">Data da conciliação</Label>
@@ -155,7 +172,7 @@ export default function BankReconciliation() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-            <Button onClick={() => create.mutate()} disabled={create.isPending || !form.bank_account}>
+            <Button onClick={() => create.mutate()} disabled={create.isPending || !form.bank_account_id}>
               {create.isPending ? 'Criando...' : 'Criar sessão'}
             </Button>
           </DialogFooter>

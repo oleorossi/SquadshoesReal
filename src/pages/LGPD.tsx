@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
@@ -14,6 +14,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
+import { useClients } from '@/hooks/useClients';
+import { useEmployees } from '@/hooks/useEmployees';
+import { useSuppliers } from '@/hooks/useSuppliers';
 
 const REQ_STATUS: Record<string, string> = {
   aberta: 'bg-blue-500/10 text-blue-600',
@@ -26,6 +29,7 @@ const REQ_STATUS: Record<string, string> = {
 const emptyForm = {
   request_type: 'acesso',
   subject_type: 'cliente',
+  subject_id: '',
   subject_name: '',
   subject_document: '',
   subject_email: '',
@@ -37,20 +41,59 @@ export default function LGPD() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const qc = useQueryClient();
+  const { data: clients = [] } = useClients();
+  const { data: employees = [] } = useEmployees();
+  const { data: suppliers = [] } = useSuppliers(open);
+
+  const subjectOptions = useMemo(() => {
+    if (form.subject_type === 'cliente') {
+      return clients.map((c) => ({
+        id: c.id,
+        label: c.razao_social || c.nome_fantasia || c.id,
+        document: c.cnpj || '',
+      }));
+    }
+    if (form.subject_type === 'funcionario') {
+      return employees.map((e) => ({
+        id: e.id,
+        label: e.name || e.id,
+        document: '',
+      }));
+    }
+    if (form.subject_type === 'fornecedor') {
+      return suppliers.map((s) => ({
+        id: s.id,
+        label: s.name || s.trade_name || s.id,
+        document: s.cnpj || '',
+      }));
+    }
+    return [];
+  }, [clients, employees, form.subject_type, suppliers]);
 
   const create = useMutation({
     mutationFn: async () => {
       if (!form.subject_name) throw new Error('Nome do titular é obrigatório');
-      const { error } = await (supabase as any).from('lgpd_requests').insert({
+      if (form.subject_type !== 'visitante' && !form.subject_id) {
+        throw new Error('Selecione o titular no cadastro');
+      }
+      const emailLine = form.subject_email.trim()
+        ? `E-mail do titular: ${form.subject_email.trim()}`
+        : '';
+      const description = [form.description.trim(), emailLine].filter(Boolean).join('\n') || null;
+      // A tabela não tem `subject_email`. O e-mail vai na descrição para o
+      // INSERT não ser recusado pelo PostgREST. `subject_id` é obrigatório
+      // no banco atual; visitante fica pendente da migration que o torna nulo.
+      const payload: Record<string, unknown> = {
         request_type: form.request_type,
         subject_type: form.subject_type,
         subject_name: form.subject_name,
         subject_document: form.subject_document || null,
-        subject_email: form.subject_email || null,
-        description: form.description || null,
+        description,
         status: 'aberta',
         opened_at: new Date().toISOString(),
-      });
+      };
+      if (form.subject_id) payload.subject_id = form.subject_id;
+      const { error } = await supabase.from('lgpd_requests').insert(payload as never);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -136,7 +179,10 @@ export default function LGPD() {
               </div>
               <div>
                 <Label className="text-xs">Titular</Label>
-                <Select value={form.subject_type} onValueChange={v => setForm({ ...form, subject_type: v })}>
+                <Select
+                  value={form.subject_type}
+                  onValueChange={v => setForm({ ...form, subject_type: v, subject_id: '', subject_name: '', subject_document: '' })}
+                >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="cliente">Cliente</SelectItem>
@@ -147,6 +193,30 @@ export default function LGPD() {
                 </Select>
               </div>
             </div>
+            {form.subject_type !== 'visitante' && (
+              <div>
+                <Label className="text-xs">Cadastro do titular *</Label>
+                <Select
+                  value={form.subject_id}
+                  onValueChange={(id) => {
+                    const picked = subjectOptions.find((item) => item.id === id);
+                    setForm({
+                      ...form,
+                      subject_id: id,
+                      subject_name: picked?.label || form.subject_name,
+                      subject_document: picked?.document || form.subject_document,
+                    });
+                  }}
+                >
+                  <SelectTrigger><SelectValue placeholder="Selecione no cadastro" /></SelectTrigger>
+                  <SelectContent>
+                    {subjectOptions.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div>
               <Label className="text-xs">Nome do titular *</Label>
               <Input value={form.subject_name} onChange={e => setForm({ ...form, subject_name: e.target.value })} />
@@ -169,7 +239,10 @@ export default function LGPD() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-            <Button onClick={() => create.mutate()} disabled={create.isPending || !form.subject_name}>
+            <Button
+              onClick={() => create.mutate()}
+              disabled={create.isPending || !form.subject_name || (form.subject_type !== 'visitante' && !form.subject_id)}
+            >
               {create.isPending ? 'Salvando...' : 'Registrar solicitação'}
             </Button>
           </DialogFooter>

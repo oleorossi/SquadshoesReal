@@ -3,6 +3,7 @@ import { useUrlTabState } from '@/hooks/useUrlTabState';
 import { EditorialPageHeader } from '@/components/layout/EditorialPageHeader';
 import { TabLoader as Loader } from '@/components/layout/PageSkeleton';
 import { useEnsureFreshSchedule } from '@/hooks/useProductionEngine';
+import { useMinWidth } from '@/hooks/useMinWidth';
 
 // Ferramentas de análise/diagnóstico — todas leem do motor único
 // (orders/order_stages/production_schedule); nada de production_waves.
@@ -50,6 +51,19 @@ const VIEWS: { value: string; label: string; render: () => JSX.Element }[] = [
  */
 export default function ProducaoAnalises() {
   useEnsureFreshSchedule();
+  const wide = useMinWidth(768);
+
+  if (!wide) {
+    return (
+      <div className="space-y-3">
+        <EditorialPageHeader
+          sectionLabel="PRODUÇÃO · ANÁLISES"
+          title="Análises"
+          description="As análises de produção ficam no iPad e no computador. No iPhone, use o Kanban, o apontamento e os talões."
+        />
+      </div>
+    );
+  }
 
   // Estas 16 "abas" eram <button> cru: sem role="tab", sem aria-selected e sem
   // navegação por setas. Quem usa teclado atravessava os 16 um a um, e o leitor
