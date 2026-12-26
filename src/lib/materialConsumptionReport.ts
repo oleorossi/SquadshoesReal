@@ -606,7 +606,7 @@ const renderStrapBlocks = (
       : '<tr><th style="width:34%">Tipo de tira / cor</th><th class="num" style="width:13%">Tira<span class="unit-suffix"> (m)</span></th><th class="num" style="width:11%">Estoque</th><th class="num" style="width:11%">A fazer</th><th class="num" style="width:15%">Napa a enviar</th><th style="width:16%">Situação</th></tr>';
     blocks.push(`
       <div class="component-block">
-        <div class="component-heading"><span>Tiras · prestador — a fábrica não corta tira</span><span>${groups.length} tipo(s) · ${prestadorRows.length} linha(s)</span></div>
+        <div class="component-heading"><span>Tiras · prestador — na fábrica é produzida apenas a tira overlock 5 mm; as demais tiras seguem para prestador</span><span>${groups.length} tipo(s) · ${prestadorRows.length} linha(s)</span></div>
         <table class="report-table straps-table${totalMode ? ' total-mode' : ''}">
           <thead>${head}</thead>
           <tbody>${body}

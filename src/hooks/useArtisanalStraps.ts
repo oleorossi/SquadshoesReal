@@ -399,6 +399,8 @@ export interface OperationalStrapDemand {
   finished_stock_reserved_m: number;
   committed_finished_inbound_m: number;
   replenishment_required_m: number;
+  gross_required_m?: number | null;
+  shortage_m?: number | null;
   base_required_m?: number | null;
   base_reserved_m?: number | null;
   base_inbound_allocated_m?: number | null;

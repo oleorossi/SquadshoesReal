@@ -26,6 +26,8 @@
  * Consumo, Lista de Separação e modal Consumo de Materiais). Toda mudança mora aqui.
  */
 
+import { strapNapaFallbackMeters } from '@/lib/strapNapaFallback';
+
 export const ROLO_LARGURA_MM = 1370;
 /** Largura do rolo em CENTÍMETROS (1370 mm = 137 cm). Base do breakdown multi-rolo. */
 export const ROLO_LARGURA_CM = ROLO_LARGURA_MM / 10;
@@ -509,7 +511,9 @@ export function aggregateStrapNapaSector(rows: ArtisanalStrapCutRow[]): StrapNap
       ? 0
       : decided
         ? baseFromSnap
-        : (baseFromSnap > 0 ? baseFromSnap : (yieldM > 0 && strapM > 0 ? strapM / yieldM : 0));
+        : (row.canonical.baseRequiredM != null
+          ? baseFromSnap
+          : (strapNapaFallbackMeters(strapM, yieldM, row.measureName) ?? 0));
     const reason = blocked
       ? (row.canonical?.napaBlockReason
         || (row.canonical?.blockingReasons || []).join(' · ')

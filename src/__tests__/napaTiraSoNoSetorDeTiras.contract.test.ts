@@ -23,14 +23,11 @@ const sourceFiles = (dir: string): string[] => readdirSync(dir).flatMap((name) =
 });
 
 describe('napa de tira só no Setor de Tiras — contrato de chamadores', () => {
-  it('só a geração de OC pede o rollup com a napa das tiras (comportamento da OC inalterado)', () => {
-    // Chamada real (não comentário): `buildNapaRollup(…, { includeStrapNapa: true })`.
+  it('nenhuma tela viva pede o rollup com a napa das tiras', () => {
     const callers = sourceFiles(resolve(ROOT, 'src'))
       .filter((file) => /buildNapaRollup\([^)]*includeStrapNapa:\s*true/.test(readFileSync(file, 'utf8')))
       .map((file) => relative(ROOT, file));
-    expect(callers).toEqual(['src/components/purchase/GeneratePurchaseOrdersDialog.tsx']);
-    expect(read('src/components/purchase/GeneratePurchaseOrdersDialog.tsx'))
-      .toContain("buildNapaRollup(consumptionQuery.data?.rows || [], { includeStrapNapa: true })");
+    expect(callers).toEqual([]);
   });
 
   it('a tela de consumo monta o rollup e o total SEM a napa das tiras', () => {

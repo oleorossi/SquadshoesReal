@@ -7,9 +7,8 @@
 // não bloquear/mesclar múltiplos "save" disparados no mesmo clique.
 // ⚠ jsPDF e jspdf-autotable são carregados por `import()` DENTRO da função, não
 // no topo. Import estático aqui criava aresta dura até /sales: SaleOrders.tsx
-// importa GeneratePurchaseOrdersDialog, que importa este módulo — então todo
-// mundo que abria a lista de PV baixava ~145 kB gzip de jsPDF, inclusive quem
-// nunca gera ordem de compra. (auditoria PV 07/08/2026)
+// o diálogo legado de OC por PV foi removido; o jsPDF continua sob demanda
+// para quem ainda imprime o PDF da ordem.
 //
 // Seguro aqui porque a geração já roda dentro de `setTimeout`, fora do tick do
 // gesto do usuário. NÃO replicar este padrão antes de um `window.open` — ali o

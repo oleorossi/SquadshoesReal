@@ -14,6 +14,7 @@ import {
   ROLO_LARGURA_MM,
 } from '@/lib/strapRollCut';
 import { computeStrapMaterialNeeded } from '@/lib/strapYield';
+import { strapNapaFallbackMeters } from '@/lib/strapNapaFallback';
 
 export { ROLO_COMPRIMENTO_M, ROLO_LARGURA_MM };
 
@@ -190,7 +191,7 @@ export function napaFromConfirmedYield(
   const Y = Number(confirmedYieldMPerM);
   if (!Number.isFinite(T) || !(T > 0)) return null;
   if (!Number.isFinite(Y) || !(Y > 0)) return null;
-  return T / Y;
+  return strapNapaFallbackMeters(T, Y);
 }
 
 /** Texto do breakdown multi-rolo para a UI do planejador. */

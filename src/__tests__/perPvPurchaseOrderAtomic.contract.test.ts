@@ -6,7 +6,6 @@ const ROOT = resolve(__dirname, '../..');
 const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
 const migration = read('supabase/migrations/20270101011000_atomic_per_pv_purchase_orders.sql');
 const hook = read('src/hooks/usePerPvPurchasing.ts');
-const dialog = read('src/components/purchase/GeneratePurchaseOrdersDialog.tsx');
 const saleOrders = read('src/pages/SaleOrders.tsx');
 
 describe('Compras por Pedido — geração atômica e idempotente', () => {
@@ -34,8 +33,7 @@ describe('Compras por Pedido — geração atômica e idempotente', () => {
     expect(migration).toContain('request_hash text NOT NULL');
     expect(migration).toContain('CREATE UNIQUE INDEX ux_purchase_orders_perpv_request_key');
     expect(migration).toContain("'replayed', true");
-    expect(dialog).toContain('useRef<string | null>(null)');
-    expect(dialog).toContain('requestIdRef.current ||= crypto.randomUUID()');
+    expect(hook).toContain('p_request_id: requestId');
   });
 
   it('neta solado por stock_grade e guarda contra OCs/ROPs abertas no cliente e servidor', () => {
@@ -45,7 +43,8 @@ describe('Compras por Pedido — geração atômica e idempotente', () => {
     expect(migration).toContain("po.source_type IS DISTINCT FROM 'strap_demand'");
     expect(migration).toContain('p_allow_existing_open');
     expect(hook).toContain("rpc('compute_per_pv_purchase_needs_v2'");
-    expect(dialog).toContain('overrideOpenPurchases');
+    expect(hook).toContain('allowExistingOpenPurchases');
+    expect(hook).toContain('p_allow_existing_open: allowExistingOpenPurchases');
   });
 
   it('alinha o gate visual às roles autorizadas pela RPC/RLS', () => {
@@ -58,8 +57,6 @@ describe('Compras por Pedido — geração atômica e idempotente', () => {
   });
 
   it('Consumo total abre a OC sem descontar estoque; cobertura e botão do PV netam', () => {
-    expect(dialog).toContain('initialNetOfStock');
-    expect(dialog).toContain('if (open) setNetOfStock(initialNetOfStock)');
     // Menu único (05/12/2026): o PV não gera mais OC manual — a OC nasce na
     // aprovação. Os botões só levam a Ordens de compra › Itens filtrada.
     expect(saleOrders).not.toContain('GeneratePurchaseOrdersDialog');

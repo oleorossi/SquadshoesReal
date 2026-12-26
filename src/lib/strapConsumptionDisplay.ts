@@ -8,7 +8,8 @@
  *  - quantidade da linha = metros de TIRA (total + por numeração) + pares;
  *  - napa (só Prestador) = metros pelo prestador ÷ rendimento, em texto
  *    separado — nunca soma com os metros de tira. É a napa a ENVIAR ao
- *    prestador (a fábrica não corta tira — Revisão 2, R1);
+ *    prestador (na fábrica é produzida apenas a tira overlock 5 mm; as demais
+ *    tiras seguem para prestador);
  *  - napa bloqueada (sem receita/rendimento) = “—” + motivo (D9);
  *  - estoque de tira pronta é consumido primeiro: “X m do estoque · Y m pelo
  *    prestador / a comprar” (D15).

@@ -20,6 +20,7 @@ import {
   TreeStructure,
   Warning,
 } from '@phosphor-icons/react';
+import { strapNapaFromEngine } from '@/lib/strapNapaFallback';
 import { ArtisanalStrapEditor, type ArtisanalStrapEditorMode, type ArtisanalStrapEditorOrigin } from '@/components/artisanal-straps/ArtisanalStrapEditor';
 import { ArtisanalStrapConversionEditor } from '@/components/artisanal-straps/ArtisanalStrapConversionEditor';
 import { MeasureGeometryFillSheet } from '@/components/artisanal-straps/MeasureGeometryFillSheet';
@@ -1841,7 +1842,7 @@ function VariantsTab({
         <Package className="h-4 w-4" />
         <AlertTitle>Defina a modalidade da tira no estoque</AlertTitle>
         <AlertDescription>
-          Prestador: a napa-base vai ao prestador, que devolve a tira pronta (a fábrica não corta tira). Comprar pronto, como STRASS, movimenta diretamente o SKU acabado e não usa rendimento de napa.
+          Na fábrica é produzida apenas a tira overlock 5 mm; as demais tiras seguem para prestador. Comprar pronto, como STRASS, movimenta diretamente o SKU acabado e não usa rendimento de napa.
         </AlertDescription>
       </Alert>
 
@@ -2265,12 +2266,18 @@ function DemandCard({
   const allocated = (Number(demand.fulfilled_m) || 0)
     + (Number(demand.finished_stock_reserved_m) || 0)
     + (Number(demand.committed_finished_inbound_m) || 0);
-  const shortage = Number(demand.replenishment_required_m) || 0;
+  const shortage = Number(demand.shortage_m ?? demand.replenishment_required_m) || 0;
   const criticality = demand.criticality || 'Normal';
-  const strapForNapa = shortage > 0 ? shortage : required;
-  const napaM = yieldMPerM && yieldMPerM > 0 && demand.source_mode !== 'buy_ready'
-    ? strapForNapa / yieldMPerM
-    : null;
+  // Napa do motor. Falta 0 não mostra napa da metragem bruta.
+  const napaM = demand.source_mode === 'buy_ready'
+    ? null
+    : strapNapaFromEngine({
+      shortageM: shortage,
+      baseShortageM: demand.base_shortage_m,
+      baseRequiredM: demand.base_required_m,
+      strapM: shortage,
+      yieldMPerM,
+    });
 
   return (
     <article className="rounded-lg border border-border bg-card p-3 sm:p-4">

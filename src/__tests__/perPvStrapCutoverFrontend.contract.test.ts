@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
-const dialog = read('src/components/purchase/GeneratePurchaseOrdersDialog.tsx');
 const hook = read('src/hooks/usePerPvPurchasing.ts');
 const domain = read('src/lib/perPvPurchasing.ts');
 const structuralGuard = domain.slice(
@@ -13,16 +12,10 @@ const structuralGuard = domain.slice(
 );
 
 describe('Compras por Pedido — cutover estrutural de tiras', () => {
-  it('separa tiras no diálogo, mantém materiais comuns e aponta para o hub automático', () => {
-    expect(dialog).toContain('useArtisanalStrapCatalog(true)');
-    expect(dialog).toContain('partitionPerPvStrapPurchaseItems');
-    expect(dialog).toContain('const purchasableNeeds = needsPartition.common');
-    expect(dialog).toContain('const excludedStrapNeeds = needsPartition.straps');
-    expect(dialog).toContain('/tiras-artesanais?tab=demandas');
-    expect(dialog).toContain('Os materiais comuns abaixo continuam normalmente em Compras por Pedido.');
-    expect(dialog).not.toContain('unrolledSuspects');
-    expect(dialog).not.toContain('isSuspectUnrolledArtisanal');
-    expect(dialog).not.toContain('marque o produto como artesanal');
+  it('o diálogo legado saiu; o hook ainda separa tira da OC comum', () => {
+    expect(existsSync(resolve(ROOT, 'src/components/purchase/GeneratePurchaseOrdersDialog.tsx'))).toBe(false);
+    expect(domain).toContain('partitionPerPvStrapPurchaseItems');
+    expect(hook).toContain('excludeStrapsFromPerPvDrafts');
   });
 
   it('revalida identidades no hook antes da RPC transacional e falha fechada', () => {

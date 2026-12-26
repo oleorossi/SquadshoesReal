@@ -30,7 +30,8 @@ describe('troca de cor da tira em PV aberto — contrato', () => {
   it('a tela não usa mais o snapshot comprometido para travar cor e origem', () => {
     expect(form).toContain('strapColorOriginLockReason');
     expect(form).toContain('applyStrapLineColor');
-    expect(form).toContain('isOverlock5mmStrap');
+    expect(form).toContain('resolveStrapOperationalOrigin');
+    expect(read('src/lib/strapOrigin.ts')).toContain('isOverlock5mmStrap');
     expect(form).toContain('const readOnlyHistoricalColor = !!colorOriginLock');
     expect(form).not.toContain('readOnlyHistoricalColor = persistedLegacySnapshot');
     expect(form).not.toContain('Snapshot histórico preservado:');

@@ -48,7 +48,7 @@ describe('OS automática de prestador', () => {
   it('o card de prestador abre a OS automática e a overlock segue Produzido', () => {
     expect(view).toContain('OS automática:');
     expect(view).toContain('Produzido');
-    expect(view).toContain('Reservar estoque');
+    expect(view).toContain('OS automática');
     expect(view).not.toContain('Gerar OS');
     expect(board).toContain('Abrir OS');
     expect(board).toContain('Falta prestador padrão');

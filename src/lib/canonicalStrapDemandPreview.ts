@@ -5,6 +5,7 @@ import {
   type StrapRollCutResult,
 } from '@/lib/strapRollCut';
 import { normalizeBaseFamilyName } from '@/lib/baseMaterialTotal';
+import { strapNapaFromEngine } from '@/lib/strapNapaFallback';
 
 export type CanonicalStrapSourceMode = 'internal' | 'buy_ready' | null;
 
@@ -401,8 +402,9 @@ export function parseCanonicalStrapDemandPreview(
 
 /**
  * Origem da tira (spec tiras-redesenho, Revisão 2 — R1). As CHAVES internas
- * ficaram `fazer`/`comprar` (código), mas a fábrica nunca corta tira:
- * `fazer` = source_mode `internal` = **Prestador** (a napa vai ao prestador);
+ * ficaram `fazer`/`comprar` (código). Na fábrica é produzida apenas a tira
+ * overlock 5 mm; as demais tiras internas seguem para prestador.
+ * `fazer` = source_mode `internal`;
  * `comprar` = `buy_ready` = **Comprar pronto**. Na UI, só os rótulos abaixo.
  */
 export type StrapOrigin = 'fazer' | 'comprar';
@@ -561,8 +563,14 @@ export function deriveStrapLineFacts(
     const toMakeM = Math.max(0, grossM - fromStockM);
     const blockReason = strapNapaBlockReason(preview);
     const yieldM = finiteOrZero(preview.confirmedYieldMPerM);
-    const napaM = preview.sourceMode === 'internal' && !blockReason && yieldM > 0
-      ? toMakeM / yieldM
+    const napaM = preview.sourceMode === 'internal' && !blockReason
+      ? strapNapaFromEngine({
+        shortageM: toMakeM,
+        baseRequiredM: preview.baseRequiredM,
+        strapM: grossM,
+        yieldMPerM: yieldM > 0 ? yieldM : null,
+        measureLabel: preview.measureName,
+      })
       : null;
     return {
       preview,

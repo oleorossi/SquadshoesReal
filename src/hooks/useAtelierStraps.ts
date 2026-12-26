@@ -1,7 +1,9 @@
 /**
  * Ateliê → aba Tiras (specs/tira-material-de-estoque.md R16–R18).
- * RPCs: list_atelier_strap_shortages / generate_atelier_strap_service /
+ * RPCs: list_atelier_strap_shortages /
  * register_atelier_strap_received / register_atelier_strap_produced / list_atelier_strap_jobs.
+ * A reserva de estoque pronto fica no motor. As RPCs legadas de OS paralela
+ * não são mais chamadas pela tela.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -223,44 +225,9 @@ export function useAtelierStrapJobs(includeClosed = false, enabled = true) {
 }
 
 /**
- * Prestador: gera só a OS de mão de obra (ou reserva estoque pronto).
- * A base (napa) é comprada AUTOMATICAMENTE pelo motor strap_demand (OC
- * "Pedido de tiras"); este botão NÃO cria OC, para não comprar em dobro.
- * RPC antiga `generate_atelier_strap_purchase_and_service` segue no banco.
+ * A OS do prestador e a reserva do estoque pronto nascem no motor.
+ * A tela não chama mais `generate_atelier_strap_service`.
  */
-export function useGenerateAtelierStrapService() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: {
-      saleOrderId: string;
-      productId: string;
-      strapM: number;
-      napaProductId?: string | null;
-      contractorId?: string | null;
-      laborCostPerM?: number | null;
-    }) => {
-      const { data, error } = await db.rpc('generate_atelier_strap_service', {
-        p_sale_order_id: input.saleOrderId,
-        p_product_id: input.productId,
-        p_strap_m: input.strapM,
-        p_napa_product_id: input.napaProductId ?? null,
-        p_contractor_id: input.contractorId ?? null,
-        p_labor_cost_per_m: input.laborCostPerM ?? null,
-      });
-      if (error) throw error;
-      return data as Record<string, unknown>;
-    },
-    onSuccess: (data) => {
-      invalidateAtelierStraps(qc);
-      toast.success(
-        data?.reason === 'somente_reserva_estoque'
-          ? 'Estoque de tira reservado.'
-          : 'OS de mão de obra gerada em rascunho. A base já é comprada na OC "Pedido de tiras".',
-      );
-    },
-    onError: (err: unknown) => toast.error(errMsg(err)),
-  });
-}
 
 export function useRegisterAtelierStrapReceived() {
   const qc = useQueryClient();

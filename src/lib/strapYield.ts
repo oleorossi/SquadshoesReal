@@ -1,5 +1,7 @@
 /**
  * Calculadora de Tiras — RENDIMENTO de corte (metragem de tira por metro linear).
+ * Restrito ao simulador `/calculadora-tiras` (desenvolvimento de produto).
+ * O consumo operacional de napa sai do motor (`base_required_m` / `base_shortage_m`).
  *
  * Regra geométrica: somente bandas físicas completas contam.
  *   bandas_completas = floor(Lm / Lt)

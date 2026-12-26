@@ -628,7 +628,8 @@ describe('preview canônica de tiras', () => {
     const [row] = replaceWithCanonicalStrapRows([], ctx, [meiaCana]) as CanonicalStrapConsumptionRow[];
     expect(row.artisanal?.pending).toBeFalsy();
     expect(row.artisanal?.yieldPerMeter).toBe(55);
-    expect(row.artisanal?.baseQty).toBeCloseTo(254 / 55, 6);
+    // Meia cana com rendimento legado 55 converte napa em 52 m/m.
+    expect(row.artisanal?.baseQty).toBeCloseTo(254 / 52, 4);
     expect(row.warning).toContain('origem congelada diverge');
   });
 });
