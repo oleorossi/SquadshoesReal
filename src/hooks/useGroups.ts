@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { invalidateSoleModels } from '@/hooks/useSoleModels';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { stripSearchNorm } from '@/lib/searchUtils';
@@ -130,7 +131,11 @@ export function useAddGroup() {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['product_groups'] }); toast.success('Grupo criado!'); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['product_groups'] });
+      void invalidateSoleModels(qc);
+      toast.success('Grupo criado!');
+    },
     onError: (err: any) => {
       if (err?.code === '23505') { toast.error('Já existe um grupo com esse nome.'); return; }
       toast.error(`Erro: ${err.message}`);
@@ -151,6 +156,7 @@ export function useUpdateGroup() {
       // múltiplo de compra). Sem invalidar este prefixo, fichas e BOMs podem
       // continuar lendo o valor anterior até o staleTime expirar.
       qc.invalidateQueries({ queryKey: ['products'] });
+      void invalidateSoleModels(qc);
       toast.success('Grupo atualizado!');
     },
     onError: (err: Error) => toast.error(`Erro: ${err.message}`),
@@ -210,6 +216,7 @@ export function useDeleteGroup() {
       // A exclusão desvincula produtos (group_id = null) e fichas no banco —
       // sem invalidar estes, os itens continuavam exibidos sob o grupo apagado.
       qc.invalidateQueries({ queryKey: ['products'] });
+      void invalidateSoleModels(qc);
       qc.invalidateQueries({ queryKey: ['technical_sheets'] });
       toast.success('Grupo excluído!');
     },
