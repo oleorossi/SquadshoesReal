@@ -15,7 +15,7 @@ interface OrderReservationRow {
   } | null;
   orders: {
     order_number: string | null;
-    references: { name: string | null } | null;
+    technical_sheets: { name: string | null } | null;
   } | null;
   [column: string]: unknown;
 }
@@ -30,7 +30,7 @@ export function useOrderReservations(orderId?: string) {
       // sem abrir mão do formato que este hook devolve aos consumidores.
       const { data, error } = await orderReservationsRelation
         .from('material_reservations')
-        .select('*, products(name, sku, color, unit, category), orders(order_number, references(name))')
+        .select('*, products(name, sku, color, unit, category), orders(order_number, technical_sheets:reference_id(name))')
         .eq('order_id', orderId!)
         .order('created_at', { ascending: true });
       if (error) throw error;

@@ -55,8 +55,8 @@ export function useUpsertPalmilhaColorMapping() {
           .delete()
           .eq('sheet_id', sheetId);
         
-        if (cabedelColor) query.eq('cabedal_color', cabedelColor);
-        else if (soleColor) query.eq('sole_color', soleColor);
+        const sourceColor = cabedelColor || soleColor;
+        if (sourceColor) query.eq('cabedal_color', sourceColor);
         
         const { error } = await query;
         if (error) throw error;
@@ -67,13 +67,14 @@ export function useUpsertPalmilhaColorMapping() {
         .upsert(
           { 
             sheet_id: sheetId, 
-            cabedal_color: cabedelColor || '', 
-            sole_color: soleColor || '',
+            // A tabela só tem `cabedal_color` (UNIQUE sheet_id + cabedal_color).
+            // Quando a origem é o solado, a cor de origem mora nessa mesma chave.
+            cabedal_color: cabedelColor || soleColor || '', 
             palmilha_color: palmilhaColor,
             palmilha_product_id: palmilhaProductId,
             palmilha_group_id: palmilhaGroupId
           },
-          { onConflict: 'sheet_id,cabedal_color,sole_color' }
+          { onConflict: 'sheet_id,cabedal_color' }
         );
       if (error) throw error;
     },

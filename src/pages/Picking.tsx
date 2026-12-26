@@ -155,7 +155,7 @@ function PickingSession({ id, onBack }: { id: string; onBack: () => void }) {
         // Coleta ordenada por endereço de prateleira (bin) pra rota curta;
         // itens sem bin caem pro fim.
         .order('bin_location', { ascending: true, nullsFirst: false })
-        .order('created_at', { ascending: true });
+        .order('id', { ascending: true });
       if (error) throw error;
       return data || [];
     },

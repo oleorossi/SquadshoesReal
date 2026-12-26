@@ -46,16 +46,18 @@ function useSheetMaterialsForReferences(referenceIds: string[]) {
     queryKey: ['sheet_materials_bulk', referenceIds],
     enabled: referenceIds.length > 0,
     queryFn: async () => {
+      // A ficha É a referência: `orders.reference_id` aponta para `technical_sheets.id`.
+      // A tabela não tem coluna `reference_id` — o select antigo quebrava o painel.
       const sheetsResult: any = await (supabase
         .from('technical_sheets' as any)
-        .select('id, reference_id')
-        .in('reference_id', referenceIds));
-      const sheets = (sheetsResult.data || []) as { id: string; reference_id: string }[];
+        .select('id')
+        .in('id', referenceIds));
+      const sheets = (sheetsResult.data || []) as { id: string }[];
 
       if (!sheets.length) return [];
 
       const sheetIds = sheets.map(s => s.id);
-      const sheetRefMap = new Map(sheets.map(s => [s.id, s.reference_id]));
+      const sheetRefMap = new Map(sheets.map(s => [s.id, s.id]));
 
       const matsResult: any = await supabase
         .from('sheet_materials')
