@@ -99,6 +99,9 @@ describe('Tiras artesanais — contrato do frontend canônico', () => {
       'decide_strap_rework_material_request',
     ].forEach((rpc) => expect(hooks).toContain(rpc));
     expect(planning).toContain('Capacidade e calendários por executor');
+    expect(planning).toContain('Capacidade diária é obrigatória só na fábrica (Overlock 5 mm)');
+    expect(planning).toContain('Capacidade opcional — não cadastrada');
+    expect(planning).toContain("executor.type === 'factory' && !capacity");
     expect(planning).toContain('Semanal');
     expect(planning).toContain('Quinzenal');
   });

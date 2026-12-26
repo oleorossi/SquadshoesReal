@@ -176,6 +176,8 @@ describe('troca administrativa para Prestador', () => {
     expect(text).toContain('Nenhuma OC existente é afetada');
     expect(text).toContain('Nenhuma OS existente é afetada');
     expect(text).toContain('A pendência desta tira fecha');
+    expect(text).toContain('Tira de prestador não exige capacidade diária');
+    expect(text).not.toContain('capacidade diária cadastrada, a demanda nasce suspensa');
   });
 
   it('lista as OC e OS afetadas sem repetir número', () => {

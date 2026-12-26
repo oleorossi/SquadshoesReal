@@ -2601,7 +2601,9 @@ function ProductionBatchCard({
         {catalog.capabilities.execute_strap_batch && ['planned', 'scheduled'].includes(batch.status) && (
           <Button size="sm" className="min-h-11 sm:min-h-9" disabled={startBatch.isPending} onClick={() => setOperationReasonDialog({
             title: 'Iniciar lote de produção',
-            description: 'O início compromete capacidade e libera os fatos físicos do lote. Registre o motivo operacional.',
+            description: batch.executor_type === 'factory'
+              ? 'O início compromete capacidade e libera os fatos físicos do lote. Registre o motivo operacional.'
+              : 'O início libera os fatos físicos do lote do prestador. A capacidade diária da fábrica não se aplica. Registre o motivo operacional.',
             confirmLabel: 'Iniciar lote',
             onConfirm: (reason) => startBatch.mutateAsync({ batchId: batch.batch_id, reason }),
           })}>Iniciar</Button>
@@ -2612,7 +2614,9 @@ function ProductionBatchCard({
         {catalog.capabilities.execute_strap_batch && !['completed', 'cancelled', 'suspended'].includes(batch.status) && (
           <Button variant="outline" size="sm" className="hidden sm:inline-flex" disabled={replanBatch.isPending} onClick={() => setOperationReasonDialog({
             title: 'Replanejar lote inteiro',
-            description: 'A capacidade e o calendário vigentes serão reaplicados; o motivo fica na trilha operacional.',
+            description: batch.executor_type === 'factory'
+              ? 'A capacidade e o calendário vigentes serão reaplicados; o motivo fica na trilha operacional.'
+              : 'O lote do prestador será reagendado por inteiro, sem limite de capacidade diária da fábrica. O motivo fica na trilha operacional.',
             confirmLabel: 'Replanejar lote',
             onConfirm: (reason) => replanBatch.mutateAsync({ batchId: batch.batch_id, reason }),
           })}>Replanejar lote</Button>
@@ -2625,7 +2629,7 @@ function ProductionBatchCard({
         {[
           ['Planejado', planned],
           ['Agendado', scheduled],
-          ['Sem capacidade', unscheduled],
+          [batch.executor_type === 'factory' ? 'Sem capacidade' : 'Não agendado', unscheduled],
         ].map(([label, value]) => (
           <div key={String(label)} className="rounded-md bg-muted/40 px-2 py-2 text-center">
             <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
@@ -2663,8 +2667,10 @@ function ProductionBatchCard({
                       size="sm"
                       disabled={scheduleItem.isPending}
                       onClick={() => setOperationReasonDialog({
-                        title: 'Agendar linha sem capacidade',
-                        description: 'A linha será recolocada no calendário disponível com revisão auditada.',
+                        title: batch.executor_type === 'factory' ? 'Agendar linha sem capacidade' : 'Reagendar linha do prestador',
+                        description: batch.executor_type === 'factory'
+                          ? 'A linha será recolocada no calendário disponível com revisão auditada.'
+                          : 'A linha do prestador será reagendada por inteiro, sem limite de capacidade diária da fábrica.',
                         confirmLabel: 'Agendar linha',
                         onConfirm: (reason) => scheduleItem.mutateAsync({ batchItemId: item.id, reason }),
                       })}
