@@ -66,13 +66,16 @@ BEGIN
 
   -- Solado: falta sem data confirmada, ou data confirmada ainda no futuro.
   -- Sem solado reservado a OP não é tratada como liberada para a Solagem.
+  -- Status vivos = reserved/partially_consumed (mesmo recorte de v_mrp_needs).
   SELECT EXISTS (
            SELECT 1
              FROM public.material_reservations mr
              JOIN public.products p ON p.id = mr.product_id
             WHERE mr.order_id = p_order_id
-              AND mr.status IN ('reserved', 'pending', 'partial', 'shortage')
-              AND COALESCE(p.quantity, 0) < COALESCE(mr.quantity_reserved, 0)
+              AND mr.status IN ('reserved', 'partially_consumed')
+              AND COALESCE(mr.metadata ->> 'kind', '') = 'sole_grade'
+              AND COALESCE(p.quantity, 0) < GREATEST(
+                    COALESCE(mr.quantity_reserved, 0) - COALESCE(mr.quantity_consumed, 0), 0)
          )
     INTO v_sole_short;
 
@@ -80,12 +83,18 @@ BEGIN
     INTO v_sole_eta
     FROM public.purchase_orders po
     JOIN public.purchase_order_items poi ON poi.purchase_order_id = po.id
-    JOIN public.products p ON p.id = poi.product_id
    WHERE poi.product_id IN (
-           SELECT mr.product_id FROM public.material_reservations mr WHERE mr.order_id = p_order_id
+           SELECT mr.product_id
+             FROM public.material_reservations mr
+            WHERE mr.order_id = p_order_id
+              AND mr.status IN ('reserved', 'partially_consumed')
+              AND COALESCE(mr.metadata ->> 'kind', '') = 'sole_grade'
          )
      AND po.promised_date IS NOT NULL
      AND po.promised_date >= CURRENT_DATE
+     AND po.cancelled_at IS NULL
+     AND po.received_at IS NULL
+     AND GREATEST(COALESCE(poi.quantity, 0) - COALESCE(poi.received_quantity, 0), 0) > 0
      AND lower(COALESCE(po.status, '')) IN ('pending', 'approved', 'sent', 'parcial');
 
   v_sole_confirmed := v_sole_eta IS NOT NULL;
@@ -987,18 +996,22 @@ AS $function$
      WHERE p.active IS DISTINCT FROM false
   ),
   reserved AS (
-    SELECT mr.product_id, SUM(mr.quantity_reserved) AS qty
+    SELECT mr.product_id,
+           SUM(GREATEST(COALESCE(mr.quantity_reserved, 0) - COALESCE(mr.quantity_consumed, 0), 0)) AS qty
       FROM public.material_reservations mr
-     WHERE mr.status IN ('reserved', 'pending', 'partial', 'shortage')
+     WHERE mr.status IN ('reserved', 'partially_consumed')
      GROUP BY mr.product_id
   ),
   incoming AS (
-    SELECT poi.product_id, po.promised_date AS day, SUM(poi.quantity) AS qty
+    SELECT poi.product_id, po.promised_date AS day,
+           SUM(GREATEST(COALESCE(poi.quantity, 0) - COALESCE(poi.received_quantity, 0), 0)) AS qty
       FROM public.purchase_order_items poi
       JOIN public.purchase_orders po ON po.id = poi.purchase_order_id
      WHERE po.promised_date IS NOT NULL
        AND po.promised_date >= public.br_today()
+       AND po.cancelled_at IS NULL
        AND lower(COALESCE(po.status, '')) IN ('pending', 'approved', 'sent', 'parcial')
+       AND GREATEST(COALESCE(poi.quantity, 0) - COALESCE(poi.received_quantity, 0), 0) > 0
      GROUP BY poi.product_id, po.promised_date
   )
   SELECT m.id, m.name, d.day,

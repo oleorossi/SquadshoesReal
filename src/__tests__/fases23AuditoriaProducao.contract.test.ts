@@ -53,6 +53,14 @@ describe('Fases 2 e 3 — auditoria de produção 23/12/2026', () => {
     expect(SQL).toContain('sector_settings');
   });
 
+  it('empenho vivo é reserved/partially_consumed e a OC entra pelo saldo em aberto', () => {
+    expect(SQL).toContain("mr.status IN ('reserved', 'partially_consumed')");
+    expect(SQL).toContain("COALESCE(mr.metadata ->> 'kind', '') = 'sole_grade'");
+    expect(SQL).toContain('quantity_reserved, 0) - COALESCE(mr.quantity_consumed, 0)');
+    expect(SQL).toContain('poi.quantity, 0) - COALESCE(poi.received_quantity, 0)');
+    expect(SQL).not.toContain("'pending', 'partial', 'shortage'");
+  });
+
   it('não mexe em flags, sequência, nem nos documentos protegidos', () => {
     expect(SQL).not.toMatch(/\bsetval\s*\(/);
     expect(SQL).not.toMatch(/UPDATE\s+.*auto_motor_enabled/i);

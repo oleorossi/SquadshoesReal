@@ -69,4 +69,19 @@ describe('custódia e estoque futuro', () => {
       purchaseMultiple: 6, minOrderQuantity: 12, boxMultiple: 12,
     })).toBe(12);
   });
+
+  it('depois de debitar 50 de 100, o projetado usa o saldo 50 — não zera a reserva', () => {
+    expect(projectedStock({
+      physicalQty: 150, reservedQty: 50, incomingConfirmedQty: 0,
+      purchaseMultiple: 1, minOrderQuantity: 0, boxMultiple: 0,
+    })).toBe(100);
+    expect(suggestedPurchaseQty({
+      physicalQty: 150, reservedQty: 0, incomingConfirmedQty: 200,
+      purchaseMultiple: 1, minOrderQuantity: 0, boxMultiple: 0,
+    })).toBe(0);
+    expect(suggestedPurchaseQty({
+      physicalQty: 150, reservedQty: 50, incomingConfirmedQty: 160,
+      purchaseMultiple: 1, minOrderQuantity: 0, boxMultiple: 0,
+    })).toBe(0);
+  });
 });
