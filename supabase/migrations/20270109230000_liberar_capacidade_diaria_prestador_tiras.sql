@@ -150,8 +150,11 @@ BEGIN
      WHERE id = v_item.id
      RETURNING * INTO v_item;
 
+    -- O prazo do lote e a semana fabril anterior (get_previous_strap_open_week).
+    -- PV da semana corrente tem deadline no passado; current_date > deadline
+    -- viola strap_production_batches_dates_ck e desfaz OS, lote e reservas.
     UPDATE public.strap_production_batches
-       SET production_start_date = coalesce(production_start_date, current_date),
+       SET production_start_date = coalesce(production_start_date, least(current_date, deadline)),
            status = CASE
              WHEN status IN ('in_progress', 'partial', 'completed') THEN status
              ELSE 'planned'

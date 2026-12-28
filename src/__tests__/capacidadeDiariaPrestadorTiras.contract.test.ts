@@ -76,8 +76,31 @@ describe('capacidade diária só na produção interna de tiras', () => {
     expect(contractorBranch).toContain('unscheduled_m = 0');
     expect(contractorBranch).toContain("ELSE 'planned'");
     expect(contractorBranch).toContain("status IN ('in_progress', 'partial', 'completed')");
+    expect(contractorBranch).toContain(
+      'production_start_date = coalesce(production_start_date, least(current_date, deadline))',
+    );
+    expect(contractorBranch).not.toContain(
+      'production_start_date = coalesce(production_start_date, current_date)',
+    );
     expect(contractorBranch).not.toContain('Sem capacidade disponivel entre hoje e o prazo da tira');
     expect(contractorBranch).not.toContain('Capacidade vigente do executor nao encontrada');
+  });
+
+  it('migration posterior recorta start do prestador ao prazo se 230000 já rodou', () => {
+    const patch = readFileSync(
+      resolve(ROOT, 'supabase/migrations/20270109240000_prestador_tira_start_nao_passa_do_prazo.sql'),
+      'utf8',
+    );
+    expect(patch).toContain('schedule_strap_batch_item(uuid,text,uuid)');
+    expect(patch).toContain(
+      'production_start_date = coalesce(production_start_date, current_date)',
+    );
+    expect(patch).toContain(
+      'production_start_date = coalesce(production_start_date, least(current_date, deadline))',
+    );
+    expect(patch).toContain('strap_production_batches_dates_ck');
+    expect(patch).not.toMatch(/CREATE TABLE/i);
+    expect(patch).not.toMatch(/^UPDATE\s+public\./im);
   });
 
   it('factory (Overlock 5 mm) continua usando capacidade diária', () => {
