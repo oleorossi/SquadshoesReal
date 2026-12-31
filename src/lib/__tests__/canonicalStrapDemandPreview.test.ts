@@ -632,4 +632,31 @@ describe('preview canônica de tiras', () => {
     expect(row.artisanal?.baseQty).toBeCloseTo(254 / 52, 4);
     expect(row.warning).toContain('origem congelada diverge');
   });
+
+  it('rascunho PV-00194 com tira pronta em estoque só pede napa da falta', () => {
+    const meiaCana = preview({
+      recipe_id: 'recipe-meia',
+      base_product_id: 'base-soft',
+      finished_product_id: 'finished-meia',
+      blocking_reasons: [
+        { code: 'variant_identity_not_persisted', message: 'persista a variante' },
+        { code: 'frozen_source_snapshot_stale', message: 'origem congelada diverge' },
+      ],
+      resolved: {
+        strap_product_name: null,
+        measure_name: 'MEIA CANA 10 mm',
+        strap_color_name: 'ROSADO',
+        base_group_name: 'NAPA SOFT',
+        base_product_name: 'NAPA SOFT · ROSADO',
+        confirmed_yield_m_per_m: 55,
+        base_required_m: null,
+        catalog: { finished_available_m: 50 },
+      },
+      gross_required_m: 254,
+    });
+    const [cut] = canonicalStrapCutRows([meiaCana], { allocateFinishedStock: true });
+    expect(cut.metros_necessarios).toBeCloseTo(204, 4);
+    expect(cut.canonical?.fromStockM).toBeCloseTo(50, 4);
+    expect(cut.canonical?.baseRequiredM).toBeCloseTo(204 / 52, 4);
+  });
 });

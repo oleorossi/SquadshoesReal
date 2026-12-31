@@ -75,7 +75,10 @@ export function strapNapaFromEngine(input: StrapNapaEngineInput): number | null 
     return requiredBase;
   }
 
-  const strapM = finite(input.strapM) ?? shortage;
-  if (strapM == null) return null;
-  return strapNapaFallbackMeters(strapM, input.yieldMPerM, input.measureLabel, input.roundUpCents);
+  // D15: a napa é a FALTA (toMake), não a metragem bruta. strapM só entra
+  // quando o motor não disse a falta — e no caminho proporcional acima, para
+  // ratear base_required_m.
+  const meters = shortage ?? finite(input.strapM);
+  if (meters == null) return null;
+  return strapNapaFallbackMeters(meters, input.yieldMPerM, input.measureLabel, input.roundUpCents);
 }
