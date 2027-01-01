@@ -172,6 +172,7 @@ import { needsCabedalParConfirmation, CABEDAL_PAR_CONFIRM_MESSAGE } from '@/lib/
 import { Link as Link2, Info } from '@phosphor-icons/react';
 import { SoleSizeConjugationsEditor } from '@/components/inventory/SoleSizeConjugationsEditor';
 import { ComponentGroupSelect, GroupMaterialSelect, SoleClassificationBadge, SoleProductSelect, DirectComponentSelect, NcmInlineEditor } from '@/components/technical-sheets/sheetSelectors';
+import { soleModelsQueryOptions } from '@/hooks/useSoleModels';
 import { emptyDirectComponentLine, validateDirectComponentsForSave } from '@/lib/directComponentGroup';
 import {
   UNICOLOR_SOLE_CLASSIFICATION,
@@ -241,6 +242,13 @@ export default function TechnicalSheets({
 } = {}) {
   const isDraftCatalog = catalogScope === 'drafts';
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  // O seletor de solado só monta na aba Engenharia. A ficha abre em
+  // Identificação, então a lista começa a carregar com a página — senão o
+  // combobox abre vazio e parece que não há solado.
+  useEffect(() => {
+    void queryClient.prefetchQuery(soleModelsQueryOptions());
+  }, [queryClient]);
   const { data: sheets = [], isLoading, isError, error, refetch } = useTechnicalSheetsCatalog();
   const { data: stock = [] } = useReadyStock();
   const sheetsAuditQuery = useSheetsAudit();
